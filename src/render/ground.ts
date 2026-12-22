@@ -12,7 +12,7 @@ const look = (o: [string, RGB, number][]): GroundLook => ({ layers: o.map((k) =>
 const W: RGB = [1, 1, 1];
 export const LOOK: Record<RegionId, GroundLook> = {
   sweden: look([['granite', W, 7], ['crag', W, 21], ['sand', W, 3.4], ['turf', W, 4.5], ['floor', W, 5.5]]),
-  norway: look([['face', [0.72, 0.75, 0.8], 15], ['strata', [0.7, 0.72, 0.76], 34], ['sand', [0.55, 0.57, 0.6], 3.4], ['moss', [1.1, 1.0, 0.85], 19], ['turf', [0.85, 0.95, 0.75], 4.5], ['canopy', [0.42, 0.56, 0.5], 105], ['snow', [1.02, 1.03, 1.06], 30]]),
+  norway: look([['face', [0.72, 0.75, 0.8], 15], ['strata', [0.7, 0.72, 0.76], 34], ['sand', [0.55, 0.57, 0.6], 3.4], ['moss', [1.0, 0.92, 0.8], 19], ['turf', [0.85, 0.95, 0.75], 4.5], ['canopy', [0.42, 0.56, 0.5], 105], ['snow', [1.02, 1.03, 1.06], 30]]),
   denmark: look([['stones', [1.0, 0.86, 0.7], 6], ['lime', [1.5, 1.56, 1.66], 24], ['sand', [1.18, 1.14, 1.05], 3.4], ['turf', [0.95, 1.05, 0.85], 4.5], ['dry', [1.15, 1.08, 0.72], 4], ['canopy', [0.8, 0.95, 0.75], 90]]),
   caribbean: look([['face', [0.55, 0.47, 0.4], 13], ['coral', [0.62, 0.58, 0.52], 9], ['sand', [1.5, 1.52, 1.62], 3.4], ['turf', [0.95, 1.2, 0.75], 5], ['floor', [1, 1, 0.9], 5.5], ['canopy', [0.52, 0.74, 0.42], 100]]),
   mediterranean: look([['lime', [1.12, 1.1, 1.06], 17], ['lime', [1.0, 0.95, 0.88], 41], ['sand', [1.3, 1.24, 1.12], 3.4], ['dry', [0.7, 0.72, 0.62], 5], ['stones', [0.92, 0.86, 0.76], 5], ['canopy', [0.5, 0.56, 0.46], 58]]),
@@ -27,6 +27,15 @@ async function load(l: GroundLook): Promise<[THREE.DataArrayTexture, THREE.DataA
   const mk = (d: Uint8Array, srgb: boolean) => { const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, S, S, n); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality.aniso; t.needsUpdate = true; return t; };
   return [mk(col, true), mk(nr, false)];
 }
+/** Pictures of the region sailed last stay on the graphics card, so that another start there has them at once. */
+interface Kept { key: string; tex: Promise<[THREE.DataArrayTexture, THREE.DataArrayTexture]>; users: number }
+let kept: Kept | null = null;
+/** Fetch and unpack a region's ground; called early (from the menu) it hides the wait. */
+export function warmGround(region: RegionId): Kept {
+  const key = `${region}|${quality.high}`; if (kept?.key === key) return kept;
+  const k: Kept = { key, tex: load(LOOK[region]), users: 0 }, old = kept; kept = k; if (old && !old.users) free(old); k.tex.catch(() => { if (kept === k) kept = null; }); return k;
+}
+const free = (k: Kept) => void k.tex.then((t) => { for (const q of t) q.dispose(); }, () => {});
 const flatLayers = (rgb: number[][], srgb: boolean) => { const d = new Uint8Array(rgb.length * 4); rgb.forEach((c, i) => d.set([...c, 255], i * 4)); const t = new THREE.DataArrayTexture(d, 1, 1, rgb.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; };
 
 let patchTex: THREE.DataTexture | null = null;
@@ -60,7 +69,7 @@ const COVER: Record<RegionId, string> = {
     vec2 ed = min(ff, 1.0 - ff) * vec2(fr > 0.5 ? 107.0 : 215.0, 330.0); float edge = min(ed.x, ed.y), hedge = smoothstep(4.5, 2.5, edge + 1.5 * pc) * step(0.28, fract(fr * 7.7)) * smoothstep(150.0, 230.0, shore);
     vec3 crop = fs < 0.3 ? vec3(0.86, 1.0, 0.62) : fs < 0.52 ? vec3(1.75, 1.32, 0.62) : fs < 0.66 ? vec3(1.3, 1.25, 0.6) : fs < 0.76 ? vec3(1.05, 0.7, 0.46) : fs < 0.9 ? vec3(0.62, 0.85, 0.5) : vec3(2.2, 1.95, 0.3);
     float tram = smoothstep(0.7, 0.2, abs(mod(ff.x * (fr > 0.5 ? 107.0 : 215.0), 21.0) - 10.5)) * smoothstep(900.0, 150.0, dd);
-    if (cliff > 0.0) { if (chalk > 0.0) { rockLayer(1.0, 24.0, c, T, rough, hgt); float band = texture(uPatch, vec2((vWp.x + vWp.z) / 2400.0, (y + (vWp.x + vWp.z) * 0.03) / 34.0)).r; c = mix(vec3(dot(c, vec3(0.33))), c, 0.35) * vec3(1.0, 0.99, 0.94); c *= mix(0.74, 1.0, smoothstep(0.34, 0.42, band)); c *= 0.86; c = mix(c, c * vec3(0.62, 0.62, 0.42), smoothstep(0.1, 0.5, pb + 0.6 * pc) * 0.55); T *= 0.6; }
+    if (cliff > 0.0) { if (chalk > 0.0) { rockLayer(1.0, 24.0, c, T, rough, hgt); float band = texture(uPatch, vec2((vWp.x + vWp.z) / 2400.0, (y + (vWp.x + vWp.z) * 0.03) / 34.0)).r; c = mix(vec3(dot(c, vec3(0.33))), c, 0.35) * vec3(1.0, 0.99, 0.94); c *= mix(0.74, 1.0, smoothstep(0.34, 0.42, band)); c *= 0.76; c = mix(c, c * vec3(0.62, 0.62, 0.42), smoothstep(0.1, 0.5, pb + 0.6 * pc) * 0.55); T *= 0.6; }
       vec3 c1 = c, T1 = T; float r1 = rough; if (chalk < 1.0) { rockLayer(0.0, 9.0, c, T, rough, hgt); c = mix(c, c1, chalk); T = mix(T, T1, chalk); rough = mix(rough, r1, chalk); } }
     if (cliff < 1.0) { float k = 1.0 - cliff, fld = (1.0 - dune) * (1.0 - beach); vec3 c1 = c, T1 = T; float r1 = rough;
       if (fld > 0.0) { flat2(fs < 0.52 && fs >= 0.3 || fs > 0.66 && fs < 0.76 ? 4.0 : 3.0, far, c, T, rough); c *= crop * (1.0 - 0.28 * tram); T *= 0.7; }
@@ -137,13 +146,14 @@ const LAND_FNS = /* glsl */ `
  */
 export class GroundMaterials {
   readonly isles: THREE.MeshStandardMaterial;
-  private readonly look: GroundLook; private readonly u; private dead = false; private readonly region: RegionId; private readonly atm: Atmosphere;
+  private readonly look: GroundLook; private readonly u; private dead = false; private readonly pics: Kept; private readonly region: RegionId; private readonly atm: Atmosphere;
   constructor(region: RegionId, atm: Atmosphere) {
     this.region = region; this.atm = atm; this.look = LOOK[region]; this.u = { uGc: { value: flatLayers(this.look.flat, true) }, uGn: { value: flatLayers(this.look.flat.map(() => [128, 128, 220]), false) }, uPatch: { value: patchTexture() } };
-    void load(this.look).then(([a, b]) => { if (this.dead) { a.dispose(); b.dispose(); return; } this.u.uGc.value.dispose(); this.u.uGn.value.dispose(); this.u.uGc.value = a; this.u.uGn.value = b; }).catch((e: unknown) => console.warn('Ground textures could not be loaded', e));
+    this.pics = warmGround(region); this.pics.users++;
+    void this.pics.tex.then(([a, b]) => { if (this.dead) return; this.u.uGc.value.dispose(); this.u.uGn.value.dispose(); this.u.uGc.value = a; this.u.uGn.value = b; }).catch((e: unknown) => console.warn('Ground textures could not be loaded', e));
     this.isles = this.make('isles');
   }
-  dispose() { this.dead = true; this.u.uGc.value.dispose(); this.u.uGn.value.dispose(); }
+  dispose() { if (this.dead) return; this.dead = true; if (this.u.uGc.value.image.width === 1) { this.u.uGc.value.dispose(); this.u.uGn.value.dispose(); } if (!--this.pics.users && this.pics !== kept) free(this.pics); }
 
   private make(kind: string): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ roughness: 1 });
@@ -177,7 +187,7 @@ export class GroundMaterials {
           c *= mix(1.0, 0.45, dk * (0.6 + 0.4 * soft)) * mix(1.0, 0.45, lich * 0.8); rough = mix(rough, 0.28, dk * 0.8);
           diffuseColor.rgb = c; gR = rough; gAO = ao; gSoft = 1.0 - dk; gN = normalize(G + (T - G * dot(T, G))); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;');
     };
     m.customProgramCacheKey = () => `ground|land|${this.region}`;
     return hazed(m, this.atm);

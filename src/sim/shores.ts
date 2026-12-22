@@ -48,7 +48,7 @@ function norway(): Grid {
     return h > 0 ? h + smooth(4, 120, h) * (70 * fbm(x, z, 520, 71, 3)) : h;
   });
   drain(g); erode(g, 0.011, 12, 4, 0.16, (i) => 0.9 + 1.7 * smooth(-0.3, 0.3, vnoise(g.pos(i % N) / 640, g.pos((i / N) | 0) / 640, 81)));
-  const f = g.up();
+  const f = g.bent(62);
   f.each((x, z, i) => { const h = f.h[i]; return h > 0 ? Math.max(0.3, h + smooth(5, 90, h) * (20 * vnoise(x / 130, z / 130, 91) + 12 * vnoise(x / 57, z / 57, 93))) : h; });
   erode(f, 0.008, 4, 4, 0.1, (i) => 1 + 2.3 * smooth(-0.25, 0.4, vnoise(f.pos(i % M) / 330, f.pos((i / M) | 0) / 330, 83)));
   return f;
@@ -76,16 +76,16 @@ function denmark(): Grid {
     for (const l of inlets) m = Math.min(m, toLine(l, x + wob * 0.5, z + wob * 0.4, out).d);
     return Math.min(m, Math.sqrt(x * x + z * z) - 1620);
   });
-  g.each((x, z, i) => R0[i] + 26 * fbm(x, z, 230, 115, 2));
-  const f = g.up(), d = shoreDistance(f), S = broad((x, z) => { let sh = 1e9; for (const l of shoals) sh = Math.min(sh, toLine(l, x + 70 * vnoise(x / 260, z / 260, 165), z, out).d); return sh; });
+  g.each((x, z, i) => R0[i] + 75 * fbm(x, z, 360, 115, 3));
+  const f = g.bent(26), d = shoreDistance(f), S = broad((x, z) => { let sh = 1e9; for (const l of shoals) sh = Math.min(sh, toLine(l, x + 70 * vnoise(x / 260, z / 260, 165), z, out).d); return sh; });
   f.each((x, z, i) => {
     const s = d[i], hills = 15 + 15 * fbm(x, z, 1500, 121, 2) + 9 * vnoise(x / 520, z / 520, 123) + 20 * smooth(250, 1300, s);
     // The chalk: a hill the sea has cut in half.
     const cx = x - 3000, cz = z + 2150, chalk = smooth(1500, 500, Math.sqrt(cx * cx * 0.6 + cz * cz * 0.42)) * smooth(4400, 3700, x), bluff = Math.max(chalk, 0.32 * smooth(0.12, 0.5, fbm(x, z, 1500, 131, 2)));
     if (s > 0) {
       const spit = smooth(-2300, -1900, x) * smooth(-2300, -2600, z) * smooth(1500, 900, x), dune = (1 - bluff) * smooth(18, 62, s) * smooth(190, 85, s) * (4.5 + 5 * vnoise(x / 70, z / 70, 141) + 3 * vnoise(x / 31, z / 31, 143));
-      const top = hills * smooth(40, 520, s) * (1 - spit) + 92 * chalk * (0.78 + 0.22 * vnoise(x / 420, z / 420, 151) - 0.3 * smooth(0.25, 0.7, vnoise(x / 230, z / 230, 153))) + 12 * bluff * (1 - chalk), cut = 14 + 26 * (1 - Math.min(1, bluff * 2.5)) + 22 * smooth(-0.2, 0.7, vnoise(x / 95, z / 95, 155));
-      return 0.028 * Math.min(s, 60) + Math.max(0, dune) + (bluff > 0.03 ? lerp(top * smooth(20, 420, s), top, smooth(0.03, 0.3, bluff)) * smooth(cut, cut + 34 + 90 * (1 - bluff), s) : top);
+      const top = hills * smooth(40, 520, s) * (1 - spit) + 92 * chalk * (0.78 + 0.22 * vnoise(x / 420, z / 420, 151) - 0.3 * smooth(0.25, 0.7, vnoise(x / 230, z / 230, 153)) * smooth(330, 120, s)) + 12 * bluff * (1 - chalk), cut = 14 + 26 * (1 - Math.min(1, bluff * 2.5)) + 22 * smooth(-0.2, 0.7, vnoise(x / 95, z / 95, 155));
+      return 0.028 * Math.min(s, 60) + Math.max(0, dune) + (bluff > 0.03 ? lerp(top * smooth(20, 420, s), top, smooth(0.03, 0.3, bluff)) * smooth(cut, cut + 26 + 90 * (1 - bluff), s) : top);
     }
     // Bars run along the shore; some of them nearly dry out.
     const a = -s, wide = 1 + 1.5 * smooth(-0.1, 0.5, fbm(x, z, 1400, 161, 2)), q = a / wide, bars = 1.5 * smooth(60, 95, q) * smooth(150, 105, q) + 1.9 * smooth(190, 235, q) * smooth(330, 260, q);
@@ -113,7 +113,7 @@ function caribbean(): Grid {
   drain(g); erode(g, 0.019, 15, 5, 0.17, () => 1.3);
   // The sea has risen since: valley mouths are bays now.
   for (let i = 0; i < N * N; i++) g.h[i] -= 17;
-  const f = g.up();
+  const f = g.bent(70);
   f.each((x, z, i) => { const h = f.h[i]; return h > 0 ? Math.max(0.5, h + smooth(4, 60, h) * (13 * vnoise(x / 130, z / 130, 241) + 8 * vnoise(x / 60, z / 60, 242))) : h; });
   erode(f, 0.014, 4, 4, 0.08, (i) => 1.15 + 1.1 * smooth(0, 0.5, vnoise(f.pos(i % M) / 500, f.pos((i / M) | 0) / 500, 243)));
   const n = M;
@@ -161,7 +161,7 @@ function mediterranean(): Grid {
   });
   drain(g); erode(g, 0.013, 12, 4, 0.18, (i) => 0.85 + 2.6 * Math.max(d[i] < 260 ? K[i] : 0, smooth(-0.1, 0.45, vnoise(g.pos(i % N) / 700, g.pos((i / N) | 0) / 700, 351))));
   for (let i = 0; i < N * N; i++) g.h[i] -= 14;
-  const f = g.up(), n = M;
+  const f = g.bent(70), n = M;
   f.each((x, z, i) => { const h = f.h[i]; return h > 0 ? Math.max(0.4, h + smooth(6, 60, h) * (13 * vnoise(x / 120, z / 120, 361) + 8 * vnoise(x / 55, z / 55, 363))) : h; });
   erode(f, 0.01, 4, 4, 0.1, () => 3.1);
   const e = shoreDistance(f);

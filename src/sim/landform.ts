@@ -28,6 +28,14 @@ export class Grid {
     for (let j = 0; j < g.n; j++) { const j0 = j >> 1, j1 = clamp(j & 1 ? j0 + 1 : j0 - 1, 0, n - 1) * n, J = j0 * n; for (let i = 0; i < g.n; i++) { const i0 = i >> 1, i1 = clamp(i & 1 ? i0 + 1 : i0 - 1, 0, n - 1); b[j * g.n + i] = 0.5625 * a[J + i0] + 0.1875 * (a[J + i1] + a[j1 + i0]) + 0.0625 * a[j1 + i1]; } }
     return g;
   }
+  /** The same, drawn a little out of true by up to `amp` metres: coves, points and crooked gullies where the raster left straight edges. */
+  bent(amp: number): Grid {
+    const g = new Grid(this.n * 2, this.half), n = this.n, a = this.h, q = amp / this.cell;
+    return g.each((x, z) => {
+      const u = clamp((x + this.half) / this.cell - 0.5 + q * (0.6 * vnoise(x / 170, z / 170, 401) + 0.4 * vnoise(x / 71, z / 71, 403)), 0, n - 1.001), v = clamp((z + this.half) / this.cell - 0.5 + q * (0.6 * vnoise(x / 170, z / 170, 405) + 0.4 * vnoise(x / 71, z / 71, 407)), 0, n - 1.001);
+      const i = u | 0, k = (v | 0) * n + i, f = u - i, w = v - (v | 0); return (a[k] * (1 - f) + a[k + 1] * f) * (1 - w) + (a[k + n] * (1 - f) + a[k + n + 1] * f) * w;
+    });
+  }
   /** Smooth height and slope at a point; past its edge the land goes on as its own mirror image, so the horizon is never empty. Mirrored in glsl.ts. */
   at(x: number, z: number, out: Sample): Sample {
     const n = this.n, h = this.h; let u = (x + this.half) / this.cell, v = (z + this.half) / this.cell, su = 1, sv = 1;
