@@ -49,6 +49,7 @@ export class Shape {
       }
     }
     for (let i = 0; i < rings; i++) for (let k = 0; k < seg; k++) { const a = base + i * seg + k, b = base + i * seg + ((k + 1) % seg), c = a + seg, e = b + seg; idx.push(a, b, c, b, e, c); }
+    for (const e of [0, 1]) { const j = e ? N : 0, n = nodes[j], r = base + e * rings * seg, p = this.vert(n[0], n[1], o.z?.[j] ?? 0, paint(e, 0, n[0], n[1]), e, 0.5, o.pin ? o.pin(e, n[0], n[1]) : zero); for (let k = 0; k < seg; k++) { const a = r + k, b = r + ((k + 1) % seg); if (e) idx.push(p, a, b); else idx.push(p, b, a); } }
     this.close(base, idx); return this;
   }
   /** Thin wing-like part. Rows: t, leading edge xyz, trailing edge xyz, thickness, camber. `paint` gets t, chord fraction and whether it is the upper side. */
