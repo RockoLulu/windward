@@ -33,10 +33,10 @@ class SailMesh {
         #if NUM_DIR_LIGHTS > 0
         { float bk = max(0.0, -dot(geometryNormal, directionalLights[0].direction)); vec3 tc = diffuseColor.rgb * mix(vec3(1.0), diffuseColor.rgb, 0.6); reflectedLight.directDiffuse += tc * directionalLights[0].color * bk * ${thru.toFixed(2)} * RECIPROCAL_PI * mix(1.0, sailShade, 0.75); reflectedLight.indirectDiffuse += tc * getIBLIrradiance(-geometryNormal) * ${(thru * 0.5).toFixed(2)} * RECIPROCAL_PI; }
         #endif`)
-        .replace('#include <lights_fragment_begin>', `${THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', '(vDirectionalShadowCoord[ i ] + vec4(0.0, 0.0, -0.005, 0.0))')}
+        .replace('#include <lights_fragment_begin>', `${THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', '(vDirectionalShadowCoord[ i ] + vec4(0.0, 0.0, -0.004 / max(0.12, abs(dot(normalize(vNormal), directionalLights[0].direction))), 0.0))')}
         float sailShade = 1.0;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-        sailShade = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0] + vec4(0.0, 0.0, -0.005, 0.0));
+        sailShade = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0] + vec4(0.0, 0.0, -0.004 / max(0.12, abs(dot(normalize(vNormal), directionalLights[0].direction))), 0.0));
         #endif`);
     };
     this.mat.customProgramCacheKey = () => `sail${kind === 'main'}${thru}`;
@@ -173,7 +173,10 @@ export class BoatModel {
     const steel = std({ color: 0xd7dbde, roughness: 0.25, metalness: 0.9 }), white = std({ color: 0xf1f0ea, roughness: 0.4 });
     const add = (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Object3D = root, shadow = true) => { const q = new THREE.Mesh(g, m); q.castShadow = shadow; q.receiveShadow = true; p.add(q); return q; };
 
-    add(hullGeometry(sh), new THREE.MeshPhysicalMaterial({ map: hullTexture(s, sh.tc, l), roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, shadowSide: THREE.BackSide, side: THREE.DoubleSide }));
+    const hullMat = new THREE.MeshPhysicalMaterial({ map: hullTexture(s, sh.tc, l), roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, shadowSide: THREE.BackSide, side: THREE.DoubleSide });
+    // Where the sun only grazes the topsides, the shadow map is too coarse to compare against: lift it off the surface.
+    hullMat.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', '(vDirectionalShadowCoord[ i ] + vec4(0.0, 0.0, -0.0006 / max(0.06, abs(dot(normalize(vNormal), directionalLight.direction))), 0.0))')); };
+    add(hullGeometry(sh), hullMat);
     const zones: Zone[] = [], teak = 0xb08a5a, nonskid = s.id === 'laser' ? 0xe4e8e8 : s.id === 'swan60' ? teak : 0xdedfd9;
     const S = (x: number) => x / L + 0.5;
     if (s.id === 'laser') zones.push({ s0: 0.24, s1: 0.58, w0: 0, w1: 0.5, h: -0.17, color: 0xcfd6d6 });

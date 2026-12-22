@@ -7,7 +7,7 @@ const FS = `#version 300 es
 precision highp float;
 in vec3 vP; in vec3 vN; in vec2 vS; in vec4 vA; in float vO; flat in float vC;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oN; layout(location=2) out vec4 oR; layout(location=3) out vec4 oM;
-uniform int uKind; uniform sampler2D tC, tN; uniform vec4 uHas; uniform vec3 uCol[4]; uniform float uTint[4]; uniform float uMean[4]; uniform vec2 uClamp; uniform vec4 uP;
+uniform int uKind; uniform sampler2D tC, tN; uniform vec4 uHas; uniform vec3 uCol[4]; uniform float uTint[4]; uniform float uMean[4]; uniform vec2 uClamp; uniform vec4 uP, uQ;
 float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -22,30 +22,39 @@ void main(){
     vec3 k = c * uCol[0]; float r = .47 + .12 * n3(vP * 900.) - .06 * smoothstep(.0, .25, c.r - c.g - .12);
     H = (n3(vP * 1500.) * .5 + n3(vP * 700.) * .5) * .00007 + lum * .0009;
     float neck = uP.w - .22 * vP.z - vP.y; float suit = step(.5, vA.x) * smoothstep(-.0015, .0015, neck), glove = smoothstep(.42, .58, vA.y);
-    float ax = abs(vP.x), ang = atan(vP.x, vP.z + .02);
-    // Suit panels follow the body: side panels, knee pads, contrast sleeves.
-    float side = smoothstep(.0, .002, ax - (uP.x + .03 * sin(vP.y * 9.)) ) * step(vP.y, uP.y) ;
-    float seam = line(ax - (uP.x + .03 * sin(vP.y * 9.)), .0035) * step(vP.y, uP.y);
-    float zip = line(vP.x, .004) * step(vN.z, 0.) * step(uP.z, vP.y);
-    vec3 w = mix(uCol[1], uCol[2], side);
-    float knee = vA.w * step(vP.y, uP.z) * smoothstep(.2, .5, vN.z);
-    w = mix(w, uCol[1] * .7, knee);
-    w *= .85 + .3 * fbm(vP * 40.); w = mix(w, w * 1.9 + .012, seam); w = mix(w, vec3(.05), zip);
-    float wr = n3(vec3(vP.x * 14., vP.y * 62. + 3. * n3(vP * 12.), vP.z * 14.)); 
-    float hs = wr * (.0008 + .0042 * vA.w) + n3(vP * 2600.) * .00006 - seam * .0006 + knee * .0006 * step(.5, fract(vP.y * 70.));
-    k = mix(k, w, suit); r = mix(r, .62 + .12 * wr, suit); H = mix(H, hs, suit);
+    float ax = abs(vP.x), arm = smoothstep(1.4, 1.6, vA.x), body = 1. - arm, john = uQ.x;
+    // Neoprene is cut in panels that follow the body, joined by flat-locked seams.
+    float sd = (vN.x * sign(vP.x) - .62 + .12 * sin(vP.y * 7.)) * .08, side = smoothstep(0., .002, sd) * step(vP.y, uP.y) * body;
+    float us = -vN.y - .15, under = smoothstep(-.03, .03, us) * arm;
+    float knee = smoothstep(.5, .54, vA.w) * step(vP.y, uP.z) * smoothstep(.3, .36, vN.z) * body;
+    float ty = (vP.y - (uQ.y + uQ.z) * .5 - .03) / .13, pad = smoothstep(.02, -.02, max(abs(ty) - 1., .0) + .35 + vN.z) * step(abs(ty), 1.) * body;
+    float seam = max(max(line(sd, .0035) * step(vP.y, uP.y) * body, line(us, .035) * arm), max(line(vA.x - 1.5, .05), line(abs(ty) - 1., .02) * step(vN.z, -.33) * body));
+    float zip = line(vP.x, .004) * step(vN.z, 0.) * step(uP.z, vP.y) * body;
+    vec3 w = mix(uCol[1], uCol[2], max(side, under)); tint = max(side, under) * uTint[2];
+    float skin = body * step(uP.z + .1, vP.y) * (1. - side);           // smooth-skin rubber on the chest and back
+    float hard = max(knee, pad); w = mix(w, uCol[1] * .6, hard); tint *= 1. - hard;
+    float rash = max(arm, smoothstep(.055, .053, neck)) * john; vec3 rc = uCol[3] * (.92 + .16 * fbm(vP * 60.)); w = mix(w, rc, rash); tint = mix(tint, uTint[3], rash);
+    w *= .85 + .3 * fbm(vP * 40.); w = mix(w, w * 1.7 + .02, seam * (1. - rash)); w = mix(w, vec3(.05), zip); tint *= 1. - .7 * seam;
+    float wr = n3(vec3(vP.x * 14., vP.y * 62. + 3. * n3(vP * 12.), vP.z * 14.));
+    float hs = wr * (.0008 + .0042 * vA.w) + n3(vP * 2600.) * .00006 * (1. - skin) - seam * .0008 + hard * .0007 * step(.5, fract(mix(vP.y * 70., ax * 38., step(knee, pad))));
+    k = mix(k, w, suit); tint *= suit; r = mix(r, mix(.62, .36, skin) + .12 * wr + .2 * rash, suit); H = mix(H, hs, suit);
     float cuff = suit * smoothstep(.014, .012, neck);
     k = mix(k, k * .4, cuff * .6);
     vec3 g = vec3(.02,.022,.026) * (.75 + .5 * n3(vP * 420.)) * (.8 + .4 * fbm(vP * 50.));
     k = mix(k, g, glove); r = mix(r, .78, glove); H = mix(H, n3(vP * 420.) * .0004 + n3(vP * 90.) * .001, glove);
-    c = k; rough = r;
+    c = k; rough = r; tint *= 1. - glove;
   } else if (uKind == 1) {     // tailored clothes: keep the photographed folds, change the cloth
     int i = int(vC + .5); float m = uMean[i], sat = max(s.r, max(s.g, s.b)) - min(s.r, min(s.g, s.b));
     float q = clamp(lum / m, uClamp.x, uClamp.y); if (i == 1) q = clamp(pow(lum / m, .55), .5, 1.3);
     c = uCol[i] * q; tint = uTint[i];
     rough = i == 0 ? .66 : .84; H = n3(vP * vec3(1500., 900., 1500.)) * .00009 + (q - 1.) * .0006;
-  } else if (uKind == 2) {     // shoes
-    c = mix(vec3(min(lum, uP.z)), c, uP.x) * uCol[0]; rough = uP.y; H = lum * .0012;
+  } else if (uKind == 2) {     // neoprene boots (uP.x = 1) or rubber deck boots
+    float y = vP.y, up = smoothstep(.55, .75, vA.x) * step(uP.y, y), sole = 1. - smoothstep(.012, .0135, y), foxing = (1. - smoothstep(.026, .0275, y)) * (1. - sole);
+    c = uCol[0] * (.85 + .3 * fbm(vP * 40.)); rough = mix(.34, .7, uP.x);
+    float st = uP.x * line(y - uP.y - .035, .011), tab = st * step(.0, vP.x * sign(vP.x)) * step(.3, vN.z);
+    c = mix(c, uCol[2], st * .55); c = mix(c, mix(uCol[1], uCol[0] * 1.6, uP.x), foxing); c = mix(c, uCol[1], sole); rough = mix(rough, .75, max(sole, foxing));
+    float rib = uP.x * up * step(.5, fract(y * 120.));
+    H = n3(vP * 900.) * .0001 * uP.x + fbm(vec3(vP.x * 30., y * 70., vP.z * 30.)) * .0022 * uP.x + st * .0012 + tab * .0005 + foxing * .0012 + sole * .002 * step(.5, fract(vP.z * 90.)) + rib * .0002;
   } else if (uKind == 3) {     // buoyancy aid: foam panels under nylon
     float ph = vA.x, y = vA.y, e = vA.z, fr = abs(ph);           // ph in radians round the body, y 0..1, e metres to the edge
     float panel = smoothstep(.0, .02, 1.02 - min(fr, 3.1416 - fr));
@@ -71,7 +80,38 @@ void main(){
   else if (uKind == 7) {       // hair
     a = s.a; float q = lum / max(uMean[0], .003); c = mix(c, uCol[0] * mix(1., q, .85), uP.x); H = lum * .004; rough = .5; }
   else if (uKind == 8) { rough = .12; c *= .85; }                                                 // eyes
-  if (uHas.x > .5 && uKind == 1) { vec3 n = texture(tN, vS).xyz * 2. - 1.; nx = n.xy / max(n.z, .3) * uP.w; }
+  else if (uKind == 9) {       // waterproof jacket (uQ.x = 0) or fleece (uQ.x = 1)
+    float fl = uQ.x, arm = smoothstep(.45, .55, vA.x), al = vA.y, front = step(0., vN.z), y = vP.y, ax = abs(vP.x);
+    if (vA.z > .5) {           // collar
+      c = vA.z > 1.5 ? uCol[2] : uCol[0]; tint = vA.z > 1.5 ? 0. : uTint[0]; float z = line(vP.x, .0045) * front; c = mix(c, vec3(.03), z); tint *= 1. - z;
+      H = fbm(vec3(vP.x * 40., y * 30., vP.z * 40.)) * .002 + z * .001 - line(vA.w - .9, .05) * .0006 + n3(vP * 900.) * .0002 * step(1.5, vA.z); rough = vA.z > 1.5 ? .95 : mix(.52, .92, fl);
+    } else {
+      float ly = uP.x + .02 * cos(vP.x * 9.), yk = smoothstep(-.0012, .0012, y - ly); c = mix(uCol[0], uCol[1], yk); tint = mix(uTint[0], uTint[1], yk);
+      float seam = max(line(y - ly, .003), line(vA.x - .5, .06));
+      float band = arm * step(abs(al - .70), .028) * (1. - fl), cuff = arm * smoothstep(.915, .92, al), hem = (1. - arm) * (1. - smoothstep(uQ.y + .024, uQ.y + .026, y));
+      seam = max(seam, max(line(al - .917, .006) * arm, line(y - uQ.y - .025, .003) * (1. - arm)));
+      float open = fl > .5 ? step(uQ.z - .16, y) : 1., zip = line(vP.x, .005) * front * open * (1. - arm), flap = (1. - fl) * (1. - arm) * front * line(ax - .026, .0028);
+      // Slanted hand pockets.
+      vec2 pk = vec2(ax - .125, y - uQ.y - .115); float pq = pk.x + pk.y * .35, pock = (1. - arm) * front * line(pq, .005) * step(abs(pk.y), .075) * (1. - fl);
+      c = mix(c, vec3(.03), max(cuff, hem * (1. - fl)) * .92); tint *= 1. - max(cuff, hem * (1. - fl));
+      c = mix(c, vec3(.62, .64, .66) * (.9 + .2 * step(.5, fract((vP.x + vP.y) * 160.))), band); tint *= 1. - band;
+      c = mix(c, vec3(.025), max(zip, pock)); tint *= 1. - max(zip, pock); c *= 1. - .35 * max(seam, flap); c *= .9 + .2 * fbm(vP * 36.);
+      float cr = fbm(vP * vec3(17., 26., 17.) + 2. * n3(vP * 9.)), rid = 1. - abs(2. * n3(vP * vec3(26., 34., 26.) + 3.) - 1.);
+      float elb = arm * smoothstep(.2, 0., abs(al - .5)) * n3(vec3(al * 70., vN.yz * 2.));
+      H = mix(cr * .007 + rid * rid * .0022 + elb * .004 + n3(vP * 1700.) * .00006, cr * .004 + n3(vP * 520.) * .0004 + elb * .003, fl) - seam * .0009 + flap * .0016 + zip * .0012 + pock * .0014 + band * .0004;
+      rough = mix(.5, .95, fl); rough = mix(rough, .3, band);
+    }
+  } else if (uKind == 10) {    // salopettes
+    int i = int(vC + .5); float y = vP.y, m = uMean[i], q = clamp(pow(lum / max(m, .003), .3), .75, 1.2), front = step(0., vN.z);
+    float kn = max(abs(y - uP.x - .01) - .14, uQ.x - vP.z), st = max(max(uP.y - .1 - y, y - uP.y - .15), vP.z - uP.z), an = y - .17;
+    float d = min(min(kn, st), an), re = 1. - smoothstep(-.002, .002, d);
+    c = mix(uCol[0], uCol[1], re) * q; tint = mix(uTint[0], uTint[1], re); if (i == 1) { c = uCol[2]; tint = 0.; re = 0.; }
+    float seam = i == 0 ? line(d, .004) : 0., zip = i == 0 ? line(vP.x, .005) * front * step(uP.y + .02, y) : 0.;
+    c *= 1. - .3 * seam; c = mix(c, vec3(.02), zip); c *= .9 + .2 * fbm(vP * 36.);
+    float cr = fbm(vP * vec3(18., 24., 18.) + 2. * n3(vP * 8.));
+    H = cr * .006 + n3(vP * 1500.) * mix(.00006, .00022, re) - seam * .0008 + re * .0006 + zip * .001; rough = mix(.55, .82, re);
+  }
+  if (uHas.x > .5 && (uKind == 1 || uKind == 9 || uKind == 10)) { vec3 n = texture(tN, vS).xyz * 2. - 1.; nx = n.xy / max(n.z, .3) * uP.w; }
   vec2 mpp = vec2(length(dFdx(vP)), length(dFdy(vP))) + 1e-7;
   vec2 g = clamp(-vec2(dFdx(H), dFdy(H)) / mpp, -1.2, 1.2) + nx;
   vec3 N = normalize(vec3(g, 1.));
@@ -107,7 +147,7 @@ window.bake = async (size, parts, quality) => {
     if (col) { const s = [0, 0, 0, 0], n = [0, 0, 0, 0], { data: d, width: w, height: h } = col.d; for (let i = 0; i < data.length; i += 48) { const x = (data[i + 8] + data[i + 24] + data[i + 40]) / 3, y = (data[i + 9] + data[i + 25] + data[i + 41]) / 3, k = data[i + 15], q = ((Math.min(h - 1, Math.max(0, y * h | 0))) * w + Math.min(w - 1, Math.max(0, x * w | 0))) * 4; if (d[q + 3] < 90) continue; s[k] += lin(d[q] / 255) * .3 + lin(d[q + 1] / 255) * .5 + lin(d[q + 2] / 255) * .2; n[k]++; } for (let k = 0; k < 4; k++) if (n[k]) mean[k] = s[k] / n[k]; }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, col ? col.t : null); gl.uniform1i(U('tC'), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nor ? nor.t : null); gl.uniform1i(U('tN'), 1);
-    gl.uniform1i(U('uKind'), p.kind); gl.uniform4f(U('uHas'), nor ? 1 : 0, 0, 0, 0); gl.uniform3fv(U('uCol'), p.col.flat()); gl.uniform1fv(U('uTint'), p.tint); gl.uniform1fv(U('uMean'), mean); gl.uniform2fv(U('uClamp'), p.clamp); gl.uniform4fv(U('uP'), p.p);
+    gl.uniform1i(U('uKind'), p.kind); gl.uniform4f(U('uHas'), nor ? 1 : 0, 0, 0, 0); gl.uniform3fv(U('uCol'), p.col.flat()); gl.uniform1fv(U('uTint'), p.tint); gl.uniform1fv(U('uMean'), mean); gl.uniform2fv(U('uClamp'), p.clamp); gl.uniform4fv(U('uP'), p.p); gl.uniform4fv(U('uQ'), p.q);
     gl.drawArrays(gl.TRIANGLES, 0, data.length / 16);
   }
   const px = new Uint8Array(size * size * 4);

@@ -15,11 +15,14 @@ const [assets, ...only] = process.argv.slice(2), OUT = new URL('../../public/cre
 mkdirSync(OUT, { recursive: true });
 const hex = (h: number): V3 => [16, 8, 0].map((s) => { const c = ((h >> s) & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as V3;
 
-interface Part { name: string; kind: number; v: Float64Array; w: Float32Array; uv: Float64Array; tri: number[]; a?: Float32Array; /** per triangle material class */ cls?: Uint8Array; albedo?: string; normal?: string; col: V3[]; tint: number[]; clamp?: [number, number]; p?: number[]; density: number; hair?: boolean }
+interface Part { name: string; kind: number; v: Float64Array; w: Float32Array; uv: Float64Array; tri: number[]; a?: Float32Array; /** per triangle material class */ cls?: Uint8Array; albedo?: string; normal?: string; col: V3[]; tint: number[]; clamp?: [number, number]; p?: number[]; q?: number[]; density: number; hair?: boolean }
 
 interface Look {
   shape: Record<string, number>; skin: string; tone: number; eyes: string; hair?: [string, number, number]; cap?: { col: number; tint: number }; shades?: boolean;
-  kit: 'wetsuit' | string; /** top, bottom, other colours and which take the boat's accent */ cols?: [number, number, number]; tints?: [number, number, number]; clamp?: [number, number]; shoes: [string, number, number, number]; vest?: 'foam' | 'inflatable'; vestCol?: number; glove?: number;
+  /** Dinghies: a full wetsuit or a long john over a rash top, with neoprene boots. Keelboats: salopettes under a waterproof jacket or over a fleece, with deck boots. */
+  kit: 'steamer' | 'longjohn' | 'jacket' | 'fleece';
+  /** Wetsuit: suit, panels, rash top. Otherwise: top, its shoulders, salopettes, their reinforcements. `tints` says which take the boat's accent. */
+  cols: number[]; tints: number[]; /** upper, sole */ boots: [number, number]; vest?: 'foam' | 'inflatable'; vestCol?: number; glove?: boolean;
 }
 const M = (race: string, sex: string, o: { muscle?: number; tall?: number; old?: number; mix?: [string, number]; ideal?: number }) => {
   const m = o.muscle ?? 0.3, old = o.old ?? 0, r: Record<string, number> = {}, put = (k: string, v: number) => { if (v) r[k] = (r[k] ?? 0) + v; };
@@ -31,14 +34,14 @@ const M = (race: string, sex: string, o: { muscle?: number; tall?: number; old?:
 };
 const LOOKS: Record<string, Look> = {
   // Dinghy sailors.
-  d1: { shape: M('caucasian', 'male', { muscle: 0.5, tall: 0 }), skin: 'young_caucasian_male/young_lightskinned_male_diffuse', tone: 0xf6e8de, eyes: 'blue', hair: ['short02', 0x4a3424, 0.6], cap: { col: 0xe6e4dc, tint: 0 }, shades: true, kit: 'wetsuit', shoes: ['shoes04', 0x8a8f96, 0, 0.7], vest: 'foam' },
-  d2: { shape: M('caucasian', 'female', { muscle: 0.5, tall: 0 }), skin: 'young_caucasian_female/young_lightskinned_female_diffuse', tone: 0xf8eae0, eyes: 'green', hair: ['ponytail01', 0x7a5a38, 0.45], cap: { col: 0xd8d8d8, tint: 1 }, shades: true, kit: 'wetsuit', shoes: ['shoes04', 0x8a8f96, 0, 0.7], vest: 'foam' },
-  d3: { shape: M('african', 'male', { muscle: 0.6, tall: 0, mix: ['caucasian', 0.2] }), skin: 'young_african_male/young_darkskinned_male_diffuse', tone: 0xffffff, eyes: 'brown', kit: 'wetsuit', shoes: ['shoes04', 0x8a8f96, 0, 0.7], vest: 'foam', shades: true },
+  d1: { shape: M('caucasian', 'male', { muscle: 0.5, tall: 0 }), skin: 'young_caucasian_male/young_lightskinned_male_diffuse', tone: 0xf6e8de, eyes: 'blue', hair: ['short02', 0x4a3424, 0.6], cap: { col: 0xe6e4dc, tint: 0 }, shades: true, kit: 'steamer', cols: [0x15171b, 0xc4c4c4, 0x15171b], tints: [0, 1, 0], boots: [0x16181b, 0x3a3d42], vest: 'foam' },
+  d2: { shape: M('caucasian', 'female', { muscle: 0.5, tall: 0 }), skin: 'young_caucasian_female/young_lightskinned_female_diffuse', tone: 0xf8eae0, eyes: 'green', hair: ['ponytail01', 0x7a5a38, 0.45], cap: { col: 0xd8d8d8, tint: 1 }, shades: true, kit: 'longjohn', cols: [0x15171b, 0x3b4149, 0xdfe2e4], tints: [0, 0, 0], boots: [0x16181b, 0x3a3d42], vest: 'foam' },
+  d3: { shape: M('african', 'male', { muscle: 0.6, tall: 0, mix: ['caucasian', 0.2] }), skin: 'young_african_male/young_darkskinned_male_diffuse', tone: 0xffffff, eyes: 'brown', kit: 'steamer', cols: [0x17191e, 0x2b6a9c, 0x17191e], tints: [0, 0, 0], boots: [0x16181b, 0x3a3d42], vest: 'foam', shades: true },
   // Keelboat crews.
-  k1: { shape: M('caucasian', 'male', { muscle: 0.2, tall: 0, old: 0.45 }), skin: 'middleage_caucasian_male/middleage_lightskinned_male_diffuse', tone: 0xf4eae8, eyes: 'grey', hair: ['short02', 0x8f8a83, 0.95], cap: { col: 0x1b2a44, tint: 0 }, shades: true, kit: 'male_casualsuit05', cols: [0xd0d0d0, 0x2b2f35, 0xe8e6df], tints: [1, 0, 0], clamp: [0.45, 1.5], shoes: ['shoes01', 0xffffff, 1, 0.55], vest: 'inflatable', vestCol: 0x23262b },
-  k2: { shape: M('caucasian', 'female', { muscle: 0.4, tall: 0, mix: ['asian', 0.25] }), skin: 'young_caucasian_female2/young_lightskinned_female_diffuse2', tone: 0xf6e6da, eyes: 'brownlight', hair: ['ponytail01', 0x3a2a20, 0.6], cap: { col: 0xeeece4, tint: 0 }, shades: true, kit: 'female_casualsuit01', cols: [0xe9e8e2, 0x2a3140, 0xe9e8e2], tints: [0, 0, 0], clamp: [0.86, 1.1], shoes: ['shoes05', 0xc8ccd2, 0.1, 0.7], vest: 'inflatable', vestCol: 0xa3202a },
-  k3: { shape: M('african', 'male', { muscle: 0.45, tall: 0 }), skin: 'young_african_male/young_darkskinned_male_diffuse', tone: 0xffffff, eyes: 'brown', kit: 'male_casualsuit01', cols: [0xd6d6d6, 0x6d6656, 0x3a3a3a], tints: [1, 0, 0], clamp: [0.4, 1.7], shoes: ['shoes01', 0xd8c8b8, 0.8, 0.6], vest: 'inflatable', vestCol: 0x23262b, shades: true },
-  k4: { shape: M('asian', 'male', { muscle: 0.35, tall: 0, mix: ['caucasian', 0.2] }), skin: 'young_asian_male/young_lightskinned_male_diffuse3', tone: 0xf2eae4, eyes: 'brown', hair: ['short01', 0x1a1614, 0.5], kit: 'male_casualsuit06', cols: [0xe4e6e8, 0x8d8570, 0xe4e6e8], tints: [0, 0, 0], clamp: [0.84, 1.08], shoes: ['shoes05', 0xb8bcc2, 0.1, 0.7], vest: 'inflatable', vestCol: 0x1f3f7a, cap: { col: 0xd8d8d8, tint: 1 } },
+  k1: { shape: M('caucasian', 'male', { muscle: 0.2, tall: 0, old: 0.45 }), skin: 'middleage_caucasian_male/middleage_lightskinned_male_diffuse', tone: 0xf4eae8, eyes: 'grey', hair: ['short02', 0x8f8a83, 0.95], cap: { col: 0x1b2a44, tint: 0 }, shades: true, kit: 'jacket', cols: [0xd0d0d0, 0x1d2430, 0x24272c, 0x121417], tints: [1, 0, 0, 0], boots: [0x23262b, 0xd8d8d4], vest: 'inflatable', vestCol: 0x23262b },
+  k2: { shape: M('caucasian', 'female', { muscle: 0.4, tall: 0, mix: ['asian', 0.25] }), skin: 'young_caucasian_female2/young_lightskinned_female_diffuse2', tone: 0xf6e6da, eyes: 'brownlight', hair: ['ponytail01', 0x3a2a20, 0.6], cap: { col: 0xeeece4, tint: 0 }, shades: true, kit: 'fleece', cols: [0xb9bec4, 0x27344c, 0x22252a, 0x101215], tints: [0, 0, 0, 0], boots: [0x2a3140, 0xd8d8d4], vest: 'inflatable', vestCol: 0xa3202a, glove: true },
+  k3: { shape: M('african', 'male', { muscle: 0.45, tall: 0 }), skin: 'young_african_male/young_darkskinned_male_diffuse', tone: 0xffffff, eyes: 'brown', kit: 'jacket', cols: [0xdfe1e1, 0xd0d0d0, 0x1c2638, 0x10151f], tints: [0, 1, 0, 0], boots: [0x23262b, 0xd8d8d4], vest: 'inflatable', vestCol: 0x23262b, shades: true, glove: true },
+  k4: { shape: M('asian', 'male', { muscle: 0.35, tall: 0, mix: ['caucasian', 0.2] }), skin: 'young_asian_male/young_lightskinned_male_diffuse3', tone: 0xf2eae4, eyes: 'brown', hair: ['short01', 0x1a1614, 0.5], kit: 'fleece', cols: [0x22304a, 0x161f30, 0x8f959b, 0x34383e], tints: [0, 0, 0, 0], boots: [0x23262b, 0xd8d8d4], vest: 'inflatable', vestCol: 0x1f3f7a, cap: { col: 0xd8d8d8, tint: 1 }, glove: true },
 };
 
 const bary = (p: Part, tri: number, u: number, v: number): Float32Array => { const o = new Float32Array(NB), t = [p.tri[tri * 6], p.tri[tri * 6 + 2], p.tri[tri * 6 + 4]], k = [1 - u - v, u, v]; for (let i = 0; i < 3; i++) for (let q = 0; q < NB; q++) o[q] += p.w[t[i] * NB + q] * k[i]; return o; };
@@ -71,10 +74,13 @@ function build(L: Look) {
   const b = new Body(`${assets}/mh`); b.morph(L.shape); b.grip(0.92);
   const J = b.pivots(), parts: Part[] = [], n0 = 13380, col0: V3[] = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]];
   const W = (i: number, ...n: string[]) => n.reduce((s, k) => s + b.w[i * NB + BONES.indexOf(k)], 0);
-  const wet = L.kit === 'wetsuit';
+  const wet = L.kit === 'steamer' || L.kit === 'longjohn', armW = (w: ArrayLike<number>, i: number) => { let q = 0; for (const s of ['L', 'R']) for (const k of ['arm', 'fore', 'twist', 'hand']) q += w[i * NB + BONES.indexOf(k + s)]; return q; };
+  /** 0 at the shoulder, 0.5 at the elbow, 1 at the wrist. */
+  const along = (p: V3) => { const s = p[0] > 0 ? 'L' : 'R', q = (a: V3, b: V3) => dot(sub(p, a), sub(b, a)) / dot(sub(b, a), sub(b, a)), u = q(J['arm' + s], J['fore' + s]); return u < 1 ? Math.max(0, u) * 0.5 : 0.5 + 0.5 * Math.min(1.2, Math.max(0, q(J['fore' + s], J['hand' + s]))); };
+  const at = (p: Part, i: number): V3 => [p.v[i * 3], p.v[i * 3 + 1], p.v[i * 3 + 2]];
 
   // --- body
-  const hide = new Set<number>(), body: Part = { name: 'body', kind: 0, v: b.v.slice(0, n0 * 3), w: b.w.slice(0, n0 * NB), uv: b.base.vt, tri: Array.from(b.base.tri), a: new Float32Array(n0 * 4), albedo: `${SYS}/skins/${L.skin}.png`, col: [hex(L.tone), hex(0x16181c), hex(0x3a3f47), hex(L.glove ?? 0x8a1f1f)], tint: [0, 0, 0, 0], density: 1.15 };
+  const hide = new Set<number>(), body: Part = { name: 'body', kind: 0, v: b.v.slice(0, n0 * 3), w: b.w.slice(0, n0 * NB), uv: b.base.vt, tri: Array.from(b.base.tri), a: new Float32Array(n0 * 4), albedo: `${SYS}/skins/${L.skin}.png`, col: [hex(L.tone), ...(wet ? L.cols.map(hex) : col0.slice(1))], tint: wet ? [0, ...L.tints] : [0, 0, 0, 0], q: [L.kit === 'longjohn' ? 1 : 0, J.shinL[1], J.hips[1], 0], density: 1.15 };
   const cover = new Float32Array(n0);
   for (let i = 0; i < n0; i++) {
     const y = b.v[i * 3 + 1], hd = W(i, 'head'), hn = W(i, 'handL', 'handR'), s = b.v[i * 3] > 0 ? 'L' : 'R';
@@ -82,7 +88,7 @@ function build(L: Look) {
     cover[i] = wet ? sm(cut + 0.012, cut - 0.004, y) : 0;
     // Half-finger gloves: covered to the second knuckle.
     const kn = J['knuckle' + s], wr = J['hand' + s], ax = norm(sub(kn, wr)), al = dot(sub([b.v[i * 3], y, b.v[i * 3 + 2]], wr), ax) / Math.hypot(...sub(kn, wr));
-    body.a![i * 4] = wet ? 1 : 0; body.a![i * 4 + 1] = wet || L.glove ? sm(0.3, 0.55, hn) * sm(1.32, 1.22, al) : 0; body.a![i * 4 + 2] = hd;
+    body.a![i * 4] = wet ? 1 + Math.min(1, armW(b.w, i)) : 0; body.a![i * 4 + 1] = wet || L.glove ? sm(0.3, 0.55, hn) * sm(1.32, 1.22, al) : 0; body.a![i * 4 + 2] = hd;
     let c = 0; for (const k of ['fore', 'shin', 'arm', 'thigh']) { const d = Math.hypot(...sub([b.v[i * 3], y, b.v[i * 3 + 2]], J[k + s])); c = Math.max(c, sm(0.15, 0.05, d)); } body.a![i * 4 + 3] = c;
   }
   const bt = vtri(body), N = neighbours(n0, bt);
@@ -94,26 +100,80 @@ function build(L: Look) {
   parts.push(body);
 
   // --- clothes and shoes
-  const garment = (dir: string, name: string, o: Partial<Part>, cls?: (f: ReturnType<typeof fit>, isl: number[]) => number): Part => {
+  const garment = (dir: string, name: string, o: Partial<Part>, keep?: (lo: V3, hi: V3, n: number) => boolean): Part => {
     const f = name ? fit(b, `${SYS}/${dir}/${name}`, name) : fit(b, `${SYS}/${dir}`, dir.split('/')[1]); f.hide.forEach((i) => hide.add(i));
     const p: Part = { name, kind: 1, v: f.v, w: f.w, uv: f.obj.vt, tri: Array.from(f.obj.tri), col: col0, tint: [0, 0, 0, 0], density: 1, albedo: `${SYS}/${dir}/${name}/${name}_diffuse.png`, ...o };
-    if (cls) { p.cls = new Uint8Array(p.tri.length / 6); for (const isl of islands(p)) { const k = cls(f, isl); for (const t of isl) p.cls[t] = k; } }
+    if (keep) { const t: number[] = []; for (const isl of islands(p)) { const lo: V3 = [9, 9, 9], hi: V3 = [-9, -9, -9]; for (const q of isl) for (let k = 0; k < 3; k++) at(p, p.tri[q * 6 + k * 2]).forEach((x, a) => { lo[a] = Math.min(lo[a], x); hi[a] = Math.max(hi[a], x); }); if (keep(lo, hi, isl.length)) for (const q of isl) t.push(...p.tri.slice(q * 6, q * 6 + 6)); } p.tri = t; }
     parts.push(p); return p;
   };
+  /** Open edges, each as an ordered ring of vertices. */
+  const loops = (p: Part) => {
+    const next = new Map<number, number>(), e = new Set<string>(), t = vtri(p); for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) e.add(`${t[i + k]},${t[i + ((k + 1) % 3)]}`);
+    for (const x of e) { const [a, c] = x.split(',').map(Number); if (!e.has(`${c},${a}`)) next.set(a, c); }
+    const out: number[][] = []; while (next.size) { const l: number[] = []; let i = next.keys().next().value as number; while (next.has(i)) { l.push(i); const n = next.get(i)!; next.delete(i); i = n; } out.push(l); } return out.filter((l) => l.length > 9);
+  };
+  const mid = (p: Part, l: number[]) => l.reduce<V3>((m, i) => add(m, at(p, i), 1 / l.length), [0, 0, 0]);
+  /** Turn an open edge inwards, so cloth has thickness and nobody looks through it. */
+  const hem = (p: Part, l: number[], inn: number, dir: V3, deep: number) => {
+    const c = mid(p, l), n = l.length; let arc = 0;
+    const g = sheet('hem', p.kind, 4, n + 1, (r, k) => { const i = l[k % n], q = at(p, i), d = norm(sub(c, q)), f = [0, 0.35, 1, 1][r]; if (r === 0 && k) arc += Math.hypot(...sub(q, at(p, l[k - 1]))); return { p: add(add(q, d, inn * f), dir, [0, -0.002, 0, deep][r]), w: p.w.slice(i * NB, i * NB + NB), uv: [r ? k * 0.012 : arc, r * 0.008], a: p.a ? [...p.a.slice(i * 4, i * 4 + 4)] : [0, 0, 0, 0] }; }, { col: p.col, tint: p.tint, p: p.p, q: p.q, density: 0.6 });
+    for (let r = 1; r < 4; r++) for (let k = 0; k <= n; k++) g.uv[(r * (n + 1) + k) * 2] = g.uv[k * 2];
+    // The strip continues the cloth, so it winds against the edge it starts from.
+    parts.push(flip(g));
+  };
+  /** Push cloth out to lie over what is beneath it. */
+  const over = (p: Part, under: Target, gap: number, from: (q: V3) => V3 | null, reach = 0.35) => { for (const i of new Set(vtri(p))) { const q = at(p, i), o = from(q); if (!o) continue; const d = norm(sub(q, o)), h = under.hit(o, d, true, reach); if (h && h.t + gap > Math.hypot(...sub(q, o))) p.v.set(add(o, d, h.t + gap), i * 3); } };
+  const puff = (p: Part, k: (q: V3, i: number) => number, it = 0) => { const t = vtri(p), n = p.v.length / 3; if (it) { const open = new Set(loops(p).flat()); smooth(p.v, neighbours(n, t), Float32Array.from({ length: n }, (_, i) => (open.has(i) ? 0 : 1)), it); } const N = normals(p.v, t); for (const i of new Set(t)) { const g = k(at(p, i), i); for (let a = 0; a < 3; a++) p.v[i * 3 + a] += N[i * 3 + a] * g; } };
+  const noArms = (p: Part, t: number) => armW(p.w, p.tri[t * 6]) + armW(p.w, p.tri[t * 6 + 2]) + armW(p.w, p.tri[t * 6 + 4]) < 1.2;
+  let collar: (() => void) | null = null;
   if (!wet) {
-    const waist = lerp(J.hips[1], J.spine[1], 0.45);
-    const c = L.cols!.map(hex) as V3[];
-    garment('clothes', L.kit, { col: [...c, [1, 1, 1]], tint: [...L.tints!, 0], clamp: L.clamp, p: [0, 0, 0, 0.9], normal: `${SYS}/clothes/${L.kit}/${L.kit}_normal.png` }, (f, isl) => {
-      let top = -1e9, x = 0, lo = 1e9, hz = 0; for (const t of isl) for (let k = 0; k < 3; k++) { const i = f.obj.tri[t * 6 + k * 2] * 3; top = Math.max(top, f.v[i + 1]); lo = Math.min(lo, f.v[i + 1]); x += Math.abs(f.v[i]) / isl.length / 3; hz += f.v[i + 2] / isl.length / 3; }
-      if (L.kit === 'male_casualsuit05' && lo > waist - 0.02 && x < 0.09 && hz > J.spine[2] + 0.05) return 2; // shirt under the jacket
-      if (L.kit === 'male_casualsuit01' && top < 0.2) return 2;
-      return lo < 0.45 || (top < waist - 0.06 && L.kit !== 'male_casualsuit05') ? 1 : 0;
-    });
+    const C = L.cols.map(hex), jacket = L.kit === 'jacket', axis = (y: number): V3 => [0, y, J.chest[2] + 0.02], T = 'male_casualsuit02', B = 'male_worksuit01';
+    const top = garment('clothes', T, { kind: 9, col: [C[0], C[1], ...col0.slice(2)], tint: [L.tints[0], L.tints[1], 0, 0], normal: `${SYS}/clothes/${T}/${T}_normal.png`, p: [J.armL[1] - 0.035, 0, 0, jacket ? 0.7 : 0.45], density: 1.05 }, (lo) => lo[1] > J.hips[1] * 0.8);
+    const wrist = (q: V3) => sm(0.8, 0.97, along(q)), base = Math.min(...[...new Set(vtri(top))].map((i) => at(top, i)[1]));
+    // A waterproof is cut loose and longer than a fleece.
+    puff(top, (q, i) => (jacket ? 0.009 : 0.001) * (1 - 0.6 * wrist(q) * Math.min(1, armW(top.w, i))), jacket ? 3 : 0);
+    if (jacket) for (const i of new Set(vtri(top))) { const y = top.v[i * 3 + 1]; if (armW(top.w, i) < 0.3) top.v[i * 3 + 1] -= 0.045 * sm(base + 0.16, base, y); }
+    const hemY = jacket ? base - 0.045 : base; top.q = [jacket ? 0 : 1, hemY, J.armL[1], 0];
+    top.a = new Float32Array((top.v.length / 3) * 4); for (let i = 0; i < top.v.length / 3; i++) { top.a[i * 4] = Math.min(1, armW(top.w, i)); top.a[i * 4 + 1] = along(at(top, i)); }
+    const openTop = loops(top).map((l) => ({ l, get c() { return mid(top, l); } }));
+    const legs = garment('clothes', B, { kind: 10, col: [C[2], C[3], hex(0x15171a), [1, 1, 1]], tint: [L.tints[2], L.tints[3], 0, 0], normal: `${SYS}/clothes/${B}/${B}_normal.png`, p: [J.shinL[1], J.hips[1], J.hips[2] - 0.03, 0.55], q: [J.shinL[2] + 0.012, 0, 0, 0], density: 0.95 }, (lo, _hi, n) => lo[1] < 0.2 || (!jacket && lo[1] > J.chest[1] + 0.1 && n < 700));
+    legs.cls = Uint8Array.from({ length: legs.tri.length / 6 }, () => 0);
+    if (jacket) {
+      const t: number[] = []; for (let i = 0; i < legs.tri.length; i += 6) if ([0, 2, 4].every((k) => legs.v[legs.tri[i + k] * 3 + 1] < hemY + 0.09)) t.push(...legs.tri.slice(i, i + 6)); legs.tri = t; legs.cls = undefined;
+      over(top, new Target([legs], () => true), 0.012, (q) => (q[1] < hemY + 0.11 ? axis(q[1]) : null));
+    } else {
+      const u = new Target([top], noArms); over(legs, u, 0.005, (q) => (q[1] < base - 0.03 ? null : q[1] < J.armL[1] - 0.09 ? axis(q[1]) : [q[0], J.armL[1] - 0.1, J.chest[2]]));
+      for (const isl of islands(legs)) if (Math.min(...isl.map((q) => legs.v[legs.tri[q * 6] * 3 + 1])) > J.chest[1] + 0.05) for (const q of isl) legs.cls![q] = 1;
+      // What the bib covers is never seen.
+      const bib = new Target([legs], () => true), t: number[] = []; for (let i = 0; i < top.tri.length; i += 6) { const q = [0, 2, 4].map((k) => at(top, top.tri[i + k])); if (q.some((r) => r[1] < base + 0.07)) continue; if (!(noArms(top, i / 6) && q.every((r) => r[1] < J.armL[1] - 0.14 && bib.hit(r, norm([r[0], 0, r[2] - J.chest[2] - 0.02]), false, 0.05)))) t.push(...top.tri.slice(i, i + 6)); } top.tri = t;
+    }
+    for (const { l, c } of openTop) if (Math.abs(c[0]) > 0.3) hem(top, l, 0.012, norm(sub(J[c[0] > 0 ? 'foreL' : 'foreR'], c)), 0.03); else if (jacket && c[1] < 1.1) hem(top, l, 0.014, [0, 1, 0], 0.03);
+    for (const l of loops(legs)) if (mid(legs, l)[1] < 0.2) hem(legs, l, 0.012, [0, 1, 0], 0.03);
+    // Stand-up collar, grown from the neckline.
+    const ring = openTop.filter((q) => Math.abs(q.c[0]) < 0.05).sort((x, y) => y.c[1] - x.c[1])[0];
+    collar = () => {
+      const c = ring.c, up = norm(sub(J.head, J.neck)), nT = 49, rows = jacket ? [[-0.012, 0], [0.012, 0], [0.4, 0], [0.8, 0], [0.97, 0.001], [1, 0.005], [0.95, 0.009], [0.5, 0.009], [0.05, 0.009]] : [[-0.01, 0], [0.02, 0], [0.5, 0], [0.94, 0.0005], [1, 0.0025], [0.94, 0.005], [0.4, 0.005]];
+      const pts = ring.l.map((i) => { const q = sub(at(top, i), c); return { th: Math.atan2(q[0], q[2]), q, i }; }).sort((x, y) => x.th - y.th), neck = new Target([body], (p, t) => armW(p.w, p.tri[t * 6]) < 0.2);
+      const pick = (th: number) => { let k = pts.findIndex((x) => x.th > th); if (k < 0) k = 0; const y = pts[k], x = pts[(k + pts.length - 1) % pts.length], span = (y.th - x.th + Math.PI * 4) % (Math.PI * 2) || 1, f = ((th - x.th + Math.PI * 4) % (Math.PI * 2)) / span; return { q: add(x.q, sub(y.q, x.q), f), i: f < 0.5 ? x.i : y.i }; };
+      const g = sheet('collar', 9, rows.length, nT, (r, k) => {
+        const th = -Math.PI + (k / (nT - 1)) * Math.PI * 2, s = pick(Math.min(th, Math.PI - 1e-6)), [v, inn] = rows[r], front = sm(0.5, 0, Math.abs(th)), H = lerp(jacket ? 0.078 : 0.05, jacket ? 0.05 : 0.03, sm(-1, 1, Math.cos(th))) - 0.012 * front;
+        const e = add(c, s.q), rad = norm([s.q[0], 0, s.q[2]]), o = add(add(c, up, H * 0.8), [0, 0, 1], -0.004), hit = neck.hit(o, rad, true, 0.14), topP = add(add(o, rad, (hit?.t ?? 0.06) + (jacket ? 0.016 : 0.009)), up, H * 0.2);
+        const q = v < 0 ? add(add(e, up, v), rad, 0.002) : add(add(e, sub(topP, e), v), rad, 0.004 + 0.006 * Math.sin(Math.PI * Math.min(1, v)) - inn), w = new Float32Array(NB), sk = top.w.subarray(s.i * NB, s.i * NB + NB), kN = 0.55 * Math.max(0, v); for (let a = 0; a < NB; a++) w[a] = sk[a] * (1 - kN); w[BONES.indexOf('neck')] += kN;
+        return { p: q, w, uv: [th * 0.075, r * 0.014], a: [0, 0, inn > 0.003 ? 2 : 1, v] };
+      }, { col: [jacket ? C[1] : C[0], C[1], hex(0x2a2d32), [1, 1, 1]], tint: [jacket ? L.tints[1] : L.tints[0], 0, 0, 0], p: [9, 0, 0, 0], q: top.q, density: 1.1 });
+      parts.push(outward(g, (q) => add(c, up, dot(sub(q, c), up))));
+    };
   }
-  if (L.shoes[0]) garment('clothes', L.shoes[0], { kind: 2, col: [hex(L.shoes[1]), [1, 1, 1], [1, 1, 1], [1, 1, 1]], p: [L.shoes[2], L.shoes[3], wet ? 0.05 : 1, 0], density: 0.85 });
-
-  // Socks stay inside the trousers.
-  if (!wet && L.shoes[0]) { const p = parts.at(-1)!, t: number[] = []; for (let i = 0; i < p.tri.length; i += 6) if ([0, 2, 4].some((k) => p.v[p.tri[i + k] * 3 + 1] < J.footL[1] + 0.012)) t.push(...p.tri.slice(i, i + 6)); p.tri = t; }
+  {
+    const boot = garment('clothes', 'shoes05', { kind: 2, col: [hex(L.boots[0]), hex(L.boots[1]), hex(0x4a4f56), [1, 1, 1]], p: [wet ? 1 : 0, J.footL[1], 0, 0], density: 0.85 }, (_lo, _hi, n) => n > 20);
+    boot.a = new Float32Array((boot.v.length / 3) * 4); for (const isl of islands(boot)) if (isl.length === 252) for (const q of isl) for (const k of [0, 2, 4]) boot.a[boot.tri[q * 6 + k] * 4] = 1; // the shaft
+    if (wet) {
+      // Neoprene boots pull on over the suit.
+      const suit = new Target([body], (p, t) => p.v[p.tri[t * 6] * 3 + 1] < 0.4), ax = (q: V3): V3 => { const s = q[0] > 0 ? 'L' : 'R', k = (q[1] - J['foot' + s][1]) / (J['shin' + s][1] - J['foot' + s][1]), o = add(J['foot' + s], sub(J['shin' + s], J['foot' + s]), k); return [o[0], q[1], o[2]]; };
+      over(boot, suit, 0.0045, (q) => (q[1] > J.footL[1] + 0.05 ? ax(q) : null), 0.09); puff(boot, () => 0.0005, 2);
+      for (const l of loops(boot)) if (mid(boot, l)[1] > 0.15) hem(boot, l, 0.007, [0, -1, 0], 0.02);
+    } else { const t: number[] = []; for (let i = 0; i < boot.tri.length; i += 6) if ([0, 2, 4].some((k) => boot.v[boot.tri[i + k] * 3 + 1] < J.footL[1] + 0.045)) t.push(...boot.tri.slice(i, i + 6)); boot.tri = t; puff(boot, () => 0.0005, 2); }
+  }
 
   // --- things worn on top, wrapped by casting rays at the clothes
   const torso = new Target(parts, (p, t) => { let s = 0; for (const k of [0, 2, 4]) { const i = p.tri[t * 6 + k]; for (const q of ['armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'twistL', 'twistR', 'head', 'shinL', 'shinR']) s += p.w[i * NB + BONES.indexOf(q)]; } return s < 1.1; });
@@ -160,6 +220,8 @@ function build(L: Look) {
     ribbon('belt', Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * Math.PI * 2; return { o: [0, wy + 0.02, cz(wy)] as V3, d: [Math.sin(a), 0, Math.cos(a)] as V3 }; }), () => 0.042, () => 0.005, true, { density: 0.7 }, true);
     ribbon('back', [{ o: [0, wy + 0.02, cz(wy)], d: [0, 0, -1] }, { o: [0, lerp(wy, shY, 0.5), c1], d: [0, 0, -1] }, { o: [0, shY - 0.05, c1], d: [0, 0.3, -1] }], () => 0.04, () => 0.004, true, { density: 0.7 });
   }
+
+  collar?.();
 
   // --- head
   const skull = new Target([body], (p, t) => p.w[p.tri[t * 6] * NB + BONES.indexOf('head')] > 0.5);
@@ -248,7 +310,7 @@ for (const [name, L] of Object.entries(LOOKS)) {
   } }
 
   files.clear();
-  const spec = parts.map((p, i) => { files.set(`/part${i}`, Buffer.from(new Float32Array(raster[i]).buffer)); return { kind: p.kind, data: `/part${i}`, albedo: p.kind === 8 ? `${SYS}/eyes/materials/${L.eyes}_eye.png` : p.albedo, normal: p.normal, col: p.col, tint: p.tint, clamp: p.clamp ?? [0, 4], p: p.p ?? [0, 0, 0, 1] }; });
+  const spec = parts.map((p, i) => { files.set(`/part${i}`, Buffer.from(new Float32Array(raster[i]).buffer)); return { kind: p.kind, data: `/part${i}`, albedo: p.kind === 8 ? `${SYS}/eyes/materials/${L.eyes}_eye.png` : p.albedo, normal: p.normal, col: p.col, tint: p.tint, clamp: p.clamp ?? [0, 4], p: p.p ?? [0, 0, 0, 1], q: p.q ?? [0, 0, 0, 0] }; });
   const img = await page.evaluate(([s, q]) => (window as any).bake(s, q, [0.9, 0.88, 0.82]), [S, spec] as const);
   let bytes = 0; for (const [k, v] of Object.entries(img as Record<string, string>)) { const b = Buffer.from(v, 'base64'); bytes += b.length; writeFileSync(`${OUT}${name}-${k}.webp`, b); }
 
