@@ -45,7 +45,7 @@ class Grower {
 }
 
 /** `half`: half the picture width relative to the height. */
-interface Species { cell: [number, number]; bark: number; half: number; variants: number; grow: (g: Grower, v: number, seed: number) => void }
+interface Species { cell: [number, number]; bark: number; half: number; variants: number; /** Correction of the photographed leaf colour. */ hue?: [number, number, number]; grow: (g: Grower, v: number, seed: number) => void }
 const conifer = (mid: number, flat: number, wide: number) => (p: THREE.Vector3): [THREE.Vector3, number] => [V(p.x, (p.y - mid) * flat + 0.12, p.z).normalize(), 0.42 + 0.58 * Math.min(1, Math.hypot(p.x, p.z) / wide) * (0.75 + 0.25 * smooth(0.2, 0.9, p.y))]; // inner foliage sees less sky
 const SPECIES = {
   // Scots pine: bare orange stem, open crown in tiers, flattened by the wind.
@@ -54,7 +54,7 @@ const SPECIES = {
     for (let i = 0; i < 17; i++) { const t = 0.42 + 0.56 * (i / 16), a = i * 2.4 + r() * 0.8, len = (0.27 - 0.17 * smooth(0.6, 1, t)) * (0.7 + r() * 0.5) * (t < 0.55 ? 0.8 : 1), o = at(t), d = V(Math.cos(a), 0.18 + 0.5 * t * r(), Math.sin(a)).normalize(), e = o.clone().addScaledVector(d, len); g.s.wood.push(tube(o, e, 0.0045, 0.002, 4)); for (let k = 0; k < 4; k++) g.card(o.clone().lerp(e, 0.35 + 0.2 * k), V(d.x + (r() - 0.5) * 1.3, 0.25 + r() * 0.55, d.z + (r() - 0.5) * 1.3), 0.15 + r() * 0.06, r() * 3.1, 1, lit); }
     for (let k = 0; k < 4; k++) g.card(at(0.93), V(r() - 0.5, 0.9, r() - 0.5), 0.15, r() * 3, 1, lit);
   } },
-  spruce: { cell: [1, 0], bark: 0x54463b, half: 0.5, variants: 2, grow(g) {
+  spruce: { cell: [1, 0], bark: 0x54463b, half: 0.5, variants: 2, hue: [0.95, 1.3, 1.2], grow(g) {
     const { r } = g, lit = conifer(0.3, 0.35, 0.2); g.trunk([V(0, 0, 0), V(0, 0.98, 0)], 0.016, 0.003);
     for (let i = 0; i < 74; i++) { const t = 0.05 + 0.93 * (i / 73), a = i * 2.39996 + r() * 0.5, len = (0.235 * Math.pow(1 - t, 0.8) + 0.035) * (0.78 + r() * 0.4), droop = 0.45 * (1 - t) - 0.35 * t; g.card(V(Math.cos(a) * 0.006, t, Math.sin(a) * 0.006), V(Math.cos(a), -droop, Math.sin(a)), len, (r() - 0.5) * 0.9, 0.85, lit); }
     for (let k = 0; k < 3; k++) g.card(V(0, 0.9, 0), V(0, 1, 0.01), 0.11, k * 1.05, 0.5, lit);
@@ -186,7 +186,7 @@ export class Flora {
         .replace('void main() {', 'vec3 directLightColorSum() {\n#if NUM_DIR_LIGHTS > 0\nreturn directionalLights[0].color;\n#else\nreturn vec3(0.0);\n#endif\n}\nvoid main() {');
     };
     hazed(leaf, this.atm);
-    const kinds = Object.keys(SPECIES) as Kind[], shapes = singles.map(({ kind, v }) => { const s = spec(kind), k = kinds.indexOf(kind), seed = 11 + k * 7 + v * 3, g = new Grower(seed, s.cell, rows); s.grow(g, v, seed); return g.done(); });
+    const kinds = Object.keys(SPECIES) as Kind[], shapes = singles.map(({ kind, v }) => { const s = spec(kind), k = kinds.indexOf(kind), seed = 11 + k * 7 + v * 3, g = new Grower(seed, s.cell, rows); s.grow(g, v, seed); if (s.hue) g.s.C.forEach((c, q) => { g.s.C[q] = c * s.hue![q % 3]; }); return g.done(); });
     singles.forEach(({ kind }, i) => {
       const g = shapes[i], c = spec(kind).bark; let bark = barks.get(c); if (!bark) barks.set(c, bark = barkMaterial(c, this.atm));
       const mk = (q: THREE.BufferGeometry, m: THREE.Material) => { const I = new THREE.InstancedMesh(q, m, max); I.count = 0; I.visible = false; I.frustumCulled = false; I.castShadow = I.receiveShadow = false; this.root.add(I); this.trash.push(I); return I; };
@@ -219,7 +219,7 @@ export class Flora {
         vA = vec3(uv, aB.z); vB = vec4(atan(fw.x, fw.y) - aB.y, aB.y, aB.w, grove ? 4.0 : 8.0); vG = vec3(aC.x, 1.0, aC.y);`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
       s.fragmentShader = 'uniform sampler2D uCol, uNor; varying vec3 vA; varying vec4 vB; varying vec3 vG; vec3 iN;\n' + s.fragmentShader.replace('#include <map_fragment>', `
         float vw = mod(floor(vB.x / 6.2831853 * vB.w + 0.5), vB.w); vec2 iu = vec2((vw + clamp(vA.x, 0.02, 0.98)) / vB.w, (vA.z + clamp(vA.y, 0.004, 0.99)) / ${types.length}.0);
-        vec4 ic = texture2D(uCol, iu); float raw = max(ic.a, 0.04); ic.rgb /= raw; vec2 fx = fwidth(vA.xy * vec2(${W}.0 / vB.w, ${PX * 2}.0)); ic.a *= 1.0 + 0.35 * max(0.0, log2(max(fx.x, fx.y))); diffuseColor.rgb = min(ic.rgb * ic.rgb, 1.0) * vB.z; diffuseColor.a = ic.a;
+        vec4 ic = texture2D(uCol, iu); float raw = max(ic.a, 0.04); ic.rgb /= raw; vec2 fx = fwidth(vA.xy * vec2(${W}.0 / vB.w, ${PX * 2}.0)); ic.a *= 1.0 + 0.35 * max(0.0, log2(max(fx.x, fx.y))); diffuseColor.rgb = min(ic.rgb * ic.rgb, 1.0) * vB.z; diffuseColor.a = ic.a * step(vA.y, 1.0 - 1.3 * fwidth(vA.y)); // no bleeding from the row above
         ${vary ? 'diffuseColor.rgb *= mix(vec3(0.9, 1.0, 0.92), vec3(1.14, 1.02, 0.8), fract(vB.y * 7.3));' : ''}
         vec3 q = texture2D(uNor, iu).xyz / raw * 2.0 - 1.0; float cr = cos(vB.y), sr = sin(vB.y); iN = normalize(vec3(cr * q.x + sr * q.z, q.y, -sr * q.x + cr * q.z)); iN = normalize(iN + vec3(vG.x, 0.0, vG.z) * 1.3);`)
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(iN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.25;');
