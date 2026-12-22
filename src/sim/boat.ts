@@ -653,7 +653,8 @@ export class BoatSim {
     const r = s.rudder;
     let helm = clamp(c.steer, -1, 1) * r.max * DEG, quick = r.rate * DEG * dt;
     if (s.flight) {
-      const gear = Math.min(1, (s.flight.grip / Math.max(1, this.stw)) ** 2);
+      // A rudder half out of the water needs a bigger angle for the same bite.
+      const gear = Math.min(1, ((s.flight.grip / Math.max(1, this.stw)) ** 2) * (s.flight.arm ? 1 : 1 + 2 * this.foiling * smooth(0.35, 0, this.depth[2])));
       helm *= gear; quick *= Math.max(0.15, gear);
       if (!s.flight.arm) {
         // A foiling dinghy balances like a bicycle: it has to lean into a turn first, and steers into a fall.
