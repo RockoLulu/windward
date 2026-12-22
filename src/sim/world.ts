@@ -1,6 +1,6 @@
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 
-/** The archipelago. Fixed seed, so every player and every session shares the same charts. */
+/** Cruising grounds. Fixed seeds, so every player and every session shares the same charts. */
 export interface Island {
   name: string;
   x: number; z: number; r: number; h: number;
@@ -18,32 +18,9 @@ const I = (name: string, x: number, z: number, r: number, h: number, asp = 1, ro
   name, x, z, r, h, asp, rot, trees, seed: Math.abs(Math.round(x * 7 + z * 13)), kind: r < 90 ? 'skerry' : 'island',
 });
 
-/** Open water within ~1.3 km of the origin is kept clear for racing. */
-export const ISLANDS: Island[] = [
-  I('Hemön', -2050, 300, 520, 62, 1.5, 0.4),
-  I('Björkö', -1500, -2050, 430, 48, 1.3, -0.5),
-  I('Storholmen', 1750, -1650, 560, 95, 1.2, 0.9),
-  I('Ljungskär', 2450, 350, 330, 34, 1.8, 1.2, 0.5),
-  I('Kråkan', 1300, 1950, 380, 55, 1.4, -0.9),
-  I('Norrö', 250, -3050, 470, 70, 1.7, 0.1),
-  I('Svartö', -900, 2450, 500, 78, 1.3, 0.7),
-  I('Vindö', -3600, -1300, 600, 110, 1.4, -0.2),
-  I('Yttre Vindö', -3650, 2050, 360, 40, 1.6, 0.9, 0.4),
-  I('Fårholmen', 3500, -2900, 450, 58, 1.2, 0.3),
-  I('Långö', 3350, 2350, 520, 64, 2.1, -0.6),
-  I('Utö', 450, 4050, 420, 46, 1.8, 0.2, 0.6),
-  I('Gråskär', 1650, -350, 48, 7, 1.5, 0.3, 0),
-  I('Tärnan', -700, -1550, 42, 5, 1.2, 1.0, 0),
-  I('Måsen', 700, 1450, 50, 6, 1.6, 0.6, 0),
-  I('Alkobben', -1500, 1500, 60, 9, 1.3, 0.2, 0),
-  I('Fyrskär', 4350, -400, 75, 14, 1.2, 0.5, 0),
-  I('Svarta Högar', -200, -4250, 65, 11, 1.4, 1.1, 0),
-  I('Sista Skär', -4500, 350, 70, 12, 1.3, 0, 0),
-  I('Rödkobb', 2500, 3600, 55, 8, 1.1, 0, 0),
-];
-
 export const WORLD_HALF = 5120;
-const SEABED = -32;
+/** Depth where nothing else says otherwise. */
+let SEABED = -32;
 
 function islandHeight(i: Island, x: number, z: number): number {
   const dx = x - i.x, dz = z - i.z;
@@ -63,7 +40,7 @@ function islandHeight(i: Island, x: number, z: number): number {
 
 /** Terrain elevation in metres relative to mean sea level (negative = depth). */
 export function terrainHeight(x: number, z: number): number {
-  let h = SEABED;
+  let h = REGION.land ? Math.max(SEABED, REGION.land(x, z)) : SEABED;
   for (const i of ISLANDS) {
     const v = islandHeight(i, x, z);
     if (v > h) h = v;
@@ -81,35 +58,100 @@ function shorePoint(name: string, bearing: number, elev: number): { x: number; z
   return { x: i.x, z: i.z };
 }
 
-const H = (name: string, island: string, b: number): Harbour => ({ name, ...shorePoint(island, b, 0.4), dir: b });
-const L = (name: string, island: string, b: number, elev = 5): Lighthouse => ({ name, ...shorePoint(island, b, elev) });
+export type RegionId = 'sweden' | 'norway' | 'denmark' | 'caribbean' | 'mediterranean';
+export interface Region {
+  id: RegionId; name: string; blurb: string;
+  /** Usual depth of open water, metres, negative. */
+  seabed: number;
+  /** Open water within ~1.3 km of the origin is kept clear for racing, in every region. */
+  islands: Island[];
+  /** Land that is no ellipse: mainland, fjord walls, spits. Elevation in metres, negative = depth. */
+  land?: (x: number, z: number) => number;
+  /** Name, island, bearing from its middle; the first harbour is where newcomers start. */
+  harbours: [name: string, island: string, bearing: number][];
+  lights: [name: string, island: string, bearing: number, elev?: number][];
+}
+export const REGIONS: Record<RegionId, Region> = {
+  sweden: {
+    id: 'sweden', name: 'Swedish skärgård', blurb: 'Smooth granite, pines and red cottages.', seabed: -32,
+    islands: [
+      I('Hemön', -2050, 300, 520, 62, 1.5, 0.4),
+      I('Björkö', -1500, -2050, 430, 48, 1.3, -0.5),
+      I('Storholmen', 1750, -1650, 560, 95, 1.2, 0.9),
+      I('Ljungskär', 2450, 350, 330, 34, 1.8, 1.2, 0.5),
+      I('Kråkan', 1300, 1950, 380, 55, 1.4, -0.9),
+      I('Norrö', 250, -3050, 470, 70, 1.7, 0.1),
+      I('Svartö', -900, 2450, 500, 78, 1.3, 0.7),
+      I('Vindö', -3600, -1300, 600, 110, 1.4, -0.2),
+      I('Yttre Vindö', -3650, 2050, 360, 40, 1.6, 0.9, 0.4),
+      I('Fårholmen', 3500, -2900, 450, 58, 1.2, 0.3),
+      I('Långö', 3350, 2350, 520, 64, 2.1, -0.6),
+      I('Utö', 450, 4050, 420, 46, 1.8, 0.2, 0.6),
+      I('Gråskär', 1650, -350, 48, 7, 1.5, 0.3, 0),
+      I('Tärnan', -700, -1550, 42, 5, 1.2, 1.0, 0),
+      I('Måsen', 700, 1450, 50, 6, 1.6, 0.6, 0),
+      I('Alkobben', -1500, 1500, 60, 9, 1.3, 0.2, 0),
+      I('Fyrskär', 4350, -400, 75, 14, 1.2, 0.5, 0),
+      I('Svarta Högar', -200, -4250, 65, 11, 1.4, 1.1, 0),
+      I('Sista Skär', -4500, 350, 70, 12, 1.3, 0, 0),
+      I('Rödkobb', 2500, 3600, 55, 8, 1.1, 0, 0),
+    ],
+    harbours: [['Hemön Marina', 'Hemön', 1.45], ['Storholmen', 'Storholmen', 3.9], ['Svartö Brygga', 'Svartö', 0.5], ['Långö Hamn', 'Långö', 5.2], ['Vindö', 'Vindö', 1.7]],
+    lights: [['Fyrskär Light', 'Fyrskär', 1.2, 8], ['Svarta Högar Light', 'Svarta Högar', 0, 6], ['Sista Skär Light', 'Sista Skär', 4.7, 7], ['Rödkobb Light', 'Rödkobb', 2.4, 4.5], ['Gråskär Light', 'Gråskär', 1.0, 4]],
+  },
+  norway: {
+    id: 'norway', name: 'Norwegian fjords', blurb: 'Sheer walls, waterfalls and snow above deep, dark water.', seabed: -90,
+    islands: [I('Storøya', -2300, 200, 620, 420, 1.4, 0.3), I('Høgfjellet', 2300, -1500, 700, 620, 1.3, 0.8), I('Litleholmen', 1500, 1500, 60, 9, 1.4, 0.4, 0)],
+    harbours: [['Storøya', 'Storøya', 1.4], ['Høgfjord', 'Høgfjellet', 4]],
+    lights: [['Litleholmen Fyr', 'Litleholmen', 1, 4]],
+  },
+  denmark: {
+    id: 'denmark', name: 'Danish coast', blurb: 'Low green fields, dunes, chalk cliffs and thatched roofs.', seabed: -16,
+    islands: [I('Birkø', -2200, 200, 640, 14, 1.6, 0.4, 0.4), I('Lyngø', 2100, -1500, 560, 22, 1.8, 0.9, 0.3), I('Sandholm', 1500, 1500, 70, 3, 2, 0.4, 0)],
+    harbours: [['Birkø Havn', 'Birkø', 1.4], ['Lyngø', 'Lyngø', 4]],
+    lights: [['Sandholm Fyr', 'Sandholm', 1, 1.5]],
+  },
+  caribbean: {
+    id: 'caribbean', name: 'Caribbean', blurb: 'Palms, white sand and turquoise water over coral.', seabed: -26,
+    islands: [I('Saint Elmo', -2200, 200, 620, 190, 1.4, 0.4), I('Frigate Island', 2200, -1500, 480, 90, 1.5, 0.9), I('Sandy Cay', 1500, 1500, 60, 2.5, 1.5, 0.4, 0.3)],
+    harbours: [['Elmo Town', 'Saint Elmo', 1.4], ['Frigate Bay', 'Frigate Island', 4]],
+    lights: [['Sandy Cay Light', 'Sandy Cay', 1, 1.5]],
+  },
+  mediterranean: {
+    id: 'mediterranean', name: 'Mediterranean', blurb: 'White villages, olive terraces and pale cliffs in deep blue.', seabed: -60,
+    islands: [I('Aspros', -2200, 200, 640, 230, 1.5, 0.4, 0.4), I('Kalamos', 2200, -1500, 560, 310, 1.4, 0.9, 0.5), I('Glaros', 1500, 1500, 70, 16, 1.4, 0.4, 0)],
+    harbours: [['Aspros', 'Aspros', 1.4], ['Kalamos', 'Kalamos', 4]],
+    lights: [['Glaros Light', 'Glaros', 1, 6]],
+  },
+};
+export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 
-export const HARBOURS: Harbour[] = [
-  H('Hemön Marina', 'Hemön', 1.45),
-  H('Storholmen', 'Storholmen', 3.9),
-  H('Svartö Brygga', 'Svartö', 0.5),
-  H('Långö Hamn', 'Långö', 5.2),
-  H('Vindö', 'Vindö', 1.7),
-];
-export const LIGHTHOUSES: Lighthouse[] = [
-  L('Fyrskär Light', 'Fyrskär', 1.2, 8),
-  L('Svarta Högar Light', 'Svarta Högar', 0, 6),
-  L('Sista Skär Light', 'Sista Skär', 4.7, 7),
-  L('Rödkobb Light', 'Rödkobb', 2.4, 4.5),
-  L('Gråskär Light', 'Gråskär', 1.0, 4),
-];
+/** The region being sailed. These bindings change with `setRegion`; do not keep copies across a session. */
+export let REGION: Region = REGIONS.sweden;
+export let ISLANDS: Island[] = [], HARBOURS: Harbour[] = [], LIGHTHOUSES: Lighthouse[] = [], TREASURES: Treasure[] = [];
 
-export const TREASURES: Treasure[] = (() => {
-  const rnd = mulberry(4711);
-  const out: Treasure[] = [];
+const built = new Map<RegionId, [Harbour[], Lighthouse[], Treasure[]]>();
+export function setRegion(id: RegionId) {
+  REGION = REGIONS[id] ?? REGIONS.sweden; SEABED = REGION.seabed; ISLANDS = REGION.islands;
+  let b = built.get(REGION.id);
+  if (!b) {
+    b = [REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id))];
+    built.set(REGION.id, b);
+  }
+  [HARBOURS, LIGHTHOUSES, TREASURES] = b;
+}
+/** Drifting barrels; ids are unique across regions because the profile remembers them. */
+function scatter(region: number): Treasure[] {
+  const rnd = mulberry(4711 + region), out: Treasure[] = [];
   while (out.length < 24) {
     const x = (rnd() * 2 - 1) * 4600, z = (rnd() * 2 - 1) * 4600;
     const h = terrainHeight(x, z);
     if (h > -5 || Math.hypot(x, z) < 500) continue;
-    out.push({ id: out.length, x, z, value: 100 + Math.round((Math.hypot(x, z) / 4600) * 8) * 25 });
+    out.push({ id: region * 100 + out.length, x, z, value: 100 + Math.round((Math.hypot(x, z) / 4600) * 8) * 25 });
   }
   return out;
-})();
+}
+setRegion('sweden');
 
 /**
  * Coarse depth + wave-shelter map. The same arrays feed the physics and (as a texture)
@@ -117,6 +159,7 @@ export const TREASURES: Treasure[] = (() => {
  */
 export class DepthMap {
   static readonly N = 512;
+  readonly region = REGION.id;
   readonly texel = (WORLD_HALF * 2) / DepthMap.N;
   readonly depth = new Float32Array(DepthMap.N * DepthMap.N);
   readonly shelter = new Float32Array(DepthMap.N * DepthMap.N);

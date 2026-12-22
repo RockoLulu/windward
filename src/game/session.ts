@@ -5,7 +5,7 @@ import { DEG, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
 import { Env, type EnvConfig } from '../sim/weather.ts';
-import { DepthMap, HARBOURS, LIGHTHOUSES, TREASURES, terrainHeight } from '../sim/world.ts';
+import { DepthMap, HARBOURS, LIGHTHOUSES, TREASURES, setRegion, terrainHeight } from '../sim/world.ts';
 import type { BoatState, Member, Room, StartInfo } from '../net/room.ts';
 import type { View } from '../render/view.ts';
 import type { Livery } from '../render/boatParts.ts';
@@ -14,7 +14,7 @@ import type { Profile } from './profile.ts';
 
 const DT = 1 / 120;
 let mapWind = 200 * DEG;
-const map = new DepthMap(mapWind);
+let map = new DepthMap(mapWind);
 export type Toast = (text: string, kind?: 'info' | 'good' | 'bad') => void;
 
 export interface SessionConfig {
@@ -78,7 +78,9 @@ export class Session {
 
   constructor(cfg: SessionConfig, view: View, sound: Sound, profile: Profile, toast: Toast) {
     this.cfg = cfg; this.view = view; this.sound = sound; this.profile = profile; this.toast = toast;
-    if (mapWind !== cfg.env.windFrom) map.computeShelter(mapWind = cfg.env.windFrom);
+    const region = cfg.env.region ?? 'sweden'; setRegion(region);
+    if (map.region !== region) map = new DepthMap(mapWind = cfg.env.windFrom);
+    else if (mapWind !== cfg.env.windFrom) map.computeShelter(mapWind = cfg.env.windFrom);
     this.env = new Env(cfg.env, map);
     view.setEnv(this.env); view.clearBoats(); view.yaw = view.tilt = 0; view.zoom = 1; view.showroom = cfg.mode === 'show';
     const net = cfg.info, myId = cfg.room?.me.id ?? 'me';

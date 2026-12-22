@@ -1,4 +1,4 @@
-import { HARBOURS } from '../sim/world.ts';
+import { REGIONS, REGION_IDS, type RegionId } from '../sim/world.ts';
 import { BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 
 export interface Settings {
@@ -10,7 +10,7 @@ export interface Settings {
   quality: 'auto' | 'low' | 'high'; sound: boolean;
 }
 export interface Profile {
-  name: string; color: string; credits: number; boat: BoatId;
+  name: string; color: string; credits: number; boat: BoatId; region: RegionId;
   upgrades: Record<BoatId, Upgrades>;
   found: number[]; visited: string[];
   races: number; wins: number;
@@ -20,9 +20,9 @@ const KEY = 'windward.profile.v1';
 export const COLORS = ['#c8202c', '#1f5fbf', '#138a4b', '#e39a12', '#7a3fa8', '#0f8f9c', '#e0567a', '#2b2f36'];
 
 const fresh = (): Profile => ({
-  name: '', color: COLORS[1], credits: 400, boat: 'laser',
+  name: '', color: COLORS[1], credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
-  found: [], visited: [HARBOURS[0].name], races: 0, wins: 0,
+  found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0,
   settings: { autoTrim: false, autoHike: true, trimHints: true, steering: 'simple', holdHelm: false, quality: 'auto', sound: true },
 });
 
@@ -34,6 +34,7 @@ export function loadProfile(): Profile {
       Object.assign(p, raw, { settings: { ...p.settings, ...raw.settings }, upgrades: { ...p.upgrades, ...raw.upgrades } });
       for (const b of BOAT_IDS) p.upgrades[b] = cleanUpgrades(p.upgrades[b]);
       if (!BOAT_IDS.includes(p.boat)) p.boat = 'laser';
+      if (!REGION_IDS.includes(p.region)) p.region = 'sweden';
     }
   } catch { /* corrupt or blocked storage: start fresh */ }
   return p;

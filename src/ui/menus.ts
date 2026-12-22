@@ -4,7 +4,7 @@ import { cleanCode, MAX_PLAYERS } from '../net/room.ts';
 import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
 import { fmtTime } from '../sim/race.ts';
 import { WEATHER, type WeatherId } from '../sim/weather.ts';
-import { HARBOURS, LIGHTHOUSES, TREASURES, WORLD_HALF } from '../sim/world.ts';
+import { HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
 import { drawChart, fit } from './chart.ts';
@@ -23,7 +23,7 @@ export class Menus {
   private readonly app: App;
   page = '';
   race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club' };
-  cruise: { weather: W; hour: number; from: string } = { weather: 'dynamic', hour: 14, from: HARBOURS[0].name };
+  cruise: { weather: W; hour: number; from: string } = { weather: 'dynamic', hour: 14, from: '' };
   /** Unsent feedback survives leaving the page. */
   private readonly draft: { kind: FeedbackKind; text: string; details: boolean } = { kind: 'Problem', text: '', details: true };
   private back: () => void = () => {};
@@ -61,7 +61,7 @@ export class Menus {
         row('Match race', 'One opponent, two marks, right-of-way rules', () => { this.race.format = 'match'; this.raceSetup(); }),
         row('Fleet race', 'Five opponents on the same line', () => { this.race.format = 'fleet'; this.raceSetup(); }),
         row('Race friends', 'Open a room and send the link', () => this.friends()),
-        row('Explore', `${P.visited.length} of ${HARBOURS.length + LIGHTHOUSES.length} places, ${P.found.length} of ${TREASURES.length} barrels`, () => this.explore()),
+        row('Explore', `${REGION.name}: ${[...HARBOURS, ...LIGHTHOUSES].filter((q) => P.visited.includes(q.name)).length} of ${HARBOURS.length + LIGHTHOUSES.length} places, ${TREASURES.filter((q) => P.found.includes(q.id)).length} of ${TREASURES.length} barrels`, () => this.explore()),
         row('Boats and upgrades', `Sailing the ${b.name}`, () => this.boats(() => this.main()))),
       h('div.links', null, h('button', { type: 'button', onclick: () => this.help(() => this.main()) }, 'How to sail'), h('button', { type: 'button', onclick: () => this.settings(() => this.main()) }, 'Settings'), h('button', { type: 'button', onclick: () => this.feedback(() => this.main()) }, 'Feedback'))]);
   }
@@ -85,10 +85,16 @@ export class Menus {
   }
   private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, 'Boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, BOATS[id].name)))); }
 
+  private regionRow(again: () => void) {
+    const P = this.app.profile;
+    return h('div', null, this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, REGIONS[P.region].blurb));
+  }
+
   raceSetup() {
     const r = this.race, me = () => this.raceSetup(), set = <K extends keyof RaceSetup>(k: K) => (v: RaceSetup[K]) => { r[k] = v; me(); };
     this.show('race', r.format === 'match' ? 'Match race' : 'Fleet race', () => this.main(), [
       this.boatRow(me),
+      this.regionRow(me),
       this.pick('Course', [['wl', 'Windward / leeward'], ['tri', 'Triangle']], r.course, set('course')),
       this.pick('Laps', [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps')),
       this.pick('Weather', WEATHERS, r.weather, set('weather')),
@@ -98,8 +104,10 @@ export class Menus {
   }
 
   explore() {
-    const c = this.cruise, P = this.app.profile, me = () => this.explore(), ports = HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
+    const c = this.cruise, P = this.app.profile, me = () => this.explore(); if (!HARBOURS.some((q) => q.name === c.from)) c.from = HARBOURS[0].name;
+    const ports = HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
     this.show('explore', 'Explore', () => this.main(), [
+      this.regionRow(me),
       this.boatRow(me),
       this.pick('Leave from', ports.map((x) => [x.name, x.name] as [string, string]), c.from, (v) => { c.from = v; me(); }),
       this.pick<W>('Weather', [['dynamic', 'Changing'], ...WEATHERS], c.weather, (v) => { c.weather = v; me(); }),
@@ -136,6 +144,7 @@ export class Menus {
       h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.name + (m.id === R.me.id ? ' (you)' : '')), h('span', null, BOATS[r.boat ?? m.boat].name), h('em', null, i === 0 ? 'Host' : m.ready ? 'Ready' : 'Not ready')))),
       !r.boat ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
       this.pick('Mode', [['race', 'Race'], ['cruise', 'Sail together']], r.mode, set('mode'), !R.host),
+      this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), r.region, set('region'), !R.host),
       this.pick<BoatId | null>('Class', [[null, 'Any boat'], ...BOAT_IDS.map((id) => [id, BOATS[id].name] as [BoatId, string])], r.boat, set('boat'), !R.host),
       this.pick('Equipment', [['yes', 'One design'], ['no', 'Own upgrades']], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick('Course', [['wl', 'Windward / leeward'], ['tri', 'Triangle']], r.course, set('course'), !R.host) : null,
@@ -213,7 +222,7 @@ export class Menus {
     const s = this.app.session, cv = h('canvas.bigchart', { 'aria-label': 'Chart. Tap to set a waypoint.' });
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
-    this.show('chart', s.race ? 'Course' : 'Archipelago', () => this.app.resume(), [cv], s.race ? [] : [h('p.note', null, 'Tap to set a waypoint. Drag and pinch to move.'), clear], true);
+    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [] : [h('p.note', null, 'Tap to set a waypoint. Drag and pinch to move.'), clear], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = s.race ? Math.min(w0, h0) / 1500 : Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course, a = [c.pin, c.boat, ...c.marks]; f.x = a.reduce((q, m) => q + m.x, 0) / a.length; f.z = a.reduce((q, m) => q + m.z, 0) / a.length; f.k = Math.min(w0, h0) / (c.leg * 1.6 + 60); }

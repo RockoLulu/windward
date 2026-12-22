@@ -2,6 +2,7 @@ import type { Session } from '../game/session.ts';
 import type { Profile } from '../game/profile.ts';
 import { BOATS } from '../sim/boats.ts';
 import { DEG, KN } from '../sim/math.ts';
+import { REGION } from '../sim/world.ts';
 
 export type FeedbackKind = 'Problem' | 'Idea' | 'Other';
 const REPO = 'https://github.com/RockoLulu/windward';
@@ -11,7 +12,7 @@ declare const __BUILD__: string;
 export function gameDetails(s: Session, p: Profile, sailing: boolean) {
   const S = p.settings, b = s.player, on = (v: boolean) => (v ? 'on' : 'off'), out = [`Version: ${__BUILD__}`];
   if (sailing) {
-    out.push(`Sailing: ${BOATS[b.spec.id].name}, ${s.race ? `${s.boats.length}-boat race` : 'exploring'}${s.cfg.room ? ' with friends' : ''}, weather ${s.cfg.env.weather}`,
+    out.push(`Sailing: ${BOATS[b.spec.id].name}, ${s.race ? `${s.boats.length}-boat race` : 'exploring'}${s.cfg.room ? ' with friends' : ''}, weather ${s.cfg.env.weather}`, `Waters: ${REGION.name}`,
       `Boat: ${(b.stw * KN).toFixed(1)} kn, wind ${(b.tws * KN).toFixed(0)} kn at ${Math.abs(b.twa / DEG).toFixed(0)}°, heel ${Math.abs(b.heel / DEG).toFixed(0)}°${b.capsized ? ', capsized' : ''}${b.aground ? ', aground' : ''}`);
   } else out.push(`Boat: ${BOATS[p.boat].name}`);
   out.push(`Settings: ${S.steering === 'real' ? 'real rudder' : 'simple'} steering, auto trim ${on(b.c.autoTrim)}, auto hiking ${on(b.c.autoHike)}, graphics ${S.quality}`,

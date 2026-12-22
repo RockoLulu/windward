@@ -1,6 +1,7 @@
 import { Peer, type DataConnection } from 'peerjs';
 import { BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
 import type { EnvConfig } from '../sim/weather.ts';
+import type { RegionId } from '../sim/world.ts';
 import type { RaceConfig } from '../sim/race.ts';
 import { cleanUpgrades } from '../game/profile.ts';
 
@@ -11,7 +12,7 @@ import { cleanUpgrades } from '../game/profile.ts';
 export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean }
 export interface StartInfo { mode: 'race' | 'cruise'; env: EnvConfig; race: RaceConfig | null; oneDesign: boolean; boat: BoatId | null; at: number; entries: Member[] }
 export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number] }
-export interface RoomRules { mode: 'race' | 'cruise'; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null }
+export interface RoomRules { mode: 'race' | 'cruise'; region: RegionId; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null }
 
 type Msg =
   | { k: 'hello'; m: Member } | { k: 'members'; list: Member[]; rules: RoomRules } | { k: 'ping'; a: number } | { k: 'pong'; a: number; b: number }
@@ -41,7 +42,7 @@ const okState = (b: unknown): b is BoatState => {
 export class Room {
   readonly code: string; readonly host: boolean;
   members: Member[] = [];
-  rules: RoomRules = { mode: 'race', weather: 'fair', course: 'wl', laps: 1, oneDesign: true, boat: null };
+  rules: RoomRules = { mode: 'race', region: 'sweden', weather: 'fair', course: 'wl', laps: 1, oneDesign: true, boat: null };
   me: Member;
   onChange: () => void = () => {};
   onStart: (i: StartInfo) => void = () => {};

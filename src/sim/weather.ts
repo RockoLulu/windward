@@ -1,5 +1,5 @@
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, wrap } from './math.ts';
-import { DepthMap } from './world.ts';
+import { DepthMap, type RegionId } from './world.ts';
 import { WaveField } from './waves.ts';
 
 export interface Weather {
@@ -24,6 +24,8 @@ export const WEATHER: Record<WeatherId, Weather & { name: string }> = {
 
 export interface EnvConfig {
   seed: number;
+  /** Where to sail; Sweden when left out. */
+  region?: RegionId;
   /** Fixed preset, or 'dynamic' for weather that develops over time. */
   weather: WeatherId | 'dynamic';
   /** Mean bearing the wind blows FROM, radians. */

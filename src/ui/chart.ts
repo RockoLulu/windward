@@ -3,12 +3,12 @@ import { DepthMap, HARBOURS, ISLANDS, LIGHTHOUSES, TREASURES, WORLD_HALF } from 
 import { TAU, clamp } from '../sim/math.ts';
 
 export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8';
-let raster: HTMLCanvasElement | null = null;
+let raster: HTMLCanvasElement | null = null, rasterOf = '';
 const RES = 1024;
 
 /** Chart image in the style of a paper nautical chart: buff land, blue shoals, white deep water. */
 function chartImage(map: DepthMap): HTMLCanvasElement {
-  if (raster) return raster;
+  if (raster && rasterOf === map.region) return raster;
   const c = document.createElement('canvas'); c.width = c.height = RES;
   const g = c.getContext('2d')!, im = g.createImageData(RES, RES), d = im.data, px = (WORLD_HALF * 2) / RES;
   const h = new Float32Array(RES * RES);
@@ -22,7 +22,7 @@ function chartImage(map: DepthMap): HTMLCanvasElement {
     d[k * 4] = r; d[k * 4 + 1] = G; d[k * 4 + 2] = B; d[k * 4 + 3] = 255;
   }
   g.putImageData(im, 0, 0);
-  return (raster = c);
+  rasterOf = map.region; return (raster = c);
 }
 
 export interface Frame { x: number; z: number; /** Pixels per metre. */ k: number }

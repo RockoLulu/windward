@@ -22,7 +22,7 @@ export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 24000);
-  readonly atm: Atmosphere; readonly world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly spray: Spray; readonly gulls: Gulls;
+  readonly atm: Atmosphere; world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly spray: Spray; readonly gulls: Gulls;
   readonly models = new Map<string, BoatModel>();
   course: CourseProps | null = null;
   mode: CamMode = 'chase';
@@ -63,7 +63,9 @@ export class View {
     if (this.inset.left || this.inset.bottom) this.camera.setViewOffset(w, h, -this.inset.left / 2, this.inset.bottom / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
-  setEnv(env: Env) { this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.snap = true; }
+  setEnv(env: Env) {
+    if (this.world.region !== env.map.region) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
+    this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
   addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }

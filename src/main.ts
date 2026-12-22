@@ -65,7 +65,7 @@ export class App {
   /** Boat sailing behind the menus. In a harbour or lobby this also previews changes. */
   showBoat() {
     const p = this.profile, yaw = this.view.yaw;
-    this.begin({ mode: 'show', env: { seed: 7, weather: 'fair', windFrom: 200 * DEG, hour: 16.5, dayRate: 0 }, boat: p.boat, upgrades: p.upgrades[p.boat] }); this.view.yaw = yaw || 2.4;
+    this.begin({ mode: 'show', env: { seed: 7, region: p.region, weather: 'fair', windFrom: 200 * DEG, hour: 16.5, dayRate: 0 }, boat: p.boat, upgrades: p.upgrades[p.boat] }); this.view.yaw = yaw || 2.4;
     this.panelMoved();
   }
   /** Keep the boat centred in whatever the menu leaves free. */
@@ -77,11 +77,11 @@ export class App {
 
   startRace(r: RaceSetup) {
     const p = this.profile, n = r.format === 'match' ? 2 : 6, seed = rand(); this.view.mode = 'chase';
-    this.begin({ mode: 'race', env: { seed, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: n - 1, skill: r.skill, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: n === 2, entries: n } });
+    this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: n - 1, skill: r.skill, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: n === 2, entries: n } });
   }
   startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string }) {
     const p = this.profile, seed = rand(); this.view.mode = 'chase';
-    this.begin({ mode: 'cruise', from: c.from, env: { seed, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
+    this.begin({ mode: 'cruise', from: c.from, env: { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
   }
   castOff(name: string) { this.menus.cruise.from = name; this.startCruise(this.menus.cruise); }
   private enterHarbour() { const n = this.harbour; if (!n) return; this.menus.cruise.hour = this.session.env.hour; this.showBoat(); this.menus.harbour(n); }
@@ -105,6 +105,7 @@ export class App {
     room.onLobby = () => this.toLobby();
     room.onLeave = (id, name) => { if (this.session.cfg.room) { this.session.drop(id); this.hud.toast(`${name} left`); } };
     room.onClosed = (why) => { this.room = null; this.showBoat(); this.menus.friends(why); };
+    if (room.host) room.rules.region = p.region;
     history.replaceState(null, '', location.pathname);
     this.menus.lobby();
   }
@@ -113,7 +114,7 @@ export class App {
     const used = new Set<string>(), paint = (c: string) => { const k = used.has(c) ? COLORS.find((q) => !used.has(q)) ?? c : c; used.add(k); return k; };
     const R = this.room!, r = R.rules, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10);
     R.start({ mode: r.mode, oneDesign: r.oneDesign, boat: r.boat, at: R.now() + 1200, entries: R.members.map((m) => ({ ...m, color: paint(m.color) })),
-      env: { seed, weather: r.mode === 'race' && r.weather === 'dynamic' ? 'fair' : r.weather, windFrom: (seed % 360) * DEG, hour: 14, dayRate: r.mode === 'cruise' ? 1 / 240 : 0 },
+      env: { seed, region: r.region, weather: r.mode === 'race' && r.weather === 'dynamic' ? 'fair' : r.weather, windFrom: (seed % 360) * DEG, hour: 14, dayRate: r.mode === 'cruise' ? 1 / 240 : 0 },
       race: r.mode === 'race' ? { course: r.course, laps: r.laps, length: 1, countdown: big ? 90 : 60, match: R.members.length === 2, entries: R.members.length } : null });
   }
   private netStart(i: StartInfo) {
