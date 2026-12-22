@@ -2,6 +2,8 @@
 
 A sailing game for the browser, built with three.js. Sail a Laser, 49er, J/70, Comfortina 39 or Swan 60 in match races, fleet races, races against friends, or around an archipelago.
 
+**[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
+
 ```bash
 npm install
 npm run dev
@@ -30,7 +32,7 @@ Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig
 
 ## Inviting friends
 
-*Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted, so on `npm run dev` it only reaches people on the same network. To play over the internet, run `npm run build` and put `dist/` on any static host (GitHub Pages, Netlify, Cloudflare Pages). No game server is needed.
+*Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted: from the published page it works for anyone, from `npm run dev` only on the same network. Every push to `main` publishes the game to GitHub Pages; `dist/` from `npm run build` also runs on any other static host. No game server is needed.
 
 Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Some mobile and company networks block direct connections. To use your own broker, set at build time:
 
