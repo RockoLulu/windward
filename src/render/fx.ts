@@ -141,24 +141,3 @@ export class CourseProps {
   }
   dispose() { this.root.removeFromParent(); this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); }); }
 }
-
-/** A few gulls wheeling around. */
-export class Gulls {
-  readonly mesh: THREE.InstancedMesh; private readonly u = { uTime: { value: 0 } };
-  private readonly d = Array.from({ length: 14 }, () => ({ r: 12 + Math.random() * 45, h: 9 + Math.random() * 22, s: 0.12 + Math.random() * 0.14, p: Math.random() * 6.3, ox: (Math.random() - 0.5) * 160, oz: (Math.random() - 0.5) * 160 }));
-  private cx = 0; private cz = 0;
-  constructor() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([0.28, 0, 0, -0.18, 0, 0, 0.02, 0.05, 0.62, 0.28, 0, 0, 0.02, 0.05, -0.62, -0.18, 0, 0, 0.12, 0.04, 0.55, -0.12, 0.04, 0.5, -0.22, 0, 1.15, 0.12, 0.04, -0.55, -0.22, 0, -1.15, -0.12, 0.04, -0.5, 0.45, 0, 0, -0.42, 0, 0.1, -0.42, 0, -0.1], 3)); g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ color: 0xe9ebec, side: THREE.DoubleSide, roughness: 1 });
-    m.onBeforeCompile = (s) => { s.uniforms.uTime = this.u.uTime; s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position; float ph = instanceMatrix[3][0] * 0.3; transformed.y += abs(position.z) * sin(uTime * 7.0 + ph) * 0.38 * smoothstep(-0.2, 0.6, sin(uTime * 0.7 + ph));`); };
-    this.mesh = new THREE.InstancedMesh(g, m, this.d.length); this.mesh.frustumCulled = false;
-  }
-  update(t: number, f: THREE.Vector3, dt: number) {
-    this.u.uTime.value = t; this.cx += (f.x - this.cx) * dt * 0.05; this.cz += (f.z - this.cz) * dt * 0.05;
-    if (Math.hypot(f.x - this.cx, f.z - this.cz) > 300) { this.cx = f.x; this.cz = f.z; }
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    this.d.forEach((b, i) => { const a = b.p + t * b.s; q.setFromEuler(e.set(0.35, -a - Math.PI / 2, 0, 'YXZ')); m.compose(V(this.cx + b.ox + Math.cos(a) * b.r, b.h + Math.sin(a * 3) * 1.5, this.cz + b.oz + Math.sin(a) * b.r), q, V(1, 1, 1)); this.mesh.setMatrixAt(i, m); });
-    this.mesh.instanceMatrix.needsUpdate = true;
-  }
-}

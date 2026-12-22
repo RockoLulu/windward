@@ -157,7 +157,7 @@ export class Session {
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
     this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null);
     const cam = this.view.camera, e = cam.matrixWorld.elements; Object.assign(this.sound.ear, { x: cam.position.x, z: cam.position.z, az: Math.atan2(-e[8], e[10]) });
-    this.sound.update(this.player, this.env, this.env.t);
+    this.sound.update(this.player, this.env, this.env.t); this.nature();
   }
 
   private fixed() {
@@ -209,6 +209,15 @@ export class Session {
     }
   }
 
+  private readonly spotted = new Map<string, number>();
+  /** Calls and blows go to the ears; the first look at an animal is worth a word when nobody is racing. */
+  private nature() {
+    const w = this.view.wildlife, p = this.player; for (const e of w.events.splice(0)) this.sound.animal(e.kind, e.x, e.z, e.size);
+    for (const e of w.sightings.splice(0)) {
+      if (this.cfg.mode !== 'cruise' || this.env.t - (this.spotted.get(e.kind) ?? -1e9) < 420) continue; this.spotted.set(e.kind, this.env.t);
+      const a = wrap(vecBearing(e.x - p.x, e.z - p.z) - p.heading) / DEG; this.toast(`${e.kind} ${Math.abs(a) < 30 ? 'ahead' : Math.abs(a) > 150 ? 'astern' : a > 0 ? 'to starboard' : 'to port'}`);
+    }
+  }
   private messages() {
     const r = this.race;
     if (r && this.me) {
