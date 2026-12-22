@@ -113,8 +113,9 @@ export class Ocean {
       uDrift: { value: new THREE.Vector2() }, uDrift2: { value: new THREE.Vector2() },
       uWind: { value: 6 }, uGust: { value: 0.2 }, uRain: { value: 0 }, uWindDir: { value: new THREE.Vector2(0, 1) }, uHs: { value: 0.5 },
     };
+    // Pixels where the sea is in front are marked, so that foils below can be drawn through it.
     const mat = new THREE.ShaderMaterial({
-      uniforms: this.u, defines: high ? { HIGH: 1, FINE: '280.0' } : { FINE: '0.0' },
+      stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp, uniforms: this.u, defines: high ? { HIGH: 1, FINE: '280.0' } : { FINE: '0.0' },
       vertexShader: /* glsl */ `
         attribute float cell;
         uniform vec2 uOrigin; uniform sampler2D uDepth;
@@ -162,9 +163,9 @@ export class Ocean {
           float local = uWind * max(0.25, 1.0 + uGust * gust * 1.7) * mix(0.45, 1.0, smoothstep(0.1, 0.6, vAtt));
           // Cox and Munk: mean square slope grows with the wind.
           float mss = 0.0012 + 0.0030 * local;
-          vec2 wk = vec2(0.0); vec2 wuv = (vW.xz - uWakeO) / uWakeS + 0.5; vec2 wg = vec2(0.0);
+          float shade = 0.0; vec2 wk = vec2(0.0); vec2 wuv = (vW.xz - uWakeO) / uWakeS + 0.5; vec2 wg = vec2(0.0);
           if (wuv.x > 0.0 && wuv.x < 1.0 && wuv.y > 0.0 && wuv.y < 1.0) {
-            float edge = smoothstep(0.5, 0.42, max(abs(wuv.x - 0.5), abs(wuv.y - 0.5))); wk = texture2D(uWake, wuv).rg * edge;
+            float edge = smoothstep(0.5, 0.42, max(abs(wuv.x - 0.5), abs(wuv.y - 0.5))); vec3 wt = texture2D(uWake, wuv).rgb * edge; wk = wt.rg; shade = wt.b;
             float e = 1.5 / 512.0; wg = vec2(texture2D(uWake, wuv + vec2(e, 0.0)).r - texture2D(uWake, wuv - vec2(e, 0.0)).r, texture2D(uWake, wuv + vec2(0.0, e)).r - texture2D(uWake, wuv - vec2(0.0, e)).r) * edge;
           }
           // Churned water behind a boat lies flatter to the wind but rougher up close.
@@ -194,7 +195,7 @@ export class Ocean {
           // Light that went in and came back out.
           vec2 dm = texture2D(uDepth, vMap).rg; vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
           float depth = mix(32.0, max(-dm.r + vY * 0.5, 0.0), inb.x * inb.y);
-          vec3 down = uSunCol * sun * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) + uSkyLight;
+          vec3 down = uSunCol * sun * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) * (1.0 - 0.85 * shade) + uSkyLight * (1.0 - 0.45 * shade);
           vec3 deep = vec3(0.0035, 0.0165, 0.0215), refr = refract(-V, N, 0.75);
           vec3 sand = vec3(0.42, 0.36, 0.25), att = exp(-vec3(0.62, 0.16, 0.19) * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
           float ca = texture2D(uRipB, vW.xz / 9.0 + slope * 0.08).x; sand *= 1.0 + 0.55 * ca * exp(-depth * 0.5) * (1.0 - uCover);
@@ -207,7 +208,7 @@ export class Ocean {
           // Sun glitter from the slopes that are too small to see.
           vec3 H = normalize(V + uSunDir); float hy = max(H.y, 0.05); vec2 hs = -H.xz / hy + vec2(0.0); vec2 ds = hs - (-N.xz / max(N.y, 0.05)); float s2 = 2.0 * max(var * 0.5, 0.00035);
           float pdf = exp(-dot(ds, ds) / s2) / (3.14159 * s2), Fh = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
-          vec3 glint = uSunCol * min(pdf * Fh / (4.0 * hy * hy * hy * hy * max(ndv, 0.08)), 55.0) * smoothstep(-0.01, 0.05, uSunDir.y) * (1.0 - 0.985 * smoothstep(0.45, 0.95, uCover));
+          vec3 glint = uSunCol * min(pdf * Fh / (4.0 * hy * hy * hy * hy * max(ndv, 0.08)), 55.0) * smoothstep(-0.01, 0.05, uSunDir.y) * (1.0 - 0.985 * smoothstep(0.45, 0.95, uCover)) * (1.0 - 0.9 * shade);
           c += glint;
           // Foam: breaking crests, the lace they leave, wakes and surf.
           vec2 fp = vW.xz - uWindDir * uTime * 0.25; vec4 f1 = texture2D(uFoam, fp / 5.3), f2 = texture2D(uFoam, fp.yx / 17.0 + 0.3), f3 = texture2D(uFoam, fp / 71.0);

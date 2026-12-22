@@ -6,9 +6,31 @@ import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeome
 import { Crew } from './crew.ts';
 import { glowMaterial, loadTexture, quality } from './assets.ts';
 
-const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
+export const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
 
-class SailMesh {
+/** Sailcloth that lets the light through. Skins that show one side only bring their own graphics; a single cloth turns its numbers round on the back. */
+export function clothMaterial(kind: SailState['kind'], tex: THREE.Texture, dark: boolean, skin?: THREE.Texture): THREE.MeshStandardMaterial {
+  const m = std({ map: tex, bumpMap: skin ?? creases(kind), bumpScale: skin ? 1.4 : kind === 'kite' ? 1.6 : 2.6, side: skin ? THREE.FrontSide : THREE.DoubleSide, roughness: kind === 'kite' ? 0.5 : dark ? 0.42 : 0.62 });
+  const flip = kind === 'main' && !skin ? 'if (!gl_FrontFacing && suv.y > 0.465 && suv.y < 0.86 && abs(suv.x - 0.47) < 0.36) suv.x = 0.94 - suv.x;' : '', thru = kind === 'kite' ? 0.62 : dark ? 0.16 : 0.42;
+  m.onBeforeCompile = (sh) => {
+    // Numbers read the right way round on both sides of the cloth.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `vec2 suv = vMapUv; ${flip} diffuseColor *= texture2D(map, suv);`)
+      // Sun and sky on the far side shine through the cloth.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      { float bk = max(0.0, -dot(geometryNormal, directionalLights[0].direction)); vec3 tc = diffuseColor.rgb * mix(vec3(1.0), diffuseColor.rgb, 0.6); reflectedLight.directDiffuse += tc * directionalLights[0].color * bk * ${thru.toFixed(2)} * RECIPROCAL_PI * mix(1.0, sailShade, 0.75); reflectedLight.indirectDiffuse += tc * getIBLIrradiance(-geometryNormal) * ${(thru * 0.5).toFixed(2)} * RECIPROCAL_PI; }
+      #endif`)
+      .replace('#include <lights_fragment_begin>', `${THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', '(vDirectionalShadowCoord[ i ] + vec4(0.0, 0.0, -0.004 / max(0.12, abs(dot(normalize(vNormal), directionalLights[0].direction))), 0.0))')}
+      float sailShade = 1.0;
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+      sailShade = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0] + vec4(0.0, 0.0, -0.004 / max(0.12, abs(dot(normalize(vNormal), directionalLights[0].direction))), 0.0));
+      #endif`);
+  };
+  m.customProgramCacheKey = () => `sail${!!flip}${thru}`;
+  return m;
+}
+
+export class SailMesh {
   readonly mesh: THREE.Mesh;
   readonly geo = new THREE.BufferGeometry();
   private readonly nu = quality.high ? 23 : 15; private readonly nv = quality.high ? 31 : 21; private readonly pos = new Float32Array(this.nu * this.nv * 3); private readonly nor = new Float32Array(this.nu * this.nv * 3);
@@ -23,23 +45,7 @@ class SailMesh {
     this.geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     this.geo.setIndex(idx);
-    this.mat = std({ map: tex, bumpMap: creases(kind), bumpScale: kind === 'kite' ? 1.6 : 2.6, side: THREE.DoubleSide, roughness: kind === 'kite' ? 0.5 : dark ? 0.42 : 0.62 });
-    const flip = kind === 'main' ? 'if (!gl_FrontFacing && suv.y > 0.465 && suv.y < 0.86 && abs(suv.x - 0.47) < 0.36) suv.x = 0.94 - suv.x;' : '', thru = kind === 'kite' ? 0.62 : dark ? 0.16 : 0.42;
-    this.mat.onBeforeCompile = (sh) => {
-      // Numbers read the right way round on both sides of the cloth.
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `vec2 suv = vMapUv; ${flip} diffuseColor *= texture2D(map, suv);`)
-        // Sun and sky on the far side shine through the cloth.
-        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-        { float bk = max(0.0, -dot(geometryNormal, directionalLights[0].direction)); vec3 tc = diffuseColor.rgb * mix(vec3(1.0), diffuseColor.rgb, 0.6); reflectedLight.directDiffuse += tc * directionalLights[0].color * bk * ${thru.toFixed(2)} * RECIPROCAL_PI * mix(1.0, sailShade, 0.75); reflectedLight.indirectDiffuse += tc * getIBLIrradiance(-geometryNormal) * ${(thru * 0.5).toFixed(2)} * RECIPROCAL_PI; }
-        #endif`)
-        .replace('#include <lights_fragment_begin>', `${THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', '(vDirectionalShadowCoord[ i ] + vec4(0.0, 0.0, -0.004 / max(0.12, abs(dot(normalize(vNormal), directionalLights[0].direction))), 0.0))')}
-        float sailShade = 1.0;
-        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-        sailShade = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0] + vec4(0.0, 0.0, -0.004 / max(0.12, abs(dot(normalize(vNormal), directionalLights[0].direction))), 0.0));
-        #endif`);
-    };
-    this.mat.customProgramCacheKey = () => `sail${kind === 'main'}${thru}`;
+    this.mat = clothMaterial(kind, tex, dark);
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
   }
@@ -130,7 +136,7 @@ function deckMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Braided cover drawn along any stretched line. */
-function braid(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+export function braid(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     s.vertexShader = 'varying vec2 vRp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRp = vec2(uv.x * 6.0, uv.y * length(modelMatrix[1].xyz) * 55.0);');
     s.fragmentShader = 'varying vec2 vRp;\n' + s.fragmentShader.replace('#include <map_fragment>', '{ float k = smoothstep(1.2, 0.4, fwidth(vRp.y)); vec2 q = vec2(vRp.x + vRp.y, vRp.x - vRp.y); float b = abs(fract(q.x) - 0.5) * abs(fract(q.y) - 0.5) * 4.0; diffuseColor.rgb *= 1.0 - k * 0.55 * smoothstep(0.55, 0.05, b); float fl = step(0.86, fract(q.x * 0.1666)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.12, 0.4), fl * 0.8 * k); }');
@@ -139,7 +145,7 @@ function braid(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
 }
 
 /** Stretchable line between two points. */
-class Line {
+export class Line {
   readonly mesh: THREE.Mesh;
   private readonly d = new THREE.Vector3(); private static readonly up = new THREE.Vector3(0, 1, 0);
   constructor(r: number, mat: THREE.Material) { this.mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 7, 1, true), mat); this.mesh.frustumCulled = false; }
@@ -150,7 +156,10 @@ class Line {
   }
 }
 
-export class BoatModel {
+/** What the scene needs from a boat, whatever it is made of. */
+export interface BoatView { readonly root: THREE.Group; readonly livery: Livery; update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean): void; dispose(): void }
+
+export class BoatModel implements BoatView {
   readonly root = new THREE.Group();
   readonly spec: BoatSpec;
   readonly sails: SailMesh[] = [];

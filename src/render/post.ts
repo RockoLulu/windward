@@ -7,7 +7,7 @@ export class Post {
   private readonly down: THREE.ShaderMaterial; private readonly up: THREE.ShaderMaterial; private readonly out: THREE.ShaderMaterial; private readonly size = new THREE.Vector2();
   constructor() {
     const o: THREE.RenderTargetOptions = { type: THREE.HalfFloatType, depthBuffer: false };
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.mips = Array.from({ length: 6 }, () => new THREE.WebGLRenderTarget(4, 4, o));
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true }); this.mips = Array.from({ length: 6 }, () => new THREE.WebGLRenderTarget(4, 4, o));
     const mk = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, extra: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VERT, fragmentShader, uniforms, ...extra });
     // Weighting by brightness keeps single hot pixels from flickering.
     this.down = mk(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first; vec3 g(vec2 o){ vec3 c = texture2D(t, vUv + o * px).rgb; if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); return first > 0.5 ? min(c, vec3(60.0)) / (1.0 + max(c.r, max(c.g, c.b)) * 0.25) : c; }
