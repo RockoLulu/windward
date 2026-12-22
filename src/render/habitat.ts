@@ -79,7 +79,7 @@ export class Habitat {
   env!: Env; p!: BoatSim; spray!: Spray; wake!: Wake; readonly boats: BoatSim[] = []; readonly cam = new THREE.Vector3();
   t = 0; dt = 0; day = 1; showroom = false; race = false;
   /** Unit vector the player looks along, on the water plane, its bearing, and half the width of the picture. */
-  vx = 0; vz = -1; view = 0; half = 0.4;
+  vx = 0; vz = -1; view = 0; half = 0.4; private chase = false;
   /** Wind, m/s. */
   wx = 0; wz = 0; speed = 0;
   /** 1 in fair daylight, falling towards 0 at night and in a gale. */
@@ -90,7 +90,7 @@ export class Habitat {
   begin(env: Env, p: BoatSim, t: number, dt: number, cam: THREE.Vector3) {
     this.env = env; this.p = p; this.t = t; this.dt = dt; this.cam.copy(cam);
     const dx = p.x - cam.x, dz = p.z - cam.z, d = Math.hypot(dx, dz);
-    if (d > 3 && d > Math.abs(cam.y) * 0.25) { this.vx = dx / d; this.vz = dz / d; } else { this.vx = Math.sin(p.heading); this.vz = -Math.cos(p.heading); }
+    this.chase = d > 3 && d > Math.abs(cam.y) * 0.25; if (this.chase) { this.vx = dx / d; this.vz = dz / d; } else { this.vx = Math.sin(p.heading); this.vz = -Math.cos(p.heading); }
     this.view = Math.atan2(this.vx, -this.vz); const w = innerWidth / innerHeight; this.half = Math.atan(Math.tan((w > 1 ? 26 : 34) / 57.3) * w);
     const s = env.now.wind; this.wx = -Math.sin(env.meanFrom) * s; this.wz = Math.cos(env.meanFrom) * s; this.speed = Math.hypot(p.vx, p.vz);
     this.lively = smooth(0.12, 0.45, this.day) * (1 - 0.75 * smooth(0.45, 0.95, env.now.storm)) * (1 - 0.3 * env.now.rain);
@@ -108,6 +108,8 @@ export class Habitat {
   deep(x: number, z: number, d: number, tx = x, tz = z) { const n = 1 + Math.ceil(Math.hypot(tx - x, tz - z) / 25); for (let i = 0; i <= n; i++) if (this.ground(x + ((tx - x) * i) / n, z + ((tz - z) * i) / n) > -d) return false; return Math.abs(x) < 5000 && Math.abs(z) < 5000; }
   range(x: number, z: number) { return Math.hypot(x - this.p.x, z - this.p.z); }
   inView(x: number, z: number, margin = 0.9) { const dx = x - this.cam.x, dz = z - this.cam.z; return Math.abs(wrap(Math.atan2(dx, -dz) - this.view)) < this.half * margin; }
+  /** Worth drawing: false for what is well outside the picture, as far as the chase camera tells. */
+  shown(x: number, z: number, r = 0) { return !this.chase || Math.hypot(x - this.cam.x, z - this.cam.z) < 14 + r || this.inView(x, z, 1 + 0.45 / this.half); }
   /** Distance to the nearest boat's side. */
   boatGap(x: number, z: number) { let m = 1e9; for (const b of this.boats) m = Math.min(m, Math.hypot(x - b.x, z - b.z) - b.spec.hull.loa * 0.5); return m; }
   event(kind: LifeEvent['kind'], x: number, y: number, z: number, size: number) { if (this.events.length < 32) this.events.push({ kind, x, y, z, size }); }

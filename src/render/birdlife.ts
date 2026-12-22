@@ -208,7 +208,7 @@ export class Birdlife {
       else if (g.habit === 'roam') this.roam(b, null); else if (g.habit === 'port') this.roam(b, g); else if (g.habit === 'dive') this.dive(b);
       else if (g.habit === 'line') {
         // Each keeps its place on the leader's wing; pelicans pass the wing beats down the line.
-        const lead = g.birds.find((q) => q.mode === 'air') ?? b; let H = g.h, V = b.k.v; const y = this.lineHeight(b);
+        let lead = b; for (const q of g.birds) if (q.mode === 'air') { lead = q; break; } let H = g.h, V = b.k.v; const y = this.lineHeight(b);
         if (b !== lead) { const l = b.ox - lead.ox, s = b.oz - lead.oz, gx = lead.x + Math.sin(g.h) * l + Math.cos(g.h) * s, gz = lead.z - Math.cos(g.h) * l + Math.sin(g.h) * s, along = (gx - b.x) * Math.sin(g.h) - (gz - b.z) * Math.cos(g.h), off = (gx - b.x) * Math.cos(g.h) + (gz - b.z) * Math.sin(g.h); H += clamp(off * 0.15, -0.3, 0.3); V += clamp(along * 0.5, -2, 3); }
         this.wing(b, H + 0.06 * Math.sin(c.t * 0.4 + b.i), y, V); if (b.kind === 'pelican') { const w = Math.sin(c.t * 0.8 - b.i * 0.5); b.flapping = w > 0.15; b.beat = 1; }
       } else if (g.habit === 'soar') {
@@ -241,7 +241,7 @@ export class Birdlife {
 
   private draw(b: Bird) {
     const c = this.c, k = b.k; if (b.mode === 'off' || b.mode === 'under' || (b.g.habit === 'fish' && b.clock < 0)) return;
-    b.size = Math.min(1, b.size + c.dt * 0.9); const s = b.scale * (b.size < 1 ? smooth(0, 1, b.size) : 1); b.look += (b.lookAt - b.look) * (1 - Math.exp(-c.dt * 7));
+    b.size = Math.min(1, b.size + c.dt * 0.9); const s = b.scale * (b.size < 1 ? smooth(0, 1, b.size) : 1); b.look += (b.lookAt - b.look) * (1 - Math.exp(-c.dt * 7)); if (!c.shown(b.x, b.z)) return;
     if ((b.mode === 'float' || b.mode === 'perch') && b.sit && !b.dry) {
       const f = b.sit, i = f.n++; pose(f.m, i, b.x, b.y + (b.mode === 'perch' ? (b.kind === 'cormorant' ? -0.08 : 0.125 * (k === FL.blackhead ? 0.67 : 1)) : -0.012), b.z, b.h, b.mode === 'perch' ? 0 : b.pitch, b.mode === 'perch' ? 0 : b.bank, s); f.b[i * 4] = 0; f.b[i * 4 + 1] = b.mode === 'perch' ? 1 : 0; f.b[i * 4 + 2] = b.look; f.b[i * 4 + 3] = 0; return;
     }

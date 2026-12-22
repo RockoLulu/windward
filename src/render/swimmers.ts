@@ -135,7 +135,7 @@ function build(kind: SwimmerKind): Built {
   const old = built.get(kind); if (old) return old;
   const p = PLANS[kind](), L = p.L, g = new Shape(), X = (n: number) => (0.5 - n) * L, big = L > 5, W: RGB = [1, 1, 1];
   const nodes = p.body.map(([n, t, b, w]) => [X(n), ((t + b) / 2) * L, ((t - b) / 2) * L, w * L] as Node).reverse(), tailEnd = nodes[0][0], len = nodes[nodes.length - 1][0] - tailEnd;
-  g.loft(nodes, quality.high ? 76 : 48, quality.high ? 24 : 18, () => W, { box: p.box });
+  g.loft(nodes, quality.high ? 76 : 42, quality.high ? 24 : 14, () => W, { box: p.box });
   const at = (n: number) => { const x = X(n), i = Math.min(nodes.length - 1, Math.max(1, nodes.findIndex((q) => q[0] > x))), a = nodes[i - 1], b = nodes[i], f = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0]))); return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f]; };
   if (p.dorsal) {
     // Swept leading edge, hollow trailing edge, rooted a little inside the back.
@@ -165,7 +165,7 @@ function build(kind: SwimmerKind): Built {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = tailEnd + (i / (w - 1)) * len, c = p.skin(0.5 - x / L, 1 - j / (h - 1)), o = (j * w + i) * 4; for (let k = 0; k < 3; k++) d[o + k] = Math.round(Math.min(1, Math.max(0, c[k])) * 255); d[o + 3] = 255; }
   const map = new THREE.DataTexture(d, w, h); map.colorSpace = THREE.SRGBColorSpace; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.generateMipmaps = true; map.anisotropy = quality.aniso; map.needsUpdate = true;
   // Fins and eyes carry their own colour; their uv marks them.
-  const geo = g.build(), uv = geo.attributes.uv, n0 = (quality.high ? 77 * 24 : 49 * 18) + 2, fins = new Float32Array(uv.count); for (let i = n0; i < uv.count; i++) fins[i] = 1; geo.setAttribute('aFin', new THREE.BufferAttribute(fins, 1));
+  const geo = g.build(), uv = geo.attributes.uv, n0 = (quality.high ? 77 * 24 : 43 * 14) + 2, fins = new Float32Array(uv.count); for (let i = n0; i < uv.count; i++) fins[i] = 1; geo.setAttribute('aFin', new THREE.BufferAttribute(fins, 1));
   const mid = at(0.42), b: Built = { geo, map, L, gloss: p.gloss ?? 0.22, back: mid[0] + mid[1] }; built.set(kind, b); return b;
 }
 
@@ -202,7 +202,7 @@ const ghost = (atm: Atmosphere, b: Built) => new THREE.ShaderMaterial({
   uniforms: { ...atm.u, map: { value: b.map } }, transparent: true, depthWrite: false,
   vertexShader: `${SPINE} attribute vec4 aG; attribute vec3 color; varying vec2 vU; varying vec3 vC, vV; varying float vD, vA;
     void main(){ vec3 p = position, n = normal; swim(p, n); vec4 w = instanceMatrix * vec4(p, 1.0); vec3 o = instanceMatrix[3].xyz; float h = aG.x + aG.y * (w.x - o.x) + aG.z * (w.z - o.z), d = h - w.y; vD = d; vFin = aFin; vU = uv; vC = color; vA = aG.w;
-      vec3 e = w.xyz; e.y = h - max(d, 0.0) * 0.8; vec3 r = e - cameraPosition; float D = length(r); float k = clamp((cameraPosition.y - h) / max(0.05, cameraPosition.y - e.y), 0.0, 1.0); k = min(k, 1.0 - 0.3 / max(1.0, D)) * (1.0 - 0.004); vV = -r / D;
+      vec3 e = w.xyz; e.y = h - max(d, 0.0) * 0.8; vec3 r = e - cameraPosition; float D = length(r); float k = clamp((cameraPosition.y - h) / max(0.05, cameraPosition.y - e.y), 0.0, 1.0); k = min(k, 1.0 - 0.3 / max(1.0, D)) * 0.996 - 0.35 / max(2.0, D); vV = -r / D;
       gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + r * k, 1.0); }`,
   fragmentShader: `uniform sampler2D map; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform float uCover; varying vec2 vU; varying vec3 vC, vV; varying float vD, vA, vFin; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
     void main(){ if (vD < 0.0) discard; float down = max(0.12, vV.y), F = 0.02 + 0.98 * pow(1.0 - down, 5.0), path = vD * (1.0 + 0.7 / max(0.35, down));

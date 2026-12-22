@@ -32,6 +32,8 @@ type PodMode = 'off' | 'approach' | 'ride' | 'pass' | 'leave';
 const SLOTS = [1, 2.6, 0.5, -1, -2.6, 2.2, 0.35, 1, 2.5, 1, 4.4, 1.6, -1, -5.5, 2.6, 0, 0, 2.9, 1, 9, 2.8, 1, 13, 0.4];
 /** Height along a breath: a parabola at the top, easing into the cruising depth on both sides. */
 const arc = (tau: number, a: number, top: number, D: number) => { const t = Math.abs(tau), j = -0.35 * D, t1 = Math.sqrt((2 * (top - j)) / a); if (t < t1) return top - 0.5 * a * tau * tau; const r = (a * t1) / (j + D); return -D + (j + D) * Math.exp(-r * (t - t1)); };
+/** Slope of its path `o` metres ahead of the animal. */
+const slope = (s: Swimmer, o: number) => { const t = s.tau + o / s.v, d = 0.04; return clamp(Math.atan2((arc(t + d, s.a, s.top, s.D) - arc(t - d, s.a, s.top, s.D)) / (2 * d), s.v), -1.15, 1.15); };
 const keys = (t: number, k: readonly number[]) => { for (let i = 0; i < k.length - 2; i += 2) if (t < k[i + 2]) { const q = clamp((t - k[i]) / (k[i + 2] - k[i]), 0, 1); return lerp(k[i + 1], k[i + 3], q * q * (3 - 2 * q)); } return k[k.length - 1]; };
 /** A breach, then a fluke-up dive, by seconds: nose angle, arch over the whole body, depth of the middle as a share of the length, set of the flukes. */
 const LEAP = { p: [0, 1.15, 1.4, 1.05, 2.4, 0.62, 3.6, 0.12, 5, -0.2], r: [0, 0, 0.9, 0.15, 2.6, 1.5, 3.6, 2.2, 6, 2.4], a: [0, -0.2, 1.2, 0.5, 2.4, 1.1, 3.6, 0.6], k: [0, 0, 1.5, -0.25, 2.8, 0.35, 4, 0.1], f: [0, 0.3, 1.6, -0.3, 3.5, 0] };
@@ -133,11 +135,11 @@ export class Sealife {
   }
   /** Lay the body along its own path through the water. */
   private pose(s: Swimmer) {
-    const c = this.c, S = s.s, L = S.L * s.scale, v = s.v, e = 0.36 * L, at = (o: number) => { const t = s.tau + o / v, d = 0.04; return clamp(Math.atan2((arc(t + d, s.a, s.top, s.D) - arc(t - d, s.a, s.top, s.D)) / (2 * d), v), -1.15, 1.15); };
-    const m = at(0), n = at(e), t = at(-e), y = c.surf(s.x, s.z, 6 / L); this.write(s, y + s.y, m, s.roll, clamp((n - t) / (2 * e), -1.1 / L, 1.1 / L), clamp((n + t - 2 * m) / (2 * e * e), -1.2 / (L * L), 1.2 / (L * L)), 0.32 * s.beat, s.ph, clamp(-s.dh * 0.25 / Math.max(1, v), -0.3 / L, 0.3 / L), 0.12 * Math.sin(s.ph * 0.5 + s.seed), 0.3 * s.beat * Math.cos(s.ph - 2.2));
+    const c = this.c, S = s.s, L = S.L * s.scale, v = s.v, e = 0.36 * L;
+    const m = slope(s, 0), n = slope(s, e), t = slope(s, -e), y = c.surf(s.x, s.z, 6 / L); this.write(s, y + s.y, m, s.roll, clamp((n - t) / (2 * e), -1.1 / L, 1.1 / L), clamp((n + t - 2 * m) / (2 * e * e), -1.2 / (L * L), 1.2 / (L * L)), 0.32 * s.beat, s.ph, clamp(-s.dh * 0.25 / Math.max(1, v), -0.3 / L, 0.3 / L), 0.12 * Math.sin(s.ph * 0.5 + s.seed), 0.3 * s.beat * Math.cos(s.ph - 2.2));
   }
   private write(s: Swimmer, y: number, pitch: number, roll: number, k1: number, k2: number, stroke: number, ph: number, side: number, flip: number, fluke: number, ghost = 1) {
-    const S = s.s, i = S.n++, o = i * 4, c = this.c, nx = Math.sin(s.h), nz = -Math.cos(s.h), k = s.scale; pose(S.m, i, s.x, y, s.z, s.h, pitch, roll, k);
+    const S = s.s, c = this.c; if (!c.shown(s.x, s.z, S.L)) return; const i = S.n++, o = i * 4, nx = Math.sin(s.h), nz = -Math.cos(s.h), k = s.scale; pose(S.m, i, s.x, y, s.z, s.h, pitch, roll, k);
     // Bends are per metre of the unscaled body.
     S.k[o] = k1 * k; S.k[o + 1] = k2 * k * k; S.k[o + 2] = stroke; S.k[o + 3] = ph % 6.28318; S.s[o] = side * k; S.s[o + 1] = flip; S.s[o + 2] = fluke; S.s[o + 3] = S.L;
     const d = c.range(s.x, s.z), h = c.surf(s.x, s.z), e = Math.max(0.6, S.L * 0.3), sl = d < 90 ? (c.surf(s.x + nx * e, s.z + nz * e) - c.surf(s.x - nx * e, s.z - nz * e)) / (2 * e) : 0; S.g[o] = h; S.g[o + 1] = sl * nx; S.g[o + 2] = sl * nz; S.g[o + 3] = ghost * smooth(160, 60, d) * (1 - 0.5 * smooth(6, 14, c.env.now.wind));

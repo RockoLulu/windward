@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { smooth, vnoise } from '../sim/math.ts';
 import { Shape, blend, hex, type Node, type RGB } from './animalShapes.ts';
 import { hazed, type Atmosphere } from './sky.ts';
+import { quality } from './assets.ts';
 
+const fine = (high: number, low: number) => quality.high ? high : low;
 export type BirdKind = 'herring' | 'yellowleg' | 'blackhead' | 'tern' | 'royaltern' | 'cormorant' | 'drake' | 'duck' | 'swan' | 'eagle' | 'puffin' | 'pelican' | 'frigate' | 'shearwater' | 'flyingfish';
 type Paint = (s: number, c: number, x: number, y: number) => RGB;
 type WingPaint = (t: number, c: number, top: boolean) => RGB;
@@ -192,9 +194,9 @@ function eider(drake: boolean): Plan {
 
 function flyShape(p: Plan): THREE.BufferGeometry {
   const g = new Shape(), end = p.fly[p.fly.length - 1], semi = p.wing[p.wing.length - 1][0], [rx, ry, rz] = p.root;
-  g.loft(p.fly, 30, 14, p.paint); face(g, p, p.fly, end[0], end[1], p.billPitch ?? 0, 0, 0);
+  g.loft(p.fly, fine(30, 20), fine(14, 10), p.paint); face(g, p, p.fly, end[0], end[1], p.billPitch ?? 0, 0, 0);
   const wing = p.wing.map(([d, a, b], i) => { const f = d / semi, th = p.thick * (1 - 0.72 * f) * (i === p.wing.length - 1 ? 0.3 : 1); return [f, rx + a, ry, rz + d, rx + b, ry - 0.1 * p.thick, rz + d, th, p.camber * (1 - f * 0.7)]; });
-  g.pair(wing, 22, 5, [0, 1, 0], p.wingPaint, [1, ry, rz, p.wrist]);
+  g.pair(wing, fine(22, 15), fine(5, 4), [0, 1, 0], p.wingPaint, [1, ry, rz, p.wrist]);
   if (p.fingers) {
     // Slotted primaries: spread like a hand, the front ones furthest out.
     const [n, len, w] = p.fingers, last = p.wing[p.wing.length - 3], col = p.wingPaint(0.95, 0.7, true);
@@ -216,12 +218,12 @@ function face(g: Shape, p: Plan, body: Node[], x: number, y: number, pitch: numb
 function tail(g: Shape, p: Plan, x: number, y: number, pitch: number) {
   const [, , len, w0, w1, fork] = p.tail, rows: number[][] = [], n = 8, s = Math.sin(pitch), c = Math.cos(pitch);
   for (let i = 0; i <= n; i++) { const q = (i / n) * 2 - 1, l = len + fork * q * q * Math.abs(q); rows.push([q, x + 0.02 * c, y, q * w0, x - l * c, y - l * s, q * w1, 0.004, 0]); }
-  g.sheet(rows, 14, 4, [0, 1, 0], (z, k, top) => p.tailPaint(z, k, top), [0, x, 0, 1]);
+  g.sheet(rows, fine(14, 9), fine(4, 3), [0, 1, 0], (z, k, top) => p.tailPaint(z, k, top), [0, x, 0, 1]);
 }
 function sitShape(p: Plan): THREE.BufferGeometry {
   const g = new Shape(), s = p.sit!, end = s.nodes[s.nodes.length - 1], up = s.nodes.findIndex((n) => n[2] < 0.7 * Math.max(...s.nodes.map((q) => q[2])) && n[0] > 0), pivot = s.nodes[Math.max(1, up)], L = s.nodes.length - 1, from = Math.max(1, up) / L;
-  g.loft(s.nodes, 34, 14, s.paint, { pin: (q) => [0, pivot[0], smooth(from, 1 - 1.2 / L, q), 3] }); face(g, p, s.nodes, end[0], end[1], s.bill ?? 0, pivot[0], 1);
-  for (const q of [-1, 1]) g.loft(s.wing.map(([x, y, h, w]) => [x, y + w * 0.4, h, w * 1.6]), 20, 10, s.wingPaint, { z: s.z.map((z) => z * q * 0.78) });
+  g.loft(s.nodes, fine(34, 24), fine(14, 10), s.paint, { pin: (q) => [0, pivot[0], smooth(from, 1 - 1.2 / L, q), 3] }); face(g, p, s.nodes, end[0], end[1], s.bill ?? 0, pivot[0], 1);
+  for (const q of [-1, 1]) g.loft(s.wing.map(([x, y, h, w]) => [x, y + w * 0.4, h, w * 1.6]), fine(20, 13), fine(10, 8), s.wingPaint, { z: s.z.map((z) => z * q * 0.78) });
   const t = s.nodes[1], t0 = s.nodes[0]; tail(g, p, t[0], t[1], Math.atan2(t[1] - t0[1], t[0] - t0[0]) * 0.8);
   if (s.legs) {
     const r = Math.max(0.004, s.legs * 0.045), mid = s.nodes[Math.floor(L / 2) - 1], f = hex(s.legColor);
