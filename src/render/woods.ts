@@ -59,7 +59,7 @@ const RULES: Record<Exclude<RegionId, 'sweden'>, { step: number; far: number; ru
     if (s < 0.9 && grove < -0.3 - 0.2 * n && h < 320) { put(rnd() < 0.8 ? 'pineta' : 'stonepine', x, z, (rnd() < 0.8 ? 1 : 1) * (0.75 + rnd() * 0.35) * k); return; }
     if (rnd() < 0.028 && s < 0.6 && h < 200) { put('cypress', x, z, 8 + rnd() * 6); return; }
     if (rnd() < 0.05 && s < 0.6 && h < 160) { put('stonepine', x, z, 7 + rnd() * 5); return; }
-    if (rnd() > smooth(1.45, 0.6, s) * (0.62 + 0.5 * n) * smooth(420, 240, h - 120 * n)) return;
+    if (rnd() > smooth(1.45, 0.6, s) * (0.8 + 0.5 * n) * smooth(420, 240, h - 120 * n)) return;
     put(h > 14 && rnd() < 0.55 + n * 0.6 ? 'maquis' : 'garrigue', x, z, (0.8 + rnd() * 0.5) * k); void d;
   }, coast: ({ x, z, ux, uz, rnd, put }) => { for (let i = 0; i < 2; i++) { const a = 14 + rnd() * 25, b = (rnd() - 0.5) * 40, px = x - ux * a - uz * b, pz = z - uz * a + ux * b, h = terrainHeight(px, pz); if (h > 2 && h < 30) put(rnd() < 0.3 ? 'agave' : 'macchia', px, pz, 0.9 + rnd() * 1.2); } } },
 };

@@ -106,7 +106,7 @@ const GROVES = {
   sprucewood: { r: 11, mix: [['spruce', 5, 17], ['spruce', 4, 12], ['birch', 1, 10]] }, birchwood: { r: 11, mix: [['birch', 6, 10], ['birch', 3, 7], ['spruce', 1, 13]] }, pinewood: { r: 11, mix: [['pine', 5, 13], ['spruce', 2, 12], ['birch', 1, 9]] },
   beechwood: { r: 13, mix: [['beech', 4, 20], ['beech', 3, 15], ['thorn', 2, 6]] }, dunes: { r: 3.6, mix: [['marram', 13, 1.05]] }, roses: { r: 3.4, mix: [['rose', 5, 1.4], ['marram', 5, 1]] }, reeds: { r: 4, mix: [['reed', 13, 2.3]] },
   jungle: { r: 13, mix: [['broadleaf', 5, 17], ['broadleaf', 3, 12], ['palm', 2, 14], ['under', 4, 4]] }, canopy: { r: 13, mix: [['broadleaf', 6, 19], ['flame', 1, 12], ['broadleaf', 3, 12], ['under', 3, 4]] }, scrub: { r: 6, mix: [['seagrape', 3, 3], ['under', 3, 2.2], ['bougain', 1, 1.8]] },
-  maquis: { r: 6, mix: [['macchia', 9, 2.2], ['macchia', 4, 1.3]] }, garrigue: { r: 6, mix: [['macchia', 6, 1], ['agave', 1, 0.9]] }, pineta: { r: 12, mix: [['stonepine', 5, 11], ['macchia', 6, 2]] },
+  maquis: { r: 6.5, mix: [['macchia', 7, 2.9], ['macchia', 6, 1.7]] }, garrigue: { r: 6.5, mix: [['macchia', 9, 1.4], ['agave', 1, 1]] }, pineta: { r: 12, mix: [['stonepine', 5, 11], ['macchia', 6, 2]] },
 } satisfies Record<string, Grove>;
 export type Plant = Kind | keyof typeof GROVES;
 const PLANTS: Record<RegionId, { sheet: string; rows: number; list: Plant[] }> = {
@@ -208,13 +208,15 @@ export class Flora {
     }
     renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = auto;
 
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.85, alphaTest: 0.5 });
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.85, alphaTest: 0.5 }), firstGrove = types.some((t) => t.members) ? types.findIndex((t) => t.members) : 999;
     m.onBeforeCompile = (s) => {
       s.uniforms.uCol = { value: col.texture }; s.uniforms.uNor = { value: nor.texture }; s.uniforms.uNear = this.u.uNear;
-      // aB: half width, turn, row, tone. Rows from uGrove on hold four wide pictures instead of eight.
-      s.vertexShader = 'attribute vec4 aA, aB; attribute vec2 aC; uniform float uNear; varying vec3 vA; varying vec4 vB; varying vec3 vG;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 to = cameraPosition - aA.xyz; float dd = length(to); vec2 fw = normalize(to.xz); vec3 transformed = aA.xyz + vec3(fw.y * position.x * aB.x, position.y * 1.02, -fw.x * position.x * aB.x) * aA.w;
+      // aB: width, turn, row, tone. Rows from the first grove on hold four wide pictures instead of eight.
+      s.vertexShader = 'attribute vec4 aA, aB; attribute vec2 aC; uniform float uNear; varying vec3 vA; varying vec4 vB; varying vec3 vG;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 to = cameraPosition - aA.xyz; float dd = length(to); vec2 fw = normalize(to.xz); bool grove = aB.z > ${firstGrove}.0 - 0.5;
+        // On a slope a grove climbs the hill behind itself, so its picture grows taller than on the flat.
+        float climb = grove ? min(2.0, length(aC) / max(0.3, 1.0 - dot(aC, aC) * 0.6)) * aB.x * 0.42 * abs(dot(normalize(aC + 1e-4), fw)) : 0.0; vec3 transformed = aA.xyz + vec3(fw.y * position.x * aB.x, position.y * (1.02 + climb) - climb * 0.45, -fw.x * position.x * aB.x) * aA.w;
         transformed.xz += fw * aA.w * 0.12; if (dd < uNear || (aA.w < 4.5 && dd > aA.w * max(aB.x, 1.4) * ${high ? '190.0' : '120.0'})) transformed = vec3(0.0, -500.0, 0.0);
-        vA = vec3(uv, aB.z); vB = vec4(atan(fw.x, fw.y) - aB.y, aB.y, aB.w, aB.z < ${types.findIndex((t) => t.members) < 0 ? '999' : types.findIndex((t) => t.members)}.0 - 0.5 ? 8.0 : 4.0); vG = vec3(aC.x, 1.0, aC.y);`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
+        vA = vec3(uv, aB.z); vB = vec4(atan(fw.x, fw.y) - aB.y, aB.y, aB.w, grove ? 4.0 : 8.0); vG = vec3(aC.x, 1.0, aC.y);`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
       s.fragmentShader = 'uniform sampler2D uCol, uNor; varying vec3 vA; varying vec4 vB; varying vec3 vG; vec3 iN;\n' + s.fragmentShader.replace('#include <map_fragment>', `
         float vw = mod(floor(vB.x / 6.2831853 * vB.w + 0.5), vB.w); vec2 iu = vec2((vw + clamp(vA.x, 0.02, 0.98)) / vB.w, (vA.z + clamp(vA.y, 0.004, 0.99)) / ${types.length}.0);
         vec4 ic = texture2D(uCol, iu); float raw = max(ic.a, 0.04); ic.rgb /= raw; vec2 fx = fwidth(vA.xy * vec2(${W}.0 / vB.w, ${PX * 2}.0)); ic.a *= 1.0 + 0.35 * max(0.0, log2(max(fx.x, fx.y))); diffuseColor.rgb = min(ic.rgb * ic.rgb, 1.0) * vB.z; diffuseColor.a = ic.a;
