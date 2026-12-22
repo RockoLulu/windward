@@ -27,7 +27,7 @@ export class MothModel implements BoatView {
     const plain = (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Object3D = root) => { const e = new THREE.Mesh(g, m); e.castShadow = e.receiveShadow = true; p.add(e); return e; };
 
     // --- hull, racks, gantry
-    const P: Part[] = [], put = (g: THREE.BufferGeometry, c = dark) => { P.push({ g, c }); }, out = (z: number) => dk(-0.4) + RACK * z / w;
+    const P: Part[] = [], wires: Part[] = [], line = (a: THREE.Vector3, b: THREE.Vector3, r: number) => wires.push({ g: tube(a, b, r, r, 4), c: metal }), put = (g: THREE.BufferGeometry, c = dark) => { P.push({ g, c }); }, out = (z: number) => dk(-0.4) + RACK * z / w;
     put(hullGeometry(sh, 44, 14), hullC); const deck = deckGeometry(sh, [], hullC, 0.06); deck.deleteAttribute('color'); put(deck, hullC);
     put(tube(V(L * 0.49, sh.sheer(0.99) - 0.02, 0), V(L * 0.5 + 0.2, sh.sheer(1) + 0.03, 0), 0.013, 0.009));
     for (const z of [-1, 1]) {
@@ -39,12 +39,13 @@ export class MothModel implements BoatView {
       // Gantry that carries the rudder clear of the stern.
       const xs = -L / 2; put(tube(V(xs + 0.12, dk(xs) - 0.03, z * 0.12), V(s.rudder.x + 0.05, 0.36, z * 0.02), 0.016)); put(tube(V(xs + 0.03, 0.06, z * 0.11), V(s.rudder.x + 0.05, 0.14, z * 0.02), 0.014));
       // Shrouds to the rack ends, lowers to the hull.
-      const m = s.mast, hy = m.deckY + m.height * 0.66, hx = lerp(m.x, s.main.xHead, 0.66); put(tube(V(B - 0.1, out(w), z * w), V(hx, hy, 0), 0.0035, 0.0035, 4), metal); put(tube(V(B, dk(B), z * 0.15), V(lerp(m.x, s.main.xHead, 0.2), m.deckY + m.height * 0.2, 0), 0.003, 0.003, 4), metal);
+      const m = s.mast, hy = m.deckY + m.height * 0.66, hx = lerp(m.x, s.main.xHead, 0.66); line(V(B - 0.1, out(w), z * w), V(hx, hy, 0), 0.0035); line(V(B, dk(B), z * 0.15), V(lerp(m.x, s.main.xHead, 0.2), m.deckY + m.height * 0.2, 0), 0.003);
     }
-    put(tube(V(s.rudder.x + 0.05, 0.08, 0), V(s.rudder.x + 0.05, 0.42, 0), 0.02)); put(tube(V(L * 0.47, dk(L * 0.47), 0), V(lerp(s.mast.x, s.main.xHead, 0.66), s.mast.deckY + s.mast.height * 0.66, 0), 0.0035, 0.0035, 4), metal);
+    put(tube(V(s.rudder.x + 0.05, 0.08, 0), V(s.rudder.x + 0.05, 0.42, 0), 0.02)); line(V(L * 0.47, dk(L * 0.47), 0), V(lerp(s.mast.x, s.main.xHead, 0.66), s.mast.deckY + s.mast.height * 0.66, 0), 0.0035);
     // Board case, foot straps, control lines, cleats.
     put(box(0.26, 0.05, 0.075, s.board.x - 0.02, dk(s.board.x) + 0.03, 0), mid); for (const x of [0.95, -0.35, -0.75]) put(box(0.1, 0.035, 0.08, x, dk(x) + 0.03, 0), mid);
-    add(P);
+    // Wires are too thin for the shadow map, they would only leave dashes on the sail.
+    add(P); add(wires).castShadow = false;
     // --- board: strut with the main wing
     const bd = s.board, strut = (f: { span: number; chord: number; tipChord: number }, top: number, thick: number) => loft(Array.from({ length: 6 }, (_, i) => { const t = i / 5, ch = lerp(f.chord, f.tipChord, t); return { lead: V(ch * 0.3, lerp(top, -f.span, t), 0), dir: V(0, 0, 1), chord: ch, thick }; }), false);
     const main: Part[] = [{ g: strut(bd, dk(bd.x) - bd.yTop + 0.05, 0.12), c: dark }, { g: torpedo(0.3, 0.026, 0.01, -bd.span, 0), c: dark }, { g: wing({ span: F.span, chord: F.chord, tip: F.tipChord, sweep: 0.035, droop: 0.02, thick: 0.12 }).translate(0, -bd.span, 0), c: dark }], bg = new THREE.Group(); bg.position.set(bd.x, bd.yTop, 0); root.add(bg); this.wet.push(ghost(add(main, bg).geometry, bg));

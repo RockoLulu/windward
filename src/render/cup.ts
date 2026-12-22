@@ -37,7 +37,7 @@ function hullSkin(sh: CupShape): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return toCreasedNormals(g, 0.42);
 }
 
-interface Geo { hull: THREE.BufferGeometry; fixed: THREE.BufferGeometry; mast: THREE.BufferGeometry; arm: THREE.BufferGeometry; rudder: THREE.BufferGeometry; lid: THREE.BufferGeometry; shape: CupShape }
+interface Geo { hull: THREE.BufferGeometry; fixed: THREE.BufferGeometry; wires: THREE.BufferGeometry; mast: THREE.BufferGeometry; arm: THREE.BufferGeometry; rudder: THREE.BufferGeometry; lid: THREE.BufferGeometry; shape: CupShape }
 let shared: Geo | null = null;
 const mastHalf = (v: number) => lerp(0.185, 0.075, v * v * 0.6 + v * 0.4);
 
@@ -65,12 +65,12 @@ function geometry(s: BoatSpec): Geo {
   const R = s.rudder, rs = []; for (let i = 0; i <= 6; i++) { const t = i / 6, ch = lerp(R.chord, R.tipChord, t); rs.push({ lead: V(ch * 0.3 - R.sweep * t, 0.25 - (R.span + 0.25) * t, 0), dir: V(0, 0, 1), chord: ch, thick: 0.13 }); }
   const rudder: Part[] = [{ g: loft(rs, true), c: dark }, { g: torpedo(0.9, 0.075, 0, -R.span, 0), c: dark }, { g: wing({ span: F.tailSpan, chord: F.tailChord, tip: F.tailChord * 0.5, sweep: 0.12, droop: 0.05, thick: 0.11 }).translate(0, -R.span, 0), c: dark }];
   // --- everything fixed to the hull
-  const J = s.jib!, dk = (x: number) => sh.sheer(S(x)), hy = J.y + J.luff + 0.2, parts: Part[] = [], add = (g: THREE.BufferGeometry, c = dark) => parts.push({ g, c });
+  const J = s.jib!, dk = (x: number) => sh.sheer(S(x)), hy = J.y + J.luff + 0.2, parts: Part[] = [], wires: Part[] = [], line = (a: THREE.Vector3, b: THREE.Vector3, r: number) => wires.push({ g: tube(a, b, r, r, 5), c: 0x30353a }), add = (g: THREE.BufferGeometry, c = dark) => parts.push({ g, c });
   add(tube(V(L * 0.455, dk(L * 0.455) + 0.02, 0), V(L * 0.5 + 0.95, dk(L * 0.5) + 0.08, 0), 0.085, 0.045, 10)); add(tube(V(L * 0.5 + 0.9, dk(L * 0.5) + 0.07, 0), V(L * 0.488, sh.floor(0.99) - 0.02, 0), 0.012, 0.012, 5), metal);
-  add(tube(V(J.x + 0.03, dk(J.x), 0), V(J.xHead, hy, 0), 0.022, 0.016, 6), 0x30353a); add(tube(V(J.x, dk(J.x) - 0.02, 0), V(J.x, dk(J.x) + 0.12, 0), 0.07, 0.05, 10), mid);
+  line(V(J.x + 0.03, dk(J.x), 0), V(J.xHead, hy, 0), 0.019); add(tube(V(J.x, dk(J.x) - 0.02, 0), V(J.x, dk(J.x) + 0.12, 0), 0.07, 0.05, 10), mid);
   for (const z of [-1, 1]) {
     const ch = V(m.x - 0.75, dk(m.x) + 0.02, z * (sh.half(S(m.x)) - 0.28)), tip = V(lerp(m.x, s.main.xHead, 0.46) - 0.35, m.deckY + H * 0.46, z * 1.35), hd = V(J.xHead - 0.5, hy, z * 0.1);
-    add(tube(ch, tip, 0.016, 0.016, 5), 0x30353a); add(tube(tip, hd, 0.014, 0.014, 5), 0x30353a); add(tube(V(tip.x + 0.38, tip.y - 0.04, z * 0.08), tip, 0.045, 0.028, 6)); add(tube(V(ch.x, ch.y - 0.05, ch.z), V(ch.x, ch.y + 0.35, ch.z), 0.035, 0.02, 6), mid);
+    line(ch, tip, 0.016); line(tip, hd, 0.014); add(tube(V(tip.x + 0.38, tip.y - 0.04, z * 0.08), tip, 0.045, 0.028, 6)); add(tube(V(ch.x, ch.y - 0.05, ch.z), V(ch.x, ch.y + 0.35, ch.z), 0.035, 0.02, 6), mid);
     // Hinge housing on the topside.
     const e = new THREE.SphereGeometry(1, 16, 10); e.scale(0.74, 0.34, 0.24); add(e.translate(A.x, A.y + 0.08, z * (A.z + 0.1)));
     // Trench coaming, pedestals, wheels, trim boxes.
@@ -87,7 +87,7 @@ function geometry(s: BoatSpec): Geo {
   add(box(0.07, 0.035, 2.3, s.main.x - s.main.foot * 1.0 - 0.35, dk(s.main.x - s.main.foot) + 0.035, 0)); add(box(0.07, 0.035, 1.9, J.x - J.foot + 0.12, dk(J.x - J.foot) + 0.05, 0), mid);
   { const e = new THREE.SphereGeometry(1, 18, 10); e.scale(0.62, 0.16, 0.42); add(e.translate(m.x, dk(m.x) + 0.02, 0), mid); }
   for (const z of [-0.7, 0.7]) { add(tube(V(-L * 0.478, dk(-L * 0.478), z), V(-L * 0.478, dk(-L * 0.478) + 0.42, z), 0.018, 0.014, 6)); const e = new THREE.SphereGeometry(0.075, 10, 8); add(e.translate(-L * 0.478, dk(-L * 0.478) + 0.47, z)); }
-  return shared = { hull, fixed: bake(parts), mast: bake(mast), arm: bake(arm), rudder: bake(rudder), lid: lidGeometry(sh), shape: sh };
+  return shared = { hull, fixed: bake(parts), wires: bake(wires), mast: bake(mast), arm: bake(arm), rudder: bake(rudder), lid: lidGeometry(sh), shape: sh };
 }
 function joined(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
   const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) { const p = a.attributes[k].array, q = b.attributes[k].array, r = new Float32Array(p.length + q.length); r.set(p); r.set(q, p.length); g.setAttribute(k, new THREE.BufferAttribute(r, a.attributes[k].itemSize)); } return g;
@@ -114,7 +114,8 @@ export class CupModel implements BoatView {
     };
     paint.customProgramCacheKey = () => 'cup';
     const hull = add(g.hull, paint); hull.userData.shared = false; hull.userData.keep = true;
-    add(g.fixed, carbon()); this.lid = add(g.lid, lidMat, this.root, false); this.lid.receiveShadow = false; this.lid.renderOrder = 5;
+    // Wires are too thin for the shadow map, they would only leave dashes on the sails.
+    add(g.fixed, carbon()); add(g.wires, carbon(), this.root, false); this.lid = add(g.lid, lidMat, this.root, false); this.lid.receiveShadow = false; this.lid.renderOrder = 5;
     this.rake.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(s.main.xHead - m.x, m.height, 0).normalize());
     this.mast.position.set(m.x, m.deckY - 0.12, 0); add(g.mast, carbon(), this.mast); this.root.add(this.mast);
     const A = F.arm!; for (const z of [-1, 1]) { const p = new THREE.Group(); p.position.set(A.x, A.y, z * A.z); p.scale.z = z; add(g.arm, carbon(), p); this.wet.push(ghost(g.arm, p)); this.arms.push(p); this.root.add(p); }

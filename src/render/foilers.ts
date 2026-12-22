@@ -23,7 +23,7 @@ let carbonMat: THREE.MeshStandardMaterial | null = null;
 /** Lacquered carbon twill; the weave shows on dark parts close up. One material for every boat. */
 export function carbon(): THREE.MeshStandardMaterial {
   if (carbonMat) return carbonMat;
-  const m = quality.high ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, clearcoat: 0.55, clearcoatRoughness: 0.1, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide });
+  const m = quality.high ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, clearcoat: 0.55, clearcoatRoughness: 0.1, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.vertexShader = 'varying vec3 vBp, vBn;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBp = position; vBn = objectNormal;');
     s.fragmentShader = 'varying vec3 vBp, vBn;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -49,7 +49,7 @@ export function ghost(g: THREE.BufferGeometry, parent: THREE.Object3D): THREE.Me
         // Refraction lifts the picture towards the surface and the ripples shake it.
         vWp = wp.xyz; wp.y += dw * 0.25; wp.xz += dw * 0.035 * vec2(sin(uT * 3.1 + wp.z * 2.3), cos(uT * 2.7 + wp.x * 1.9)); vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;`);
       s.fragmentShader = 'uniform float uY; uniform vec3 uLight; varying vec3 vWp, vWn;\n' + s.fragmentShader.replace('#include <map_fragment>', `float dw = uY - vWp.y; vec3 V = normalize(cameraPosition - vWp); float vy = max(V.y, 0.05), F = 0.02 + 0.98 * pow(1.0 - vy, 5.0), path = max(dw, 0.0) * 1.35 / sqrt(1.0 - 0.56 * (1.0 - vy * vy));
-        vec3 att = exp(-vec3(0.95, 0.20, 0.24) * path); float up = 0.5 + 0.5 * normalize(vWn).y; diffuseColor = vec4((vec3(0.012) + vec3(0.035, 0.050, 0.052) * smoothstep(0.4, 1.0, abs(up * 2.0 - 1.0))) * att * uLight + vec3(0.003, 0.021, 0.024) * (1.0 - att) * uLight, 0.9 * exp(-0.36 * path) * (1.0 - F) * smoothstep(-0.25, 0.05, dw));`);
+        vec3 att = exp(-vec3(0.95, 0.20, 0.24) * path); float up = 0.5 + 0.5 * normalize(vWn).y; diffuseColor = vec4((vec3(0.012) + vec3(0.035, 0.050, 0.052) * smoothstep(0.4, 1.0, abs(up * 2.0 - 1.0))) * att * uLight + vec3(0.003, 0.021, 0.024) * (1.0 - att) * uLight, 0.7 * exp(-0.55 * path) * (1.0 - F) * smoothstep(-0.25, 0.05, dw));`);
     };
     m.customProgramCacheKey = () => 'ghost';
   }

@@ -263,10 +263,10 @@ export class Crew {
 
 /** How far the racks of a Moth climb from the hull to their outer tube. */
 export const RACK = 0.27;
-/** Eyes of the sailor on a Moth, in body axes; follows the pose in `Crew.pose`. */
+/** Just behind and inboard of the head of the sailor on a Moth, in body axes; follows the pose in `Crew.pose`. */
 export function sailorEye(b: BoatSim): [number, number, number] {
   const s = b.spec, a = Math.abs(b.hike), sg = Math.sign(b.hike), half = s.wingBeam! / 2, reach = clamp((a - 0.45) / 0.55, 0, 1), an = lerp(1.42, 0.5, reach), z = half * lerp(0.1, 1, smooth(0, 0.6, a)) * smooth(0, 0.12, a), up = 0.74;
-  return [b.crewX + 0.2, b.d.shape.sheer(0.4) + 0.12 + RACK * Math.min(1, z / half) + up * Math.sin(an) + 0.12, sg * (z + up * Math.cos(an))];
+  return [b.crewX - 1.15, b.d.shape.sheer(0.4) + 0.36 + RACK * Math.min(1, z / half) + up * Math.sin(an), sg * (z + up * Math.cos(an)) * 0.62];
 }
 /** Trench crew: aft to forward on each side a helm, a trimmer and two on the grinder pedestals. */
 export const trench = (s: BoatSpec, i: number) => { const j = i % 4, sg = i < 4 ? 1 : -1; return { x: s.crew.x + (j - 1.5) * 1.42, sg, j }; };
