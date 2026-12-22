@@ -71,15 +71,22 @@ export class Birdlife {
   // ---------------------------------------------------------------- flying
   /** Turn towards bearing `H`, climb towards `Y`, move, and beat the wings when height or speed is needed. */
   private wing(b: Bird, H: number, Y: number, V: number, turn = b.k.turn, climb = 2.4) {
-    const c = this.c, dt = c.dt, dh = wrap(H - b.h);
-    // Give rigging and camera a wide berth.
-    const px = b.x - c.p.x, pz = b.z - c.p.z, d = Math.hypot(px, pz) || 1, R = c.p.spec.hull.loa * 0.55 + 2.5, top = c.p.spec.mast.height + 2.5;
-    if (d < R && b.y < top) { const q = (R - d) * 2.2 * dt; b.x += (px / d) * q; b.z += (pz / d) * q; Y = Math.max(Y, b.y + 3); }
-    const ex = b.x - c.cam.x, ey = b.y - c.cam.y, ez = b.z - c.cam.z, e = Math.hypot(ex, ey, ez); if (e < 4.5) { const q = ((4.5 - e) * 4 * dt) / (e + 0.1); b.x += ex * q; b.y += Math.abs(ey) * q; b.z += ez * q; }
+    const c = this.c, dt = c.dt, sx = Math.sin(b.h), sz = -Math.cos(b.h);
+    // Over a hill if it can be done, else round it.
+    const g0 = c.ground(b.x, b.z), g1 = c.ground(b.x + sx * V * 1.3, b.z + sz * V * 1.3), g2 = c.ground(b.x + sx * V * 3.5, b.z + sz * V * 3.5), hill = Math.max(g0, g1, g2);
+    if (hill > 0) { Y = Math.max(Y, hill + 5); climb = 4.5; if (g2 > b.y + 5 || g1 > b.y) H = b.h + (c.ground(b.x + (sx - sz) * V * 2, b.z + (sz + sx) * V * 2) < c.ground(b.x + (sx + sz) * V * 2, b.z + (sz - sx) * V * 2) ? 1.6 : -1.6); if (b.y < g0 + 2.5) b.y += (g0 + 2.5 - b.y) * Math.min(1, dt * 6); }
+    if (this.clear(b)) Y = Math.max(Y, b.y + 3); const dh = wrap(H - b.h);
     b.turn += (clamp(dh * 1.5, -turn, turn) - b.turn) * (1 - Math.exp(-dt * 2.6)); b.h = wrap(b.h + b.turn * dt); b.v += (V - b.v) * (1 - Math.exp(-dt * 0.9));
     const want = clamp((Y - b.y) * 0.7, -climb * 1.3, climb); b.vy += (want - b.vy) * (1 - Math.exp(-dt * 2)); b.y += b.vy * dt;
     b.x += (Math.sin(b.h) * b.v + c.wx * 0.3) * dt; b.z += (-Math.cos(b.h) * b.v + c.wz * 0.3) * dt;
     this.attitude(b, Math.atan((b.v * b.turn) / 9.81) * 1.25); this.beatClock(b, b.vy > 0.5 || b.v < V * 0.85);
+  }
+  /** Give rigging and camera a wide berth. */
+  private clear(b: Bird) {
+    const c = this.c, dt = c.dt, px = b.x - c.p.x, pz = b.z - c.p.z, d = Math.hypot(px, pz) || 1, R = c.p.spec.hull.loa * 0.55 + 2.5, near = d < R && b.y < c.p.spec.mast.height + 2.5;
+    if (near) { const q = (R - d) * 2.2 * dt; b.x += (px / d) * q; b.z += (pz / d) * q; }
+    const ex = b.x - c.cam.x, ey = b.y - c.cam.y, ez = b.z - c.cam.z, e = Math.hypot(ex, ey, ez); if (e < 4.5) { const q = ((4.5 - e) * 4 * dt) / (e + 0.1); b.x += ex * q; b.y += Math.abs(ey) * q; b.z += ez * q; }
+    return near;
   }
   private attitude(b: Bird, bank: number, pitch = Math.atan2(b.vy, Math.max(4, b.v)) * 0.8 + 0.04) { const q = 1 - Math.exp(-this.c.dt * 4); b.bank += (clamp(bank, -1.25, 1.25) - b.bank) * q; b.pitch += (pitch - b.pitch) * q; }
   private beatClock(b: Bird, need: boolean) {
@@ -108,6 +115,7 @@ export class Birdlife {
     if (b.clock <= 0 || c.speed < 1.6 || c.speed > 10 || d > 130) { b.mode = 'air'; b.clock = 0; b.v = Math.max(b.k.v * 0.8, Math.hypot(b.gx, b.gz)); return; }
     // Held by the wind: it steers through the air, not over the water.
     const q = Math.min(1, 9 / (d * 0.5 + 0.01)) * 0.5, k = 1 - Math.exp(-c.dt * 1.6); b.gx += (p.vx + dx * q - b.gx) * k; b.gz += (p.vz + dz * q - b.gz) * k; b.x += b.gx * c.dt; b.z += b.gz * c.dt;
+    { const px = b.x - p.x, pz = b.z - p.z, r = Math.hypot(px, pz) || 1, R = 0.5 * p.spec.hull.beam + 2.4; if (r < R && b.y < p.spec.mast.height + 2) { b.x += (px / r) * (R - r) * Math.min(1, c.dt * 8); b.z += (pz / r) * (R - r) * Math.min(1, c.dt * 8); } }
     const ax = b.gx - c.wx * 0.7, az = b.gz - c.wz * 0.7, dh = wrap(Math.atan2(ax, -az) - b.h); b.turn += (clamp(dh * 1.5, -1, 1) - b.turn) * (1 - Math.exp(-c.dt * 2.6)); b.h = wrap(b.h + b.turn * c.dt); b.v = Math.hypot(ax, az);
     const vy = clamp((c.surf(b.x, b.z, 0.5) + b.ty + Math.sin(t * 0.5) * 0.7 - b.y) * 0.6, -1.6, 1.6); b.vy += (vy - b.vy) * (1 - Math.exp(-c.dt * 2)); b.y += b.vy * c.dt;
     this.attitude(b, b.turn * 0.7 + Math.sin(t * 1.1) * 0.06, b.vy * 0.06 + 0.05); this.beatClock(b, b.vy > 0.6 || d > 15); if (Math.random() < c.dt * 0.12) b.lookAt = rnd(-0.6, 0.6);
@@ -117,7 +125,7 @@ export class Birdlife {
     if (b.mode === 'air') {
       const d = Math.hypot(b.tx - b.x, b.tz - b.z);
       if (d < 7 || b.clock < -14) {
-        const good = d < 7 && c.ground(b.x, b.z) < -2 && b.y < b.ty + 3 && c.boatGap(b.x, b.z) > 7;
+        const good = d < 7 && c.ground(b.x, b.z) < -2 && b.y < b.ty + 3 && c.boatGap(b.x, b.z) > 7 && Math.hypot(b.x + c.p.vx * -2 - c.p.x, b.z - c.p.vz * 2 - c.p.z) > 7;
         if (good && b.circ > 0) { b.circ = 0; if (pel) { b.mode = 'plunge'; b.vy = 0; return; } b.mode = 'hover'; b.clock = rnd(1.6, 4); return; }
         this.spot(16, 70, 0.8, 3, 2.5); b.tx = this.at.x; b.tz = this.at.z; b.ty = pel ? rnd(8, 14) : rnd(5, 9); b.clock = rnd(0, 6); b.circ = Math.random() < 0.7 ? 1 : 0;
       }
@@ -135,7 +143,7 @@ export class Birdlife {
   }
   /** Floating: rides the slope of the waves. */
   private bob(b: Bird, v: number) {
-    const c = this.c, sx = Math.sin(b.h), sz = -Math.cos(b.h); b.x += sx * v * c.dt; b.z += sz * v * c.dt; const y = c.surf(b.x, b.z), q = 1 - Math.exp(-c.dt * 6); b.y += (y - b.y) * (1 - Math.exp(-c.dt * 14)); if (Math.abs(y - b.y) > 1) b.y = y;
+    const c = this.c, sx = Math.sin(b.h), sz = -Math.cos(b.h); if (c.ground(b.x + sx * 1.5, b.z + sz * 1.5) < -0.6) { b.x += sx * v * c.dt; b.z += sz * v * c.dt; } else b.h += c.dt; const y = c.surf(b.x, b.z), q = 1 - Math.exp(-c.dt * 6); b.y += (y - b.y) * (1 - Math.exp(-c.dt * 14)); if (Math.abs(y - b.y) > 1) b.y = y;
     if (c.range(b.x, b.z) < 90) { b.pitch += (clamp((c.surf(b.x + sx * 0.7, b.z + sz * 0.7) - y) / 0.7, -0.4, 0.4) * 0.7 - b.pitch) * q; b.bank += (clamp((y - c.surf(b.x - sz * 0.7, b.z + sx * 0.7)) / 0.7, -0.4, 0.4) * 0.6 - b.bank) * q; }
     if (Math.random() < c.dt * 0.3) b.lookAt = Math.random() < 0.4 ? 0 : rnd(-1.1, 1.1);
   }
@@ -215,7 +223,7 @@ export class Birdlife {
         const gap = c.boatGap(b.x, b.z), scare = (g.kind === 'swan' ? 7 : 11) + c.speed * 1.7;
         if (gap < scare) { b.clock -= dt; if (b.clock <= 0) this.flush(b, g); }
         // Paddle back to the others, or away from a boat that is getting close.
-        const hx = g.x + b.ox - b.x, hz = g.z + b.oz - b.z, r = Math.hypot(hx, hz), run = gap < scare * 1.9, H = run ? Math.atan2(b.x - c.p.x, c.p.z - b.z) : r > 1.2 ? Math.atan2(hx, -hz) : b.h; b.h = wrap(b.h + clamp(wrap(H - b.h), -0.8, 0.8) * dt); this.bob(b, run ? 0.9 : 0.12 + Math.min(0.5, r * 0.15)); if (run) { g.x += (b.x - c.p.x) / d * 0.25 * dt; g.z += (b.z - c.p.z) / d * 0.25 * dt; }
+        const hx = g.x + b.ox - b.x, hz = g.z + b.oz - b.z, r = Math.hypot(hx, hz), run = gap < scare * 1.9, H = run ? Math.atan2(b.x - c.p.x, c.p.z - b.z) : r > 1.2 ? Math.atan2(hx, -hz) : b.h; b.h = wrap(b.h + clamp(wrap(H - b.h), -0.8, 0.8) * dt); this.bob(b, run ? 0.9 : 0.12 + Math.min(0.5, r * 0.15)); if (run) { const x = g.x + (b.x - c.p.x) / d * 0.25 * dt, z = g.z + (b.z - c.p.z) / d * 0.25 * dt; if (c.ground(x, z) < -1.2) { g.x = x; g.z = z; } }
       } else if (b.mode === 'perch') { if (Math.random() < dt * 0.4) b.lookAt = Math.random() < 0.3 ? 0 : rnd(-1.2, 1.2); if (c.boatGap(b.x, b.z) < 16) { b.clock -= dt; if (b.clock <= 0) this.flush(b, g); } }
       else if (g.habit === 'fish') {
         b.clock += dt; if (b.clock < 0) continue; if (b.v === 0) { b.v = 12.5; b.vy = b.ty; b.y = c.surf(b.x, b.z); c.splash(b.x, b.z, 0.12, false); }

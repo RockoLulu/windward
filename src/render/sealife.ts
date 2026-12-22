@@ -44,7 +44,7 @@ export class Sealife {
   // Seals, turtle.
   private readonly seals: { s: Swimmer; mode: 'off' | 'rock' | 'slide' | 'peek'; clock: number; y: number; pitch: number; lift: number }[] = []; private sealAt = 0; private ledges: { x: number; z: number; h: number; y: number; rock: number }[] = []; private readonly rock = { id: -1 }; private readonly turtle: Swimmer; private turtleAt = 40;
   constructor(atm: Atmosphere, c: Habitat) { this.atm = atm; this.c = c; for (let i = 0; i < 9; i++) this.pod.push(this.fresh(null!)); this.w = this.fresh(null!); this.turtle = this.fresh(null!); for (let i = 0; i < 7; i++) this.seals.push({ s: this.fresh(null!), mode: 'off', clock: 0, y: 0, pitch: 0, lift: 0 }); }
-  private fresh(s: School): Swimmer { return { s, on: false, x: 0, z: 0, vx: 0, vz: 0, h: 0, dh: 0, v: 0, D: 1, tau: -9, a: 9, top: 0, next: 0, blown: true, out: false, y: -2, roll: 0, rollTo: 0, ph: rnd(6), beat: 0, scale: 1, sl: 0, sb: 0, seed: rnd(6.28) }; }
+  private fresh(s: School): Swimmer { return { s, on: false, x: 0, z: 0, vx: 0, vz: 0, h: 0, dh: 0, v: 0, D: 1, tau: 3, a: 9, top: 0, next: 0, blown: true, out: false, y: -2, roll: 0, rollTo: 0, ph: rnd(6), beat: 0, scale: 1, sl: 0, sb: 0, seed: rnd(6.28) }; }
   private school(k: SwimmerKind, max: number) { let s = this.schools.get(k); if (!s) { s = new School(k, this.atm, max); this.schools.set(k, s); this.root.add(s.body, s.under); } return s; }
   reset() {
     const R = REGION.id;
@@ -163,6 +163,8 @@ export class Sealife {
     const c = this.c, dt = c.dt, w = this.w, k = this.wk!, L = w.s.L * w.scale, nx = Math.sin(w.h), nz = -Math.cos(w.h); this.T += dt; let shown = false;
     // Give way to boats, and go down if one comes near.
     const gap = c.boatGap(w.x, w.z); if (gap < 130 && this.act !== 'breach') { const away = Math.atan2(w.x - c.p.x, c.p.z - w.z); w.h = wrap(w.h + clamp(wrap(away - w.h), -1, 1) * dt * 0.12); } if (gap < 60) this.left = 0;
+    // Turn for deep water before the bottom comes up, and leave.
+    if (this.act !== 'breach' && !c.deep(w.x, w.z, k.depth + 0.5, w.x + nx * 75, w.z + nz * 75)) { const s = c.ground(w.x + (nx - nz) * 60, w.z + (nz + nx) * 60) < c.ground(w.x + (nx + nz) * 60, w.z + (nz - nx) * 60) ? 1 : -1; w.h = wrap(w.h + s * dt * 0.16); this.left = 0; this.again = false; if (c.ground(w.x, w.z) > -k.depth && this.act === 'breath' && w.tau > 4) this.down(); }
     if (this.act === 'breath' || this.act === 'slip') {
       w.x += nx * w.v * dt; w.z += nz * w.v * dt; w.tau += dt; const was = w.y; w.y = arc(w.tau, w.a, w.top, w.D); w.ph -= dt * 1.1; w.beat = smooth(-1, 0, Math.abs(w.tau) - 4) * 0.8 + 0.2; const front = (0.5 - k.hole) * L, bx = w.x + nx * front, bz = w.z + nz * front;
       if (w.tau + front / w.v > -0.7 && !w.blown) { w.blown = true; this.spout = 0.95; c.event('blow', bx, c.surf(bx, bz, 0.5) + 1, bz, k.blow[0] / 2.5); c.splash(bx, bz, 0.09 * L, false); }
@@ -236,7 +238,7 @@ export class Sealife {
     const gap = c.boatGap(s.x, s.z); s.v += ((gap < 9 ? 1.6 : 0.55) - s.v) * dt; if (gap < 9) { s.D += dt * 0.7; if (s.tau < 0) s.tau = 1; } const bow = Math.atan2(s.x - c.p.x, c.p.z - s.z); if (gap < 14) s.h = wrap(s.h + clamp(wrap(bow - s.h), -1, 1) * dt * 0.7);
     s.x += Math.sin(s.h) * s.v * dt; s.z -= Math.cos(s.h) * s.v * dt; s.tau += dt; s.y = arc(s.tau, s.a, s.top, s.D); if (s.tau > 8) { s.next -= dt; if (s.next < 0) { s.next = rnd(6, 14); s.tau = -4.5; } }
     s.ph += dt * (1.6 + s.v * 1.5); this.write(s, c.surf(s.x, s.z, 3) + s.y, 0.12 * smooth(3, 0, Math.abs(s.tau)) + 0.04, 0.08 * Math.sin(s.ph * 0.5), 0, 0.18 * smooth(3, 0.5, Math.abs(s.tau)), 0, 0, 0, -0.1 + 0.5 * Math.sin(s.ph), 0.1 * Math.sin(s.ph));
-    if (!this.seen2 && s.y > -0.2 && c.range(s.x, s.z) < 45 && c.inView(s.x, s.z)) { this.seen2 = true; c.sight('Sea turtle', s.x, s.z); } if (c.range(s.x, s.z) > 75 || s.D > 5) { s.on = false; this.turtleAt = rnd(70, 200); }
+    if (!this.seen2 && s.y > -0.2 && c.range(s.x, s.z) < 45 && c.inView(s.x, s.z)) { this.seen2 = true; c.sight('Sea turtle', s.x, s.z); } if (c.range(s.x, s.z) > 75 || s.D > 5) { s.on = false; this.turtleAt = rnd(200, 480); }
   }
   private seen2 = true;
 
