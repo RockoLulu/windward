@@ -10,6 +10,8 @@ const vite = await createServer({ server: { port: 5191, strictPort: true, host: 
 const url = 'http://localhost:5191/';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 const errors: string[] = []; let failed = 0;
+/** True as soon as the expression is; frames can be slow on a busy machine. */
+const soon = (p: Page, e: string) => p.waitForFunction(e, null, { timeout: 15000 }).then(() => true, () => false);
 const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  (${info})` : ''}`); if (!pass) failed++; };
 const open = async (path = '', phone = false) => {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1100, height: 720 } }), p = await ctx.newPage();
@@ -61,12 +63,12 @@ try {
   ok('explore starts with traffic', await ev(a, 'app.session.boats.length === 4 && app.session.cfg.mode === "cruise"'));
   await ev(a, '(() => { const s = app.session, p = s.player, h = p.heading; s.waypoint = { x: p.x + Math.sin(h) * 600, z: p.z - Math.cos(h) * 600 }; app.view.yaw = 0; })()'); await a.waitForTimeout(400);
   ok('waypoint shows an arrow and a pin', (await a.locator('.nav').isVisible()) && /^(5|6)\d0 m$/.test(await a.locator('.nav b').innerText()) && !(await ev<boolean>(a, 'document.querySelector(".pin").hidden')), await a.locator('.nav').innerText());
-  await ev(a, '(() => { const s = app.session; s.waypoint = { x: s.player.x + 8, z: s.player.z }; })()'); await a.waitForTimeout(700); ok('waypoint clears on arrival', await ev(a, 'app.session.waypoint === null && document.querySelector(".nav").hidden'));
-  await ev(a, `(() => { const p = app.session.player; const t = [...app.view.world.treasures.values()][0].position; p.x = t.x; p.z = t.z; })()`); await a.waitForTimeout(900);
-  ok('barrel gives credits', await ev(a, 'app.profile.found.length >= 1'));
+  await ev(a, '(() => { const s = app.session; s.waypoint = { x: s.player.x + 8, z: s.player.z }; })()'); ok('waypoint clears on arrival', await soon(a, 'app.session.waypoint === null && document.querySelector(".nav").hidden'));
+  await ev(a, `(() => { const p = app.session.player; const t = [...app.view.world.treasures.values()][0].position; p.x = t.x; p.z = t.z; })()`); 
+  ok('barrel gives credits', await soon(a, 'app.profile.found.length >= 1'));
   await ev(a, `(() => { const p = app.session.player, h = Math.sin(0.9), c = Math.cos(0.9); p.qx = h; p.qy = 0; p.qz = 0; p.qw = c; p.c.board = 0; p.c.sheet = 1; p.c.autoTrim = false; })()`); await skip(a, 0.5); // wind can lift a floating rig and right the boat by itself, so look at once
-  const cap = await ev<boolean>(a, 'app.session.player.capsized'); await a.waitForTimeout(250);
-  const btn = await a.getByRole('button', { name: 'Hold to right the boat' }).isVisible(); await ev(a, 'app.session.player.c.righting = true'); await skip(a, 45);
+  const cap = await ev<boolean>(a, 'app.session.player.capsized'); 
+  const btn = await a.getByRole('button', { name: 'Hold to right the boat' }).waitFor({ timeout: 8000 }).then(() => true, () => false); await ev(a, 'app.session.player.c.righting = true'); await skip(a, 45);
   const up = !(await ev<boolean>(a, 'app.session.player.capsized')); ok('capsize and recovery', cap && btn && up, `capsized ${cap}, button ${btn}, upright again ${up}, ${await ev(a, 'JSON.stringify([app.session.player.heel, app.session.player.climb, app.session.player.aground, app.session.player.c.righting])')}`);
   await a.locator('.mini').click(); ok('chart opens', await a.locator('.bigchart').isVisible()); await a.mouse.click(200, 400); await a.waitForTimeout(100); ok('waypoint set', await ev(a, '!!app.session.waypoint'));
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();

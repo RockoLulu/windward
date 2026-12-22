@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import type { BoatSim, SailState } from '../sim/boat.ts';
 import { derive, type BoatSpec, type Upgrades } from '../sim/boats.ts';
 import { DEG, clamp, lerp, mulberry, smooth } from '../sim/math.ts';
-import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeometry, merge, sailTexture, tube, wheelAt, type Livery, type Zone } from './boatParts.ts';
+import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeometry, merge, sailTexture, tube, wheelAt, type Livery } from './boatParts.ts';
 import { Crew } from './crew.ts';
+import { BLACK, DYNEEMA, JIBSHEET, LINE, Ropes, SATIN, SHEET, hardwareMaterial, rope } from './hardware.ts';
+import { TEAK, gearOf, mastRadius, zonesOf, type Gear } from './rigging.ts';
 import { glowMaterial, loadTexture, quality } from './assets.ts';
 
 export const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
@@ -135,27 +137,6 @@ function deckMaterial(): THREE.MeshStandardMaterial {
   m.customProgramCacheKey = () => 'deck'; return m;
 }
 
-/** Braided cover drawn along any stretched line. */
-export function braid(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = 'varying vec2 vRp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRp = vec2(uv.x * 6.0, uv.y * length(modelMatrix[1].xyz) * 55.0);');
-    s.fragmentShader = 'varying vec2 vRp;\n' + s.fragmentShader.replace('#include <map_fragment>', '{ float k = smoothstep(1.2, 0.4, fwidth(vRp.y)); vec2 q = vec2(vRp.x + vRp.y, vRp.x - vRp.y); float b = abs(fract(q.x) - 0.5) * abs(fract(q.y) - 0.5) * 4.0; diffuseColor.rgb *= 1.0 - k * 0.55 * smoothstep(0.55, 0.05, b); float fl = step(0.86, fract(q.x * 0.1666)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.12, 0.4), fl * 0.8 * k); }');
-  };
-  m.customProgramCacheKey = () => 'braid'; return m;
-}
-
-/** Stretchable line between two points. */
-export class Line {
-  readonly mesh: THREE.Mesh;
-  private readonly d = new THREE.Vector3(); private static readonly up = new THREE.Vector3(0, 1, 0);
-  constructor(r: number, mat: THREE.Material) { this.mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 7, 1, true), mat); this.mesh.frustumCulled = false; }
-  set(a: THREE.Vector3, b: THREE.Vector3) {
-    this.d.copy(b).sub(a); const L = this.d.length() || 1e-3;
-    this.mesh.position.copy(a).addScaledVector(this.d, 0.5); this.mesh.scale.set(1, L, 1);
-    this.mesh.quaternion.setFromUnitVectors(Line.up, this.d.multiplyScalar(1 / L));
-  }
-}
-
 /** What the scene needs from a boat, whatever it is made of. */
 export interface BoatView { readonly root: THREE.Group; readonly livery: Livery; update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean): void; dispose(): void }
 
@@ -168,17 +149,17 @@ export class BoatModel implements BoatView {
   private readonly board = new THREE.Group();
   private readonly wheels: THREE.Object3D[] = [];
   private readonly crew: Crew;
-  private readonly lines: Record<string, Line> = {};
+  private readonly gear: Gear; private readonly ropes: Ropes; private readonly fine: THREE.Object3D[] = []; private readonly c = new THREE.Vector3();
   private readonly tales: { mesh: THREE.Mesh; sail: number; side: number }[] = [];
   private readonly a = new THREE.Vector3(); private readonly b = new THREE.Vector3();
-  readonly livery: Livery; private tick = Math.floor(Math.random() * 3);
+  readonly livery: Livery; private tick = Math.floor(Math.random() * 3); private lag = Math.floor(Math.random() * 4);
 
   constructor(sim: BoatSim, up: Upgrades, l: Livery) {
     const s = this.spec = sim.spec, d = derive(s.id), sh = d.shape, h = s.hull, L = h.loa;
     this.livery = l;
     const root = this.root, carbon = up.rig >= 2;
     const spar = std({ color: carbon ? 0x17191c : 0xb9bec2, roughness: carbon ? 0.35 : 0.42, metalness: carbon ? 0.2 : 0.75 });
-    const wire = std({ color: 0x8f969c, roughness: 0.4, metalness: 0.8 }), rope = braid(std({ color: 0xd9d4c4, roughness: 0.92 })), dark = std({ color: 0x1a1d21, roughness: 0.6 });
+    const wire = std({ color: 0x8f969c, roughness: 0.4, metalness: 0.8 }), dark = std({ color: 0x1a1d21, roughness: 0.6 });
     const steel = std({ color: 0xd7dbde, roughness: 0.25, metalness: 0.9 }), white = std({ color: 0xf1f0ea, roughness: 0.4 });
     const add = (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Object3D = root, shadow = true) => { const q = new THREE.Mesh(g, m); q.castShadow = shadow; q.receiveShadow = true; p.add(q); return q; };
 
@@ -186,20 +167,14 @@ export class BoatModel implements BoatView {
     // Where the sun only grazes the topsides, the shadow map is too coarse to compare against: lift it off the surface.
     hullMat.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ]', '(vDirectionalShadowCoord[ i ] + vec4(0.0, 0.0, -0.0006 / max(0.06, abs(dot(normalize(vNormal), directionalLight.direction))), 0.0))')); };
     add(hullGeometry(sh), hullMat);
-    const zones: Zone[] = [], teak = 0xb08a5a, nonskid = s.id === 'laser' ? 0xe4e8e8 : s.id === 'swan60' ? teak : 0xdedfd9;
-    const S = (x: number) => x / L + 0.5;
-    if (s.id === 'laser') zones.push({ s0: 0.24, s1: 0.58, w0: 0, w1: 0.5, h: -0.17, color: 0xcfd6d6 });
-    if (s.id === 'skiff49') zones.push({ s0: 0.0, s1: 0.6, w0: 0, w1: 0.72, h: -0.12, color: 0xc4c9cb });
-    if (s.id === 'j70') zones.push({ s0: 0.0, s1: 0.45, w0: 0, w1: 0.56, h: -0.36, color: 0xc9cfd1 }, { s0: 0.45, s1: 0.76, w0: 0, w1: 0.58, h: 0.24, color: 0xf0f1ee, slope: 0.2 });
-    if (s.id === 'comfortina39') zones.push({ s0: 0.07, s1: 0.33, w0: 0, w1: 0.36, h: -0.52, color: teak }, { s0: 0.07, s1: 0.33, w0: 0.36, w1: 0.6, h: -0.14, color: teak }, { s0: 0.33, s1: 0.75, w0: 0, w1: 0.58, h: 0.42, color: 0xf4f2ea, slope: 0.26 });
-    if (s.id === 'swan60') zones.push({ s0: 0.03, s1: 0.36, w0: 0, w1: 0.44, h: -0.5, color: teak }, { s0: 0.12, s1: 0.36, w0: 0.44, w1: 0.62, h: -0.1, color: teak }, { s0: 0.36, s1: 0.66, w0: 0, w1: 0.5, h: 0.32, color: 0xf2f2ee, slope: 0.3 });
+    const zones = zonesOf(s.id), nonskid = s.id === 'laser' ? 0xe4e8e8 : s.id === 'swan60' ? TEAK : 0xdedfd9, S = (x: number) => x / L + 0.5;
     add(deckGeometry(sh, zones, nonskid), deckMaterial());
     const lid = new THREE.Mesh(lidGeometry(sh), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }));
     lid.renderOrder = 5; root.add(lid);
     // Toe rail / gunwale.
     const rail: THREE.BufferGeometry[] = [];
     for (const z of [-1, 1]) for (let i = 0; i < 26; i++) { const a = i / 26, b = (i + 1) / 26, r = 0.008 + L * 0.0011; rail.push(tube(V(sh.x(a), sh.sheer(a) + r * 0.6, z * sh.half(a)), V(sh.x(b), sh.sheer(b) + r * 0.6, z * sh.half(b)), r, r, 5)); }
-    add(merge(rail), s.id === 'comfortina39' ? std({ color: teak, roughness: 0.6 }) : s.id === 'laser' ? white : dark);
+    add(merge(rail), s.id === 'comfortina39' ? std({ color: TEAK, roughness: 0.6 }) : s.id === 'laser' ? white : dark);
 
     // --- foils
     const foilMat = std({ color: up.foils >= 3 ? 0x1b1d20 : L > 6 ? (s.id === 'swan60' ? 0x5b1f1f : 0x1c2f4a) : 0xf0f0ea, roughness: 0.35 });
@@ -218,7 +193,7 @@ export class BoatModel implements BoatView {
     this.rudder.position.set(rd.x, rd.yTop, 0); root.add(this.rudder);
 
     // --- rig
-    const m = s.mast, top = m.deckY + m.height, mr = 0.02 + L * 0.0055;
+    const m = s.mast, top = m.deckY + m.height, mr = mastRadius(s);
     const mast = [tube(V(m.x, m.deckY - 0.25, 0), V(s.main.xHead, top, 0), mr, mr * 0.55, 10)];
     const chain = V(m.x - 0.12 - L * 0.012, sh.sheer(S(m.x)), sh.half(S(m.x)) * 0.93), stays: THREE.BufferGeometry[] = [], w = 0.004 + L * 0.0004;
     if (s.id !== 'laser') {
@@ -233,7 +208,7 @@ export class BoatModel implements BoatView {
         stays.push(tube(p, V(hx, hy, 0), w, w, 4));
       }
       stays.push(tube(V(s.jib!.x + 0.03, sh.sheer(S(s.jib!.x)), 0), V(hx, hy, 0), w * 1.4, w * 1.4, 5));
-      if (L > 9) stays.push(tube(V(-L * 0.485, sh.sheer(0.02), 0), V(s.main.xHead, top, 0), w, w, 4));
+      if (L > 6) stays.push(tube(V(-L * 0.485, sh.sheer(0.02), 0), V(s.main.xHead, top, 0), w, w, 4));
     }
     add(merge(mast), spar); if (stays.length) add(merge(stays), wire, root, false);
     // Boom.
@@ -258,9 +233,12 @@ export class BoatModel implements BoatView {
     });
 
     // --- running rigging and deck gear
-    for (const n of ['sheet', 'vang', ...(s.jib ? ['jibP', 'jibS'] : []), ...(s.kite ? ['tackLine', 'kiteSheet'] : []), ...(s.crew.trapeze ? ['trap0', 'trap1'] : []), ...(L < 9 ? ['ext'] : []), ...(bd.type === 'daggerboard' ? ['tail'] : [])]) {
-      const q = new Line(n === 'ext' ? 0.012 : n.startsWith('trap') ? 0.004 : 0.005 + L * 0.0007, n === 'ext' ? dark : n === 'vang' || n.startsWith('trap') ? wire : rope); this.lines[n] = q; root.add(q.mesh);
-    }
+    const G = this.gear = gearOf(s, sh), rr = G.sheet.r, fixed = (g: THREE.BufferGeometry, p: THREE.Object3D) => { const q = new THREE.Mesh(g, hardwareMaterial()); q.castShadow = quality.high; q.receiveShadow = true; q.userData.shared = true; p.add(q); this.fine.push(q); };
+    fixed(G.deck, root); fixed(G.boom, this.boom);
+    this.ropes = new Ropes([...Array.from({ length: G.sheet.parts }, (_, i) => ({ id: `sheet${i}`, r: rr, f: SHEET })), ...(L > 9 ? [{ id: 'vang0', r: 0.022 + L * 0.0008, f: SATIN }, { id: 'vang1', r: 0.016 + L * 0.0005, f: BLACK }] : [0, 1, 2].map((i) => ({ id: `vang${i}`, r: rr * 0.85, f: LINE[2] }))),
+      ...(G.bridle ? [{ id: 'bridleP', r: rr, f: LINE[2] }, { id: 'bridleS', r: rr, f: LINE[2] }] : []), ...(s.jib ? [{ id: 'jib', r: rr * 1.15, f: JIBSHEET }, { id: 'lazy', r: rr * 1.15, f: JIBSHEET, n: 12 }] : []),
+      ...(s.kite ? [{ id: 'tack', r: rr, f: DYNEEMA }, { id: 'kite', r: rr, f: rope(0xe4dfcf, 3), n: 6 }] : []), ...(s.crew.trapeze ? [{ id: 'trap0', r: 0.004, f: SATIN }, { id: 'trap1', r: 0.004, f: SATIN }] : []), ...(L < 9 ? [{ id: 'ext', r: 0.012, f: BLACK }] : []), ...(G.ratchet ? [{ id: 'tail', r: rr, f: SHEET, n: 6 }] : [])]);
+    root.add(this.ropes.mesh); this.fine.push(this.ropes.mesh);
     this.fittings(sh, add, { steel, dark, white, spar }, S);
 
     this.crew = new Crew(sim, new THREE.Color(l.accent).getHex());
@@ -298,10 +276,8 @@ export class BoatModel implements BoatView {
     for (const z of [-1, 1]) { const q = 0.93; st.push(tube(V(sh.x(q), y(q) + hgt, z * sh.half(q) * 0.96), bow, 0.014), tube(V(sh.x(0.965), y(0.965), z * sh.half(0.965) * 0.9), V(sh.x(0.965), y(0.965) + hgt, z * 0.2), 0.014)); }
     st.push(tube(V(-L * 0.47, y(0.03) + hgt, sh.half(0.03) * 0.96), V(-L * 0.47, y(0.03) + hgt, sh.half(0.03) * 0.35), 0.014), tube(V(-L * 0.47, y(0.03) + hgt, -sh.half(0.03) * 0.96), V(-L * 0.47, y(0.03) + hgt, -sh.half(0.03) * 0.35), 0.014));
     add(merge(st), M.steel); add(merge(wires), M.steel, undefined, false);
-    // Winches, hatches, windows.
-    const win: THREE.BufferGeometry[] = [], glass: THREE.BufferGeometry[] = [];
-    const wx = L > 15 ? [-0.2, -0.13, -0.27] : [-0.22, -0.3];
-    for (const z of [-1, 1]) for (const q of wx) { const g = new THREE.CylinderGeometry(0.06 + L * 0.003, 0.08 + L * 0.004, 0.14 + L * 0.004, 14); g.translate(q * L, y(q + 0.5) + 0.1, z * sh.half(q + 0.5) * 0.72); win.push(g); }
+    // Hatches, windows.
+    const glass: THREE.BufferGeometry[] = [];
     const r0 = L > 15 ? 0.4 : 0.38, r1 = L > 15 ? 0.58 : 0.64, rw = L > 15 ? 0.5 : 0.58, rh = L > 15 ? 0.32 : 0.42, nw = L > 15 ? 3 : 4;
     for (const z of [-1, 1]) for (let i = 0; i < nw; i++) {
       const a = lerp(r0, r1, (i + 0.12) / nw), b = lerp(r0, r1, (i + 0.88) / nw), za = sh.half(a) * rw + 0.012, zb = sh.half(b) * rw + 0.012;
@@ -309,7 +285,7 @@ export class BoatModel implements BoatView {
       glass.push(box(sh.x(b) - sh.x(a), rh * 0.36, 0.02, 0, 0, 0, z * Math.atan2(za - zb, sh.x(b) - sh.x(a)) * 1).translate(c.x, c.y, c.z));
     }
     for (const q of L > 15 ? [0.72, 0.52] : [0.8, 0.6]) glass.push(box(0.5 + L * 0.008, 0.05, 0.5 + L * 0.008, sh.x(q), y(q) + (q < 0.7 ? rh * 0.98 : 0.07) + 0.03, 0));
-    add(merge(win), M.steel); add(merge(glass), new THREE.MeshPhysicalMaterial({ color: 0x0c1116, roughness: 0.08, clearcoat: 1 }));
+    add(merge(glass), new THREE.MeshPhysicalMaterial({ color: 0x0c1116, roughness: 0.08, clearcoat: 1 }));
     if (s.id === 'comfortina39') {
       // Sprayhood: canvas over hoops, open towards the cockpit, clear window in front.
       const xa = sh.x(0.33) - 0.3, len = 1.45, y0 = y(0.34) + 0.36, w = sh.half(0.36) * 0.62, surf = (v0: number, v1: number, u0: number, u1: number, off: number) => {
@@ -333,7 +309,7 @@ export class BoatModel implements BoatView {
   }
 
   update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean) {
-    const R = b.R, cg = b.cg0y, L = this.spec.hull.loa, s = this.spec;
+    const R = b.R, cg = b.cg0y, s = this.spec;
     this.root.position.set(b.x - R[1] * cg, b.y - R[4] * cg, b.z - R[7] * cg);
     this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
     const main = b.sails[0], bd = s.board;
@@ -344,37 +320,46 @@ export class BoatModel implements BoatView {
     // Cloth far away moves in slower steps.
     if (dist < 70 || this.tick++ % 3 === 0) b.sails.forEach((S, i) => this.sails[i].update(S, b, t, S.kind === 'kite' ? b.kiteUp : 1, b.aws));
     this.crew.pose(b, t, dt, dist, rain);
-    if (!detail) return;
+    const near = detail && dist < (quality.high ? 90 : 32); for (const q of this.fine) q.visible = near; if (!near) { for (const q of this.tales) q.mesh.visible = false; return; }
 
-    const A = this.a, B = this.b, bm = s.main, cb = Math.cos(main.beta), sb = Math.sin(main.beta), sh = b.d.shape;
-    const boomAt = (f: number, out: THREE.Vector3) => out.set(bm.x - bm.foot * f * cb, bm.y - 0.06, bm.foot * f * sb);
-    const mid = L > 9 ? 0.62 : 0.97, tx = L > 9 ? bm.x - bm.foot * 0.66 : Math.max(-L * 0.47, bm.x - bm.foot * 0.98);
-    this.lines.sheet.set(boomAt(mid, A), B.set(tx, sh.sheer(clamp(tx / L + 0.5, 0, 1)) + (L > 9 ? 0.4 : 0.05), clamp(A.z, -0.25, 0.25) * sh.half(0.1)));
-    this.lines.vang.set(boomAt(0.24, A), B.set(bm.x - 0.05, s.mast.deckY + 0.08, 0));
+    // The lines ride along with the hull, so on boats further off they may lag a frame or two behind the boom.
+    if (dist < 14 || this.lag++ % (dist < 30 ? 2 : 4) === 0) this.reeve(b, t);
+    this.stream(b, t);
+  }
+
+  /** Lead every moving line to where it belongs now. */
+  private reeve(b: BoatSim, t: number) {
+    const s = this.spec, L = s.hull.loa, main = b.sails[0], cb = Math.cos(main.beta), sb = Math.sin(main.beta), A = this.a, B = this.b, C = this.c, G = this.gear, rp = this.ropes, sh = b.d.shape, goose = this.boom.position;
+    /** Point under the boom, `d` out from the gooseneck and `side` across it. */
+    const boomAt = (d: number, down: number, side: number, out: THREE.Vector3) => out.set(goose.x - d * cb + side * sb, goose.y - down, d * sb + side * cb);
+    const e = G.sheet, spread = L > 9 ? 0.03 + L * 0.001 : 0.012; boomAt(e.d, 0, 0, C); const zc = clamp(C.z, -1, 1) * e.slide;
+    for (let i = 0; i < e.parts; i++) { const k = i - (e.parts - 1) / 2; rp.set(`sheet${i}`, boomAt(e.d - (i % 2 ? 0.02 : -0.02), e.hang, k * spread, A), B.set(e.at.x + (i % 2 ? 0.02 : -0.02), e.at.y, zc + k * spread * 0.8)); }
+    if (G.bridle) for (const z of [-1, 1]) rp.set(z < 0 ? 'bridleP' : 'bridleS', A.set(G.bridle.x, G.bridle.y, G.bridle.z * z), B.set(e.at.x, e.at.y, zc));
+    const g = G.vang; if (L > 9) { boomAt(g.d, mastRadius(s), 0, A); C.lerpVectors(g.at, A, 0.55); rp.set('vang0', g.at, C); rp.set('vang1', C, A); } else for (let i = 0; i < 3; i++) rp.set(`vang${i}`, boomAt(g.d - 0.02, mastRadius(s) + 0.03, (i - 1) * 0.009, A), B.set(g.at.x, g.at.y, (i - 1) * 0.009));
     const jib = b.sails.findIndex((q) => q.kind === 'jib');
-    if (jib >= 0) {
-      this.sails[jib].point(1, 0, A);
-      const lead = lerp(s.jib!.x, s.mast.x, 1.05) - 0.4, st = clamp(lead / L + 0.5, 0, 1);
-      for (const [n, z] of [['jibP', -1], ['jibS', 1]] as const) { this.lines[n].mesh.visible = Math.sign(b.sails[jib].beta || 1) === z; this.lines[n].set(A, B.set(lead - 0.5, sh.sheer(st) + 0.06, z * sh.half(st) * 0.62)); }
+    if (jib >= 0 && G.jib) {
+      this.sails[jib].point(1, 0, A); const z = Math.sign(b.sails[jib].beta || 1), y = Math.min(A.y, s.mast.deckY + 0.5);
+      // The lazy sheet goes round the front of the mast and hangs.
+      rp.set('jib', A, B.set(G.jib.x, G.jib.y, G.jib.z * z)); rp.set('lazy', A, B.set(G.jib.x, G.jib.y, -G.jib.z * z), 0, C.set(Math.max(s.mast.x + 0.16 + L * 0.012, A.x * 0.4 + s.mast.x * 0.6), y - 0.05 * Math.sin(t * 2.1), -0.02 * z));
     }
     const kt = b.sails.findIndex((q) => q.kind === 'kite');
-    if (kt >= 0) {
-      const v = b.kiteUp > 0.05; this.lines.tackLine.mesh.visible = this.lines.kiteSheet.mesh.visible = v;
-      if (v) {
-        this.sails[kt].point(0, 0, A); this.lines.tackLine.set(A, B.set(s.kite!.x + 0.05, sh.sheer(1), 0));
-        this.sails[kt].point(1, 0, A); this.lines.kiteSheet.set(A, B.set(-L * 0.38, sh.sheer(0.12) + 0.05, Math.sign(b.sails[kt].beta || 1) * (s.wingBeam ? s.wingBeam / 2 : sh.half(0.12) * 0.9)));
-      }
+    if (kt >= 0 && G.kite) {
+      if (b.kiteUp > 0.05) { this.sails[kt].point(0, 0, A); rp.set('tack', A, B.set(s.kite!.x + 0.05, sh.sheer(1), 0)); this.sails[kt].point(1, 0, A); rp.set('kite', A, B.set(G.kite.x, G.kite.y, G.kite.z * Math.sign(b.sails[kt].beta || 1)), 0.1 + 0.02 * L * b.sails[kt].luff); } else { rp.hide('tack'); rp.hide('kite'); }
     }
     if (s.crew.trapeze) for (const i of [0, 1]) {
-      const q = this.lines[`trap${i}`], on = Math.abs(b.hike) > 0.62 && !b.crewWet; q.mesh.visible = on;
-      if (on) q.set(A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), B.copy(this.crew.sailors[i]?.belt ?? A));
+      const at = this.crew.sailors[i]?.belt;
+      if (at && Math.abs(b.hike) > 0.62 && !b.crewWet) rp.set(`trap${i}`, A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), at); else rp.hide(`trap${i}`);
     }
     const hs = this.crew.sailors[0], held = !!hs && !b.crewWet, tail = this.crew.sailors.at(-1);
-    if (this.lines.ext) { this.lines.ext.mesh.visible = held; if (held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; this.lines.ext.set(A.set(s.rudder.x + Math.cos(b.rudder) * len, y, Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } }
-    if (this.lines.tail) { this.lines.tail.mesh.visible = held; if (held && tail) this.lines.tail.set(A.set(bm.x - bm.foot * 0.42, sh.sheer(0.45) + 0.02, 0), tail.grip[b.hike >= 0 ? 1 : 0]); }
-    // Telltales: stream aft when flow is attached, lift and spin when it is not.
+    if (L < 9 && held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; rp.set('ext', A.set(s.rudder.x + Math.cos(b.rudder) * len, y, Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
+    if (G.ratchet && held && tail) rp.set('tail', G.ratchet, tail.grip[b.hike >= 0 ? 1 : 0], 0.03); else rp.hide('tail');
+    rp.flush();
+  }
+  /** Telltales: stream aft when flow is attached, lift and spin when it is not. */
+  private stream(b: BoatSim, t: number) {
+    const A = this.a, B = this.b;
     for (const q of this.tales) {
-      const S = b.sails[q.sail], sm = this.sails[q.sail], v = q.mesh.userData.v as number;
+      q.mesh.visible = true; const S = b.sails[q.sail], sm = this.sails[q.sail], v = q.mesh.userData.v as number;
       sm.point(0.33, v, A); sm.point(0.58, v, B);
       const lee = q.side === Math.sign(S.beta || 1), al = Math.abs(S.alpha) / DEG;
       const bad = lee ? smooth(24, 32, al) : 1 - smooth(8, 13, al);
@@ -385,7 +370,7 @@ export class BoatModel implements BoatView {
   }
   dispose() {
     this.crew.dispose();
-    this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || m.userData.shared) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) { (k as THREE.MeshStandardMaterial).map?.dispose(); k.dispose(); } });
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || m.userData.shared) return; m.geometry.dispose(); if (m.userData.common) return; for (const k of Array.isArray(m.material) ? m.material : [m.material]) { (k as THREE.MeshStandardMaterial).map?.dispose(); k.dispose(); } });
     this.root.removeFromParent();
   }
 }

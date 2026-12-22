@@ -3,8 +3,11 @@ import type { BoatSim } from '../sim/boat.ts';
 import { derive, type BoatSpec, type HullShape, type Upgrades } from '../sim/boats.ts';
 import { DEG, clamp, lerp, smooth } from '../sim/math.ts';
 import { V, box, deckGeometry, hullGeometry, lidGeometry, tube, type Livery } from './boatParts.ts';
-import { Line, braid, std, type BoatView } from './boatModel.ts';
+import { std, type BoatView } from './boatModel.ts';
 import { Crew, RACK } from './crew.ts';
+import { quality } from './assets.ts';
+import { BLACK, LINE, Ropes, SATIN, SHEET, hardwareMaterial } from './hardware.ts';
+import { mothFittings } from './rigging.ts';
 import { contrast, mothSailTexture } from './foilerArt.ts';
 import { FoilSail, bake, carbon, ghost, loft, torpedo, wing, type Part } from './foilers.ts';
 
@@ -16,7 +19,7 @@ export class MothModel implements BoatView {
   readonly root = new THREE.Group(); readonly livery: Livery;
   private readonly s: BoatSpec; private readonly sh: HullShape; private readonly boom = new THREE.Group(); private readonly rudder = new THREE.Group(); private readonly wand = new THREE.Group(); private readonly mast = new THREE.Group();
   private readonly sail: FoilSail; private readonly crew: Crew; private readonly lid: THREE.Mesh; private readonly wet: THREE.Mesh[] = [];
-  private readonly ext: Line; private readonly sheet: Line; private readonly tail: Line; private readonly vang: Line;
+  private readonly ropes: Ropes; private readonly fine: THREE.Object3D[] = [];
   private readonly tales: { mesh: THREE.Mesh; v: number; side: number }[] = [];
   private readonly a = V(0, 0, 0); private readonly b = V(0, 0, 0); private readonly wandLen: number; private readonly wandAt: THREE.Vector3;
 
@@ -71,8 +74,8 @@ export class MothModel implements BoatView {
     const sweep = (d: number) => dk(m.x - d) + 0.05 + (by + 0.02) * smooth(0.55, 1, d / f) * 0.95;
     this.sail = new FoilSail('main', mothSailTexture(l, up.sails), up.sails > 1, { foot: sweep, half: (v) => 0.036 - 0.014 * v, close: 11, draft: 0.125, twist: 9, roach: 0.24, flutter: 0.8, peak: 0.16 }); root.add(this.sail.mesh);
     for (const side of [-1, 1]) for (const v of [0.3, 0.52]) { const g = new THREE.PlaneGeometry(0.15, 0.022, 4, 1).translate(0.075, 0, 0), q = new THREE.Mesh(g, std({ color: side < 0 ? 0xd2262e : 0x138a4b, side: THREE.DoubleSide, roughness: 0.9 })); root.add(q); this.tales.push({ mesh: q, v, side }); }
-    const rope = braid(std({ color: 0xd9d4c4, roughness: 0.92 })), blk = std({ color: 0x1a1d21, roughness: 0.6 });
-    this.ext = new Line(0.0095, blk); this.sheet = new Line(0.0055, rope); this.tail = new Line(0.0055, rope); this.vang = new Line(0.014, blk); root.add(this.ext.mesh, this.sheet.mesh, this.tail.mesh, this.vang.mesh);
+    const G = mothFittings(s, sh, out); for (const [g, p] of [[G.deck, root], [G.boom, this.boom]] as const) { const e = new THREE.Mesh(g, hardwareMaterial()); e.receiveShadow = true; e.userData.shared = true; p.add(e); this.fine.push(e); }
+    this.ropes = new Ropes([{ id: 'ext', r: 0.0095, f: BLACK }, ...[0, 1, 2].map((i) => ({ id: `sheet${i}`, r: 0.0035, f: SHEET })), { id: 'tail', r: 0.0035, f: SHEET, n: 6 }, { id: 'vang', r: 0.012, f: SATIN }, { id: 'cun', r: 0.0028, f: LINE[0] }]); root.add(this.ropes.mesh); this.fine.push(this.ropes.mesh);
 
     this.lid = new THREE.Mesh(lidGeometry(sh), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })); this.lid.renderOrder = 5; root.add(this.lid);
     this.crew = new Crew(sim, hot); root.add(this.crew.root);
@@ -85,11 +88,13 @@ export class MothModel implements BoatView {
     // The wand trails with its tip on the water, or hangs back when there is none within reach.
     const w = this.wandAt, y = w.y - cg, h = b.y + R[3] * w.x + R[4] * y - b.waterY; this.wand.rotation.z = -Math.acos(clamp(h / this.wandLen, 0.12, 0.985)) + 0.02 * Math.sin(t * 19);
     for (const q of this.wet) q.visible = detail && dist < 40;
-    if (!detail) return;
+    const near = detail && dist < (quality.high ? 80 : 45); for (const q of this.fine) q.visible = near; if (!detail) return; const rp = this.ropes;
     const bm = s.main, cb = Math.cos(M.beta), sb = Math.sin(M.beta), by = s.mast.deckY + 0.36, at = (f: number, o: THREE.Vector3) => o.set(s.mast.x - bm.foot * f * cb, by, bm.foot * f * sb);
-    this.vang.set(at(0.24, AA), BB.set(s.mast.x - 0.03, s.mast.deckY + 0.04, 0)); this.sheet.set(at(0.86, AA), BB.set(clamp(s.mast.x - bm.foot * 0.86, -L * 0.45, 0), sh.sheer(0.16) + 0.03, 0));
-    const S = this.crew.sailors[0], held = !!S && !b.crewWet; this.ext.mesh.visible = this.tail.mesh.visible = held;
-    if (held) { const a = b.rudder, r = 0.95; this.ext.set(AA.set(s.rudder.x + Math.cos(a) * r, 0.54, Math.sin(a) * r), S.grip[b.hike >= 0 ? 0 : 1]); this.tail.set(AA.set(-0.35, sh.sheer(0.4) + 0.06, 0), S.grip[b.hike >= 0 ? 1 : 0]); }
+    rp.set('vang', at(0.24, AA), BB.set(s.mast.x - 0.03, s.mast.deckY + 0.04, 0)); rp.set('cun', at(0.02, AA), BB.set(s.mast.x - 0.06, s.mast.deckY + 0.04, 0.035));
+    for (let i = 0; i < 3; i++) { at(0.86, AA); AA.y -= 0.07; AA.z += (i - 1) * 0.012; rp.set(`sheet${i}`, AA, BB.set(clamp(s.mast.x - bm.foot * 0.86, -L * 0.45, 0), sh.sheer(0.16) + 0.05, (i - 1) * 0.012)); }
+    const S = this.crew.sailors[0], held = !!S && !b.crewWet;
+    if (held) { const a = b.rudder, r = 0.95; rp.set('ext', AA.set(s.rudder.x + Math.cos(a) * r, 0.54, Math.sin(a) * r), S.grip[b.hike >= 0 ? 0 : 1]); rp.set('tail', AA.set(-0.35, sh.sheer(0.4) + 0.08, 0), S.grip[b.hike >= 0 ? 1 : 0], 0.03); } else { rp.hide('ext'); rp.hide('tail'); }
+    rp.flush();
     for (const q of this.tales) {
       this.sail.point(0.3, q.v, AA); this.sail.point(0.55, q.v, BB); const lee = q.side === Math.sign(M.beta || 1), al = Math.abs(M.alpha) / DEG, bad = lee ? smooth(24, 32, al) : 1 - smooth(8, 13, al), fl = Math.sin(t * 21 + q.side) * (0.12 + bad * 0.9);
       q.mesh.position.set(AA.x + sb * 0.02 * q.side, AA.y, AA.z + cb * 0.02 * q.side); q.mesh.rotation.set(0, Math.PI + Math.atan2(BB.z - AA.z, -(BB.x - AA.x)), bad * 1.25 * Math.sin(t * 9 + q.v * 9) + fl * 0.4);
