@@ -12,6 +12,7 @@ body { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; 
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--magenta); outline-offset: 2px; }
+textarea { display: block; width: 100%; padding: 10px 12px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; font: inherit; color: inherit; resize: vertical; user-select: text; -webkit-user-select: text; } .details { margin: 4px 0 14px; padding-left: 18px; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; } .details[hidden] { display: none; }
 input[type=text] { width: 100%; min-width: 0; height: 46px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 4px; background: #fff; user-select: text; -webkit-user-select: text; }
 .fatal { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; background: var(--paper); text-align: center; }
 

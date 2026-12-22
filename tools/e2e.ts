@@ -23,6 +23,12 @@ const skip = (p: Page, s: number) => ev(p, `for (let i = 0; i < ${s * 120}; i++)
 
 try {
   const a = await open('', true);
+  await click(a, 'Feedback'); ok('empty feedback cannot be sent', await a.getByRole('button', { name: 'Continue on GitHub' }).isDisabled());
+  await a.locator('textarea').fill('Sheet jams & sail # flaps\nSecond line');
+  await ev(a, 'window.open = (u) => { window.sent = u; return null; }'); await click(a, 'Continue on GitHub');
+  const sent = new URL(await ev<string>(a, 'window.sent'));
+  ok('feedback becomes a filled-in GitHub issue', sent.origin + sent.pathname === 'https://github.com/RockoLulu/windward/issues/new' && sent.searchParams.get('title') === 'Problem: Sheet jams & sail # flaps' && /Second line\n\n---\n- Version: \w{7}/.test(sent.searchParams.get('body')!), sent.searchParams.get('title')!);
+  await click(a, 'Back');
   await click(a, /^Match race/); await click(a, 'Triangle'); await click(a, 'Go to the start');
   ok('solo race starts', await ev(a, 'app.session.race.racers.length === 2 && !app.hud.root.hidden'));
   // Steer with the touch pad.

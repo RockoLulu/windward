@@ -107,7 +107,7 @@ export class Hud {
   private reach() { return this.pad.clientWidth * 0.4; }
   private bindKeys() {
     addEventListener('keydown', (e) => {
-      const s = this.s; if (!s || s.paused || (e.target as HTMLElement).closest?.('input,select')) return;
+      const s = this.s; if (!s || s.paused || (e.target as HTMLElement).closest?.('input,select,textarea')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, c = s.player.c;
       if (k.startsWith('Arrow') || k === ' ') e.preventDefault();
       if (['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(k)) s.hold = null;

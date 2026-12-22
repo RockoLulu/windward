@@ -9,6 +9,7 @@ import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
 import { drawChart, fit } from './chart.ts';
 import { h, icon, put } from './dom.ts';
+import { gameDetails, issueUrl, type FeedbackKind } from './feedback.ts';
 
 type W = WeatherId | 'dynamic';
 export interface RaceSetup { format: 'match' | 'fleet'; course: 'wl' | 'tri'; laps: number; weather: WeatherId; skill: Skill }
@@ -23,6 +24,8 @@ export class Menus {
   page = '';
   race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club' };
   cruise: { weather: W; hour: number; from: string } = { weather: 'dynamic', hour: 14, from: HARBOURS[0].name };
+  /** Unsent feedback survives leaving the page. */
+  private readonly draft: { kind: FeedbackKind; text: string; details: boolean } = { kind: 'Problem', text: '', details: true };
   private back: () => void = () => {};
   private timer = 0;
 
@@ -60,7 +63,7 @@ export class Menus {
         row('Race friends', 'Open a room and send the link', () => this.friends()),
         row('Explore', `${P.visited.length} of ${HARBOURS.length + LIGHTHOUSES.length} places, ${P.found.length} of ${TREASURES.length} barrels`, () => this.explore()),
         row('Boats and upgrades', `Sailing the ${b.name}`, () => this.boats(() => this.main()))),
-      h('div.links', null, h('button', { type: 'button', onclick: () => this.help(() => this.main()) }, 'How to sail'), h('button', { type: 'button', onclick: () => this.settings(() => this.main()) }, 'Settings'))]);
+      h('div.links', null, h('button', { type: 'button', onclick: () => this.help(() => this.main()) }, 'How to sail'), h('button', { type: 'button', onclick: () => this.settings(() => this.main()) }, 'Settings'), h('button', { type: 'button', onclick: () => this.feedback(() => this.main()) }, 'Feedback'))]);
   }
 
   boats(back: () => void) {
@@ -148,6 +151,7 @@ export class Menus {
       s.race && !net ? h('button.row', { type: 'button', onclick: () => this.app.again() }, h('b', null, 'Restart race')) : null,
       h('button.row', { type: 'button', onclick: () => this.help(() => this.pause()) }, h('b', null, 'How to sail')),
       h('button.row', { type: 'button', onclick: () => this.settings(() => this.pause()) }, h('b', null, 'Settings')),
+      h('button.row', { type: 'button', onclick: () => this.feedback(() => this.pause()) }, h('b', null, 'Send feedback')),
       h('button.row', { type: 'button', onclick: () => this.app.quit() }, h('b', null, net ? (this.app.room?.host ? 'Back to the lobby' : 'Leave the room') : s.race ? 'Retire from the race' : 'Back to shore')))]);
   }
 
@@ -177,6 +181,20 @@ export class Menus {
       this.toggle('Helm stays put', 'The helm does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
       this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
       this.pick('Graphics (applies after reload)', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], S.quality, (v) => { set('quality', v); this.settings(back); })]);
+  }
+
+  feedback(back: () => void) {
+    const D = this.draft, details = gameDetails(this.app.session, this.app.profile, this.app.sailing);
+    const text = h('textarea', { value: D.text, rows: 5, maxLength: 2000, placeholder: D.kind === 'Problem' ? 'What happened, and what did you expect?' : D.kind === 'Idea' ? 'What would make the game better?' : 'What is on your mind?', 'aria-label': 'Your feedback' });
+    const send = this.go('Continue on GitHub', () => { window.open(issueUrl(D.kind, D.text, D.details ? details : []), '_blank', 'noopener'); });
+    const list = h('ul.details', { hidden: !D.details }, ...details.map((d) => h('li', null, d)));
+    send.disabled = !D.text.trim();
+    text.addEventListener('input', () => { D.text = text.value; send.disabled = !D.text.trim(); });
+    this.show('feedback', 'Feedback', back, [
+      this.pick<FeedbackKind>('What is it about?', [['Problem', 'Problem'], ['Idea', 'Idea'], ['Other', 'Other']], D.kind, (v) => { D.kind = v; this.feedback(back); }),
+      text,
+      this.toggle('Include game details', 'Helps to find the cause', D.details, (v) => { D.details = v; list.hidden = !v; }), list,
+      h('p.note', null, 'GitHub opens with your text filled in. Sign in there and submit it. Feedback is public.')], [send]);
   }
 
   help(back: () => void) {

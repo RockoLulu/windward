@@ -1,6 +1,6 @@
 import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
-import { BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
@@ -111,7 +111,7 @@ export class Session {
       if (cfg.mode === 'cruise' && !net) {
         const rnd = mulberry(cfg.env.seed + 5);
         for (let k = 0; k < 3; k++) {
-          const id = BOAT_IDS[Math.floor(rnd() * BOAT_IDS.length)], b = new BoatSim(`c${k}`, id); let a = rnd() * TAU, d = 700 + rnd() * 800;
+          const tame = BOAT_IDS.filter((q) => !BOATS[q].flight), id = tame[Math.floor(rnd() * tame.length)], b = new BoatSim(`c${k}`, id); let a = rnd() * TAU, d = 700 + rnd() * 800;
           while (terrainHeight(Math.cos(a) * d, Math.sin(a) * d) > -12) { a = rnd() * TAU; d *= 0.95; }
           this.enter(b, noUpgrades(), ['#c8202c', '#e39a12', '#138a4b'][k], AI_NAMES[(k + 3) % 8], k + 4); this.env.wind(Math.cos(a) * d, Math.sin(a) * d, b.wind); this.spawn(b, Math.cos(a) * d, Math.sin(a) * d, b.wind.from + 1.6);
           this.cruisers.push(new Cruiser(b, cfg.env.seed + k));

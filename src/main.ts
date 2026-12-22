@@ -135,7 +135,7 @@ export class App {
     const up = (e: PointerEvent) => { pts.delete(e.pointerId); span = 0; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     el.addEventListener('wheel', (e) => { e.preventDefault(); v.zoom = clamp(v.zoom * Math.exp(e.deltaY * 0.001), 0.4, 4); }, { passive: false });
     for (const t of ['pointerup', 'keydown', 'touchend']) addEventListener(t, () => this.sound.unlock());
-    for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (!(e.target as HTMLElement).closest?.('input')) e.preventDefault(); });
+    for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (!(e.target as HTMLElement).closest?.('input, textarea')) e.preventDefault(); });
   }
 }
 
