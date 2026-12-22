@@ -25,7 +25,7 @@ export interface SessionConfig {
   /** Harbour to start from when cruising. */
   from?: string;
 }
-export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea' }[id], accent: color, kite: color, sailNo: no, country });
+export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d' }[id], accent: color, kite: color, sailNo: no, country });
 
 /** Traffic in the archipelago: sails between waypoints with simple seamanship. */
 class Cruiser {

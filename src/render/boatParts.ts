@@ -181,7 +181,7 @@ export function sailTexture(kind: 'main' | 'jib' | 'kite', level: number, spec: 
       for (const y of [0.16, 0.34, 0.54, 0.74]) { g.beginPath(); g.moveTo(W * (spec.hull.loa > 4.5 ? 0.02 : 0.62), H * y); g.lineTo(W, H * y + 12); g.stroke(); }
       const ink = level > 1 ? '#f4f4f0' : '#15233a';
       g.fillStyle = ink; g.textAlign = 'center'; g.font = '700 92px Barlow, Arial, sans-serif';
-      const mark: Record<string, string> = { laser: '✷', skiff49: '49', j70: 'J/70', comfortina39: 'C39', swan60: '60' };
+      const mark: Record<string, string> = { laser: '✷', skiff49: '49', j70: 'J/70', comfortina39: 'C39', swan60: '60', moth: 'M', ac75: '75' };
       g.fillStyle = spec.id === 'laser' ? '#c8202c' : ink; g.font = `800 ${spec.id === 'laser' ? 150 : 104}px Barlow, Arial, sans-serif`; g.fillText(mark[spec.id], W * 0.47, H * 0.29);
       g.fillStyle = ink; g.font = '700 82px Barlow, Arial, sans-serif'; g.fillText(l.country, W * 0.47, H * 0.44); g.fillText(l.sailNo, W * 0.47, H * 0.515);
     }

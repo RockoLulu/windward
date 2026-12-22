@@ -4,7 +4,7 @@ import { G, RHO_W, clamp, lerp } from './math.ts';
  * Body frame used everywhere: x forward, y up, z to starboard, origin amidships on the
  * design waterline. Dimensions follow published data where available; the rest is estimated.
  */
-export type BoatId = 'laser' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60';
+export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75';
 
 export interface HullSpec {
   loa: number; lwl: number; beam: number;
@@ -41,6 +41,24 @@ export interface SailSpec {
   taper: number;
   min: number; max: number;
 }
+/** Hydrofoils that carry the whole boat. */
+export interface FlightSpec {
+  /**
+   * `t`: horizontal wings on the ends of the board and the rudder, kept at height by a bow wand.
+   * `arms`: one canting arm per side with a wing on its end; leeward arm down, windward arm out of the water as ballast.
+   */
+  kind: 't' | 'arms';
+  /** Main wing, tip to tip. */
+  span: number; chord: number; tipChord: number;
+  /** Horizontal wing at the foot of the rudder. */
+  tailSpan: number; tailChord: number;
+  /** How far the hull is lifted above its floating position in steady flight, metres. */
+  ride: number;
+  /** Boat speed at which it lifts off, knots. */
+  takeoff: number;
+  /** Hinge of the starboard arm in body axes; angles in degrees from straight down, positive outboard. */
+  arm?: { x: number; y: number; z: number; length: number; mass: number; down: number; up: number };
+}
 export interface BoatSpec {
   id: BoatId; name: string; kind: string; blurb: string;
   hull: HullSpec;
@@ -62,6 +80,8 @@ export interface BoatSpec {
   hullColor: string;
   motorKn: number;
   wingBeam?: number;
+  /** Set on foiling boats. `board` is then the main strut (`t`) or a stand-in for one lowered arm (`arms`). */
+  flight?: FlightSpec;
 }
 
 export const BOATS: Record<BoatId, BoatSpec> = {
@@ -77,6 +97,20 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     main: { area: 7.06, foot: 2.6, luff: 4.75, y: 0.95, x: 1.2, xHead: 1.05, taper: 0.78, min: 3, max: 96 },
     reefs: 0, planing: true, resid: 1, trimRate: 0.9, heelTarget: 2, upTwa: 46, downTwa: 165,
     hullColor: '#f4f6f5', motorKn: 1.8,
+  },
+  moth: {
+    id: 'moth', name: 'Moth', kind: 'Single-handed foiler',
+    blurb: 'Thirty kilos of carbon on two T-foils. Wobbly at rest, silent and very fast once the hull lifts clear.',
+    hull: { loa: 3.355, lwl: 3.3, beam: 0.36, fBow: 0.4, fStern: 0.36, transom: 0.8, maxAt: 0.45, full: 3.4, kStern: 0.0, kBow: 0.02, bowPow: 2.4 },
+    hullMass: 26, hullCg: 0.2,
+    crew: { n: 1, mass: 76, arm: 1.3, y: 0.62, x: -0.45, trapeze: false },
+    board: { type: 'daggerboard', x: 0.22, yTop: -0.1, span: 1.02, chord: 0.12, tipChord: 0.11, sweep: 0, cd0: 0.008, ballast: 0, travel: 0, bulb: 0 },
+    rudder: { x: -2.05, yTop: 0.0, span: 1.06, chord: 0.11, tipChord: 0.1, sweep: 0, cd0: 0.009, max: 30, rate: 200 },
+    mast: { x: 0.72, height: 5.2, mass: 3, deckY: 0.36, seal: 0.03 },
+    main: { area: 8.25, foot: 2.05, luff: 5.0, y: 0.6, x: 0.72, xHead: 0.5, taper: 0.5, min: 2, max: 85 },
+    reefs: 0, planing: true, resid: 0.6, trimRate: 1.1, heelTarget: 0, upTwa: 48, downTwa: 140,
+    hullColor: '#1c1f23', motorKn: 1.6, wingBeam: 2.25,
+    flight: { kind: 't', span: 0.98, chord: 0.12, tipChord: 0.07, tailSpan: 0.72, tailChord: 0.09, ride: 0.62, takeoff: 7.5 },
   },
   skiff49: {
     id: 'skiff49', name: '49er', kind: 'Olympic skiff',
@@ -137,6 +171,21 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     kite: { area: 300, foot: 13.2, luff: 24.5, y: 2.4, x: 10.9, xHead: 2.45, taper: 0.4, min: 24, max: 82, asym: true, hoist: 9 },
     reefs: 2, planing: false, resid: 0.6, trimRate: 0.2, heelTarget: 21, upTwa: 42, downTwa: 150,
     hullColor: '#10243f', motorKn: 9,
+  },
+  ac75: {
+    id: 'ac75', name: 'AC75', kind: "America's Cup foiling monohull",
+    blurb: 'Six and a half tonnes flying on one foil the size of a door. Three times the speed of the wind, so look far ahead.',
+    hull: { loa: 20.6, lwl: 19.6, beam: 4.8, fBow: 1.35, fStern: 1.2, transom: 0.72, maxAt: 0.42, full: 2.9, kStern: 0.0, kBow: 0.04, bowPow: 2.3 },
+    hullMass: 3000, hullCg: 0.55,
+    crew: { n: 8, mass: 88, arm: 1.9, y: 1.0, x: -3.2, trapeze: false },
+    board: { type: 'fixed', x: 0.9, yTop: 0.1, span: 3.9, chord: 0.7, tipChord: 0.55, sweep: 0, cd0: 0.008, ballast: 0, travel: 0, bulb: 0 },
+    rudder: { x: -9.2, yTop: 0.0, span: 3.5, chord: 0.55, tipChord: 0.38, sweep: 0.05, cd0: 0.008, max: 24, rate: 45 },
+    mast: { x: 1.9, height: 26.5, mass: 340, deckY: 1.25, seal: 0.2 },
+    main: { area: 142, foot: 7.4, luff: 25.4, y: 1.5, x: 1.9, xHead: 1.1, taper: 0.45, min: 1, max: 45 },
+    jib: { area: 88, foot: 7.7, luff: 20.5, y: 1.45, x: 9.6, xHead: 2.3, taper: 0.93, min: 6, max: 40 },
+    reefs: 0, planing: true, resid: 0.55, trimRate: 0.5, heelTarget: 0, upTwa: 46, downTwa: 142,
+    hullColor: '#14181d', motorKn: 9,
+    flight: { kind: 'arms', span: 4.0, chord: 0.95, tipChord: 0.4, tailSpan: 2.9, tailChord: 0.4, ride: 1.6, takeoff: 17, arm: { x: 0.9, y: 0.25, z: 2.05, length: 4.6, mass: 1250, down: 32, up: 112 } },
   },
 };
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
@@ -243,7 +292,7 @@ export function derive(id: BoatId): Derived {
   const hit = cache.get(id);
   if (hit) return hit;
   const spec = BOATS[id], h = spec.hull;
-  const mass = spec.hullMass + spec.crew.n * spec.crew.mass + spec.board.ballast + spec.mast.mass;
+  const mass = spec.hullMass + spec.crew.n * spec.crew.mass + spec.board.ballast + spec.mast.mass + 2 * (spec.flight?.arm?.mass ?? 0);
   const boardVol = spec.board.ballast / 9500;
   const need = mass / RHO_W - boardVol;
   let lo = 0.02, hi = h.beam * 0.5;

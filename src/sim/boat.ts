@@ -64,6 +64,10 @@ export class BoatSim {
   rudder = 0; board = 0; hike = 0; crewX = 0; reef = 0; flat = 0; kiteUp = 0;
   readonly sails: SailState[] = [];
   crewWet = false;
+  /** 0 hull floating .. 1 hull clear of the water on the foils. */
+  foiling = 0;
+  /** Canting foil arms, port and starboard: 0 lowered .. 1 raised. */
+  readonly arms: [number, number] = [0, 0];
   /** Progress swimming round and climbing onto the board, 0..1. */
   climb = 0;
   events: SimEvent[] = [];
