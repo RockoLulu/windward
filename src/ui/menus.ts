@@ -68,12 +68,12 @@ export class Menus {
 
   boats(back: () => void) {
     const P = this.app.profile, s = BOATS[P.boat], up = P.upgrades[P.boat], H = s.hull;
-    const f = (n: number, d = 1) => n.toFixed(d), draft = f(-(s.board.yTop - s.board.span));
+    const f = (n: number, d = 1) => n.toFixed(d), draft = f(-(s.board.yTop - s.board.span)), F = s.flight;
     const fact = (k: string, v: string) => h('div', null, h('dt', null, k), h('dd', null, v));
     this.show('boats', 'Boats', back, [
       h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, BOATS[id].name))),
       h('p.blurb', null, h('b', null, s.kind + '. '), s.blurb),
-      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), fact('Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
+      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : fact('Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
       h('h2', null, 'Upgrades'),
       h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
         const U = UPGRADES[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
@@ -186,7 +186,7 @@ export class Menus {
       this.toggle('Automatic sail trim', 'The crew handles the sheets', S.autoTrim, (v) => set('autoTrim', v)),
       this.toggle('Automatic hiking', 'The crew moves to keep the boat flat', S.autoHike, (v) => set('autoHike', v)),
       this.pick('Steering', [['simple', 'Simple'], ['real', 'Real rudder']], S.steering, (v) => { set('steering', v); this.settings(back); }),
-      h('p.note', null, S.steering === 'real' ? 'Laser, 49er and J/70: you hold the tiller. Push it right and the boat turns left. Comfortina and Swan: you turn the wheel.' : 'The boat turns the way you push.'),
+      h('p.note', null, S.steering === 'real' ? 'Laser, Moth, 49er and J/70: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan and AC75: you turn the wheel.' : 'The boat turns the way you push.'),
       this.toggle('Helm stays put', 'The helm does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
       this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
       this.pick('Graphics (applies after reload)', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], S.quality, (v) => { set('quality', v); this.settings(back); })]);
@@ -214,6 +214,7 @@ export class Menus {
       h('p', null, 'Pull the sheet in until the sail stops flapping, then stop. Bear away: ease. Head up: pull in. The scale near the top of the screen shows your sheet as a black line and the best position as a coloured band: keep the line inside the band.'),
       h('p', null, 'When a gust heels the boat, ease the sheet or steer towards the wind. In a dinghy, too much heel means a swim: ease the sheet, put the board down and hold the righting button.'),
       h('p', null, 'The board or keel stops the boat sliding sideways. Keep it down upwind. In dinghies raise it when running to cut drag, but bring it down before you gybe or head up. The J/70 is less stiff with its keel up.'),
+      h('p', null, 'The Moth and the AC75 fly on foils. Sail across the wind with the sheet in the band until the hull lifts, then head up or bear away in wide, smooth turns. The foils hold their own height. If she drops, go back across the wind and build speed again.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
       kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around and pinch to zoom.')]);
   }

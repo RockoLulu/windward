@@ -25,7 +25,9 @@ export interface SessionConfig {
   /** Harbour to start from when cruising. */
   from?: string;
 }
-export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d' }[id], accent: color, kite: color, sailNo: no, country });
+/** Each colour in an AC75 fleet races as a crew of its own: hull and sail letters that go with it. */
+const CREWS: Record<string, [hull: string, country: string]> = { '#c8202c': ['#e9ebec', 'SUI'], '#138a4b': ['#10251c', 'ITA'], '#e39a12': ['#1d2a44', 'FRA'], '#7a3fa8': ['#e4e1ea', 'USA'], '#0f8f9c': ['#0d1013', 'NZL'], '#1f5fbf': ['#f1f2f0', 'SWE'], '#e0567a': ['#23262c', 'GBR'], '#2b2f36': ['#c9ced2', 'DEN'] };
+export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d' }[id], accent: color, kite: color, sailNo: no, country });
 
 /** Traffic in the archipelago: sails between waypoints with simple seamanship. */
 class Cruiser {

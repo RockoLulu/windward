@@ -59,6 +59,9 @@ try {
   ok('upgrade bought and saved', (await ev<number>(a, 'app.profile.credits')) < before && (await ev<boolean>(a, `Object.values(JSON.parse(localStorage['windward.profile.v1']).upgrades.laser).some((v) => v === 1)`)));
   await click(a, 'Back'); await click(a, /^Explore/); await click(a, 'Cast off'); await skip(a, 5);
   ok('explore starts with traffic', await ev(a, 'app.session.boats.length === 4 && app.session.cfg.mode === "cruise"'));
+  await ev(a, '(() => { const s = app.session, p = s.player, h = p.heading; s.waypoint = { x: p.x + Math.sin(h) * 600, z: p.z - Math.cos(h) * 600 }; app.view.yaw = 0; })()'); await a.waitForTimeout(400);
+  ok('waypoint shows an arrow and a pin', (await a.locator('.nav').isVisible()) && /^(5|6)\d0 m$/.test(await a.locator('.nav b').innerText()) && !(await ev<boolean>(a, 'document.querySelector(".pin").hidden')), await a.locator('.nav').innerText());
+  await ev(a, '(() => { const s = app.session; s.waypoint = { x: s.player.x + 8, z: s.player.z }; })()'); await a.waitForTimeout(700); ok('waypoint clears on arrival', await ev(a, 'app.session.waypoint === null && document.querySelector(".nav").hidden'));
   await ev(a, `(() => { const p = app.session.player; const t = [...app.view.world.treasures.values()][0].position; p.x = t.x; p.z = t.z; })()`); await a.waitForTimeout(900);
   ok('barrel gives credits', await ev(a, 'app.profile.found.length >= 1'));
   await ev(a, `(() => { const p = app.session.player, h = Math.sin(0.9), c = Math.cos(0.9); p.qx = h; p.qy = 0; p.qz = 0; p.qw = c; p.c.board = 0; p.c.sheet = 1; p.c.autoTrim = false; })()`); await skip(a, 0.5); // wind can lift a floating rig and right the boat by itself, so look at once
