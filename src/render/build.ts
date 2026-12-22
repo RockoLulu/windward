@@ -18,6 +18,10 @@ export class Builder {
   get quads() { return this.idx.length / 6; }
   /** Local frame: x along the front, z out of the front, turned by `ry`. */
   at(x: number, y: number, z: number, ry = 0) { this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(ry); this.s = Math.sin(ry); this.seed = Math.abs(Math.sin(x * 12.9 + z * 78.2) * 437) % 1; return this; }
+  /** Same frame, turned, moved or lifted for the length of `f`. */
+  sub(x: number, z: number, ry: number, f: () => void, y = 0) { const { ox, oy, oz, c, s } = this, a = Math.atan2(s, c) + ry; [this.ox, this.oy, this.oz] = this.world([x, y, z]); this.c = Math.cos(a); this.s = Math.sin(a); f(); Object.assign(this, { ox, oy, oz, c, s }); }
+  at2(ry: number, f: () => void) { this.sub(0, 0, ry, f); }
+  lift(y: number, f: () => void) { this.sub(0, 0, 0, f, y); }
   world(p: P3): P3 { return [this.ox + this.c * p[0] + this.s * p[2], this.oy + p[1], this.oz - this.s * p[0] + this.c * p[2]]; }
   /** Corners counter-clockwise seen from outside; texture u runs a to b, v runs a to d. */
   quad(a: P3, b: P3, c: P3, d: P3, k: Skin, shade: [number, number][] | null = null, uv: [number, number][] | null = null) {
@@ -55,10 +59,16 @@ export class Builder {
       for (let j = 0; j < seg; j++) { const a = m + row + j * 2; this.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } row += (seg + 1) * 2;
     }
   }
+  /** Smooth skin over a grid of points; `flip` when the outside is on the other hand. */
+  patch(rows: P3[][], k: Skin | ((i: number, j: number) => Skin), flip = false) {
+    const m = this.pos.length / 3, R = rows.length, C = rows[0].length;
+    for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) { const p = rows[i][j], a = rows[Math.min(R - 1, i + 1)][j], b = rows[Math.max(0, i - 1)][j], c = rows[i][Math.min(C - 1, j + 1)], d = rows[i][Math.max(0, j - 1)], ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2], vx = c[0] - d[0], vy = c[1] - d[1], vz = c[2] - d[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = (Math.hypot(nx, ny, nz) || 1) * (flip ? -1 : 1); nx /= l; ny /= l; nz /= l; const q = typeof k === 'function' ? k(i, j) : k; this.tint.setHex(q.c); this.pos.push(...this.world(p)); this.nor.push((this.c * nx + this.s * nz) * 127, ny * 127, (-this.s * nx + this.c * nz) * 127, 0); this.col.push(this.tint.r * 255, this.tint.g * 255, this.tint.b * 255, q.m); this.uv.push(p[0] + p[2], p[1]); this.sh.push(9, 9); }
+    for (let i = 0; i < R - 1; i++) for (let j = 0; j < C - 1; j++) { const a = m + i * C + j, b = a + C; if (flip) this.idx.push(a, a + 1, b, b, a + 1, b + 1); else this.idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  }
   post(x: number, y: number, z: number, h: number, r: number, k: Skin, seg = 6) { this.lathe(x, y, z, [[r, 0], [r, h], [0, h + 0.001]], k, seg); }
   /** One pane-divided window, all in the shader: `nu` by `nv` panes in a frame of the given colour. */
   window(a: P3, dir: P3, w: number, h: number, frame: number, nu = 2, nv = 3) {
-    const n: P3 = [-dir[2] * -0.035, 0, dir[0] * 0.035], x: P3 = [a[0] - dir[0] * w / 2 + n[0], a[1], a[2] - dir[2] * w / 2 + n[2]], y: P3 = [x[0] + dir[0] * w, a[1], x[2] + dir[2] * w], r = Math.abs(Math.sin((a[0] * 3.1 + a[1] * 7.7 + a[2] * 5.3 + this.seed * 90) * 43.7)), e: [number, number] = [r, w / h];
+    const n: P3 = [-dir[2] * 0.035, 0, dir[0] * 0.035], x: P3 = [a[0] - dir[0] * w / 2 + n[0], a[1], a[2] - dir[2] * w / 2 + n[2]], y: P3 = [x[0] + dir[0] * w, a[1], x[2] + dir[2] * w], r = Math.abs(Math.sin((a[0] * 3.1 + a[1] * 7.7 + a[2] * 5.3 + this.seed * 90) * 43.7)), e: [number, number] = [r, w / h];
     this.quad(x, y, [y[0], y[1] + h, y[2]], [x[0], x[1] + h, x[2]], skin(frame, GLASS), [e, e, e, e], [[0, 0], [nu, 0], [nu, nv], [0, nv]]);
   }
   mesh(m: THREE.Material): THREE.Mesh | null {

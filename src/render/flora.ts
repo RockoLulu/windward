@@ -143,6 +143,16 @@ export class Planting {
   }
 }
 
+/** Bark with streaks along the stem; birch gets its dark bands. */
+function barkMaterial(c: number, atm: Atmosphere) {
+  const birch = c === 0xcfcbc2, m = new THREE.MeshStandardMaterial({ color: c, roughness: birch ? 0.8 : 0.95 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+    s.fragmentShader = 'varying vec3 vO; float hb(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } float nb(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hb(i), hb(i + vec3(1,0,0)), f.x), mix(hb(i + vec3(0,1,0)), hb(i + vec3(1,1,0)), f.x), f.y), mix(mix(hb(i + vec3(0,0,1)), hb(i + vec3(1,0,1)), f.x), mix(hb(i + vec3(0,1,1)), hb(i + vec3(1,1,1)), f.x), f.y), f.z); }\n' + s.fragmentShader.replace('#include <map_fragment>', birch ? '{ float b = nb(vO * vec3(60.0, 210.0, 60.0)); diffuseColor.rgb *= 0.9 - 0.75 * smoothstep(0.66, 0.78, b) - 0.35 * smoothstep(0.12, 0.0, vO.y); }' : '{ float b = nb(vO * vec3(420.0, 46.0, 420.0)), a = nb(vO * vec3(90.0, 14.0, 90.0)); diffuseColor.rgb *= (0.5 + 0.75 * b) * (0.75 + 0.5 * a); }');
+  };
+  m.customProgramCacheKey = () => `bark${birch}`; return hazed(m, atm);
+}
+
 const TILE = 2560;
 /** All plants: real branches close by, pictures of the same plants beyond. */
 export class Flora {
@@ -172,13 +182,13 @@ export class Flora {
       // Crown normals are the same on both faces; let some sun through the needles; keep far cards from thinning out.
       s.fragmentShader = 'uniform vec3 uSunDir;\n' + s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace('#include <alphatest_fragment>', '{ vec2 tx = vMapUv * vec2(textureSize(map, 0)); vec2 fx = fwidth(tx); diffuseColor.a *= 1.0 + 0.2 * max(0.0, log2(max(fx.x, fx.y))); }\n#include <alphatest_fragment>')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ vec3 sd = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz); float b = pow(max(0.0, dot(-normalize(vViewPosition), sd) * 0.5 + 0.5), 3.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.1, 0.5) * b * 0.10 * directLightColorSum(); reflectedLight.indirectSpecular *= 0.25; }')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ vec3 sd = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz); float b = pow(max(0.0, dot(-normalize(vViewPosition), sd) * 0.5 + 0.5), 3.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.1, 0.5) * b * 0.10 * directLightColorSum(); reflectedLight.indirectSpecular *= 0.25; reflectedLight.directSpecular *= 0.35; }')
         .replace('void main() {', 'vec3 directLightColorSum() {\n#if NUM_DIR_LIGHTS > 0\nreturn directionalLights[0].color;\n#else\nreturn vec3(0.0);\n#endif\n}\nvoid main() {');
     };
     hazed(leaf, this.atm);
     const kinds = Object.keys(SPECIES) as Kind[], shapes = singles.map(({ kind, v }) => { const s = spec(kind), k = kinds.indexOf(kind), seed = 11 + k * 7 + v * 3, g = new Grower(seed, s.cell, rows); s.grow(g, v, seed); return g.done(); });
     singles.forEach(({ kind }, i) => {
-      const g = shapes[i], c = spec(kind).bark; let bark = barks.get(c); if (!bark) barks.set(c, bark = hazed(new THREE.MeshStandardMaterial({ color: c, roughness: c === 0xcfcbc2 ? 0.8 : 0.95 }), this.atm));
+      const g = shapes[i], c = spec(kind).bark; let bark = barks.get(c); if (!bark) barks.set(c, bark = barkMaterial(c, this.atm));
       const mk = (q: THREE.BufferGeometry, m: THREE.Material) => { const I = new THREE.InstancedMesh(q, m, max); I.count = 0; I.visible = false; I.frustumCulled = false; I.castShadow = I.receiveShadow = false; this.root.add(I); this.trash.push(I); return I; };
       this.near.push({ leaf: mk(g.leaf, leaf), wood: g.wood ? mk(g.wood, bark) : null });
     });
@@ -203,7 +213,7 @@ export class Flora {
       s.uniforms.uCol = { value: col.texture }; s.uniforms.uNor = { value: nor.texture }; s.uniforms.uNear = this.u.uNear;
       // aB: half width, turn, row, tone. Rows from uGrove on hold four wide pictures instead of eight.
       s.vertexShader = 'attribute vec4 aA, aB; attribute vec2 aC; uniform float uNear; varying vec3 vA; varying vec4 vB; varying vec3 vG;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 to = cameraPosition - aA.xyz; float dd = length(to); vec2 fw = normalize(to.xz); vec3 transformed = aA.xyz + vec3(fw.y * position.x * aB.x, position.y * 1.02, -fw.x * position.x * aB.x) * aA.w;
-        transformed.xz += fw * aA.w * 0.12; if (dd < uNear || (aA.w < 4.5 && dd > aA.w * ${high ? '330.0' : '210.0'})) transformed = vec3(0.0, -500.0, 0.0);
+        transformed.xz += fw * aA.w * 0.12; if (dd < uNear || (aA.w < 4.5 && dd > aA.w * max(aB.x, 1.4) * ${high ? '190.0' : '120.0'})) transformed = vec3(0.0, -500.0, 0.0);
         vA = vec3(uv, aB.z); vB = vec4(atan(fw.x, fw.y) - aB.y, aB.y, aB.w, aB.z < ${types.findIndex((t) => t.members) < 0 ? '999' : types.findIndex((t) => t.members)}.0 - 0.5 ? 8.0 : 4.0); vG = vec3(aC.x, 1.0, aC.y);`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
       s.fragmentShader = 'uniform sampler2D uCol, uNor; varying vec3 vA; varying vec4 vB; varying vec3 vG; vec3 iN;\n' + s.fragmentShader.replace('#include <map_fragment>', `
         float vw = mod(floor(vB.x / 6.2831853 * vB.w + 0.5), vB.w); vec2 iu = vec2((vw + clamp(vA.x, 0.02, 0.98)) / vB.w, (vA.z + clamp(vA.y, 0.004, 0.99)) / ${types.length}.0);
@@ -229,8 +239,8 @@ export class Flora {
   /** Where the plants of a grove stand on the real ground: x, y, z each. */
   private stand(i: number, T: Type): Float32Array {
     let a = this.standing.get(i); if (a) return a; if (this.standing.size > 3000) this.standing.clear();
-    const D = this.d, k = i * F, s = D[k + 3], w = D[k + 4], c = Math.cos(D[k + 5]), n = Math.sin(D[k + 5]); a = new Float32Array(T.members!.length * 3);
-    T.members!.forEach((m, j) => { const x = D[k] + (c * m.x + n * m.z) * s * w, z = D[k + 2] + (c * m.z - n * m.x) * s * w; a![j * 3] = x; a![j * 3 + 1] = terrainHeight(x, z) - 0.03 * m.s * s; a![j * 3 + 2] = z; });
+    const D = this.d, k = i * F, s = D[k + 3], w = D[k + 4], c = Math.cos(D[k + 5]), n = Math.sin(D[k + 5]); const tilt = Math.hypot(D[k + 8], D[k + 9]); a = new Float32Array(T.members!.length * 3);
+    T.members!.forEach((m, j) => { const x = D[k] + (c * m.x + n * m.z) * s * w, z = D[k + 2] + (c * m.z - n * m.x) * s * w; a![j * 3] = x; a![j * 3 + 1] = terrainHeight(x, z) - (0.03 + (m.s * s < 4 ? 0.45 : 0.06) * tilt) * m.s * s; a![j * 3 + 2] = z; });
     this.standing.set(i, a); return a;
   }
   update(t: number, cam: THREE.Vector3, wind: number) {

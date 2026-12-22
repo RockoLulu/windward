@@ -1,102 +1,73 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, mulberry, smooth, vnoise } from '../sim/math.ts';
-import { HARBOURS, ISLANDS, LIGHTHOUSES, terrainHeight } from '../sim/world.ts';
-import { box, merge, tube, V } from './boatParts.ts';
-import { Flora, type Kind } from './flora.ts';
-import { hazed, type Atmosphere } from './sky.ts';
+import { ISLANDS, REGION, terrainHeight } from '../sim/world.ts';
+import { V } from './boatParts.ts';
+import { Builder, buildingMaterial } from './build.ts';
+import { Flora, Planting } from './flora.ts';
+import { millSails } from './houses.ts';
+import { Relief } from './relief.ts';
+import { type Atmosphere } from './sky.ts';
+import { Settlement } from './villages.ts';
+import { grow } from './woods.ts';
 
-const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
-
-/** Weathered boards or tiles drawn from world position, so merged buildings need no texture coordinates. */
-function boards(m: THREE.MeshStandardMaterial, atm: Atmosphere, w: number, up: boolean, amt: number): THREE.MeshStandardMaterial {
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = 'varying vec3 vWp, vWn;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = mat3(modelMatrix) * objectNormal;');
-    s.fragmentShader = `varying vec3 vWp, vWn; float hb(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
-` + s.fragmentShader.replace('#include <map_fragment>', `{ vec3 G = normalize(vWn); vec2 h = normalize(vec2(-G.z, G.x) + 1e-5); float a = ${up ? 'dot(vWp.xz, h)' : 'vWp.y'} / ${w.toFixed(3)}, l = ${up ? 'vWp.y' : 'dot(vWp.xz, h)'}; float i = floor(a), f = fract(a), fw = fwidth(a); float seam = smoothstep(0.10 + fw, 0.02, min(f, 1.0 - f)) * smoothstep(0.7, 0.15, fw);
-      float g = hb(vec2(i, floor(l * 0.21 + hb(vec2(i, 3.0)) * 9.0))), st = hb(floor(vec2(a * 9.0, l * 1.3 + i * 7.0))); diffuseColor.rgb *= 1.0 + ${amt.toFixed(2)} * ((g - 0.5) * 0.5 + (st - 0.5) * 0.18 * smoothstep(0.25, 0.05, fw)); diffuseColor.rgb *= 1.0 - 0.62 * seam; }`);
-  };
-  m.customProgramCacheKey = () => `boards${w}${up}${amt}`; return hazed(m, atm);
+/** Ice-worn boulder: a few flat facets, rounded edges, small chips. */
+function boulder(detail: number): THREE.BufferGeometry {
+  const rk = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('normal').deleteAttribute('uv')), rp = rk.attributes.position;
+  const cuts = Array.from({ length: 11 }, (_, i) => { const a = i * 2.4, y = 1 - (2 * (i + 0.5)) / 11, c = Math.sqrt(1 - y * y); return [Math.cos(a) * c, y, Math.sin(a) * c, 0.72 + 0.2 * Math.abs(Math.sin(i * 7.3))]; });
+  for (let i = 0; i < rp.count; i++) { const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i); let f = 1.05; for (const [a, b, c, d] of cuts) { const k = a * x + b * y + c * z; if (k > 0.05) { const t = d / k, e = clamp(0.5 + (f - t) / 0.16, 0, 1); f = f * (1 - e) + t * e - 0.04 * e * (1 - e); } } f *= 1 + 0.07 * vnoise(x * 2.3 + 5, y * 2.3 + z * 3.1, 4) + 0.03 * vnoise(x * 6 + z * 4, y * 7 - z * 3, 6); rp.setXYZ(i, x * f, y * f, z * f); }
+  rk.computeVertexNormals(); rk.setAttribute('aMix', new THREE.BufferAttribute(new Float32Array(rp.count * 3), 3)); return rk;
 }
 
 /** Everything that stands on the land of the current region: trees, boulders, houses, harbours, lighthouses. */
 export class Props {
   readonly root = new THREE.Group();
   private readonly beams: { beam: THREE.Mesh; lamp: THREE.Mesh; ph: number }[] = [];
-  private readonly windows = std({ color: 0x14181c, roughness: 0.06, emissive: 0xffb45a, emissiveIntensity: 0 });
-  private readonly flora: Flora;
+  private readonly spin: { mesh: THREE.Object3D; speed: number; ph: number }[] = [];
+  private readonly flora: Flora; private readonly glow: { value: number };
+  private readonly rocks: THREE.Matrix4[] = []; private readonly fine: THREE.InstancedMesh; private readonly plain: THREE.InstancedMesh; private readonly at = new THREE.Vector3(1e9, 0, 0);
 
   /** `land` is the ground material, for boulders. */
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere, land: THREE.Material) {
-    const trees: ConstructorParameters<typeof Flora>[0] = [];
-    const rocks: THREE.Matrix4[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion();
-    const houses: { x: number; z: number; r: number; k: number }[] = [];
-    for (const i of ISLANDS) {
-      const rnd = mulberry(i.seed), n = Math.round(i.trees * (high ? 9 : 5) * i.r * i.asp * 1.5);
-      for (let t = 0; t < n; t++) {
-        const a = rnd() * 6.283, d = Math.sqrt(rnd()) * i.r * i.asp, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, h = terrainHeight(x, z);
-        if (h < 3.2 || h > 26 + 22 * rnd() || vnoise(x * 0.012, z * 0.012, i.seed + 21) < -0.32) continue;
-        if (Math.abs(terrainHeight(x + 4, z) - h) + Math.abs(terrainHeight(x, z + 4) - h) > 5) continue;
-        const k = rnd(), low = h < 6, kind: Kind = k < (low ? 0.34 : 0.4) ? 'pine' : k < (low ? 0.42 : 0.72) ? 'spruce' : k < 0.88 ? 'birch' : 'juniper', s = (kind === 'pine' ? 12 : kind === 'spruce' ? 13.5 : kind === 'birch' ? 10 : 1.9) * (0.6 + rnd() * 0.7);
-        trees.push({ kind, v: rnd() > 0.5 && kind !== 'juniper' ? 1 : 0, x, y: h - 0.35, z, s, w: 0.85 + rnd() * 0.35, r: rnd() * 6.28 });
-      }
-      for (let t = 0; t < (i.r < 90 ? 26 : 60); t++) {
-        const a = rnd() * 6.283; let d = i.r * i.asp * 1.4;
-        for (; d > 0; d -= 4) if (terrainHeight(i.x + Math.cos(a) * d, i.z + Math.sin(a) * d) > -0.7) break;
-        const x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, s = 0.7 + rnd() ** 2 * 3.4;
-        m.compose(V(x, terrainHeight(x, z) + s * 0.05, z), q.setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3)), V(s * 1.3, s * 0.7, s)); rocks.push(m.clone());
-      }
-      if (i.r > 200) for (let t = 0, placed = 0; t < 60 && placed < 5; t++) {
-        const a = rnd() * 6.283, d = Math.sqrt(rnd()) * i.r * i.asp, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, h = terrainHeight(x, z);
-        if (h > 2.4 && h < 12) { houses.push({ x, z, r: rnd() * 6, k: rnd() }); placed++; }
-      }
-    }
-    const inst = (g: THREE.BufferGeometry, mt: THREE.Material, list: THREE.Matrix4[]) => { const I = new THREE.InstancedMesh(g, mt, list.length); list.forEach((k, n) => I.setMatrixAt(n, k)); I.computeBoundingSphere(); this.root.add(I); };
-    if (import.meta.env.DEV) console.debug('trees', trees.length);
-    this.flora = new Flora(trees, renderer, atm); this.root.add(this.flora.root);
-    const rk = mergeVertices(new THREE.IcosahedronGeometry(1, high ? 9 : 4).deleteAttribute('normal').deleteAttribute('uv')), rp = rk.attributes.position;
-    // Ice-worn boulder: a few flat facets, rounded edges, small chips.
-    const cuts = Array.from({ length: 11 }, (_, i) => { const a = i * 2.4, y = 1 - (2 * (i + 0.5)) / 11, c = Math.sqrt(1 - y * y); return [Math.cos(a) * c, y, Math.sin(a) * c, 0.72 + 0.2 * Math.abs(Math.sin(i * 7.3))]; });
-    for (let i = 0; i < rp.count; i++) { const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i); let f = 1.05; for (const [a, b, c, d] of cuts) { const k = a * x + b * y + c * z; if (k > 0.05) { const t = d / k, e = clamp(0.5 + (f - t) / 0.16, 0, 1); f = f * (1 - e) + t * e - 0.04 * e * (1 - e); } } f *= 1 + 0.07 * vnoise(x * 2.3 + 5, y * 2.3 + z * 3.1, 4) + 0.03 * vnoise(x * 6 + z * 4, y * 7 - z * 3, 6); rp.setXYZ(i, x * f, y * f, z * f); }
-    rk.computeVertexNormals(); rk.setAttribute('aMix', new THREE.BufferAttribute(new Float32Array(rp.count * 3), 3)); inst(rk, land, rocks);
+    const t0 = performance.now(), id = REGION.id, relief = new Relief(), plants = new Planting(id), t1 = performance.now(), built = new Settlement(id, relief, plants, high), t2 = performance.now();
+    grow(id, plants, relief, high); const t3 = performance.now();
+    this.flora = new Flora(plants, id, renderer, atm); this.root.add(this.flora.root);
 
-    // Harbours: a jetty, sheds and more houses.
-    const wood: THREE.BufferGeometry[] = [], red: THREE.BufferGeometry[] = [], roof: THREE.BufferGeometry[] = [], trim: THREE.BufferGeometry[] = [], glass: THREE.BufferGeometry[] = [], whiteG: THREE.BufferGeometry[] = [], redB: THREE.BufferGeometry[] = [];
-    for (const h of HARBOURS) {
-      const ux = Math.sin(h.dir), uz = -Math.cos(h.dir), ry = Math.atan2(-uz, ux);
-      for (let d = -6; d < 46; d += 2) wood.push(box(1.9, 0.14, 2.6, h.x + ux * d, 1.05, h.z + uz * d, ry));
-      for (let d = -2; d < 46; d += 6) for (const s of [-1.2, 1.2]) wood.push(tube(V(h.x + ux * d - uz * s, -7, h.z + uz * d + ux * s), V(h.x + ux * d - uz * s, 1.7, h.z + uz * d + ux * s), 0.14, 0.14, 6));
-      for (let d = -14; d < 14; d += 2) wood.push(box(2.6, 0.14, 1.9, h.x + ux * 40 - uz * d, 1.05, h.z + uz * 40 + ux * d, ry));
-      for (let k = -3; k <= 3; k++) for (const back of [22, 44]) { const x = h.x - ux * back - uz * k * 19 , z = h.z - uz * back + ux * k * 19; if (terrainHeight(x, z) > 1 && (k + back) % 2 === 0 || back === 22 && terrainHeight(x, z) > 0.8) houses.push({ x, z, r: ry + (k % 2) * 0.12, k: ((k + 3) * 0.37 + back) % 1 }); }
-    }
-    for (const h of houses) {
-      const y = terrainHeight(h.x, h.z), w = 8 + h.k * 4, d = 6, t = 3.4;
-      const put = (g: THREE.BufferGeometry) => g.rotateY(h.r).translate(h.x, y, h.z);
-      (h.k > 0.78 ? whiteG : red).push(put(box(w, t + 1.4, d, 0, t / 2 - 0.7, 0)));
-      const sh = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, 2.6)]);
-      const gable = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-w / 2, t, 0); (h.k > 0.78 ? whiteG : red).push(put(gable));
-      for (const s of [-1, 1]) roof.push(put(new THREE.BoxGeometry(w + 0.8, 0.16, 4.35).rotateX(s * 0.714).translate(0, t + 1.3, s * 1.62)));
-      for (const s of [-1, 1]) for (const k of [-0.28, 0.02, 0.3]) { trim.push(put(box(1.3, 1.45, 0.08, k * w, 1.75, (s * d) / 2))); glass.push(put(box(1.0, 1.15, 0.12, k * w, 1.75, (s * d) / 2))); }
-      trim.push(put(box(0.7, 1.5, 0.7, w * 0.25, t + 2.6, 0.4)));
-    }
-    for (const l of LIGHTHOUSES) {
-      const y = terrainHeight(l.x, l.z), T = 17;
-      whiteG.push(tube(V(l.x, y - 2, l.z), V(l.x, y + T, l.z), 2.3, 1.45, 18));
-      redB.push(tube(V(l.x, y + 5, l.z), V(l.x, y + 9, l.z), 2.12, 1.92, 18), tube(V(l.x, y + T + 2.4, l.z), V(l.x, y + T + 3.9, l.z), 1.5, 0.1, 18), tube(V(l.x, y + T, l.z), V(l.x, y + T + 0.3, l.z), 2.1, 2.1, 18));
-      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 2.1, 12), new THREE.MeshBasicMaterial({ color: 0xfff2c8 })); lamp.position.set(l.x, y + T + 1.35, l.z);
+    const paint = buildingMaterial(atm, id !== 'sweden' && id !== 'norway'); this.glow = paint.glow; let quads = 0;
+    for (const b of built.parts) { quads += b.quads; const m = b.mesh(paint.material); if (m) { m.receiveShadow = high; this.root.add(m); } }
+    for (const kind of ['turbine', 'mill'] as const) { const list = built.spinners.filter((s) => s.kind === kind); if (!list.length) continue; const b = new Builder(); if (kind === 'mill') millSails(b); else Settlement.rotor(b); const proto = b.mesh(paint.material)!; list.forEach((s, i) => { const g = new THREE.Group(), m = new THREE.Mesh(proto.geometry, paint.material); g.position.set(s.x, s.y, s.z); g.rotation.y = s.ry; g.add(m); this.root.add(g); this.spin.push({ mesh: m, speed: kind === 'mill' ? 0.32 : 0.85 + (i % 3) * 0.06, ph: i * 1.7 }); }); }
+    for (const l of built.lamps) {
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(l.r, l.r, l.h, 12), new THREE.MeshBasicMaterial({ color: 0xfff2c8 })); lamp.position.set(l.x, l.y, l.z);
       const bg = new THREE.ConeGeometry(30, 520, 20, 1, true).translate(0, -260, 0).rotateZ(Math.PI / 2);
       const beam = new THREE.Mesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying float vX; void main(){ vX = length(position) / 520.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float vX; uniform float uK; void main(){ gl_FragColor = vec4(vec3(1.0, 0.93, 0.72) * uK * 0.16 * pow(1.0 - vX, 2.2), 1.0); }' }));
       beam.position.copy(lamp.position); beam.renderOrder = 21; this.root.add(lamp, beam); this.beams.push({ beam, lamp, ph: l.x });
     }
-    const add = (l: THREE.BufferGeometry[], mt: THREE.Material) => { if (l.length) this.root.add(new THREE.Mesh(merge(l), mt)); };
-    add(wood, boards(std({ color: 0x7d7264, roughness: 0.95 }), atm, 0.16, false, 1)); add(red, boards(std({ color: 0x7c2a1e, roughness: 0.92 }), atm, 0.17, true, 0.8)); add(roof, boards(std({ color: 0x4a3a34, roughness: 0.85 }), atm, 0.24, false, 0.9));
-    add(trim, hazed(std({ color: 0xe4e1d8, roughness: 0.7 }), atm)); add(glass, hazed(this.windows, atm)); add(whiteG, hazed(std({ color: 0xdedacd, roughness: 0.85 }), atm)); add(redB, hazed(std({ color: 0x9c241d, roughness: 0.6 }), atm));
+
+    this.strew(relief, high); const n = Math.max(1, this.rocks.length), mk = (d: number, c: number) => { const I = new THREE.InstancedMesh(boulder(d), land, c); I.count = 0; I.frustumCulled = false; this.root.add(I); return I; };
+    this.fine = mk(high ? 9 : 4, Math.min(n, 90)); this.plain = mk(high ? 3 : 2, n);
+    // World.dispose() frees geometries and materials; the rest goes with the first of them.
+    this.plain.geometry.addEventListener('dispose', () => { this.flora.dispose(); paint.dispose(); this.fine.dispose(); this.plain.dispose(); });
+    if (import.meta.env.DEV) { const now = performance.now(), info = { region: id, plants: plants.n, quads, rocks: this.rocks.length, relief: Math.round(t1 - t0), villages: Math.round(t2 - t1), grow: Math.round(t3 - t2), rest: Math.round(now - t3), total: Math.round(now - t0) }; Object.assign(window, { __props: info }); console.debug('props', JSON.stringify(info)); }
+  }
+
+  /** Boulders along the waterline. */
+  private strew(land: Relief, high: boolean) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), put = (x: number, z: number, s: number, rnd: () => number) => { m.compose(V(x, terrainHeight(x, z) + s * 0.05, z), q.setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3)), V(s * 1.3, s * 0.7, s)); this.rocks.push(m.clone()); };
+    if (REGION.id === 'sweden') for (const i of ISLANDS) { const rnd = mulberry(i.seed); for (let t = 0; t < (i.r < 90 ? 26 : 60); t++) { const a = rnd() * 6.283; let d = i.r * i.asp * 1.4; for (; d > 0; d -= 4) if (terrainHeight(i.x + Math.cos(a) * d, i.z + Math.sin(a) * d) > -0.7) break; put(i.x + Math.cos(a) * d, i.z + Math.sin(a) * d, 0.7 + rnd() ** 2 * 3.4, rnd); } }
+    else { const rnd = mulberry(23), per = { norway: 2.2, denmark: 0.5, caribbean: 0.5, mediterranean: 1.7 }[REGION.id] * (high ? 1 : 0.5); for (const c of land.coast) { const steep = clamp(c.back / 12, 0.25, 1.6); for (let k = per * steep * (vnoise(c.x * 0.006, c.z * 0.006, 29) + 1); k > rnd(); k--) { const a = rnd() * 9 - 5, b = (rnd() - 0.5) * 40, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b, h = terrainHeight(x, z); if (h > -1.6 && h < 2.5 && land.free(x, z, 3)) put(x, z, 0.5 + rnd() ** 2.4 * (REGION.id === 'denmark' ? 1.3 : 3.2), rnd); } } }
+  }
+  /** Fine boulders near the camera, plain ones beyond. */
+  private sortRocks(cam: THREE.Vector3) {
+    if (Math.hypot(cam.x - this.at.x, cam.z - this.at.z) < 12) return; this.at.copy(cam); let f = 0, p = 0; const cap = this.fine.instanceMatrix.count;
+    for (const m of this.rocks) if (f < cap && Math.hypot(m.elements[12] - cam.x, m.elements[14] - cam.z) < 130) this.fine.setMatrixAt(f++, m); else this.plain.setMatrixAt(p++, m);
+    this.fine.count = f; this.plain.count = p; this.fine.visible = f > 0; this.plain.visible = p > 0; this.fine.instanceMatrix.needsUpdate = this.plain.instanceMatrix.needsUpdate = true;
   }
 
   update(t: number, day: number, vis: number, cam: THREE.Vector3, wind: number, glow: number) {
-    this.flora.update(t, cam, wind);
+    this.flora.update(t, cam, wind); this.sortRocks(cam);
     const n = clamp(1 - day * 1.6, 0, 1) + smooth(5000, 2500, vis) * 0.4;
-    this.windows.emissiveIntensity = n * 0.75 * glow;
+    this.glow.value = n * 0.75 * glow;
+    for (const s of this.spin) s.mesh.rotation.z = -(t * s.speed + s.ph);
     for (const b of this.beams) { b.beam.rotation.y = t * 0.62 + b.ph; b.beam.visible = n > 0.05; (b.beam.material as THREE.ShaderMaterial).uniforms.uK.value = n * glow; (b.lamp.material as THREE.MeshBasicMaterial).color.setRGB(lerp(0.5, 2.4, n), lerp(0.5, 2.2, n), lerp(0.45, 1.5, n)).multiplyScalar(glow); }
   }
 }
