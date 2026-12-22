@@ -111,7 +111,7 @@ export class Skipper {
     if (Math.sign(d) === cur || Math.abs(b.twa) + Math.abs(d) > Math.PI) { this.tacking = false; return h; }
     const foot = b.wind.from - cur * (b.spec.upTwa + 13) * DEG;
     if (!this.tacking) {
-      if (b.stw > 0.84 * Math.sqrt(b.spec.hull.lwl) * Math.min(1, b.tws / 5) && this.tackTimer <= 0) { this.tacking = true; this.tackTimer = 8 + b.spec.hull.loa * 0.7; }
+      if (b.stw > 0.84 * Math.sqrt(b.spec.hull.lwl) * Math.min(1, b.tws / 5) && this.tackTimer <= 0) { this.tacking = true; this.tackTimer = 8 + (b.spec.flight ? 6 : b.spec.hull.loa * 0.7); }
       else return foot;
     } else if (this.tackTimer <= 0) { this.tacking = false; this.tackTimer = 6; return foot; }
     return h;
@@ -131,9 +131,10 @@ export class Skipper {
 
     if (this.r.finish !== null) {
       c.kite = false;
+      if (b.spec.flight && this.sinceTack > 8 && this.shoal(b.heading, 9)) this.flip();
       steerTo(b, b.wind.from - this.tack * 70 * DEG);
-      // Left alone, a foiler would be over the horizon in minutes.
-      if (b.spec.flight) { c.autoTrim = false; c.sheet = clamp((b.stw - 1) * 0.2, 0.6, 1); }
+      // Left alone, a big foiler would be over the horizon in minutes.
+      if (b.spec.flight?.arm) { c.autoTrim = false; c.sheet = clamp((b.stw - 1) * 0.2, 0.6, 1); }
       return;
     }
     if (this.r.penalty > 0 && race.t > 0) {
@@ -205,6 +206,8 @@ export class Skipper {
       const v2 = vx * vx + vz * vz + 0.01;
       const tc = clamp(-(dx * vx + dz * vz) / v2, 0, 12), miss = Math.hypot(dx + vx * tc, dz + vz * tc);
       if (miss > R * (fl ? 1.6 : 1.25)) continue;
+      // Halfway through the fleet's turn a straight-line forecast means nothing.
+      if (run !== null && b.twa * this.tack < 0 && dist > R * 1.5) continue;
       const mine = giveWay(b, q).boat === b;
       if (!mine && dist > R * 1.6 + fast * 1.5) continue;
       const brg = wrap(vecBearing(dx, dz) - b.heading);
