@@ -156,7 +156,7 @@ export class BoatSim {
     this.vx = Math.sin(heading) * speed; this.vz = -Math.cos(heading) * speed; this.vy = 0;
     this.wx = this.wy = this.wz = 0;
     this.capsized = false; this.crewWet = false; this.fresh = true; this.aground = false;
-    this.foiling = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
+    this.foiling = this.turn = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
     this.flaps.fill(0); this.vent.fill(0); this.lag.fill(0); this.dry = true;
     this.board = this.c.board; this.lastSide = 0; this.hikeI = 0; this.hike = 0;
     this.updateRot(); this.telemetry();
@@ -649,8 +649,14 @@ export class BoatSim {
     let helm = clamp(c.steer, -1, 1) * r.max * DEG, quick = r.rate * DEG * dt;
     if (s.flight) {
       const gear = Math.min(1, (s.flight.grip / Math.max(1, this.stw)) ** 2);
-      // On a single strut, turning while leaning out of the turn trips the boat, so the sailor waits for the lean.
-      helm *= gear * (s.flight.arm ? 1 : 1 - this.foiling * smooth(9 * DEG, 24 * DEG, -this.heel * Math.sign(c.steer) + this.wx * -Math.sign(c.steer) * 0.35)); quick *= Math.max(0.15, gear);
+      helm *= gear; quick *= Math.max(0.15, gear);
+      if (!s.flight.arm) {
+        // A foiling dinghy balances like a bicycle: it has to lean into a turn first, and steers into a fall.
+        this.turn += (clamp(c.steer, -1, 1) - this.turn) * Math.min(1, dt * 4);
+        const fall = clamp((this.heel - this.lean * Math.sign(this.twa) - this.bank) * 2 + this.wx * 0.5, -1.2, 1.2) * this.foiling * gear * r.max * DEG;
+        const least = 0.25 * gear * r.max * DEG;
+        helm = Math.abs(c.steer) > 0.3 ? (c.steer > 0 ? Math.max(-least, helm + fall) : Math.min(least, helm + fall)) : helm + fall;
+      }
     }
     this.rudder = approach(this.rudder, helm, quick);
     this.board = s.board.type === 'fixed' ? 0 : approach(this.board, clamp(c.board, 0, 1), (s.board.type === 'lifting' ? 0.14 : 0.8) * dt);
@@ -694,11 +700,12 @@ export class BoatSim {
   private get lean() {
     if (!this.spec.flight) return 0;
     const a = Math.abs(this.twa);
-    return this.foiling * (this.spec.flight.arm ? 1.5 : lerp(15, 8, smooth(60 * DEG, 130 * DEG, a))) * DEG;
+    return this.foiling * (this.spec.flight.arm ? 1.5 : lerp(15, 8, smooth(60 * DEG, 130 * DEG, a)) * (1 - 0.8 * Math.abs(this.turn))) * DEG;
   }
 
   /** Heel into a turn, as on a bicycle. */
-  private get bank() { return this.spec.flight ? clamp((-this.stw * this.wy) / G, -0.35, 0.35) * this.foiling * (this.spec.flight.arm ? 0.2 : 0.8) : 0; }
+  private get bank() { return this.spec.flight && !this.spec.flight.arm ? this.turn * 14 * DEG * this.foiling : 0; }
+  private turn = 0;
 
   private autoTrim() {
     // Always worked out, so the HUD can show the target even when trimming by hand.
@@ -715,7 +722,7 @@ export class BoatSim {
     for (const S of this.sails) {
       const p = S.spec, kite = S.kind === 'kite';
       const awa = Math.abs(this.awa);
-      if (S.kind === 'main' && away > 0.3) { S.auto = clamp((awa / DEG - 4 * (1 - away) - p.min) / (p.max - p.min), 0, 1); continue; }
+      if (S.kind === 'main' && away > 0.3 && !this.spec.flight) { S.auto = clamp((awa / DEG - 4 * (1 - away) - p.min) / (p.max - p.min), 0, 1); continue; }
       const a = bestAlpha(awa, kite, 0.1, p.stiff) * (1 - (p.stiff ? 1 : 0.75) * over * (awa < 130 * DEG ? 1 : 0.25));
       const twist = 2.5 * DEG;
       // Standard broach drill: blow the kite sheet until the rudder bites again.
