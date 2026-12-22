@@ -21,6 +21,8 @@ export class Hud {
   private readonly race = h('div.racebox'); private readonly clock = h('b.clock'); private readonly leg = h('span.leg'); private readonly order = h('ol.order');
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
   private readonly pad = h('div.tiller'); private readonly padLabel = h('span'); private readonly stick = h('i.stick'); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
+  /** Sheet position against the best one, high on the screen where the thumb does not cover it. */
+  private readonly trim = h('div.trim'); private readonly trimWord = h('b'); private readonly best = h('i.best'); private readonly now = h('i.now');
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
   private readonly righting = h('button.right', { type: 'button' }, 'Hold to right the boat');
@@ -47,6 +49,7 @@ export class Hud {
       b('fast', 'Speed up', 'fast', () => { this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }));
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.order);
+    this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     this.root.append(
       h('div.top', null,
         h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, this.speed, h('span', null, 'kn')), h('div.cells', null, cell('hdg', 'Heading'), cell('wind', 'Wind'), cell('heel', 'Heel'), cell('vmg', 'VMG')))),
@@ -54,7 +57,7 @@ export class Hud {
         h('div.corner', null, this.mini, h('div.sys', null,
           h('button.tool', { type: 'button', 'aria-label': 'Change camera', title: 'Camera (C)', onclick: () => this.camera() }, icon('camera')),
           h('button.tool', { type: 'button', 'aria-label': 'Menu', title: 'Menu (Esc)', onclick: () => this.act.menu() }, icon('menu'))))),
-      this.toasts, this.coach, this.righting,
+      this.trim, this.toasts, this.coach, this.righting,
       h('div.left', null, this.buttons, this.pad),
       h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root));
     this.mini.addEventListener('click', () => this.act.chart());
@@ -143,6 +146,13 @@ export class Hud {
     this.ghost.style.transform = `translateX(${((p.rudder / (p.spec.rudder.max * DEG)) * dir * this.reach()).toFixed(1)}px)`;
     const main = p.sails[0], hint = this.profile.settings.trimHints && main.auto !== undefined && !c.autoTrim;
     this.sheet.set(1 - (c.autoTrim ? main.pos : c.sheet), 1 - main.pos, hint ? 1 - (main.auto ?? 0) : null);
+    // The scale runs the same way as the slider: easing goes up.
+    this.trim.hidden = !hint || p.capsized;
+    if (!this.trim.hidden) {
+      const best = main.auto ?? 0, off = c.sheet - best, good = Math.abs(off) < (this.trim.classList.contains('ok') ? 0.1 : 0.07);
+      this.trim.classList.toggle('ok', good); put(this.trimWord, good ? 'Good' : off > 0 ? 'Pull in' : 'Ease');
+      this.best.style.top = `${((1 - best) * 100).toFixed(1)}%`; this.now.style.top = `${((1 - c.sheet) * 100).toFixed(1)}%`;
+    }
     this.board.set(c.board, p.board, null); this.hike.set(this.weight, clamp((p.hike * wind + 0.4) / 1.4, 0, 1), null);
     this.drawn += dt; if (this.drawn > 1 / 30) { this.drawn = 0; this.drawDial(); }
     this.slow -= dt; if (this.slow > 0) return; this.slow = 0.12;

@@ -26,7 +26,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Camera, chart, menu | buttons | C, M, Esc |
 | Look around, zoom | drag, pinch | drag, wheel |
 
-The markers on the sheet slider show the best trim. Hints, automatic trim and automatic hiking can be switched in Settings.
+The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
 
 Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina and Swan have a wheel.
 
