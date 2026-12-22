@@ -106,7 +106,8 @@ export class Env {
   /** Wind at 10 m height. */
   wind(x: number, z: number, out: WindSample, selfId = ''): WindSample {
     const g = this.gustAt(x, z) * 1.5;
-    const from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG;
+    let from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG;
+    from += this.map.windTurn(x, z, from);
     let v = this.now.wind * Math.max(0.25, 1 + this.now.gust * g);
     v *= 1 - this.map.windShadow(x, z, from);
     for (const s of this.shadowers) {

@@ -207,11 +207,33 @@ export class DepthMap {
   readonly texel = (WORLD_HALF * 2) / DepthMap.N;
   readonly depth = new Float32Array(DepthMap.N * DepthMap.N);
   readonly shelter = new Float32Array(DepthMap.N * DepthMap.N);
+  /** Double-angle direction of the valleys times how much they steer the wind, null in open country. */
+  private axis: Float32Array[] | null = null;
   constructor(windFrom: number) {
     const N = DepthMap.N;
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) this.depth[j * N + i] = terrainHeight((i + 0.5) * this.texel - WORLD_HALF, (j + 0.5) * this.texel - WORLD_HALF);
     this.computeShelter(windFrom);
+    if (REGION.id === 'norway') this.axis = this.valleys();
+  }
+  /** Which way the fjords run: main direction of the slopes in the neighbourhood, turned a quarter. */
+  private valleys() {
+    const n = 64, q = DepthMap.N / n, land = new Float32Array(n * n), f = [0, 1, 2, 3].map(() => new Float32Array(n * n));
+    for (let j = 0; j < DepthMap.N; j++) for (let i = 0; i < DepthMap.N; i++) land[((j / q) | 0) * n + ((i / q) | 0)] += smooth(0, 160, this.depth[j * DepthMap.N + i]) / (q * q);
+    const at = (i: number, j: number) => land[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = at(i + 1, j) - at(i - 1, j), z = at(i, j + 1) - at(i, j - 1), k = j * n + i; f[0][k] = x * x - z * z; f[1][k] = 2 * x * z; f[2][k] = x * x + z * z; f[3][k] = land[k]; }
+    const [a, b, c, d] = f.map((v) => { const o = new Float32Array(n * n), R = 4; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let t = 0, w = 0; for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const g = Math.exp(-(x * x + y * y) / 6); w += g; t += g * v[clamp(j + y, 0, n - 1) * n + clamp(i + x, 0, n - 1)]; } o[j * n + i] = t / w; } return o; });
+    // The open basin keeps the wind it is given.
+    for (let k = 0; k < n * n; k++) { const r = Math.hypot((k % n) + 0.5 - n / 2, ((k / n) | 0) + 0.5 - n / 2) * 2 * WORLD_HALF / n, w = smooth(0.18, 0.5, d[k]) * smooth(1500, 2300, r) / (c[k] + 1e-4); a[k] *= w; b[k] *= w; }
+    return [a, b];
+  }
+  /** How far the wind turns (radians) to follow a fjord. */
+  windTurn(x: number, z: number, windFrom: number) {
+    if (!this.axis) return 0;
+    // Slope direction (gx, gz) has compass angle t with cos 2t = gz²-gx², sin 2t = -2gx·gz; the valley is square to it, which flips both signs.
+    const n = 64, u = clamp(((x + WORLD_HALF) * n) / (2 * WORLD_HALF) - 0.5, 0, n - 1.001), v = clamp(((z + WORLD_HALF) * n) / (2 * WORLD_HALF) - 0.5, 0, n - 1.001), i = u | 0, j = v | 0, fu = u - i, fv = v - j, k = j * n + i;
+    const [c, s] = this.axis.map((a) => lerp(lerp(a[k], a[k + 1], fu), lerp(a[k + n], a[k + n + 1], fu), fv));
+    return 0.6 * (s * Math.cos(2 * windFrom) - c * Math.sin(2 * windFrom));
   }
   /** Waves need fetch: water in the lee of an island is flatter. */
   computeShelter(windFrom: number) {
@@ -248,11 +270,12 @@ export class DepthMap {
   /** Wind lost behind land, 0..0.75, from the skyline upwind. */
   windShadow(x: number, z: number, windFrom: number) {
     const ux = Math.sin(windFrom), uz = -Math.cos(windFrom);
-    let s = 0;
+    // Over a mountain the wind drops down again and curls: behind 800 m of rock it is gusty, not dead.
+    const tall = this.region !== 'sweden'; let s = 0;
     for (const d of [25, 60, 110, 180, 280, 420, 620]) {
       const h = this.heightAt(x + ux * d, z + uz * d);
-      if (h > 0) s = Math.max(s, clamp((h * 7) / d, 0, 1));
+      if (h > 0) s = Math.max(s, clamp(((tall ? 26 * (1 - Math.exp(-h / 26)) : h) * 7) / d, 0, 1));
     }
-    return s * 0.72;
+    return s * (tall ? 0.5 : 0.72);
   }
 }
