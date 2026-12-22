@@ -1,0 +1,286 @@
+import { G, RHO_W, clamp, lerp } from './math.ts';
+
+/**
+ * Body frame used everywhere: x forward, y up, z to starboard, origin amidships on the
+ * design waterline. Dimensions follow published data where available; the rest is estimated.
+ */
+export type BoatId = 'laser' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60';
+
+export interface HullSpec {
+  loa: number; lwl: number; beam: number;
+  /** Sheer height above the waterline at bow and stern. */
+  fBow: number; fStern: number;
+  /** Beam at transom / max beam, station of max beam (0 = stern). */
+  transom: number; maxAt: number;
+  /** Section fullness: 2 = elliptical, higher = flatter floor. */
+  full: number;
+  /** Keel-line height at stern and stem, relative to the waterline. */
+  kStern: number; kBow: number;
+  bowPow: number;
+}
+export interface FoilSpec {
+  x: number;
+  /** Where the foil leaves the hull. */
+  yTop: number;
+  span: number; chord: number; tipChord: number; sweep: number;
+  cd0: number;
+}
+export interface BoardSpec extends FoilSpec {
+  type: 'daggerboard' | 'lifting' | 'fixed';
+  ballast: number;
+  /** Fraction of the span that can be retracted. */
+  travel: number;
+  bulb: number;
+}
+export interface SailSpec {
+  area: number; foot: number; luff: number;
+  /** Foot height above waterline. */
+  y: number;
+  /** x of the tack, and of the head. */
+  x: number; xHead: number;
+  taper: number;
+  min: number; max: number;
+}
+export interface BoatSpec {
+  id: BoatId; name: string; kind: string; blurb: string;
+  hull: HullSpec;
+  hullMass: number; hullCg: number;
+  crew: { n: number; mass: number; arm: number; y: number; x: number; trapeze: boolean };
+  board: BoardSpec;
+  rudder: FoilSpec & { max: number; rate: number };
+  mast: { x: number; height: number; mass: number; deckY: number; seal: number };
+  main: SailSpec; jib?: SailSpec; kite?: SailSpec & { asym: boolean; hoist: number };
+  reefs: number;
+  planing: boolean;
+  /** Residuary resistance multiplier. */
+  resid: number;
+  trimRate: number;
+  /** Heel (deg) sailors aim for. */
+  heelTarget: number;
+  /** Target true-wind angles upwind / downwind, deg. */
+  upTwa: number; downTwa: number;
+  hullColor: string; price: number;
+  motorKn: number;
+  wingBeam?: number;
+}
+
+export const BOATS: Record<BoatId, BoatSpec> = {
+  laser: {
+    id: 'laser', name: 'Laser', kind: 'Single-handed dinghy',
+    blurb: 'One sail, one sailor. Hike hard, lift the daggerboard downwind, and expect to swim.',
+    hull: { loa: 4.2, lwl: 3.81, beam: 1.39, fBow: 0.36, fStern: 0.22, transom: 0.72, maxAt: 0.42, full: 3.2, kStern: -0.01, kBow: 0.08, bowPow: 2.1 },
+    hullMass: 66, hullCg: 0.12,
+    crew: { n: 1, mass: 80, arm: 1.12, y: 0.48, x: -0.35, trapeze: false },
+    board: { type: 'daggerboard', x: 0.27, yTop: -0.1, span: 0.76, chord: 0.38, tipChord: 0.31, sweep: 0.12, cd0: 0.009, ballast: 0, travel: 0.97, bulb: 0 },
+    rudder: { x: -2.16, yTop: 0.02, span: 0.58, chord: 0.22, tipChord: 0.17, sweep: 0.05, cd0: 0.01, max: 42, rate: 220 },
+    mast: { x: 1.2, height: 5.55, mass: 9, deckY: 0.3, seal: 0.02 },
+    main: { area: 7.06, foot: 2.6, luff: 4.75, y: 0.95, x: 1.2, xHead: 1.05, taper: 0.78, min: 3, max: 96 },
+    reefs: 0, planing: true, resid: 1, trimRate: 0.9, heelTarget: 2, upTwa: 46, downTwa: 165,
+    hullColor: '#f4f6f5', price: 0, motorKn: 1.8,
+  },
+  skiff49: {
+    id: 'skiff49', name: '49er', kind: 'Olympic skiff',
+    blurb: 'Two on trapeze and a huge gennaker. Never flat for long, never slow either.',
+    hull: { loa: 4.99, lwl: 4.75, beam: 1.75, fBow: 0.5, fStern: 0.34, transom: 0.78, maxAt: 0.32, full: 3.6, kStern: 0.0, kBow: 0.0, bowPow: 1.7 },
+    hullMass: 112, hullCg: 0.2,
+    crew: { n: 2, mass: 82, arm: 2.3, y: 0.62, x: -0.5, trapeze: true },
+    board: { type: 'daggerboard', x: 0.2, yTop: -0.12, span: 1.22, chord: 0.31, tipChord: 0.23, sweep: 0.06, cd0: 0.008, ballast: 0, travel: 0.95, bulb: 0 },
+    rudder: { x: -2.75, yTop: 0.0, span: 0.85, chord: 0.22, tipChord: 0.16, sweep: 0.03, cd0: 0.009, max: 38, rate: 200 },
+    mast: { x: 0.95, height: 8.6, mass: 12, deckY: 0.42, seal: 0.03 },
+    main: { area: 16.1, foot: 2.5, luff: 7.35, y: 1.1, x: 0.95, xHead: 0.7, taper: 0.42, min: 2, max: 80 },
+    jib: { area: 5.1, foot: 1.5, luff: 5.3, y: 0.75, x: 2.4, xHead: 1.1, taper: 0.9, min: 9, max: 60 },
+    kite: { area: 38, foot: 4.6, luff: 8.1, y: 0.9, x: 4.1, xHead: 0.95, taper: 0.45, min: 22, max: 80, asym: true, hoist: 3 },
+    reefs: 0, planing: true, resid: 0.5, trimRate: 1.1, heelTarget: 1, upTwa: 44, downTwa: 142,
+    hullColor: '#f7f7f4', price: 1500, motorKn: 1.8, wingBeam: 2.9,
+  },
+  j70: {
+    id: 'j70', name: 'J/70', kind: 'Lifting-keel sportsboat',
+    blurb: 'A 7 m keelboat that planes. Lift the keel for shallow water, and lose stiffness with it.',
+    hull: { loa: 6.93, lwl: 6.24, beam: 2.25, fBow: 0.78, fStern: 0.58, transom: 0.76, maxAt: 0.36, full: 3.0, kStern: 0.02, kBow: 0.05, bowPow: 2.0 },
+    hullMass: 500, hullCg: 0.32,
+    crew: { n: 4, mass: 78, arm: 1.12, y: 0.85, x: -0.7, trapeze: false },
+    board: { type: 'lifting', x: 0.42, yTop: -0.2, span: 1.22, chord: 0.62, tipChord: 0.45, sweep: 0.05, cd0: 0.009, ballast: 290, travel: 0.48, bulb: 0.2 },
+    rudder: { x: -3.35, yTop: 0.05, span: 1.05, chord: 0.31, tipChord: 0.22, sweep: 0.03, cd0: 0.01, max: 38, rate: 150 },
+    mast: { x: 1.05, height: 9.0, mass: 28, deckY: 0.95, seal: 0.03 },
+    main: { area: 13.9, foot: 2.75, luff: 7.75, y: 1.75, x: 1.05, xHead: 0.85, taper: 0.62, min: 2, max: 80 },
+    jib: { area: 9.0, foot: 2.35, luff: 7.2, y: 1.05, x: 3.3, xHead: 1.15, taper: 0.92, min: 9, max: 62 },
+    kite: { area: 45, foot: 5.0, luff: 8.6, y: 1.2, x: 4.9, xHead: 1.05, taper: 0.42, min: 24, max: 82, asym: true, hoist: 4 },
+    reefs: 1, planing: true, resid: 0.62, trimRate: 0.6, heelTarget: 14, upTwa: 43, downTwa: 148,
+    hullColor: '#e9eef2', price: 4000, motorKn: 5,
+  },
+  comfortina39: {
+    id: 'comfortina39', name: 'Comfortina 39', kind: 'Swedish cruiser',
+    blurb: 'Eight tonnes of manners. Stiff, dry and steady, happiest reaching between islands.',
+    hull: { loa: 11.85, lwl: 10.2, beam: 3.82, fBow: 1.42, fStern: 1.08, transom: 0.66, maxAt: 0.42, full: 2.35, kStern: 0.14, kBow: 0.2, bowPow: 2.2 },
+    hullMass: 4900, hullCg: 0.38,
+    crew: { n: 4, mass: 80, arm: 1.75, y: 1.5, x: -2.6, trapeze: false },
+    board: { type: 'fixed', x: 0.55, yTop: -0.42, span: 1.5, chord: 1.75, tipChord: 1.2, sweep: 0.3, cd0: 0.0085, ballast: 3000, travel: 0, bulb: 0.18 },
+    rudder: { x: -4.75, yTop: -0.12, span: 1.45, chord: 0.62, tipChord: 0.46, sweep: 0.05, cd0: 0.01, max: 36, rate: 75 },
+    mast: { x: 1.75, height: 16.2, mass: 190, deckY: 1.65, seal: 0.05 },
+    main: { area: 41, foot: 4.9, luff: 13.4, y: 2.75, x: 1.75, xHead: 1.45, taper: 0.72, min: 3, max: 78 },
+    jib: { area: 34, foot: 4.75, luff: 13.0, y: 1.75, x: 5.55, xHead: 2.0, taper: 0.93, min: 10, max: 62 },
+    kite: { area: 105, foot: 7.8, luff: 14.2, y: 2.0, x: 6.3, xHead: 1.85, taper: 0.42, min: 26, max: 82, asym: true, hoist: 7 },
+    reefs: 2, planing: false, resid: 1, trimRate: 0.24, heelTarget: 20, upTwa: 45, downTwa: 155,
+    hullColor: '#f3f1ea', price: 9000, motorKn: 6.5,
+  },
+  swan60: {
+    id: 'swan60', name: 'Swan 60', kind: 'Grand-prix cruiser-racer',
+    blurb: 'Nineteen metres of power on a 3.6 m T-keel. Plan ahead: everything here has momentum.',
+    hull: { loa: 18.86, lwl: 17.2, beam: 5.1, fBow: 1.85, fStern: 1.45, transom: 0.78, maxAt: 0.36, full: 2.6, kStern: 0.12, kBow: 0.06, bowPow: 1.9 },
+    hullMass: 11200, hullCg: 0.55,
+    crew: { n: 10, mass: 84, arm: 2.45, y: 1.95, x: -3.0, trapeze: false },
+    board: { type: 'fixed', x: 0.7, yTop: -0.6, span: 2.95, chord: 1.45, tipChord: 1.05, sweep: 0.15, cd0: 0.008, ballast: 7600, travel: 0, bulb: 0.42 },
+    rudder: { x: -8.0, yTop: -0.2, span: 2.7, chord: 0.78, tipChord: 0.52, sweep: 0.04, cd0: 0.0095, max: 34, rate: 60 },
+    mast: { x: 2.3, height: 26.5, mass: 560, deckY: 2.0, seal: 0.1 },
+    main: { area: 112, foot: 7.7, luff: 23.2, y: 3.5, x: 2.3, xHead: 1.6, taper: 0.55, min: 2, max: 78 },
+    jib: { area: 84, foot: 7.3, luff: 22.2, y: 2.15, x: 8.95, xHead: 2.9, taper: 0.93, min: 8, max: 62 },
+    kite: { area: 300, foot: 13.2, luff: 24.5, y: 2.4, x: 10.9, xHead: 2.45, taper: 0.4, min: 24, max: 82, asym: true, hoist: 9 },
+    reefs: 2, planing: false, resid: 0.6, trimRate: 0.2, heelTarget: 21, upTwa: 42, downTwa: 150,
+    hullColor: '#10243f', price: 25000, motorKn: 9,
+  },
+};
+export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
+
+// ---------------------------------------------------------------- upgrades
+
+export type UpgradeId = 'sails' | 'rig' | 'hull' | 'bottom' | 'foils' | 'gear';
+export type Upgrades = Record<UpgradeId, number>;
+export const noUpgrades = (): Upgrades => ({ sails: 0, rig: 0, hull: 0, bottom: 0, foils: 0, gear: 0 });
+
+export const UPGRADES: Record<UpgradeId, { name: string; effect: string; levels: [string, string, string, string]; cost: number }> = {
+  sails: { name: 'Sails', effect: 'More drive, holds its shape in gusts', levels: ['Woven Dacron', 'Radial laminate', 'Carbon membrane', 'Moulded carbon'], cost: 1.2 },
+  rig: { name: 'Rig', effect: 'Less weight and windage aloft, so less heel', levels: ['Aluminium', 'Tapered aluminium', 'Carbon', 'High-modulus carbon'], cost: 1.3 },
+  hull: { name: 'Hull laminate', effect: 'Lighter: accelerates and planes sooner', levels: ['Polyester glass', 'Vinylester sandwich', 'Epoxy infusion', 'Prepreg carbon'], cost: 1.6 },
+  bottom: { name: 'Bottom finish', effect: 'Less skin friction, biggest gain in light air', levels: ['Old antifouling', 'Fresh hard paint', 'Faired and burnished', 'Race-prepped'], cost: 0.7 },
+  foils: { name: 'Keel and rudder', effect: 'Less drag, stalls later, points higher', levels: ['Stock foils', 'Faired foils', 'CNC epoxy', 'Moulded carbon'], cost: 1.0 },
+  gear: { name: 'Deck gear', effect: 'Sheets and halyards run faster', levels: ['Standard blocks', 'Ball-bearing blocks', 'Two-speed purchase', 'Race hardware'], cost: 0.6 },
+};
+export const upgradePrice = (b: BoatSpec, u: UpgradeId, toLevel: number) =>
+  Math.round((UPGRADES[u].cost * [0, 250, 600, 1300][toLevel] * (1 + b.hull.loa / 9)) / 50) * 50;
+
+export interface Mods {
+  lift: number; sailDrag: number; stretch: number; mast: number; windage: number;
+  hullMass: number; friction: number; foilDrag: number; foilMax: number; rate: number;
+}
+export const modsFor = (u: Upgrades): Mods => ({
+  lift: [1, 1.035, 1.07, 1.1][u.sails], sailDrag: [1, 0.93, 0.87, 0.82][u.sails], stretch: [1, 0.6, 0.35, 0.15][u.sails],
+  mast: [1, 0.86, 0.62, 0.5][u.rig], windage: [1, 0.96, 0.9, 0.86][u.rig],
+  hullMass: [1, 0.95, 0.88, 0.8][u.hull],
+  friction: [1.12, 1.02, 0.95, 0.9][u.bottom],
+  foilDrag: [1.2, 1.05, 0.93, 0.85][u.foils], foilMax: [1, 1.06, 1.12, 1.18][u.foils],
+  rate: [1, 1.35, 1.8, 2.4][u.gear],
+});
+
+// ---------------------------------------------------------------- hull geometry
+
+/** Lofted hull form. The renderer and the buoyancy model use this same surface. */
+export class HullShape {
+  readonly h: HullSpec;
+  /** Canoe-body draft, solved so the boat floats on its lines. */
+  tc: number;
+  constructor(h: HullSpec, tc: number) { this.h = h; this.tc = tc; }
+  /** Half beam at the sheer; s = 0 stern .. 1 bow. */
+  half(s: number) {
+    const { beam, transom, maxAt, bowPow } = this.h, b = beam / 2;
+    if (s < maxAt) return b * (transom + (1 - transom) * (1 - ((maxAt - s) / maxAt) ** 2));
+    const t = (s - maxAt) / (1 - maxAt);
+    return b * Math.max(0.012, Math.pow(1 - Math.pow(t, bowPow), 0.85));
+  }
+  sheer(s: number) {
+    const { fBow, fStern } = this.h;
+    return lerp(fStern, fBow, s) - 0.1 * (fBow + fStern) * 0.5 * Math.sin(Math.PI * s);
+  }
+  keel(s: number) {
+    const { kStern, kBow } = this.h, mid = 0.46;
+    const t = s < mid ? (mid - s) / mid : (s - mid) / (1 - mid);
+    const end = s < mid ? kStern : kBow;
+    return lerp(-this.tc, end, Math.pow(t, s < mid ? 2.3 : 2.6));
+  }
+  x(s: number) { return (s - 0.5) * this.h.loa; }
+  /** Half width at height y for station s, or -1 outside. */
+  width(s: number, y: number) {
+    const k = this.keel(s), f = this.sheer(s);
+    if (y < k || y > f) return -1;
+    const q = (f - y) / (f - k);
+    // Bow sections get more V-shaped.
+    const n = lerp(this.h.full, 1.5, clamp((s - 0.55) / 0.45, 0, 1));
+    return this.half(s) * Math.sqrt(Math.max(0, 1 - Math.pow(q, n)));
+  }
+  /** Point on the section curve, th = 0 keel .. PI/2 sheer. */
+  section(s: number, th: number): [number, number] {
+    const n = lerp(this.h.full, 1.5, clamp((s - 0.55) / 0.45, 0, 1));
+    const k = this.keel(s), f = this.sheer(s);
+    const q = Math.pow(Math.max(0, Math.cos(th)), 2 / n);
+    return [f - q * (f - k), this.half(s) * Math.sin(th)];
+  }
+  /** Volume below y = 0. */
+  displacement() {
+    let v = 0;
+    const N = 40, M = 14;
+    for (let i = 0; i < N; i++) {
+      const s = (i + 0.5) / N, k = this.keel(s);
+      if (k >= 0) continue;
+      for (let j = 0; j < M; j++) v += 2 * Math.max(0, this.width(s, k * (1 - (j + 0.5) / M))) * (-k / M);
+    }
+    return (v * this.h.loa) / N;
+  }
+}
+
+export interface Voxels { n: number; x: Float64Array; y: Float64Array; z: Float64Array; v: Float64Array; dx: number; dy: number; dz: number }
+
+export interface Derived {
+  spec: BoatSpec;
+  shape: HullShape;
+  vox: Voxels;
+  /** Total mass at stock spec, kg. */
+  mass: number;
+  wetted: number;
+  boardVol: number;
+}
+
+const cache = new Map<BoatId, Derived>();
+export function derive(id: BoatId): Derived {
+  const hit = cache.get(id);
+  if (hit) return hit;
+  const spec = BOATS[id], h = spec.hull;
+  const mass = spec.hullMass + spec.crew.n * spec.crew.mass + spec.board.ballast + spec.mast.mass;
+  const boardVol = spec.board.ballast / 9500;
+  const need = mass / RHO_W - boardVol;
+  let lo = 0.02, hi = h.beam * 0.5;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (new HullShape(h, m).displacement() < need) lo = m; else hi = m;
+  }
+  const shape = new HullShape(h, (lo + hi) / 2);
+
+  const nx = 12, ny = 5, nz = 6, sub = 3;
+  const y0 = -shape.tc, y1 = Math.max(h.fBow, h.fStern), B = h.beam;
+  const dx = h.loa / nx, dy = (y1 - y0) / ny, dz = B / nz;
+  const X: number[] = [], Y: number[] = [], Z: number[] = [], V: number[] = [];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+    let c = 0, sx = 0, sy = 0, sz = 0;
+    for (let a = 0; a < sub; a++) for (let b = 0; b < sub; b++) for (let d = 0; d < sub; d++) {
+      const s = (i + (a + 0.5) / sub) / nx, y = y0 + (j + (b + 0.5) / sub) * dy, z = -B / 2 + (k + (d + 0.5) / sub) * dz;
+      if (Math.abs(z) <= shape.width(s, y)) { c++; sx += shape.x(s); sy += y; sz += z; }
+    }
+    if (c) { X.push(sx / c); Y.push(sy / c); Z.push(sz / c); V.push((c / sub ** 3) * dx * dy * dz); }
+  }
+  const vox: Voxels = { n: X.length, x: Float64Array.from(X), y: Float64Array.from(Y), z: Float64Array.from(Z), v: Float64Array.from(V), dx, dy, dz };
+  // Wetted girth integrated along the hull.
+  let wetted = 0;
+  for (let i = 0; i < 40; i++) {
+    const s = (i + 0.5) / 40;
+    let g = 0, py = shape.section(s, 0)[0], pz = 0;
+    for (let j = 1; j <= 24; j++) {
+      const [y, z] = shape.section(s, (j / 24) * Math.PI / 2);
+      if (py < 0) g += Math.hypot(y - py, z - pz) * (y > 0 ? -py / (y - py) : 1);
+      py = y; pz = z;
+    }
+    wetted += (2 * g * h.loa) / 40;
+  }
+  const out = { spec, shape, vox, mass, wetted, boardVol };
+  cache.set(id, out);
+  return out;
+}
+
+export const hullSpeed = (s: BoatSpec) => 0.4 * Math.sqrt(G * s.hull.lwl);

@@ -1,0 +1,133 @@
+import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, wrap } from './math.ts';
+import { DepthMap } from './world.ts';
+import { WaveField } from './waves.ts';
+
+export interface Weather {
+  /** Mean wind at 10 m, m/s. */
+  wind: number;
+  gust: number;
+  cloud: number;
+  rain: number;
+  /** Visibility in metres. */
+  vis: number;
+  storm: number;
+  swell: number;
+}
+export type WeatherId = 'light' | 'fair' | 'fresh' | 'squall' | 'gale';
+export const WEATHER: Record<WeatherId, Weather & { name: string }> = {
+  light: { name: 'Light airs', wind: 3.6, gust: 0.22, cloud: 0.2, rain: 0, vis: 14000, storm: 0, swell: 0.15 },
+  fair: { name: 'Fair breeze', wind: 6.4, gust: 0.24, cloud: 0.4, rain: 0, vis: 16000, storm: 0, swell: 0.25 },
+  fresh: { name: 'Fresh breeze', wind: 9.6, gust: 0.27, cloud: 0.62, rain: 0, vis: 12000, storm: 0, swell: 0.45 },
+  squall: { name: 'Rain squalls', wind: 11, gust: 0.42, cloud: 0.92, rain: 0.75, vis: 3800, storm: 0.35, swell: 0.6 },
+  gale: { name: 'Gale', wind: 17.5, gust: 0.34, cloud: 1, rain: 1, vis: 2600, storm: 1, swell: 1.3 },
+};
+
+export interface EnvConfig {
+  seed: number;
+  /** Fixed preset, or 'dynamic' for weather that develops over time. */
+  weather: WeatherId | 'dynamic';
+  /** Mean bearing the wind blows FROM, radians. */
+  windFrom: number;
+  hour: number;
+  /** In-game hours per real second. */
+  dayRate: number;
+}
+export interface WindSample { x: number; z: number; speed: number; from: number }
+/** Anything whose rig takes wind from others. */
+export interface Shadower { id: string; x: number; z: number; h: number; wx: number; wz: number; power: number }
+
+const DYN: WeatherId[] = ['fair', 'fresh', 'light', 'fair', 'squall', 'fair', 'fresh', 'gale', 'fresh', 'light'];
+const DYN_LEN = 280;
+
+/** Wind, waves, sky: a pure function of (config, t), so networked players share the same sea. */
+export class Env {
+  readonly cfg: EnvConfig;
+  readonly gusts: NoiseTile;
+  readonly map: DepthMap;
+  readonly waves: WaveField;
+  t = 0;
+  now: Weather;
+  hour: number;
+  /** Current mean direction, including the slow oscillation. */
+  meanFrom: number;
+  /** Displacement of the gust pattern. */
+  driftX = 0; driftZ = 0;
+  shadowers: Shadower[] = [];
+  private readonly ph: number[];
+  private readonly dir0: [number, number];
+
+  constructor(cfg: EnvConfig, map = new DepthMap(cfg.windFrom)) {
+    this.cfg = cfg;
+    this.map = map;
+    this.gusts = new NoiseTile(cfg.seed);
+    this.waves = new WaveField(cfg.seed, cfg.windFrom);
+    const r = mulberry(cfg.seed + 99);
+    this.ph = [r() * TAU, r() * TAU, r() * TAU, r() * DYN.length];
+    this.dir0 = bearingVec(cfg.windFrom);
+    this.now = { ...WEATHER.fair };
+    this.hour = cfg.hour;
+    this.meanFrom = cfg.windFrom;
+    this.setTime(0);
+  }
+
+  weatherAt(t: number): Weather {
+    if (this.cfg.weather !== 'dynamic') return WEATHER[this.cfg.weather];
+    const s = t / DYN_LEN + Math.floor(this.ph[3]);
+    // Always begin a session in fair weather.
+    const at = (i: number) => (i <= Math.floor(this.ph[3]) ? WEATHER.fair : WEATHER[DYN[i % DYN.length]]);
+    const i = Math.floor(s), f = smooth(0.45, 1, s - i);
+    const a = at(i), b = at(i + 1);
+    const o = {} as Weather;
+    for (const k of ['wind', 'gust', 'cloud', 'rain', 'vis', 'storm', 'swell'] as const) o[k] = lerp(a[k], b[k], f);
+    return o;
+  }
+
+  setTime(t: number) {
+    this.t = t;
+    this.now = this.weatherAt(t);
+    this.hour = (this.cfg.hour + t * this.cfg.dayRate) % 24;
+    // Oscillating shifts are what make windward legs tactical.
+    const osc = 5.5 * Math.sin((t / 210) * TAU + this.ph[0]) + 3.5 * Math.sin((t / 83) * TAU + this.ph[1]);
+    const slow = this.cfg.weather === 'dynamic' ? 16 * Math.sin((t / 1900) * TAU + this.ph[2]) - 16 * Math.sin(this.ph[2]) : 0;
+    this.meanFrom = this.cfg.windFrom + (osc + slow) * DEG;
+    this.driftX = -this.dir0[0] * 6.5 * t;
+    this.driftZ = -this.dir0[1] * 6.5 * t;
+    this.waves.update(t, this.now.wind, this.meanFrom, this.now.swell);
+  }
+
+  /** Relative gust strength, roughly -1..1. */
+  gustAt(x: number, z: number) {
+    const X = x - this.driftX, Z = z - this.driftZ;
+    return 0.62 * this.gusts.sample(X / 1100, Z / 1100) + 0.38 * this.gusts.sample((x - this.driftX * 1.25) / 370 + 0.37, (z - this.driftZ * 1.25) / 370 + 0.11);
+  }
+
+  /** Wind at 10 m height. */
+  wind(x: number, z: number, out: WindSample, selfId = ''): WindSample {
+    const g = this.gustAt(x, z) * 1.5;
+    const from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG;
+    let v = this.now.wind * Math.max(0.25, 1 + this.now.gust * g);
+    v *= 1 - this.map.windShadow(x, z, from);
+    for (const s of this.shadowers) {
+      if (s.id === selfId) continue;
+      const dx = x - s.x, dz = z - s.z;
+      const d = dx * s.wx + dz * s.wz;
+      if (d < 0 || d > s.h * 14) continue;
+      const lat = Math.abs(dx * -s.wz + dz * s.wx);
+      const w = 0.3 * s.h + 0.11 * d;
+      v *= 1 - 0.42 * s.power * Math.exp(-((lat / w) ** 2)) * Math.exp(-d / (5.5 * s.h));
+    }
+    const [ux, uz] = bearingVec(from);
+    out.x = -ux * v; out.z = -uz * v; out.speed = v; out.from = wrap(from);
+    return out;
+  }
+
+  /** Sun direction (towards the sun) and altitude-derived daylight 0..1. */
+  sun() {
+    const h = ((this.hour - 6) / 12) * Math.PI;
+    const alt = Math.sin(h) * 52 * DEG + 3 * DEG;
+    const az = ((this.hour - 12) / 12) * Math.PI * 0.95 + Math.PI;
+    const [bx, bz] = bearingVec(az);
+    const c = Math.cos(alt);
+    return { x: bx * c, y: Math.sin(alt), z: bz * c, day: clamp(smooth(-0.1, 0.22, Math.sin(alt)), 0, 1) };
+  }
+}
