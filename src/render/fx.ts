@@ -5,6 +5,7 @@ import { clamp, smooth } from '../sim/math.ts';
 import { glowMaterial } from './assets.ts';
 import { FOG_GLSL } from './glsl.ts';
 import { V, box, merge, tube } from './boatParts.ts';
+import { piercings } from './foilers.ts';
 import type { Atmosphere } from './sky.ts';
 import type { Course } from '../sim/race.ts';
 
@@ -65,8 +66,9 @@ export class Spray {
     this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = life; this.a[i * 2] = 0.8; this.a[i * 2 + 1] = size;
   }
   boat(b: BoatSim, dt: number) {
+    if (b.spec.flight) { this.foils(b, dt); if (b.foiling > 0.85) return; }
     const L = b.spec.hull.loa, v = b.stw, fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
-    const slam = clamp(-(b.vy + b.wz * L * 0.4) * 0.9 + 0.1, 0, 2.5), rate = (smooth(0.32, 1.3, fr) * 85 + slam * smooth(0.15, 0.5, fr) * 130) * dt * Math.min(1.6, 0.6 + L / 14) * this.rate;
+    const slam = clamp(-(b.vy + b.wz * L * 0.4) * 0.9 + 0.1, 0, 2.5), rate = (smooth(0.32, 1.3, fr) * 85 + slam * smooth(0.15, 0.5, fr) * 130) * dt * Math.min(1.6, 0.6 + L / 14) * this.rate * (b.spec.flight ? 1 - b.foiling : 1);
     const n = Math.floor(rate + Math.random()), R = b.R;
     for (let i = 0; i < n; i++) {
       const s = Math.random() < 0.5 + 0.35 * Math.sign(b.heel) * Math.min(1, Math.abs(b.heel) * 4) ? 1 : -1, k = 0.12 + Math.random() * 0.24;
@@ -74,6 +76,19 @@ export class Spray {
       const out = (0.7 + q * 1.5) * (0.4 + fr) * s, sc = Math.sqrt(L / 5);
       this.emit(x, b.waterY + 0.08 * sc, z, b.vx * 0.55 + R[2] * out * sc, (0.7 + Math.random() * 1.9) * sc * (0.35 + 0.55 * fr + slam * 0.35), b.vz * 0.55 + R[8] * out * sc, (0.04 + Math.random() ** 2 * 0.3) * sc, 0.45 + Math.random() * 0.6);
     }
+  }
+  private readonly down = new Map<string, number>();
+  /** Plumes off the struts, and sheets from the hull when it touches at speed. */
+  private foils(b: BoatSim, dt: number) {
+    const R = b.R, v = Math.hypot(b.vx, b.vz), f = b.foiling, L = b.spec.hull.loa, big = Math.sqrt(L / 5), dx = b.vx / (v || 1), dz = b.vz / (v || 1), was = this.down.get(b.id) ?? f; this.down.set(b.id, was + (f - was) * Math.min(1, dt * 4));
+    if (f > 0.1 && v > 3) piercings(b, (x, z, depth, size) => {
+      const n = Math.floor(smooth(3, 14, v) * (30 + 150 * Math.min(0.8, size)) * (1.25 - 0.5 * smooth(0.3, 1.6, depth)) * dt * this.rate + Math.random());
+      for (let i = 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, o = (0.08 + Math.random() * 0.8) * s * big * (0.3 + size), up = (0.4 + Math.random() ** 2 * 2.6) * (0.4 + size) * Math.min(1.7, v / 9); this.emit(x - dx * Math.random() * 0.4, b.waterY + 0.05, z - dz * Math.random() * 0.4, b.vx * (0.25 + 0.3 * Math.random()) - dz * o, up, b.vz * (0.25 + 0.3 * Math.random()) + dx * o, (0.12 + Math.random() ** 2 * 0.5) * (0.3 + size), 0.3 + Math.random() * 0.55); }
+    });
+    // Falling off the foils: `was` trails behind, so the difference tells how sudden the landing is.
+    const hit = clamp((was - f) * 2.2, 0, 1) * smooth(3, 10, v) * (1 - smooth(0.25, 0.7, f)); if (hit < 0.02) return;
+    const n = Math.floor(hit * 260 * dt * this.rate * Math.min(1.8, big) + Math.random());
+    for (let i = 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, lx = L * (Math.random() * 0.75 - 0.3), lz = s * b.spec.hull.beam * 0.45, o = s * (1.5 + Math.random() * 4) * big; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.08, b.z + R[6] * lx + R[8] * lz, b.vx * 0.6 + R[2] * o, (1 + Math.random() * 3) * big, b.vz * 0.6 + R[8] * o, (0.08 + Math.random() ** 2 * 0.42) * big, 0.5 + Math.random() * 0.8); }
   }
   burst(x: number, y: number, z: number, n: number, sp: number) { n *= this.rate; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28; this.emit(x, y, z, Math.cos(a) * sp * Math.random(), sp * (0.5 + Math.random()), Math.sin(a) * sp * Math.random(), 0.1 + Math.random() * 0.25, 0.6 + Math.random() * 0.8); } }
   update(dt: number, wx: number, wz: number, px: number) {

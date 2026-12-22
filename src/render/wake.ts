@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import { clamp, smooth } from '../sim/math.ts';
+import { piercings } from './foilers.ts';
 
-const MAX = 900, LIFE = 22;
+const MAX = 900, LIFE = 22, SHADE = 8;
 /**
  * Foam and disturbed water, splatted into a small top-down texture around the player
- * that the ocean shader reads. R = foam, G = calm/churn.
+ * that the ocean shader reads. R = foam, G = calm/churn, B = shade under a hull in the air.
  */
 export class Wake {
   readonly rt: THREE.WebGLRenderTarget;
@@ -16,7 +17,7 @@ export class Wake {
   private readonly cam = new THREE.OrthographicCamera(-90, 90, 90, -90, 0, 10);
   private readonly mesh: THREE.InstancedMesh;
   private readonly attr: THREE.InstancedBufferAttribute;
-  private readonly p = Array.from({ length: MAX }, () => ({ x: 0, z: 0, vx: 0, vz: 0, age: 99, life: 1, r: 1, a: 0, grow: 1 }));
+  private readonly p = Array.from({ length: MAX }, () => ({ x: 0, z: 0, vx: 0, vz: 0, age: 99, life: 1, r: 1, a: 0, grow: 1, len: 0, ang: 0 }));
   private next = 0;
   private readonly acc = new Map<string, number>();
   private readonly m = new THREE.Matrix4();
@@ -24,32 +25,36 @@ export class Wake {
   constructor(px: number) {
     this.rt = new THREE.WebGLRenderTarget(px, px, { depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
     const g = new THREE.PlaneGeometry(2, 2);
-    this.attr = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2);
+    this.attr = new THREE.InstancedBufferAttribute(new Float32Array((MAX + SHADE) * 3), 3);
     g.setAttribute('aA', this.attr);
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-      vertexShader: `attribute vec2 aA; varying vec2 vP; varying vec2 vA; void main(){ vP = position.xy; vA = aA; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec2 vP; varying vec2 vA; void main(){ float d = 1.0 - dot(vP, vP); if (d <= 0.0) discard; gl_FragColor = vec4(d * vA.x, d * vA.y, 0.0, 1.0); }`,
+      vertexShader: `attribute vec3 aA; varying vec2 vP; varying vec3 vA; void main(){ vP = position.xy; vA = aA; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `varying vec2 vP; varying vec3 vA; void main(){ float d = 1.0 - dot(vP, vP); if (d <= 0.0) discard; gl_FragColor = vec4(d * vA.x, d * vA.y, smoothstep(0.0, 0.7, d) * vA.z, 1.0); }`,
     });
-    this.mesh = new THREE.InstancedMesh(g, mat, MAX);
+    this.mesh = new THREE.InstancedMesh(g, mat, MAX + SHADE);
     this.mesh.frustumCulled = false;
     this.scene.add(this.mesh);
     // Texture u = +x, v = +z.
     this.cam.up.set(0, 0, 1);
   }
 
-  private emit(x: number, z: number, vx: number, vz: number, r: number, a: number, life: number, grow: number) {
+  private emit(x: number, z: number, vx: number, vz: number, r: number, a: number, life: number, grow: number, len = 0, ang = 0) {
     const q = this.p[this.next]; this.next = (this.next + 1) % MAX;
-    q.x = x; q.z = z; q.vx = vx; q.vz = vz; q.r = r; q.a = a; q.age = 0; q.life = life; q.grow = grow;
+    q.x = x; q.z = z; q.vx = vx; q.vz = vz; q.r = r; q.a = a; q.age = 0; q.life = life; q.grow = grow; q.len = len; q.ang = ang;
   }
 
   track(b: BoatSim, dt: number) {
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
-    const step = Math.max(0.35, L * 0.075);
+    const fly = b.spec.flight ? b.foiling : 0;
+    if (b.spec.flight) this.foils(b, v, dt, fly);
+    // A hull in the air leaves the water alone.
+    if (fly > 0.85) return;
+    const step = Math.max(0.35, L * 0.075) * (1 + fly);
     let a = (this.acc.get(b.id) ?? 0) + v * dt;
     const fx = b.R[0], fz = b.R[6], fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
-    const e = smooth(0.12, 0.7, fr);
+    const e = smooth(0.12, 0.7, fr) * (1 - fly);
     while (a > step) {
       a -= step;
       const j = () => (Math.random() - 0.5) * B * 0.3;
@@ -64,8 +69,33 @@ export class Wake {
     }
     this.acc.set(b.id, a);
   }
+  /** Thin lines where struts cut the surface, drawn as streaks along the track so that speed does not break them into dots. */
+  private foils(b: BoatSim, v: number, dt: number, fly: number) {
+    const key = `${b.id}f`, step = Math.max(0.8, v * 0.13); let a = (this.acc.get(key) ?? 0) + v * dt;
+    if (a > step && fly > 0.15 && v > 2) {
+      const n = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / n, dz = b.vz / n, ang = Math.atan2(dz, dx), fast = smooth(3, 12, v);
+      piercings(b, (x, z, depth, size) => {
+        const len = a * 0.75, w = 0.2 + size * 0.42, shallow = 1 - smooth(0.4, 1.6, depth);
+        this.emit(x - dx * len, z - dz * len, 0, 0, w, (0.2 + 0.4 * Math.min(1, size * 1.6) + 0.12 * fast + 0.1 * shallow) * fly, 2.4 + 2.4 * fast, 0.07 + size * 0.12, len, ang);
+        // Two faint shoulders spread out behind.
+        for (const s of [-1, 1]) this.emit(x - dx * len, z - dz * len, -dz * s * (0.35 + 0.05 * v), dx * s * (0.35 + 0.05 * v), w * 0.6, 0.2 * fly, 1.5, 0.1, len, ang);
+      });
+      a = 0;
+    }
+    this.acc.set(key, Math.min(a, step * 2));
+  }
+  private readonly shades: { x: number; z: number; l: number; w: number; ang: number; a: number }[] = [];
+  /** Shadow of a flying hull on the water, thrown down-sun by its height. */
+  shade(b: BoatSim, sun: THREE.Vector3, light: number) {
+    if (!b.spec.flight || b.foiling < 0.05 || this.shades.length >= SHADE) return;
+    const h = Math.max(0, b.y - b.cg0y - b.waterY), k = h / Math.max(0.25, sun.y), H = b.spec.hull;
+    this.shades.push({ x: b.x - sun.x * k, z: b.z - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
+  }
   splash(x: number, z: number, r: number) { for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.emit(x + Math.cos(a) * r * 0.4, z + Math.sin(a) * r * 0.4, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.35, 0.95, 4, r * 0.15); } }
 
+  private streak(n: number, x: number, z: number, l: number, w: number, ang: number) {
+    const c = Math.cos(ang), s = Math.sin(ang); this.m.set(c * l, -s * w, 0, x - this.origin.x, s * l, c * w, 0, z - this.origin.y, 0, 0, 1, 0, 0, 0, 0, 1); this.mesh.setMatrixAt(n, this.m);
+  }
   render(renderer: THREE.WebGLRenderer, dt: number, x: number, z: number) {
     const tx = this.size / this.rt.width;
     this.origin.set(Math.round(x / tx) * tx, Math.round(z / tx) * tx);
@@ -76,11 +106,12 @@ export class Wake {
       q.x += q.vx * dt; q.z += q.vz * dt;
       const drag = Math.exp(-dt * 0.35); q.vx *= drag; q.vz *= drag;
       const r = q.r + q.grow * q.age, f = 1 - q.age / q.life;
-      this.m.makeScale(r, r, 1).setPosition(q.x - this.origin.x, q.z - this.origin.y, 0);
-      this.mesh.setMatrixAt(n, this.m);
-      this.attr.setXY(n, q.a * f * f, f * 0.6);
+      if (q.len) this.streak(n, q.x, q.z, r + q.len, r, q.ang); else { this.m.makeScale(r, r, 1).setPosition(q.x - this.origin.x, q.z - this.origin.y, 0); this.mesh.setMatrixAt(n, this.m); }
+      this.attr.setXYZ(n, q.a * f * f, f * 0.6, 0);
       n++;
     }
+    for (const q of this.shades) { this.streak(n, q.x, q.z, q.l, q.w, q.ang); this.attr.setXYZ(n++, 0, 0, q.a); }
+    this.shades.length = 0;
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true; this.attr.needsUpdate = true;
     const h = this.size / 2, c = this.cam;

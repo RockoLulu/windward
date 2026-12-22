@@ -5,7 +5,11 @@ import type { Env } from '../sim/weather.ts';
 import { clamp, lerp, wrap } from '../sim/math.ts';
 import { terrainHeight } from '../sim/world.ts';
 import type { Course } from '../sim/race.ts';
-import { BoatModel } from './boatModel.ts';
+import { BoatModel, type BoatView } from './boatModel.ts';
+import { sailorEye, trench } from './crew.ts';
+import { CupModel } from './cup.ts';
+import { MothModel } from './moth.ts';
+import { ghosts } from './foilers.ts';
 import type { Livery } from './boatParts.ts';
 import { CourseProps, Gulls, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
@@ -23,7 +27,7 @@ export class View {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 24000);
   readonly atm: Atmosphere; readonly world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly spray: Spray; readonly gulls: Gulls;
-  readonly models = new Map<string, BoatModel>();
+  readonly models = new Map<string, BoatView>();
   course: CourseProps | null = null;
   mode: CamMode = 'chase';
   /** User orbit on top of the camera mode. */
@@ -37,6 +41,8 @@ export class View {
   readonly high: boolean;
   private ratio: number; private readonly maxRatio: number;
   private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly focus = new THREE.Vector3();
+  private readonly glimmer = new THREE.Color();
+  private readonly last = new THREE.Vector2(); private side = 1;
   private azimuth = 0; private snap = true; private slow = 0; private before = 0; private stuck = 0; private frames = 0; private shake = 0;
   private lastDraw = 0; private readonly post: Post | null;
 
@@ -44,7 +50,8 @@ export class View {
     const touch = matchMedia('(pointer: coarse)').matches;
     this.high = quality === 'high' || (quality === 'auto' && !touch);
     q.high = this.high; q.aniso = this.high ? 8 : 4;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.high, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.high, stencil: true, powerPreference: 'high-performance' });
+    this.camera.layers.enable(1);
     this.maxRatio = Math.min(devicePixelRatio, this.high ? 2 : 1.6); this.ratio = Math.min(this.maxRatio, this.high ? 1.75 : 1.4);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -65,7 +72,7 @@ export class View {
   }
   setEnv(env: Env) { this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   cut() { this.snap = true; }
@@ -82,8 +89,9 @@ export class View {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
       m.update(b, t, dt, d, env.now.rain, b === player || d < 60);
-      if (d < 200) { this.wake.track(b, dt); if (d < 90) this.spray.boat(b, dt); }
+      if (d < 200) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90) this.spray.boat(b, dt); }
     }
+    if (player.spec.flight) ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
     this.ocean.update(this.renderer, env, this.focus); this.rain.update(env);
@@ -116,17 +124,26 @@ export class View {
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
     } else if (this.mode === 'helm') {
-      const R = b.R, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
-      const x = small ? b.spec.rudder.x * 0.9 : b.spec.rudder.x + 0.6, z = side * b.spec.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : b.spec.hull.fStern + 1.55) - b.cg0y;
+      const R = b.R, S = b.spec, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
+      let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
+      if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
+        this.side += (side - this.side) * (this.snap ? 1 : 1 - Math.exp(-dt * 2.5)); x = trench(S, 0).x - 1.15; z = this.side * S.hull.beam * 0.325; y = S.hull.fStern + 0.95 + 0.5 * (1 - this.side ** 2) - b.cg0y;
+      } else if (S.flight) { const e = sailorEye(b); x = e[0]; y = e[1] - b.cg0y; z = e[2]; }
       e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
       if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
       const [fx, fz] = dir(this.azimuth + this.yaw); l.set(e.x + fx * 20, e.y + 0.6 - this.tilt * 18, e.z + fz * 20);
     } else {
       const r = (L * 5 + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
-      e.set(b.x - fx * r * 0.18, r, b.z - fz * r * 0.18); l.set(b.x, 0, b.z);
+      // At foiling speed the next minute of racing lies far ahead: slide the picture that way.
+      const lead = b.spec.flight ? Math.min(0.3 * r, b.sog * 1.8) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
+      e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);
     }
     const helm = this.mode === 'helm' && !this.showroom, c = this.camera.position;
-    if (helm || this.snap) c.copy(e); else { c.x += b.vx * dt; c.z += b.vz * dt; c.lerp(e, k); }
+    if (helm || this.snap) c.copy(e); else {
+      // Ride along with the boat as drawn: at 40 knots the odd extra physics step in a frame is a visible jerk.
+      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = b.spec.flight && Math.hypot(mx, mz) < 6; c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; c.lerp(e, k);
+    }
+    this.last.set(b.x, b.z);
     const floor = Math.max(env.waves.height(c.x, c.z, env.map.shelterAt(c.x, c.z)), terrainHeight(c.x, c.z)) + 0.55;
     if (c.y < floor && !helm) c.y = floor;
     if (this.shake > 0.001) { c.x += (Math.random() - 0.5) * this.shake * 0.25; c.y += (Math.random() - 0.5) * this.shake * 0.25; this.shake *= Math.exp(-dt * 5); }

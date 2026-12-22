@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
+import type { BoatSpec, HullShape } from '../sim/boats.ts';
 import { wheelAt } from './boatParts.ts';
 import { asset, loadTexture, quality } from './assets.ts';
 
@@ -124,7 +125,35 @@ class Sailor {
     }
     for (const m of [this.body, this.hair]) m.boundingSphere!.center.copy(hip);
   }
+  /** Put something on the head. */
+  wear(o: THREE.Object3D) { const i = this.k.bones.indexOf('head'); o.position.copy(this.at[i]); o.quaternion.copy(this.now.qH); }
+  /** Freeze the solved pose into plain triangles, leaving out those that hang on a hidden bone. */
+  freeze(l: number, hide: RegExp) {
+    const g = this.k.geo, [o, n] = this.k.groups[l * 2], I = g.index!, sk = g.attributes.skinIndex, w = g.attributes.skinWeight, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, M = this.rig.boneMatrices!;
+    const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], map = new Map<number, number>(), gone = this.k.bones.map((b) => hide.test(b));
+    const add = (v: number) => {
+      let i = map.get(v); if (i !== undefined) return i; map.set(v, i = map.size); const p = [0, 0, 0], q = [0, 0, 0], x = P.getX(v), y = P.getY(v), z = P.getZ(v), a = N.getX(v), b = N.getY(v), c = N.getZ(v);
+      for (let j = 0; j < 4; j++) { const f = w.getComponent(v, j), m = sk.getComponent(v, j) * 16; if (f) for (let r = 0; r < 3; r++) { p[r] += f * (M[m + r] * x + M[m + 4 + r] * y + M[m + 8 + r] * z + M[m + 12 + r]); q[r] += f * (M[m + r] * a + M[m + 4 + r] * b + M[m + 8 + r] * c); } }
+      pos.push(...p); nor.push(...q); uv.push(U.getX(v), U.getY(v)); return i;
+    };
+    for (let i = o; i < o + n; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.some((v) => gone[sk.getX(v)] && w.getX(v) > 0.5)) continue; idx.push(...t.map(add)); }
+    return { pos, nor, uv, idx };
+  }
   dispose() { this.rig.dispose(); }
+}
+
+/** Open-faced sailing helmet around the head joint: a shell with a rim that drops over the ears and the neck. */
+export function helmetGeometry(seg = 20, rows = 9): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], C = [0, 0.082, 0.022], R = [0.094, 0.112, 0.122];
+  for (let i = 0; i <= seg; i++) {
+    const az = (i / seg) * Math.PI * 2, f = Math.cos(az), rim = f > 0 ? lerp(-0.5, 0.42, smooth(0.35, 0.8, f)) : lerp(-0.5, -0.72, -f);
+    for (let j = 0; j <= rows + 1; j++) {
+      const inn = j > rows, el = lerp(Math.PI / 2, rim, Math.min(1, j / rows)), r = inn ? 0.9 : j === rows ? 0.985 : 1 + 0.03 * Math.max(0, f) * smooth(0.6, 1, j / rows) * smooth(0.4, 0.9, f), c = Math.cos(el) * r;
+      pos.push(C[0] + Math.sin(az) * c * R[0], C[1] + Math.sin(el) * R[1] * r, C[2] + f * c * R[2]);
+    }
+  }
+  const n = rows + 2; for (let i = 0; i < seg; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + n; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
 const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
@@ -134,11 +163,11 @@ export class Crew {
   readonly root = new THREE.Group();
   readonly sailors: Sailor[] = [];
   private readonly mats: THREE.MeshStandardMaterial[] = []; private readonly u = { uAccent: { value: new THREE.Color() }, uWet: { value: 0 } };
-  private readonly side: Float32Array; private readonly n: number; private dead = false; private wet = 0;
+  private readonly side: Float32Array; private readonly n: number; private dead = false; private wet = 0; private readonly hats: THREE.Mesh[] = [];
   constructor(b: BoatSim, accent: number) {
     const s = b.spec, dinghy = s.board.type === 'daggerboard'; this.n = s.crew.n; this.side = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
     const h = hash(b.id), D: Name[] = ['d1', 'd2', 'd3'], K: Name[] = ['k4', 'k2', 'k3', 'k1'], names = Array.from({ length: this.n }, (_, i): Name => (dinghy ? D[(h + i) % 3] : i === 0 ? 'k1' : K[(h + i) % 3]));
-    void Promise.all(names.map(kit)).then((ks) => { if (this.dead) return; const m = new Map<Kit, THREE.MeshStandardMaterial[]>(); for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); } }).catch((e: unknown) => console.warn('Crew could not be loaded', e));
+    void Promise.all(names.map(kit)).then((ks) => { if (this.dead) return; const m = new Map<Kit, THREE.MeshStandardMaterial[]>(); for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e));
   }
   private material(k: Kit, hair: boolean) {
     const m = new THREE.MeshStandardMaterial({ map: k.maps.albedo, normalMap: k.maps.normal, roughnessMap: k.maps.orm, aoMap: k.maps.orm, roughness: 1, ...(hair ? { alphaTest: 0.42, side: THREE.DoubleSide } : {}) });
@@ -190,7 +219,7 @@ export class Crew {
         S.solve(dt); return;
       }
       const x = dinghy ? b.crewX + (this.n > 1 ? (i ? 0.45 : -0.35) : 0) : L < 9 ? s.crew.x - 1.1 + i * 0.66 : big && L < 15 ? -2.0 - 0.72 * (i - 1) * (i === 3 ? 0.55 : 1) : s.crew.x + (i - this.n / 2) * 0.66;
-      const st = clamp(x / L + 0.5, 0.05, 0.92), deck = sh.sheer(st), half = s.wingBeam ? s.wingBeam / 2 : sh.half(st), inb = v3(0, 0, -sg);
+      const st = clamp(x / L + 0.5, 0.05, 0.92), rise = s.flight ? RACK : 0, deck = sh.sheer(st), half = s.wingBeam ? s.wingBeam / 2 : sh.half(st), inb = v3(0, 0, -sg);
       const steer = helm ? 1 : 0, aft = sg > 0 ? 0 : 1, fore = 1 - aft; // left hand is aft when sitting to starboard
       const tiller = () => {
         w.fixed = [false, false]; const pump = 0.05 * Math.sin(t * 0.9 + i) + 0.12 * (0.5 - b.sails[0].pos), s1 = aft ? -1 : 1;
@@ -206,10 +235,10 @@ export class Crew {
       if (dinghy || (helm && !big)) {
         // On the side deck facing inboard, feet under the hiking straps.
         const reach = dinghy ? clamp((a - 0.45) / 0.55, 0, 1) : clamp((a - 0.5) * 0.7, 0, 0.35), an = lerp(1.42, 0.5, reach) + 0.04 * wob * reach;
-        const z = sg * half * lerp(0.1, dinghy ? 1.0 : 0.86, smooth(0, 0.6, a)), y = deck + 0.1 + cross * 0.1; up.set(0, Math.sin(an + 0.18), Math.cos(an + 0.18) * sg);
+        const z = sg * half * lerp(0.1, dinghy ? 1.0 : 0.86, smooth(0, 0.6, a)), y = deck + 0.1 + cross * 0.1 + rise * Math.min(1, Math.abs(z) / half); up.set(0, Math.sin(an + 0.18), Math.cos(an + 0.18) * sg);
         const crossing = cross * 1.2; F.copy(inb).multiplyScalar(Math.cos(0.25 + crossing)).addScaledVector(X, Math.sin(0.25 + crossing)); Fc.copy(inb).multiplyScalar(Math.cos(0.75 + crossing * 0.6)).addScaledVector(X, Math.sin(0.75 + crossing * 0.6)); Uc.set(0.05, Math.sin(an - 0.12 * reach), Math.cos(an - 0.12 * reach) * sg);
         w.hip.set(x, y + breath, z + sg * 0.1 * reach); torso(0); look.set(1, 0.08 + 0.3 * smooth(0.55, 0.95, Math.sin(t * 0.29 + i)), -0.35 * sg + 0.35 * wob); eyes();
-        const fz = z + sg * 0.1 * reach - sg * lerp(0.46, 0.74, Math.max(reach, 0.3)), fy = dinghy ? (s.wingBeam ? deck + 0.02 : deck - 0.1) : deck - 0.26, k = v3(0, 1, -0.25 * sg);
+        const fz = z + sg * 0.1 * reach - sg * lerp(0.46, 0.74, Math.max(reach, 0.3)), fy = dinghy ? (s.wingBeam ? deck + 0.02 + rise * Math.min(1, Math.abs(fz) / half) : deck - 0.1) : deck - 0.26, k = v3(0, 1, -0.25 * sg);
         const pl = v3(x + (sg > 0 ? -0.12 : 0.12), fy + 0.02, fz), pr = v3(x + (sg > 0 ? 0.12 : -0.12), fy, fz + 0.05 * sg); legs(pl, pr, k, v3(0, 0.55, -sg)); tiller(); void steer; S.solve(dt); return;
       }
       const slot = (i * 37) % 10 / 10;
@@ -227,6 +256,68 @@ export class Crew {
       if (big) { w.fixed = [true, true]; w.hand[0].set(x + sg * 0.17, deck + 0.33, sg * (half * 0.96 - 0.02)); w.hand[1].set(x - sg * 0.17, deck + 0.33, sg * (half * 0.96 - 0.02)); if (i % 3 === 2) { w.fixed = [false, false]; both(0.16, -0.26, 0.28); } } else both(0.15, -0.24, 0.3);
       S.solve(dt);
     });
+    this.hats.forEach((q, i) => this.sailors[i].wear(q));
   }
   dispose() { this.dead = true; for (const s of this.sailors) s.dispose(); for (const m of this.mats) m.dispose(); }
+}
+
+/** How far the racks of a Moth climb from the hull to their outer tube. */
+export const RACK = 0.27;
+/** Eyes of the sailor on a Moth, in body axes; follows the pose in `Crew.pose`. */
+export function sailorEye(b: BoatSim): [number, number, number] {
+  const s = b.spec, a = Math.abs(b.hike), sg = Math.sign(b.hike), half = s.wingBeam! / 2, reach = clamp((a - 0.45) / 0.55, 0, 1), an = lerp(1.42, 0.5, reach), z = half * lerp(0.1, 1, smooth(0, 0.6, a)) * smooth(0, 0.12, a), up = 0.74;
+  return [b.crewX + 0.2, b.d.shape.sheer(0.4) + 0.12 + RACK * Math.min(1, z / half) + up * Math.sin(an) + 0.12, sg * (z + up * Math.cos(an))];
+}
+/** Trench crew: aft to forward on each side a helm, a trimmer and two on the grinder pedestals. */
+export const trench = (s: BoatSpec, i: number) => { const j = i % 4, sg = i < 4 ? 1 : -1; return { x: s.crew.x + (j - 1.5) * 1.42, sg, j }; };
+/** Centre and depth of the crew trenches as fractions of the half beam and metres. */
+export const TRENCH = { z: 0.685, w0: 0.535, w1: 0.835, floor: 1 };
+
+const teams = new Map<number, Promise<{ geo: THREE.BufferGeometry; k: Kit }>>();
+/** The whole crew of a big foiler as one mesh, posed once and shared by every boat of the class. */
+function team(s: BoatSpec, sh: HullShape, lod: number) {
+  let t = teams.get(lod); if (t) return t;
+  t = kit('d3').then((k) => {
+    const m = new THREE.MeshBasicMaterial(), pos: number[] = [], nor: number[] = [], uv: number[] = [], fig: number[] = [], hat: number[] = [], idx: number[] = [], up = v3(), F = v3(1, 0, 0), helmet = helmetGeometry(lod ? 12 : 18, lod ? 5 : 8), hp = helmet.attributes.position, hn = helmet.attributes.normal, o = new THREE.Object3D();
+    for (let i = 0; i < s.crew.n; i++) {
+      const S = new Sailor(k, m, m), w = S.want, { x, sg, j } = trench(s, i), st = clamp(x / s.hull.loa + 0.5, 0, 1), deck = sh.sheer(st), z = sg * sh.half(st) * TRENCH.z, lean = [0.12, 0.3, 0.72, 0.8][j] + 0.05 * Math.sin(i * 2.3), hy = deck - [0.27, 0.36, 0.4, 0.42][j], fl = deck - TRENCH.floor + S.ankle, tw = 0.1 * Math.sin(i * 4.1);
+      up.set(Math.sin(lean), Math.cos(lean), 0); w.hip.set(x, hy, z); facing(w.qP, v3(Math.cos(lean * 0.5), -Math.sin(lean * 0.5), 0), v3(Math.sin(lean * 0.5), Math.cos(lean * 0.5), 0)); facing(w.qC, v3(Math.cos(lean), -Math.sin(lean), tw), up);
+      facing(w.qH, [v3(1, 0.02, -0.25 * sg), v3(1, 0.42, -0.5 * sg), v3(1, -0.12, 0.1), v3(1, -0.02, -0.15 * sg)][j].normalize(), v3(0.1, 1, 0));
+      w.foot[0].set(x + 0.1, fl, z - 0.15); w.foot[1].set(x - 0.12, fl, z + 0.15); w.knee[0].set(1, 0.2, -0.15); w.knee[1].set(1, 0.2, 0.15); w.toe[0].copy(F); w.toe[1].copy(F);
+      w.fixed = [true, true]; const hx = x + [0.44, 0.4, 0.62, 0.62][j], hh = deck - [0.02, 0.2, 0.18, 0.18][j], hw = [0.19, 0.12, 0.2, 0.2][j]; w.hand[0].set(hx, hh + (j > 1 ? 0.07 : 0), z - hw); w.hand[1].set(hx, hh - (j > 1 ? 0.07 : 0), z + hw);
+      S.solve(1);
+      const f = S.freeze(lod ? 2 : 1, /shin|foot/), base = pos.length / 3, amp = j > 1 ? 1 : 0.12;
+      const tag = (y: number, h: number) => { fig.push(i * 1.9, amp, sg, clamp(y - hy, 0, 0.8)); hat.push(h); };
+      for (const [a, b] of [[pos, f.pos], [nor, f.nor], [uv, f.uv]]) for (const q of b) a.push(q); for (let q = 1; q < f.pos.length; q += 3) tag(f.pos[q], 0); for (const q of f.idx) idx.push(base + q);
+      S.wear(o); o.updateMatrix(); const hb = pos.length / 3; for (let q = 0; q < hp.count; q++) { _a.fromBufferAttribute(hp, q); const stripe = 1 + Math.min(1, Math.abs(_a.x) * 9); _a.applyMatrix4(o.matrix); pos.push(_a.x, _a.y, _a.z); tag(_a.y, stripe); _b.fromBufferAttribute(hn, q).applyQuaternion(o.quaternion); nor.push(_b.x, _b.y, _b.z); uv.push(0.5, 0.5); }
+      for (let q = 0; q < helmet.index!.count; q++) idx.push(hb + helmet.index!.getX(q)); S.dispose();
+    }
+    const g = new THREE.BufferGeometry(); for (const [n, a, c] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aFig', fig, 4], ['aHat', hat, 1]] as const) g.setAttribute(n, new THREE.Float32BufferAttribute(a, c)); g.setIndex(idx); return { geo: g, k };
+  });
+  teams.set(lod, t); return t;
+}
+
+/** Eight in the trenches. Two draw calls at most, however many boats race. */
+export class CupCrew {
+  readonly root = new THREE.Group(); private readonly lods: THREE.Mesh[] = []; private dead = false; private mat: THREE.MeshStandardMaterial | null = null;
+  private readonly u = { uAccent: { value: new THREE.Color() }, uTrim: { value: new THREE.Color() }, uWet: { value: 0.25 }, uT: { value: 0 }, uDuck: { value: new THREE.Vector2() } };
+  constructor(s: BoatSpec, sh: HullShape, accent: number, trim: number) {
+    this.u.uAccent.value.setHex(accent); this.u.uTrim.value.setHex(trim);
+    void Promise.all([team(s, sh, 0), team(s, sh, 1)]).then((l) => {
+      if (this.dead) return; const k = l[0].k, m = this.mat = new THREE.MeshStandardMaterial({ map: k.maps.albedo, normalMap: k.maps.normal, roughnessMap: k.maps.orm, aoMap: k.maps.orm, roughness: 1, side: THREE.DoubleSide });
+      m.onBeforeCompile = (q) => {
+        Object.assign(q.uniforms, this.u);
+        // Grinders work, everybody sways a little, and the leeward side gets down when the foot of the main comes over.
+        q.vertexShader = 'attribute vec4 aFig; attribute float aHat; varying float vHat; uniform float uT; uniform vec2 uDuck;\n' + q.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          { vHat = aHat; float a = uT * (aFig.y > 0.5 ? 8.5 : 1.3) + aFig.x, h = aFig.w; transformed.x += sin(a) * 0.10 * h * aFig.y; transformed.z += cos(a) * 0.07 * h * aFig.y; float d = aFig.z > 0.0 ? uDuck.y : uDuck.x; transformed.y -= d * h * 0.75; transformed.x += d * h * 0.55; }`);
+        q.fragmentShader = 'varying float vHat; uniform vec3 uAccent, uTrim; uniform float uWet;\n' + q.fragmentShader
+          .replace('#include <map_fragment>', '#include <map_fragment>\n{ float tm = texture2D(roughnessMap, vRoughnessMapUv).b; diffuseColor.rgb *= mix(vec3(1.0), uAccent * 0.95 + 0.02, tm) * (1.0 - 0.32 * uWet); float bl = smoothstep(1.5, 2.2, diffuseColor.b / max(max(diffuseColor.r, diffuseColor.g * 0.75), 0.004)) * smoothstep(0.02, 0.06, diffuseColor.b) * (1.0 - tm); diffuseColor.rgb = mix(diffuseColor.rgb, uAccent * 0.8, bl); if (vHat > 0.5) diffuseColor.rgb = mix(uTrim, uAccent, smoothstep(1.18, 1.2, vHat)); }')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vHat > 0.5 ? 0.25 : roughnessFactor * (1.0 - 0.5 * uWet);');
+      };
+      m.customProgramCacheKey = () => 'cupcrew';
+      l.forEach((q, i) => { const e = new THREE.Mesh(q.geo, m); e.userData.shared = true; e.castShadow = !i; e.receiveShadow = true; e.visible = i > 0; this.lods.push(e); this.root.add(e); });
+    }).catch((e: unknown) => console.warn('Crew could not be loaded', e));
+  }
+  update(t: number, near: boolean, port: number, starboard: number) { this.u.uT.value = t; this.u.uDuck.value.set(port, starboard); this.lods.forEach((m, i) => { m.visible = near === !i; }); }
+  dispose() { this.dead = true; this.mat?.dispose(); }
 }
