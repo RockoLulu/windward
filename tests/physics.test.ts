@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
-import { BOAT_IDS, noUpgrades, type BoatId } from '../src/sim/boats.ts';
+import { BOATS, BOAT_IDS, noUpgrades, type BoatId } from '../src/sim/boats.ts';
 import { DEG, KN, wrap } from '../src/sim/math.ts';
 import { steerTo } from '../src/sim/pilot.ts';
-import { DepthMap } from '../src/sim/world.ts';
+import { DepthMap, terrainHeight } from '../src/sim/world.ts';
 import { Env, type EnvConfig } from '../src/sim/weather.ts';
+import { buildCourse } from '../src/sim/race.ts';
 
 const map = new DepthMap(0);
 const cfg: EnvConfig = { seed: 3, weather: 'fair', windFrom: 0, hour: 12, dayRate: 0 };
@@ -33,12 +34,25 @@ function boat(id: BoatId, twa: number, v = 2) {
 }
 
 describe('hydrostatics', () => {
-  it.each(BOAT_IDS)('%s floats upright on its lines', (id) => {
+  it.each(BOAT_IDS.filter((id) => id !== 'moth'))('%s floats upright on its lines', (id) => {
     const env = steady(0.5), b = boat(id, 90, 0);
     b.c.autoHike = false; b.c.sheet = 1; b.c.autoTrim = false;
     sail(b, env, 25, null);
     expect(Math.abs(b.heel)).toBeLessThan(4 * DEG);
     expect(Math.abs(b.y - b.cg0y)).toBeLessThan(0.12 * b.spec.hull.fBow + 0.05);
+  });
+  it('a Moth stays upright at rest only because its sailor balances it', () => {
+    const settle = (autoHike: boolean) => {
+      const env = steady(4), b = boat('moth', 90, 0);
+      Object.assign(b.c, { autoHike, autoTrim: false, sheet: 1 });
+      let worst = 0;
+      sail(b, env, 25, null, (t) => { if (t > 5) worst = Math.max(worst, Math.abs(b.heel)); });
+      return { b, worst };
+    };
+    const on = settle(true);
+    expect(on.worst).toBeLessThan(12 * DEG);
+    expect(Math.abs(on.b.y - on.b.cg0y)).toBeLessThan(0.15);
+    expect(settle(false).worst).toBeGreaterThan(45 * DEG);
   });
   it.each(['j70', 'comfortina39', 'swan60'] as BoatId[])('%s rights itself from a knockdown', (id) => {
     const env = steady(3), b = boat(id, 90, 0);
@@ -120,6 +134,76 @@ it('rights reliably with the sheet eased, and struggles with it cleated and the 
   const sum = (a: number[]) => a.reduce((p, q) => p + q, 0);
   expect(Math.max(...eased)).toBeLessThan(12);
   expect(sum(cleated)).toBeGreaterThan(sum(eased) * 1.5);
+});
+
+describe('hydrofoils', () => {
+  /** Takes off on a reach, then averages speed and ride height on the course. */
+  const fly = (id: BoatId, tws: number, twa: number, secs = 45) => {
+    const env = steady(tws), b = boat(id, 95);
+    let v = 0, h = 0, up = 0, heel = 0, n = 0;
+    sail(b, env, 35, 95);
+    sail(b, env, secs, twa, (t) => { if (t > secs - 15) { v += b.stw * KN; h += b.y - b.cg0y - b.waterY; up += b.foiling; heel += b.heel * Math.sign(b.twa) / DEG; n++; } });
+    return { b, env, v: v / n, h: h / n, up: up / n, heel: heel / n };
+  };
+  it.each([['moth', 48, 15, 18.5], ['moth', 135, 19, 28], ['ac75', 46, 32, 40], ['ac75', 140, 36, 48]] as [BoatId, number, number, number][])('%s flies at %i degrees in 12 kn of wind', (id, twa, lo, hi) => {
+    const r = fly(id, 12, twa), ride = BOATS[id].flight!.ride;
+    expect(r.up).toBeGreaterThan(0.95);
+    expect(Math.abs(r.h - ride)).toBeLessThan(ride * 0.25);
+    expect(r.v).toBeGreaterThan(lo); expect(r.v).toBeLessThan(hi);
+    // Both lean to windward on the wind, the Moth a lot.
+    if (twa < 90) { expect(r.heel).toBeGreaterThan(id === 'moth' ? 8 : -2); expect(r.heel).toBeLessThan(id === 'moth' ? 20 : 5); }
+  });
+  it.each(['moth', 'ac75'] as BoatId[])('%s stays on the water in 4 kn of wind', (id) => {
+    const r = fly(id, 4, 90, 40);
+    expect(r.up).toBeLessThan(0.5);
+    expect(r.v).toBeLessThan(BOATS[id].flight!.takeoff);
+  });
+  it('an AC75 swaps its arms in a tack and flies on', () => {
+    const { b, env } = fly('ac75', 14, 48, 40);
+    // Starboard tack: port is to leeward.
+    expect(b.arms[0]).toBeLessThan(0.05); expect(b.arms[1]).toBeGreaterThan(0.95);
+    let both = false;
+    sail(b, env, 25, -48, () => { both ||= b.arms[0] < 0.05 && b.arms[1] < 0.05; });
+    expect(both).toBe(true);
+    expect(b.arms[0]).toBeGreaterThan(0.95); expect(b.arms[1]).toBeLessThan(0.05);
+    expect(b.foiling).toBeGreaterThan(0.9);
+  });
+  it('an AC75 on its side is pulled up again', () => {
+    const env = steady(12), b = boat('ac75', 90, 0), h = 95 * DEG / 2, y = b.qy, w = b.qw;
+    b.qx = Math.sin(h) * w; b.qz = -Math.sin(h) * y; b.qy = Math.cos(h) * y; b.qw = Math.cos(h) * w;
+    sail(b, env, 25, null);
+    expect(Math.abs(b.heel)).toBeLessThan(15 * DEG);
+  });
+  it('a Moth goes over when nobody hikes, and rights with weight on its foil', () => {
+    const { b, env } = fly('moth', 14, 70, 5);
+    Object.assign(b.c, { autoHike: false, hike: 0, autoTrim: false, sheet: 0.1 });
+    sail(b, env, 12, 70);
+    expect(b.capsized).toBe(true);
+    Object.assign(b.c, { autoTrim: false, sheet: 1, righting: true, autoHike: true });
+    let up = false;
+    sail(b, env, 30, null, () => { up ||= !b.capsized; });
+    expect(up).toBe(true);
+  });
+  it.each(['moth', 'ac75'] as BoatId[])('%s keeps flying through a fresh sea', (id) => {
+    const env = new Env({ ...cfg, weather: 'fresh' }, map), b = boat(id, 95);
+    let up = 0, n = 0, ok = true;
+    sail(b, env, 90, 95, (t) => { ok &&= Number.isFinite(b.y + b.stw + b.heel) && Math.abs(b.heel) < 60 * DEG; if (t > 30) { up += b.foiling; n++; } });
+    expect(ok).toBe(true);
+    expect(up / n).toBeGreaterThan(0.9);
+  });
+  it('travels over the network with its arms and ride', () => {
+    const { b, env } = fly('ac75', 12, 60, 10), p = b.pack(), q = boat('ac75', 60);
+    expect(p.length).toBe(b.packLength);
+    for (let i = 0; i < 200; i++) q.mirror(p, 0, DT * 2, env);
+    expect(q.arms[1]).toBeCloseTo(b.arms[1], 1); expect(q.foiling).toBeCloseTo(b.foiling, 1);
+  });
+  it('courses for foilers are long, and fit the deep water in any wind', () => {
+    for (const id of ['moth', 'ac75'] as BoatId[]) for (let w = 0; w < 360; w += 15) {
+      const c = buildCourse(BOATS[id], { course: 'tri', laps: 1, length: 2, countdown: 60, match: false, entries: 6 }, w * DEG);
+      for (const m of [c.pin, c.boat, ...c.marks]) expect(terrainHeight(m.x, m.z)).toBeLessThan(-8);
+      expect(c.leg).toBeGreaterThan(id === 'moth' ? 500 : 1800);
+    }
+  });
 });
 
 describe('sails', () => {
