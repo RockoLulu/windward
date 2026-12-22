@@ -12,7 +12,7 @@ const look = (o: [string, RGB, number][]): GroundLook => ({ layers: o.map((k) =>
 const W: RGB = [1, 1, 1];
 export const LOOK: Record<RegionId, GroundLook> = {
   sweden: look([['granite', W, 7], ['crag', W, 21], ['sand', W, 3.4], ['turf', W, 4.5], ['floor', W, 5.5]]),
-  norway: look([['face', [0.72, 0.75, 0.8], 15], ['strata', [0.7, 0.72, 0.76], 34], ['sand', [0.55, 0.57, 0.6], 3.4], ['moss', [1.0, 0.92, 0.8], 19], ['turf', [0.85, 0.95, 0.75], 4.5], ['canopy', [0.42, 0.56, 0.5], 105], ['snow', [1.02, 1.03, 1.06], 30]]),
+  norway: look([['face', [0.72, 0.75, 0.8], 15], ['strata', [0.7, 0.72, 0.76], 34], ['sand', [0.55, 0.57, 0.6], 3.4], ['moss', [1.0, 0.92, 0.8], 19], ['turf', [0.85, 0.95, 0.75], 4.5], ['canopy', [0.42, 0.51, 0.47], 105], ['snow', [1.02, 1.03, 1.06], 30]]),
   denmark: look([['stones', [1.0, 0.86, 0.7], 6], ['lime', [1.5, 1.56, 1.66], 24], ['sand', [1.18, 1.14, 1.05], 3.4], ['turf', [0.95, 1.05, 0.85], 4.5], ['dry', [1.15, 1.08, 0.72], 4], ['canopy', [0.8, 0.95, 0.75], 90]]),
   caribbean: look([['face', [0.55, 0.47, 0.4], 13], ['coral', [0.62, 0.58, 0.52], 9], ['sand', [1.5, 1.52, 1.62], 3.4], ['turf', [0.95, 1.2, 0.75], 5], ['floor', [1, 1, 0.9], 5.5], ['canopy', [0.52, 0.74, 0.42], 100]]),
   mediterranean: look([['lime', [1.12, 1.1, 1.06], 17], ['lime', [1.0, 0.95, 0.88], 41], ['sand', [1.3, 1.24, 1.12], 3.4], ['dry', [0.7, 0.72, 0.62], 5], ['stones', [0.92, 0.86, 0.76], 5], ['canopy', [0.5, 0.56, 0.46], 58]]),
@@ -83,7 +83,7 @@ const COVER: Record<RegionId, string> = {
     float bare = smoothstep(1.35, 1.9, sl + 0.35 * pc) , coral = smoothstep(7.0, 3.0, y + 2.0 * pc) * (1.0 - beach);
     if (bare > 0.0 || coral > 0.0) { rock(c, T, rough, hgt); if (coral > 0.0) { vec3 c2, T2; float r2, h2; rockLayer(1.0, 9.0, c2, T2, r2, h2); c = mix(c, c2, coral); T = mix(T, T2, coral); } }
     float gr = (1.0 - bare) * (1.0 - coral * smoothstep(3.6, 2.6, y)); if (gr > 0.0) { cover(3.0, gr, 0.6, c, T, rough); }
-    if (wood > 0.0) woods(smoothstep(0.25, 0.5, wood), mix(vec3(0.72, 0.82, 0.78), vec3(1.4, 1.22, 0.85), smoothstep(-0.35, 0.45, pd * 0.7 + pa * 0.5 + pc * 0.5)) * mix(1.05, 0.62, wet), c, T, rough, ao);
+    if (wood > 0.0) woods(smoothstep(0.25, 0.5, wood), mix(vec3(0.72, 0.82, 0.78), vec3(1.15, 1.08, 0.86), smoothstep(-0.35, 0.45, pd * 0.7 + pa * 0.5 + pc * 0.5)) * mix(1.05, 0.62, wet), c, T, rough, ao);
     if (beach > 0.0) cover(2.0, beach, 0.6, c, T, rough);
     soft = max(beach, wood);`,
   mediterranean: `
@@ -175,9 +175,9 @@ export class GroundMaterials {
   land(uniforms: Record<string, THREE.IUniform>, head: string, vertex: string): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ roughness: 1 });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u, uniforms, { uHs: this.atm.u.uHsea });
+      Object.assign(s.uniforms, this.u, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
       s.vertexShader = `varying vec3 vWp;\n${head}\n` + s.vertexShader.replace('#include <begin_vertex>', `${vertex}\nvec3 transformed = vWp;`);
-      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand;\n${LAND_FNS}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform float uDay;\n${LAND_FNS}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
         { vec2 mu = (vWp.xz + uLand.z) / (2.0 * uLand.z); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
           float ao = M.z, wet = M.w, sl = length(G.xz) / max(G.y, 0.05), y = vWp.y, dd = length(cameraPosition - vWp), far = smoothstep(40.0, 500.0, dd); dPx = dFdx(vWp); dPy = dFdy(vWp);
           float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0; pc += (texture(uPatch, vWp.xz / 53.0 + 0.2).r - 0.5) * 0.9;
@@ -185,6 +185,8 @@ export class GroundMaterials {
           ${COVER[this.region]}
           float wear = 0.5 + 0.4 * pc, wl = 0.25 + uHs * 0.55 + (wear - 0.5) * 0.7, dk = smoothstep(wl + 0.35, wl - 0.1, y), lich = (1.0 - soft) * smoothstep(wl + 1.9, wl + 0.3, y) * (1.0 - dk * 0.4);
           c *= mix(1.0, 0.45, dk * (0.6 + 0.4 * soft)) * mix(1.0, 0.45, lich * 0.8); rough = mix(rough, 0.28, dk * 0.8);
+          // The eye sees hardly any colour by night.
+          c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.8, 0.92, 1.1), 0.8 * smoothstep(0.35, 0.0, uDay));
           diffuseColor.rgb = c; gR = rough; gAO = ao; gSoft = 1.0 - dk; gN = normalize(G + (T - G * dot(T, G))); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;');
