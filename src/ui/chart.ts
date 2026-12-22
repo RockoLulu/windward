@@ -26,6 +26,11 @@ function chartImage(map: DepthMap): HTMLCanvasElement {
 }
 
 export interface Frame { x: number; z: number; /** Pixels per metre. */ k: number }
+/** Frame that holds all points with `pad` px to spare, so a marker on the outermost one is still whole. */
+export function frameOf(a: { x: number; z: number }[], w: number, hh: number, pad: number): Frame {
+  const x = a.map((q) => q.x), z = a.map((q) => q.z), x0 = Math.min(...x), x1 = Math.max(...x), z0 = Math.min(...z), z1 = Math.max(...z);
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: Math.min((w - 2 * pad) / Math.max(40, x1 - x0), (hh - 2 * pad) / Math.max(40, z1 - z0)) };
+}
 
 /** Draw the chart into `g` (CSS px units) centred on frame. North is always up. */
 export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, big: boolean, found: number[]) {
@@ -55,16 +60,53 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(c.pin.x), Y(c.pin.z)); g.lineTo(X(c.boat.x), Y(c.boat.z)); g.stroke(); g.setLineDash([]);
     for (const m of [c.pin, c.boat, ...c.marks]) { g.fillStyle = m === c.boat ? INK : '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(X(m.x), Y(m.z), 3.2, 0, TAU); g.fill(); g.stroke(); }
     if (t) { g.strokeStyle = MAGENTA; g.lineWidth = 2; g.beginPath(); g.arc(X(t.x), Y(t.z), 8, 0, TAU); g.stroke(); }
+    // The mark to sail to, or before the start the first one, may be off the chart: point at it from the edge.
+    if (t) { const m = s.me!.started ? t : c.marks[c.legs[0]], e = edge(X(m.x), Y(m.z), w, hh, 9, 4); if (e) { g.save(); g.translate(e.x, e.y); g.rotate(e.a); g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -8); g.lineTo(5, 5); g.lineTo(0, 2.5); g.lineTo(-5, 5); g.closePath(); g.fill(); g.stroke(); g.restore(); } }
   }
-  for (const b of s.boats) {
-    if (b === s.player) continue;
-    boatMark(g, X(b.x), Y(b.z), b.heading, 6 * R, s.view.models.get(b.id)?.livery.accent ?? '#555');
-  }
-  boatMark(g, X(s.player.x), Y(s.player.z), s.player.heading, 9 * R, INK);
+  // Rivals stay small and flat; the player goes on top of everything.
+  const p = s.player, col = (id: string) => s.view.models.get(id)?.livery.accent ?? '#555', px = X(p.x), py = Y(p.z);
+  for (const b of s.boats) if (b !== p) boatMark(g, X(b.x), Y(b.z), b.heading, big ? 7 : 5, col(b.id));
+  const e = edge(px, py, w, hh, 15), r = big ? 12 : 9;
+  if (e) awayMark(g, e.x, e.y, e.a, col(p.id)); else ownMark(g, px, py, p.heading, r, col(p.id));
+  if (!big) return;
+  // Names go where they cover neither the player nor each other; in a tight bunch some are left out.
+  const ox = e?.x ?? px, oy = e?.y ?? py, box = (x: number, y: number, q: number) => [x - q, y - q, 2 * q, 2 * q];
+  const taken = [box(ox, oy, r + 3), box(ox + Math.sin(p.heading) * r * 1.6, oy - Math.cos(p.heading) * r * 1.6, 7), ...s.boats.filter((b) => b !== p).map((b) => box(X(b.x), Y(b.z), 5)), ...(s.race ? [s.race.course.pin, s.race.course.boat, ...s.race.course.marks] : HARBOURS).map((m) => box(X(m.x), Y(m.z), 6)), ...(s.race ? [] : HARBOURS.map((m) => [X(m.x) - 40, Y(m.z) + 6, 80, 15]))];
+  const label = (text: string, x: number, y: number, gap: number, size: number, must: boolean) => {
+    g.font = `${must ? 700 : 600} ${size}px "Barlow Condensed", sans-serif`; const tw = g.measureText(text).width, th = size * 0.8;
+    const at = [[x + gap, y - th / 2], [x - gap - tw, y - th / 2], [x - tw / 2, y - gap - th], [x - tw / 2, y + gap]].filter(([a, b]) => a > 2 && b > 2 && a + tw < w - 2 && b + th < hh - 2);
+    const q = at.find(([a, b]) => !taken.some(([i, j, u, v]) => a < i + u && a + tw > i && b < j + v && b + th > j)) ?? (must ? at[0] : undefined); if (!q) return;
+    taken.push([q[0] - 2, q[1] - 2, tw + 4, th + 4]);
+    g.textAlign = 'left'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.strokeText(text, q[0], q[1] + th); g.fillStyle = INK; g.fillText(text, q[0], q[1] + th);
+  };
+  label('You', ox, oy, r + 6, 18, true);
+  for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);
 }
+/** Where a point off the chart meets its edge, and the direction to it; null for a point on the chart. */
+function edge(x: number, y: number, w: number, hh: number, pad: number, rim = 0) {
+  if (x >= rim && x <= w - rim && y >= rim && y <= hh - rim) return null;
+  return { x: clamp(x, pad, w - pad), y: clamp(y, pad, hh - pad), a: Math.atan2(x - clamp(x, pad, w - pad), clamp(y, pad, hh - pad) - y) };
+}
+function hull(g: CanvasRenderingContext2D, r: number) { g.beginPath(); g.moveTo(0, -r); g.quadraticCurveTo(r * 0.7, 0, r * 0.42, r * 0.8); g.lineTo(-r * 0.42, r * 0.8); g.quadraticCurveTo(-r * 0.7, 0, 0, -r); g.closePath(); }
 function boatMark(g: CanvasRenderingContext2D, x: number, y: number, h: number, r: number, c: string) {
-  g.save(); g.translate(x, y); g.rotate(h); g.fillStyle = c; g.strokeStyle = '#fff'; g.lineWidth = 1.4;
-  g.beginPath(); g.moveTo(0, -r); g.quadraticCurveTo(r * 0.7, 0, r * 0.42, r * 0.8); g.lineTo(-r * 0.42, r * 0.8); g.quadraticCurveTo(-r * 0.7, 0, 0, -r); g.stroke(); g.fill(); g.restore();
+  g.save(); g.translate(x, y); g.rotate(h); g.fillStyle = c; g.strokeStyle = '#fff'; g.lineWidth = 1.4; hull(g, r); g.stroke(); g.fill(); g.restore();
+}
+/** The player: a hull inside a ring drawn out to a point over the bow. The shape alone tells it from the
+ *  round ring of the next mark and from the bare hulls, whatever colour the boat has. */
+function ownMark(g: CanvasRenderingContext2D, x: number, y: number, h: number, r: number, c: string) {
+  const tip = r * 1.8, a = Math.acos(r / tip);
+  g.save(); g.translate(x, y); g.rotate(h);
+  g.beginPath(); g.moveTo(0, -tip); g.arc(0, 0, r, a - Math.PI / 2, TAU - a - Math.PI / 2); g.closePath();
+  for (const [s, lw] of [['#fff', 7], [INK, 4.4], [c, 2.8]] as const) { g.strokeStyle = s; g.lineWidth = lw; g.stroke(); }
+  // Left clear inside, so a boat or mark right beside the player still shows.
+  hull(g, r * 0.72); for (const [s, lw] of [['#fff', 4], [INK, 1.6]] as const) { g.strokeStyle = s; g.lineWidth = lw; g.stroke(); }
+  g.fillStyle = c; g.fill(); g.restore();
+}
+/** The player off the chart: a solid disc on the edge with an arrow towards the boat. */
+function awayMark(g: CanvasRenderingContext2D, x: number, y: number, a: number, c: string) {
+  g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.arc(0, 0, 10, 0, TAU);
+  for (const [s, lw] of [['#fff', 5], [INK, 2]] as const) { g.strokeStyle = s; g.lineWidth = lw; g.stroke(); }
+  g.fillStyle = c; g.fill(); g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 4); g.lineTo(0, 1.5); g.lineTo(-5, 4); g.closePath(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.restore();
 }
 export function fit(c: HTMLCanvasElement, w: number, h: number) {
   const r = Math.min(devicePixelRatio, 2.5), W = Math.round(w * r), H = Math.round(h * r);

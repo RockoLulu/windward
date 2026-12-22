@@ -7,7 +7,7 @@ import { WEATHER, type WeatherId } from '../sim/weather.ts';
 import { HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
-import { drawChart, fit } from './chart.ts';
+import { drawChart, fit, frameOf } from './chart.ts';
 import { h, icon, put } from './dom.ts';
 import { gameDetails, issueUrl, type FeedbackKind } from './feedback.ts';
 
@@ -224,8 +224,8 @@ export class Menus {
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
     this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
-    const [w0, h0] = size(); f.k = s.race ? Math.min(w0, h0) / 1500 : Math.min(w0, h0) / 4200;
-    if (s.race) { const c = s.race.course, a = [c.pin, c.boat, ...c.marks]; f.x = a.reduce((q, m) => q + m.x, 0) / a.length; f.z = a.reduce((q, m) => q + m.z, 0) / a.length; f.k = Math.min(w0, h0) / (c.leg * 1.6 + 60); }
+    const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
+    if (s.race) { const c = s.race.course; Object.assign(f, frameOf([p, c.pin, c.boat, ...c.marks], w0, h0, 44)); }
     const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; f.k = clamp(f.k * k, Math.min(w, hh) / (WORLD_HALF * 2.1), 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
     cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); if (pts.size === 1) moved = 0; span = 0; });
     cv.addEventListener('pointermove', (e) => {

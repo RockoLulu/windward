@@ -4,7 +4,7 @@ import type { Profile } from '../game/profile.ts';
 import { CAMS } from '../render/view.ts';
 import { fmtTime, kn } from '../sim/race.ts';
 import { DEG, TAU, clamp, vecBearing, wrap } from '../sim/math.ts';
-import { INK, MAGENTA, drawChart, fit } from './chart.ts';
+import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { h, icon, put } from './dom.ts';
 
 const deg3 = (r: number) => String(Math.round(((r / DEG) % 360 + 360) % 360) % 360).padStart(3, '0') + '°';
@@ -32,7 +32,7 @@ export class Hud {
   private readonly righting = h('button.right', { type: 'button' }, 'Hold to right the boat');
   private readonly keys = new Set<string>();
   /** Manual crew weight, 0 to leeward of centre .. 1 fully hiked to windward. */
-  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; private slow = 0; private drawn = 0;
+  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; private slow = 0; private drawn = 0; private frame: Frame | null = null;
 
   constructor(profile: Profile, act: HudActions) {
     this.profile = profile; this.act = act;
@@ -72,7 +72,7 @@ export class Hud {
   }
 
   attach(s: Session | null) {
-    this.s = s; this.root.hidden = !s; this.keys.clear(); this.padSteer = 0; this.toasts.replaceChildren();
+    this.s = s; this.frame = null; this.root.hidden = !s; this.keys.clear(); this.padSteer = 0; this.toasts.replaceChildren();
     if (!s) return;
     const p = s.player, sp = p.spec;
     this.board.root.hidden = sp.board.type === 'fixed'; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
@@ -176,7 +176,13 @@ export class Hud {
     const el = this.mini, w = el.clientWidth, g = fit(el, w, w);
     drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / 2600 }, false, this.profile.found);
   }
-  private raceFrame(w: number) { const c = this.s!.race!.course, a = [c.pin, c.boat, ...c.marks, this.s!.player], x0 = Math.min(...a.map((q) => q.x)), x1 = Math.max(...a.map((q) => q.x)), z0 = Math.min(...a.map((q) => q.z)), z1 = Math.max(...a.map((q) => q.z)); return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: w / (Math.max(x1 - x0, z1 - z0) * 1.28 + 40) }; }
+  /** Before the start the chart shows the line and the boats around it close up, then it opens out to the whole course. */
+  private raceFrame(w: number): Frame {
+    const s = this.s!, c = s.race!.course, p = s.player, x = (c.pin.x + c.boat.x) / 2, z = (c.pin.z + c.boat.z) / 2, q = Math.max(45, Math.hypot(c.pin.x - c.boat.x, c.pin.z - c.boat.z) * 0.75);
+    const to = frameOf(s.me && !s.me.started ? [p, { x: x - q, z: z - q }, { x: x + q, z: z + q }] : [p, c.pin, c.boat, ...c.marks], w, w, 17), f = this.frame;
+    if (!f || matchMedia('(prefers-reduced-motion: reduce)').matches) return (this.frame = to);
+    f.x += (to.x - f.x) * 0.3; f.z += (to.z - f.z) * 0.3; f.k *= (to.k / f.k) ** 0.3; return f;
+  }
 
   /** Runs after the frame is drawn, so the pin sits exactly on its spot in the picture. */
   guide() {
