@@ -1,6 +1,6 @@
 import { bestAlpha, foil, friction, residuary, sailCd, sailCl, type FoilOut } from './aero.ts';
 import { derive, modsFor, noUpgrades, type BoatId, type BoatSpec, type Derived, type Mods, type SailSpec, type Upgrades } from './boats.ts';
-import { DEG, G, RHO_A, RHO_W, approach, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
+import { DEG, G, KN, RHO_A, RHO_W, approach, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
 import type { Env, WindSample } from './weather.ts';
 import { WAVES, type WaveSample } from './waves.ts';
 import { terrainHeight } from './world.ts';
@@ -44,6 +44,12 @@ export type SimEvent = 'gybe' | 'tack' | 'capsize' | 'righted' | 'ground' | 'sla
 
 const NS = 4;
 const GX = [-0.46, -0.24, 0, 0.24, 0.46];
+/** Centre of mass of a foil arm, as a fraction of its length: the ballast is in the wing. */
+const ARM_CG = 0.8;
+/** Strips across each hydrofoil. */
+const NW = 4;
+/** Upward tilt of a lowered wing towards its outer tip, so its lift also pushes to windward. */
+const DIHEDRAL = 12 * DEG;
 const f: FoilOut = { cl: 0, cd: 0, stall: 0 };
 
 export class BoatSim {
@@ -86,6 +92,15 @@ export class BoatSim {
   private readonly hNow = new Float64Array(15);
   private readonly hRate = new Float64Array(15);
   private fresh = true;
+  // Hydrofoils: water state at port wing, starboard wing and tail (height, then orbital velocity).
+  private readonly sea = new Float64Array(12);
+  private readonly depth = new Float64Array(3);
+  private readonly flaps = new Float64Array(3);
+  private readonly vent = new Float64Array(3);
+  /** Cross-flow each blade has built its lift from; it takes a few chord lengths to adjust. */
+  private readonly lag = new Float64Array(12);
+  private seaRef = 0; private wand = 0; private pitchI = 0; private settled = 0; private power = 0; private rise = 0; private over = 0;
+  private i0x = 0; private i0y = 0; private i0z = 0;
   private readonly wave: WaveSample = { h: 0, sx: 0, sz: 0, vx: 0, vy: 0, vz: 0, dx: 0, dz: 0 };
   private readonly cut: number;
   private trimClock = 0; private groundClock = 0; private lastSide = 0;
@@ -103,7 +118,8 @@ export class BoatSim {
     const b = s.board, bulbY = b.yTop - b.span * (b.type === 'fixed' ? 0.72 : 0.8);
     const mc = s.crew.n * s.crew.mass;
     const M = this.d.mass;
-    this.cg0y = (s.hullMass * s.hullCg + mc * s.crew.y + s.mast.mass * (s.mast.deckY + s.mast.height * 0.45) + b.ballast * bulbY) / M;
+    const am = s.flight?.arm, armY = am ? 2 * am.mass * (am.y - ARM_CG * am.length * Math.cos(am.down * DEG)) : 0;
+    this.cg0y = (s.hullMass * s.hullCg + mc * s.crew.y + s.mast.mass * (s.mast.deckY + s.mast.height * 0.45) + b.ballast * bulbY + armY) / M;
     this.cut = 3.2 / (s.hull.loa / 4);
     this.setMass();
   }
@@ -115,7 +131,8 @@ export class BoatSim {
   private setMass() {
     const s = this.spec, h = s.hull, k = this.mods;
     const hm = s.hullMass * k.hullMass, mm = s.mast.mass * k.mast, cm = s.crew.n * s.crew.mass, bm = s.board.ballast;
-    this.m = hm + mm + cm + bm;
+    const am = s.flight?.arm;
+    this.m = hm + mm + cm + bm + 2 * (am?.mass ?? 0);
     const lat = 0.55 + (0.35 * s.board.span * s.board.chord) / (h.lwl * this.d.shape.tc + 0.1);
     this.mx = this.m * 1.06; this.mz = this.m * (1 + lat); this.my = this.m * 1.9;
     const mastArm = s.mast.deckY + s.mast.height * 0.5 - this.cg0y;
@@ -123,6 +140,11 @@ export class BoatSim {
     this.ix = (hm * (0.36 * h.beam) ** 2 + mm * (mastArm ** 2 + s.mast.height ** 2 / 12) + bm * keelArm ** 2 + cm * (0.3 * h.beam) ** 2) * 1.3;
     this.iy = (hm + cm * 0.5 + bm * 0.3) * (0.26 * h.loa) ** 2 * 1.5;
     this.iz = ((hm + cm * 0.4 + bm * 0.3) * (0.25 * h.loa) ** 2 + mm * mastArm ** 2) * 1.8;
+    if (s.flight) {
+      // A sailor out on the wing, or two loaded arms, are most of the roll inertia. Added mass is put on in step().
+      const out = am ? 2 * am.mass * (am.z + 0.5 * am.length) ** 2 : cm * (0.6 * s.crew.arm) ** 2;
+      this.i0x = this.ix / 1.3 + out; this.i0y = this.iy / 1.5 + out; this.i0z = this.iz / 1.8;
+    }
   }
   get mass() { return this.m; }
 
@@ -134,6 +156,8 @@ export class BoatSim {
     this.vx = Math.sin(heading) * speed; this.vz = -Math.cos(heading) * speed; this.vy = 0;
     this.wx = this.wy = this.wz = 0;
     this.capsized = false; this.crewWet = false; this.fresh = true; this.aground = false;
+    this.foiling = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
+    this.flaps.fill(0); this.vent.fill(0); this.lag.fill(0); this.dry = true;
     this.board = this.c.board; this.lastSide = 0; this.hikeI = 0; this.hike = 0;
     this.updateRot(); this.telemetry();
   }
@@ -193,6 +217,13 @@ export class BoatSim {
       const bv = d.boardVol * RHO_W;
       this.add(0, ky, 0, -gx * bv, -gy * bv, -gz * bv);
     }
+    if (s.flight?.arm) {
+      const a = s.flight.arm, w = a.mass;
+      for (let i = 0; i < 2; i++) {
+        const t = this.cant(i), sd = i ? 1 : -1, l = a.length * ARM_CG;
+        this.add(a.x, a.y - l * Math.cos(t) - cg, sd * (a.z + l * Math.sin(t)), gx * w, gy * w, gz * w);
+      }
+    }
     this.climb = approach(this.climb, this.crewWet && c.righting ? 1 : 0, dt / (this.crewWet ? 6 : 0.5));
     if (!this.crewWet) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * mc, gy * mc, gz * mc);
     else if (c.righting) {
@@ -250,7 +281,7 @@ export class BoatSim {
     const wetA = d.wetted * (1 - 0.42 * plane) * Math.min(1.2, wet);
     const Rf = 0.5 * RHO_W * wetA * au * au * friction(au, h.lwl) * k.friction;
     const Rr = this.m * G * residuary(fn, s.planing) * s.resid * heelF * Math.min(1.2, wet) * (u < 0 ? 3 : 1);
-    const chopDrag = 0.0035 * this.m * G * Math.min(2, (wld.hs * att) / (0.055 * h.lwl)) * smooth(0, 0.35, fn);
+    const chopDrag = 0.0035 * this.m * G * Math.min(2, (wld.hs * att) / (0.055 * h.lwl)) * smooth(0, 0.35, fn) * (s.flight ? Math.min(1, wet) : 1);
     this.add(0, -d.shape.tc * 0.5 - cg, 0, -Math.sign(u) * (Rf + Rr + chopDrag), 0, 0);
     if (plane > 0) {
       // Dynamic lift carries part of the weight and trims the bow up.
@@ -274,15 +305,17 @@ export class BoatSim {
     this.TY += 0.5 * RHO_W * u * au * h.lwl * h.lwl * d.shape.tc * 0.06 * Math.sin(this.heel) * wet;
     this.TX -= wx * this.ix * 0.35 * wet;
 
+    if (s.flight) { this.water = wld; this.fvX = vX; this.fvY = vY; this.fvZ = vZ; this.fly(dt, att, vX, vZ); }
+
     // --- keel or daggerboard
-    const span = b.span - lift;
+    const span = s.flight?.arm ? 0 : b.span - lift;
     this.boardStall = 0;
     if (span > 0.03) {
       const ar = (2 * span) / ((b.chord + b.tipChord) / 2) * 0.92, n = 3;
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n, ch = lerp(b.chord, b.tipChord, t);
         const Y = b.yTop - span * t - cg, X = b.x - b.sweep * t;
-        this.foilStrip(X, Y, (ch * span) / n, ar, b.cd0 * k.foilDrag, k.foilMax, 0, vX, vZ, Wx, Wz, wv.h);
+        this.foilStrip(X, Y, (ch * span) / n, ar, b.cd0 * k.foilDrag, k.foilMax, 0, vX, vZ, Wx, Wz, s.flight ? this.sea[4] : wv.h, i);
         this.boardStall = Math.max(this.boardStall, f.stall);
       }
       if (b.bulb) {
@@ -296,13 +329,19 @@ export class BoatSim {
       let wetN = 0;
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n;
-        wetN += this.foilStrip(r.x - r.sweep * t, r.yTop - r.span * t - cg, (lerp(r.chord, r.tipChord, t) * r.span) / n, ar, r.cd0 * k.foilDrag, k.foilMax, this.rudder, vX * 0.97, vZ, Wx, Wz, wv.h);
+        wetN += this.foilStrip(r.x - r.sweep * t, r.yTop - r.span * t - cg, (lerp(r.chord, r.tipChord, t) * r.span) / n, ar, r.cd0 * k.foilDrag, k.foilMax, this.rudder, vX * 0.97, vZ, Wx, Wz, s.flight ? this.sea[8] : wv.h, 3 + i);
       }
       this.rudderStall = f.stall; this.rudderWet = wetN / n;
     }
 
     // --- rig
+    const tx0 = this.TX, fz0 = this.FZ;
     this.rig(dt, vX, vY, vZ);
+    if (s.flight?.arm) {
+      // Heeling moment about the lowered foil, as a share of what the weight of the boat can balance on that foil alone.
+      const m = (this.TX - tx0 + (this.FZ - fz0) * 3.6) / (this.m * G * 4.6) * -Math.sign(this.twa);
+      this.power += (m - this.power) * dt * 1.5;
+    }
 
     // --- paddle / engine
     if (c.motor && this.sub > 0.3) {
@@ -312,6 +351,12 @@ export class BoatSim {
     this.ground(dt);
 
     // --- integrate
+    if (s.flight) {
+      // Water stops riding along with the hull once it is airborne.
+      const w = Math.min(1, wet);
+      this.my = this.m * (1.08 + 0.82 * w); this.mz = this.m * (1.08 + 0.55 * w);
+      this.ix = this.i0x * (1 + 0.3 * w); this.iy = this.i0y * (1.05 + 0.45 * w); this.iz = this.i0z * (1.05 + 0.75 * w);
+    }
     const ax = this.FX / this.mx, ay = this.FY / this.my, az = this.FZ / this.mz;
     this.vx += (R[0] * ax + R[1] * ay + R[2] * az) * dt;
     this.vy += (R[3] * ax + R[4] * ay + R[5] * az) * dt;
@@ -350,12 +395,17 @@ export class BoatSim {
   private readonly ampCut = new Float64Array(WAVES); private shX = 0; private shZ = 0;
 
   /** Lift/drag of one spanwise slice; returns immersed fraction. Flow includes wave orbital motion. */
-  private foilStrip(X: number, Y: number, area: number, ar: number, cd0: number, clMax: number, defl: number, vX: number, vZ: number, Wx: number, Wz: number, wh: number) {
+  /** Blades as light as a Moth's answer faster than the time step can follow, so their lift is given its natural lag. */
+  private settle(id: number, v: number) {
+    if (id < 0 || this.spec.flight?.kind !== 't') return v;
+    return this.lag[id] += (v - this.lag[id]) * 0.4;
+  }
+  private foilStrip(X: number, Y: number, area: number, ar: number, cd0: number, clMax: number, defl: number, vX: number, vZ: number, Wx: number, Wz: number, wh: number, id: number) {
     const { R } = this;
     const yw = this.y + R[3] * X + R[4] * Y;
     const im = clamp((wh - yw) / (0.12 * this.spec.hull.beam) + 0.5, 0, 1);
     if (im <= 0) { f.stall = 0; return 0; }
-    const u = vX - this.wz * Y - Wx, v = vZ + this.wx * Y - this.wy * X - Wz;
+    const u = vX - this.wz * Y - Wx, v = this.settle(id, vZ + this.wx * Y - this.wy * X - Wz);
     const V2 = u * u + v * v;
     if (V2 < 1e-6) { f.stall = 0; return im; }
     const V = Math.sqrt(V2), cx = u / V, cz = v / V;
@@ -364,6 +414,124 @@ export class BoatSim {
     const Fx = q * (-f.cd * cx + f.cl * cz), Fz = q * (-f.cd * cz - f.cl * cx);
     this.add(X, Y, 0, Fx, 0, Fz);
     return im;
+  }
+
+  // --- hydrofoils
+  /** Cant of a foil arm from straight down, radians. */
+  private cant(i: number) { const a = this.spec.flight!.arm!; return lerp(a.down, a.up, this.arms[i]) * DEG; }
+
+  /** Hydrofoils: the wings that carry the boat, the arms they hang on, and whatever holds the ride height. */
+  private fly(dt: number, att: number, vX: number, vZ: number) {
+    const { R, spec: s, mods: k, sea } = this, fl = s.flight!, am = fl.arm, b = s.board, r = s.rudder, cg = this.cg0y;
+    const tx = r.x - r.sweep, ty = r.yTop - r.span - cg, resample = this.dry || (this.tick & 1) === 1;
+    if (resample) this.orbitAt(8, tx, ty, 0, att);
+    const V = Math.hypot(vX, vZ), cd0 = fl.cd0 * k.foilDrag + 0.03 * smooth(23.5, 30, V);
+    const ar = fl.span / ((fl.chord + fl.tipChord) / 2), dz = fl.span / NW;
+    for (let j = am ? 0 : 1; j < 2; j++) {
+      const sd = j ? 1 : -1;
+      let X = b.x, Y = b.yTop - b.span - cg, Z = 0, cp = 1, sp = 0, ct = 1, st = 0;
+      if (am) {
+        const t = this.cant(j), p = t - am.down * DEG + DIHEDRAL;
+        ct = Math.cos(t); st = Math.sin(t); cp = Math.cos(p); sp = Math.sin(p);
+        X = am.x; Y = am.y - am.length * ct - cg; Z = sd * (am.z + am.length * st);
+      }
+      if (resample) this.orbitAt(j * 4, X, Y, Z, att);
+      const h = sea[j * 4];
+      this.depth[j] = h - (this.y + R[3] * X + R[4] * Y + R[5] * Z);
+      if (this.depth[j] < -fl.span * 0.6) { this.vent[j] = 0; continue; }
+      let top = 9, load = 0;
+      for (let i = 0; i < NW; i++) {
+        const t = ((i + 0.5) / NW) * 2 - 1, e = t * fl.span * 0.5, ch = lerp(fl.chord, fl.tipChord, Math.abs(t));
+        const y = Y + e * sp, z = Z + e * cp * sd;
+        this.wingStrip(X, y, z, cp, -sd * sp, ch * dz, ar, cd0, this.flaps[j], 1 - 0.55 * this.vent[j], ch, j * 4, 6 + i);
+        load = Math.max(load, Math.abs(f.cl)); top = Math.min(top, h - (this.y + R[3] * X + R[4] * y + R[5] * z));
+      }
+      // Air finds its way down the wing once a loaded tip comes near the surface, and stays until it is well under again.
+      const c = fl.chord, gasp = top < 0.3 * c && load > 0.3;
+      if (gasp) this.vent[j] = Math.min(1, this.vent[j] + dt / 0.2); else if (top > 0.6 * c) this.vent[j] = Math.max(0, this.vent[j] - dt / 0.6);
+      if (am) {
+        const n = 3, l = am.length / n;
+        for (let i = 0; i < n; i++) {
+          const q = l * (i + 0.5), y = am.y - cg - q * ct, z = sd * (am.z + q * st);
+          const im = clamp((h - (this.y + R[3] * X + R[4] * y + R[5] * z)) / (l * Math.max(0.3, ct)) + 0.5, 0, 1);
+          if (im > 0) this.wingStrip(X, y, z, st, sd * ct, lerp(b.chord, b.tipChord, (i + 0.5) / n) * l * im, 6, b.cd0 * k.foilDrag, 0, 1, 0, j * 4, -1);
+        }
+      }
+    }
+    const at = fl.tailSpan / fl.tailChord * 0.9;
+    for (let i = -1; i < 2; i += 2) this.wingStrip(tx, ty, i * fl.tailSpan * 0.25, 1, 0, fl.tailSpan * fl.tailChord * 0.45, at, cd0, this.flaps[2], 1, fl.tailChord, 8, i > 0 ? 10 : 11);
+    this.depth[2] = sea[8] - (this.y + R[3] * tx + R[4] * ty);
+    this.dry = false;
+
+    // --- ride height
+    this.foiling += ((R[4] > 0.5 ? 1 - Math.min(1, this.sub) : 0) - this.foiling) * Math.min(1, dt * 4);
+    const u = Math.max(1, vX), ref = this.waterY;
+    let main: number, diff = 0, tail = fl.tail * DEG;
+    if (!am) {
+      // A wand trailing from the bow works the flap: more lift when low, less when high.
+      this.wand += (this.y + R[3] * 0.46 * s.hull.loa - cg - this.hNow[13] - this.wand) * Math.min(1, dt * 14);
+      main = clamp(2.2 * DEG + 0.42 * (fl.ride - this.wand), -5 * DEG, 11 * DEG);
+    } else {
+      // The flight controller asks for the lift it needs and solves for the flap that gives it.
+      this.seaRef += (ref - this.seaRef) * Math.min(1, dt * 1.2);
+      const go = smooth(0.56, 0.9, (u * KN) / fl.takeoff), q = 0.5 * RHO_W * u * u, slope = 5;
+      // Accelerometers let it answer most of the up- and downwash of the waves before they move the boat.
+      const gam = (this.vy - 0.75 * sea[this.arms[0] < this.arms[1] ? 2 : 6]) / u, gamT = (this.vy + this.wz * tx - 0.75 * sea[10]) / u;
+      const S0 = ar && (fl.span * (fl.chord + fl.tipChord)) / 2, n = (1 - smooth(0, 0.4, this.arms[0])) + (1 - smooth(0, 0.4, this.arms[1]));
+      const ay = clamp(3 * (fl.ride * go - (this.y - cg - this.seaRef)) - 3 * this.vy, -3, 2);
+      const err = fl.ride - (this.y - cg - this.seaRef);
+      this.rise = clamp(this.rise + clamp(err, -0.6, 0.6) * dt * 1.5 * this.foiling - (1 - this.foiling) * this.rise * dt, -3, 3);
+      const L = this.m * (G * (1 - Math.min(1, this.sub)) + ay + this.rise);
+      const want = L / (q * S0 * Math.max(0.5, n) * slope) - (this.pitch - gam);
+      main = clamp(lerp(0.02 - this.pitch, want, go), -7 * DEG, 11 * DEG);
+      const e = 0.4 * DEG - this.pitch;
+      this.pitchI = clamp(this.pitchI + e * dt * 9 * go, -1, 1);
+      tail = go * clamp(((e * 9 + this.pitchI - this.wz * 6) * this.iz) / (tx * q * fl.tailSpan * fl.tailChord * 0.9 * 4.8) - (this.pitch - gamT), -9 * DEG, 9 * DEG);
+      // Until it flies, the leeward foil pushes back against the heel, which lets the crew sheet on and accelerate.
+      const roll = (this.heel - clamp(this.heel, -3 * DEG, 3 * DEG) * (1 - this.foiling)) * 1.6 + this.wx * 0.3;
+      if (n > 1.5) diff = clamp(roll, -8 * DEG, 8 * DEG);
+      else main = clamp(main + clamp(roll * -Math.sign(this.twa), 0, 9 * DEG) * (1 - this.foiling), -7 * DEG, 11 * DEG);
+    }
+    const rate = (am ? 45 : 140) * DEG * dt;
+    this.flaps[0] = approach(this.flaps[0], main - diff, rate); this.flaps[1] = approach(this.flaps[1], main + diff, rate); this.flaps[2] = approach(this.flaps[2], tail, rate);
+  }
+  /** Surface height and orbital velocity at a body point, into `sea`. */
+  private orbitAt(at: number, X: number, Y: number, Z: number, att: number) {
+    const { R } = this, y = this.y + R[3] * X + R[4] * Y + R[5] * Z;
+    this.water!.orbit(this.x + R[0] * X + R[1] * Y + R[2] * Z + this.shX, this.z + R[6] * X + R[7] * Y + R[8] * Z + this.shZ, this.waterY - y, att, this.sea, at);
+  }
+  /** Lift and drag of a slice of wing with body normal (0, ny, nz); `keep` is the lift left after ventilation, chord 0 skips surface effects. */
+  private wingStrip(X: number, Y: number, Z: number, ny: number, nz: number, area: number, ar: number, cd0: number, flap: number, keep: number, chord: number, at: number, id: number) {
+    const { R, sea } = this;
+    let im = 1, near = 1;
+    if (chord) {
+      const d = (sea[at] - (this.y + R[3] * X + R[4] * Y + R[5] * Z)) / chord;
+      im = smooth(-0.3, 0.3, d);
+      if (im <= 0) { f.cl = 0; return; }
+      // The surface gives way above a shallow wing, so it cannot build full suction.
+      near = 1 - 0.45 * Math.exp(-1.3 * Math.max(0, d));
+    }
+    const wX = sea[at + 1], wY = sea[at + 2], wZ = sea[at + 3];
+    const u = this.fvX + this.wy * Z - this.wz * Y - (R[0] * wX + R[3] * wY + R[6] * wZ);
+    const n = this.settle(id, (this.fvY + this.wz * X - this.wx * Z - (R[1] * wX + R[4] * wY + R[7] * wZ)) * ny + (this.fvZ + this.wx * Y - this.wy * X - (R[2] * wX + R[5] * wY + R[8] * wZ)) * nz);
+    const V2 = u * u + n * n;
+    if (V2 < 1e-4) { f.cl = 0; return; }
+    const V = Math.sqrt(V2), cx = u / V, cn = n / V;
+    foil(wrap(Math.atan2(-n, u) + flap), ar, cd0, this.mods.foilMax, f);
+    f.cl *= near * keep;
+    const q = 0.5 * RHO_W * V2 * area * im, Fn = q * (f.cl * cx - f.cd * cn);
+    this.add(X, Y, Z, q * (-f.cl * cn - f.cd * cx), Fn * ny, Fn * nz);
+  }
+  private dry = true; private fvX = 0; private fvY = 0; private fvZ = 0; private water: Env['waves'] | null = null;
+
+  /** Swing the arms: leeward down and windward up in flight, both down when slow or turning through the wind. */
+  private swing(dt: number) {
+    const fl = this.spec.flight!, t = this.twa, ahead = t + clamp(this.wy, -0.5, 0.5) * 2.6;
+    const clear = ahead * t > 0 && Math.abs(ahead) > 27 * DEG && Math.abs(ahead) < 162 * DEG, lee = -this.heel * Math.sign(t);
+    const on = clear && this.stw * KN > fl.takeoff * (this.settled > 1 ? 0.42 : 0.52) && (this.settled > 1 ? lee > -5 * DEG : this.power > 0.85);
+    this.settled = on ? this.settled + dt : 0;
+    const up = this.settled > 1 ? (t > 0 ? 1 : 0) : -1;
+    for (let i = 0; i < 2; i++) this.arms[i] = approach(this.arms[i], i === up ? 1 : 0, dt / (i === up ? 3.6 : 2.6));
   }
 
   private rig(dt: number, vX: number, vY: number, vZ: number) {
@@ -383,10 +551,10 @@ export class BoatSim {
       if (S.kind === 'jib') blanket = (1 - 0.8 * smooth(125 * DEG, 165 * DEG, abAwa)) * (1 - 0.55 * this.kiteUp);
       if (kite) blanket = 1 - 0.55 * smooth(150 * DEG, 178 * DEG, abAwa);
       const rl = S.kind === 'main' ? reefL : S.kind === 'jib' && s.reefs ? 1 - 0.13 * this.reef : 1;
-      const luff = p.luff * rl;
+      const luff = p.luff * rl, stiff = !!p.stiff;
       const aArea = p.area * rl * rl * up;
       const lim = lerp(p.min, p.max, S.pos) * DEG;
-      const twist = (kite ? 10 : 7 + 9 * this.flat + 6 * S.pos) * DEG;
+      const twist = (kite ? 10 : stiff ? 3 + 13 * this.flat + 6 * S.pos : 7 + 9 * this.flat + 6 * S.pos) * DEG;
       let tq = 0, load = 0, alpha = 0;
       const norm = 1 / (NS * (1 - p.taper * 0.5));
       for (let i = 0; i < NS; i++) {
@@ -416,20 +584,21 @@ export class BoatSim {
         let a = Math.atan2(nd, cd0);
         const sg = a < 0 ? -1 : 1;
         a = Math.min(Math.abs(a), Math.PI / 2);
-        const ar = kite ? 1.7 : 4.6;
+        // A solid sail foot sealed to the deck loses no air underneath.
+        const ar = kite ? 1.7 : stiff ? 6.5 : 4.6;
         const q0 = 0.5 * RHO_A * V2;
-        let cl = sailCl(a, kite) * k.lift, cd = sailCd(a, kite) * (a < 0.5 ? k.sailDrag : 1);
+        let cl = sailCl(a, kite, stiff) * k.lift, cd = sailCd(a, kite, stiff) * (a < 0.5 ? k.sailDrag : 1);
         cl *= (1 - 0.4 * this.flat) * blanket;
         cd = cd * (1 - 0.25 * this.flat) * Math.max(blanket, 0.35) + (cl * cl) / (Math.PI * ar);
         // Stretchy cloth goes full and draggy when loaded.
-        cd += 0.05 * k.stretch * clamp(q0 / 90, 0, 1.6) * (1 - 0.5 * this.flat);
+        if (!stiff) cd += 0.05 * k.stretch * clamp(q0 / 90, 0, 1.6) * (1 - 0.5 * this.flat);
         let px = -fz, pz = fx;
         if ((px * sb + pz * cb) * sg < 0) { px = -px; pz = -pz; }
         const q = q0 * A;
         const Fx = q * (cl * px + cd * fx), Fz = q * (cl * pz + cd * fz);
         const Fn = Math.hypot(Fx, Fz);
         const rise = kite ? 0.24 * Fn : 0;
-        this.add(X, Y + (kite ? 0 : 0.03 * luff * k.stretch * clamp(q0 / 90, 0, 1)), Z, Fx, rise, Fz);
+        this.add(X, Y + (kite || stiff ? 0 : 0.03 * luff * k.stretch * clamp(q0 / 90, 0, 1)), Z, Fx, rise, Fz);
         tq += (Fx * sb + Fz * cb) * 0.4 * ch;
         load += Fn; alpha += (a * sg) / NS;
       }
@@ -468,7 +637,7 @@ export class BoatSim {
     }
     // Parasitic drag of hull, spars and crew.
     const Va = Math.hypot(awx, awz), h = s.hull;
-    const cda = (0.35 * h.beam * h.fBow + 0.02 * s.mast.height * (0.35 + s.mast.height * 0.035) + 0.12 * Math.min(4, s.crew.n)) * k.windage;
+    const cda = (s.flight ? s.flight.cda : 0.35 * h.beam * h.fBow + 0.02 * s.mast.height * (0.35 + s.mast.height * 0.035) + 0.12 * Math.min(4, s.crew.n)) * k.windage;
     const cdz = cda + 0.5 * h.loa * h.fBow * (0.35 + 0.65 * Math.abs(R[4]));
     const q = 0.5 * RHO_A * Va;
     this.add(0.1 * h.loa, 0.4 * h.fBow + 0.14 * s.mast.height - cg, 0, q * cda * awx, 0, q * cdz * awz);
@@ -477,7 +646,13 @@ export class BoatSim {
   private actuate(dt: number) {
     const { c, spec: s, mods: k } = this;
     const r = s.rudder;
-    this.rudder = approach(this.rudder, clamp(c.steer, -1, 1) * r.max * DEG, r.rate * DEG * dt);
+    let helm = clamp(c.steer, -1, 1) * r.max * DEG, quick = r.rate * DEG * dt;
+    if (s.flight) {
+      const gear = Math.min(1, (s.flight.grip / Math.max(1, this.stw)) ** 2);
+      // On a single strut, turning while leaning out of the turn trips the boat, so the sailor waits for the lean.
+      helm *= gear * (s.flight.arm ? 1 : 1 - this.foiling * smooth(9 * DEG, 24 * DEG, -this.heel * Math.sign(c.steer) + this.wx * -Math.sign(c.steer) * 0.35)); quick *= Math.max(0.15, gear);
+    }
+    this.rudder = approach(this.rudder, helm, quick);
     this.board = s.board.type === 'fixed' ? 0 : approach(this.board, clamp(c.board, 0, 1), (s.board.type === 'lifting' ? 0.14 : 0.8) * dt);
     this.reef = approach(this.reef, clamp(c.reef, 0, s.reefs), 0.14 * dt * k.rate);
     this.flat = approach(this.flat, clamp(c.flat, 0, 1), 0.4 * dt * k.rate);
@@ -492,11 +667,15 @@ export class BoatSim {
       S.pos = approach(S.pos, tgt, rate * dt);
     }
 
-    const h = this.heel;
+    if (s.flight?.arm) this.swing(dt);
+
+    // In flight the sailor aims past the angle the sheet is trimmed for, so weight goes out before power comes off.
+    const h = this.heel - (this.lean + 2.5 * DEG * this.foiling) * Math.sign(this.twa) - this.bank;
     if (c.autoHike) {
       const w = this.sails[0].beta;
       let t: number;
-      if (s.board.type === 'daggerboard') {
+      if (s.flight?.arm) t = Math.sign(this.twa) * smooth(2, 5, this.stw);
+      else if (s.board.type === 'daggerboard') {
         // Sailors keep moving out until the boat is flat.
         this.hikeI = clamp(this.hikeI - h * 2.2 * dt, -1, 1);
         t = clamp(this.hikeI - h * 4 - this.wx * 1.3, -1, 1);
@@ -511,17 +690,33 @@ export class BoatSim {
     this.crewX = approach(this.crewX, s.crew.x * 0.4 + aft, 1.2 * dt);
   }
 
+  /** Windward heel aimed for in flight, radians: a Moth leans on its foil, an AC75 a touch. */
+  private get lean() {
+    if (!this.spec.flight) return 0;
+    const a = Math.abs(this.twa);
+    return this.foiling * (this.spec.flight.arm ? 1.5 : lerp(15, 8, smooth(60 * DEG, 130 * DEG, a))) * DEG;
+  }
+
+  /** Heel into a turn, as on a bicycle. */
+  private get bank() { return this.spec.flight ? clamp((-this.stw * this.wy) / G, -0.35, 0.35) * this.foiling * (this.spec.flight.arm ? 0.2 : 0.8) : 0; }
+
   private autoTrim() {
     // Always worked out, so the HUD can show the target even when trimming by hand.
     const heel = Math.abs(this.heel) / DEG;
-    const over = clamp((heel - this.spec.heelTarget - 3) / (this.spec.board.type === 'daggerboard' ? 9 : 12), 0, 1);
+    let over = clamp((heel - this.spec.heelTarget - 3) / (this.spec.board.type === 'daggerboard' ? 9 : 12), 0, 1);
+    if (this.spec.flight) {
+      // Only heel to leeward of the wanted angle calls for easing, and the whole flight depends on getting it right.
+      const e = (this.bank - this.heel) * Math.sign(this.awa) + this.lean - (this.spec.flight.arm ? 7 - 7 * this.foiling * Math.max(this.arms[0], this.arms[1]) : 2) * DEG;
+      this.over = clamp(this.over + e * 0.3, 0, 1);
+      over = clamp(this.over + e * 3.5, 0, 1);
+    }
     // Bearing away needs the main eased, or it keeps pushing the bow up into the wind.
     const away = clamp((-this.c.steer * Math.sign(this.awa) - 0.55) / 0.35, 0, 1) * (Math.abs(this.awa) < 105 * DEG ? 1 : 0);
     for (const S of this.sails) {
       const p = S.spec, kite = S.kind === 'kite';
       const awa = Math.abs(this.awa);
       if (S.kind === 'main' && away > 0.3) { S.auto = clamp((awa / DEG - 4 * (1 - away) - p.min) / (p.max - p.min), 0, 1); continue; }
-      const a = bestAlpha(awa, kite, 0.1) * (1 - 0.75 * over * (awa < 130 * DEG ? 1 : 0.25));
+      const a = bestAlpha(awa, kite, 0.1, p.stiff) * (1 - (p.stiff ? 1 : 0.75) * over * (awa < 130 * DEG ? 1 : 0.25));
       const twist = 2.5 * DEG;
       // Standard broach drill: blow the kite sheet until the rudder bites again.
       if (kite && this.rudderStall > 0.4 && heel > this.spec.heelTarget) { S.auto = 1; continue; }
@@ -529,7 +724,7 @@ export class BoatSim {
     }
     if (!this.c.autoTrim) return;
     this.c.sheet = this.sails[0].auto ?? 0.4;
-    this.c.flat = clamp(this.c.flat + (heel > this.spec.heelTarget + 2 ? 0.05 : -0.03), 0, 1);
+    this.c.flat = this.spec.flight ? clamp(over * 1.8, 0, 1) : clamp(this.c.flat + (heel > this.spec.heelTarget + 2 ? 0.05 : -0.03), 0, 1);
   }
 
   private ground(dt: number) {
@@ -543,7 +738,7 @@ export class BoatSim {
     const { R, spec: s, d } = this, b = s.board, cg = this.cg0y;
     const tip = b.yTop - (b.span - this.board * b.travel * b.span) - b.bulb * 0.5;
     let hit = false;
-    const pts: [number, number][] = [[b.x, Math.min(tip, -d.shape.tc)], [s.hull.loa * 0.4, -d.shape.tc * 0.4], [-s.hull.loa * 0.42, -d.shape.tc * 0.6]];
+    const pts: [number, number][] = [[b.x, s.flight?.arm ? this.armTip : Math.min(tip, -d.shape.tc)], [s.hull.loa * 0.4, -d.shape.tc * 0.4], [-s.hull.loa * 0.42, -d.shape.tc * 0.6]];
     for (const [X, yb] of pts) {
       const Y = yb - cg;
       const wx = this.x + R[0] * X + R[1] * Y, wy = this.y + R[3] * X + R[4] * Y, wz = this.z + R[6] * X + R[7] * Y;
@@ -564,9 +759,13 @@ export class BoatSim {
   private shallow = false;
   /** Current draft including foils, metres. */
   get draft() {
-    const b = this.spec.board;
+    const b = this.spec.board, up = this.spec.flight ? Math.max(0, this.y - this.cg0y - this.waterY) : 0;
+    if (up || this.spec.flight?.arm) return Math.max(this.d.shape.tc, this.spec.flight?.arm ? -this.armTip : b.span - b.yTop) - up;
     return Math.max(this.d.shape.tc, -(b.yTop - b.span * (1 - this.board * b.travel)) + b.bulb * 0.5);
   }
+
+  /** Lowest wing below the design waterline (negative), arms as they are. */
+  private get armTip() { const a = this.spec.flight!.arm!; return a.y - a.length * Math.cos(Math.min(this.cant(0), this.cant(1))); }
 
   private telemetry() {
     const { R } = this;
@@ -593,9 +792,10 @@ export class BoatSim {
     const o = [r(this.x, 100), r(this.y, 100), r(this.z, 100), r(this.qx, 1e4), r(this.qy, 1e4), r(this.qz, 1e4), r(this.qw, 1e4), r(this.vx, 100), r(this.vy, 100), r(this.vz, 100), r(this.wx, 100), r(this.wy, 100), r(this.wz, 100),
       r(this.rudder, 100), r(this.board, 100), r(this.hike, 100), r(this.kiteUp, 100), r(this.reef, 100), r(this.flat, 100), this.crewWet ? 1 : 0, r(this.climb, 100), this.capsized ? 1 : 0];
     for (const S of this.sails) o.push(r(S.beta, 100), r(S.pos, 100), r(S.luff, 100), r(S.alpha, 100));
+    if (this.spec.flight) o.push(r(this.foiling, 100), r(this.arms[0], 100), r(this.arms[1], 100));
     return o;
   }
-  get packLength() { return 22 + this.sails.length * 4; }
+  get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0); }
   /** Follow a remote boat: dead-reckon its last report and ease towards it. */
   mirror(p: number[], age: number, dt: number, env: Env) {
     const a = clamp(age, 0, 1.2), k = 1 - Math.exp(-dt * 9), tx = p[0] + p[7] * a, ty = p[1] + p[8] * a * 0.3, tz = p[2] + p[9] * a;
@@ -608,6 +808,7 @@ export class BoatSim {
     this.rudder += (p[13] - this.rudder) * k; this.board += (p[14] - this.board) * k; this.hike += (p[15] - this.hike) * k; this.kiteUp += (p[16] - this.kiteUp) * k;
     this.reef = p[17]; this.flat = p[18]; this.crewWet = p[19] > 0; this.climb = p[20]; this.capsized = p[21] > 0;
     this.sails.forEach((S, i) => { const o = 22 + i * 4; S.beta += (p[o] - S.beta) * k; S.pos = p[o + 1]; S.luff += (p[o + 2] - S.luff) * k; S.alpha = p[o + 3]; });
+    if (this.spec.flight) { const o = 22 + this.sails.length * 4; this.foiling += (p[o] - this.foiling) * k; for (let i = 0; i < 2; i++) this.arms[i] += (p[o + 1 + i] - this.arms[i]) * k; }
     env.wind(this.x, this.z, this.wind, this.id);
     this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut);
     this.updateRot(); this.telemetry();

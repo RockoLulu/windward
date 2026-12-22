@@ -102,5 +102,20 @@ export class WaveField {
     }
     return o;
   }
+  /** Orbital velocity at a depth, for foils. Short waves die out quickly, so most terms are skipped. x, z: rest position. */
+  orbit(x: number, z: number, depth: number, atten: number, o: Float64Array, at: number) {
+    let h = 0, vx = 0, vy = 0, vz = 0;
+    const d = depth > 0 ? depth : 0;
+    for (let i = 0; i < WAVES; i++) {
+      if (this.amp[i] < 1e-4) continue;
+      const th = this.kx[i] * x + this.kz[i] * z + this.phase[i], a = this.amp[i] * atten, c = Math.cos(th) * a;
+      h += c;
+      const kd = this.k[i] * d;
+      if (kd > 4) continue;
+      const e = this.w[i] * Math.exp(-kd), v = (e * c) / this.k[i];
+      vx += this.kx[i] * v; vz += this.kz[i] * v; vy += e * a * Math.sin(th);
+    }
+    o[at] = h; o[at + 1] = vx; o[at + 2] = vy; o[at + 3] = vz;
+  }
   get time() { return this.t; }
 }

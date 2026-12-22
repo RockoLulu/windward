@@ -40,6 +40,8 @@ export interface SailSpec {
   x: number; xHead: number;
   taper: number;
   min: number; max: number;
+  /** Moulded or double-skinned sail: keeps its section when lightly loaded, does not stretch, twists little. */
+  stiff?: boolean;
 }
 /** Hydrofoils that carry the whole boat. */
 export interface FlightSpec {
@@ -56,6 +58,12 @@ export interface FlightSpec {
   ride: number;
   /** Boat speed at which it lifts off, knots. */
   takeoff: number;
+  /** Profile drag of the wings, and flat-plate area (m2) of everything the wind sees except the sails. */
+  cd0: number; cda: number;
+  /** Above this speed (m/s) the helm is geared down with its square, so full rudder is a steady turn and not a trip hazard. */
+  grip: number;
+  /** Fixed incidence of the tail wing, degrees. */
+  tail: number;
   /** Hinge of the starboard arm in body axes; angles in degrees from straight down, positive outboard. */
   arm?: { x: number; y: number; z: number; length: number; mass: number; down: number; up: number };
 }
@@ -107,10 +115,10 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     board: { type: 'daggerboard', x: 0.22, yTop: -0.1, span: 1.02, chord: 0.12, tipChord: 0.11, sweep: 0, cd0: 0.008, ballast: 0, travel: 0, bulb: 0 },
     rudder: { x: -2.05, yTop: 0.0, span: 1.06, chord: 0.11, tipChord: 0.1, sweep: 0, cd0: 0.009, max: 30, rate: 200 },
     mast: { x: 0.72, height: 5.2, mass: 3, deckY: 0.36, seal: 0.03 },
-    main: { area: 8.25, foot: 2.05, luff: 5.0, y: 0.6, x: 0.72, xHead: 0.5, taper: 0.5, min: 2, max: 85 },
+    main: { area: 8.25, foot: 2.05, luff: 5.0, y: 0.6, x: 0.72, xHead: 0.5, taper: 0.5, min: 2, max: 85, stiff: true },
     reefs: 0, planing: true, resid: 0.6, trimRate: 1.1, heelTarget: 0, upTwa: 48, downTwa: 140,
     hullColor: '#1c1f23', motorKn: 1.6, wingBeam: 2.25,
-    flight: { kind: 't', span: 0.98, chord: 0.12, tipChord: 0.07, tailSpan: 0.72, tailChord: 0.09, ride: 0.62, takeoff: 7.5 },
+    flight: { kind: 't', span: 0.98, chord: 0.12, tipChord: 0.07, tailSpan: 0.72, tailChord: 0.09, ride: 0.62, takeoff: 7.5, cd0: 0.006, cda: 0.15, tail: 0.5, grip: 4.4 },
   },
   skiff49: {
     id: 'skiff49', name: '49er', kind: 'Olympic skiff',
@@ -178,14 +186,14 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hull: { loa: 20.6, lwl: 19.6, beam: 4.8, fBow: 1.35, fStern: 1.2, transom: 0.72, maxAt: 0.42, full: 2.9, kStern: 0.0, kBow: 0.04, bowPow: 2.3 },
     hullMass: 3000, hullCg: 0.55,
     crew: { n: 8, mass: 88, arm: 1.9, y: 1.0, x: -3.2, trapeze: false },
-    board: { type: 'fixed', x: 0.9, yTop: 0.1, span: 3.9, chord: 0.7, tipChord: 0.55, sweep: 0, cd0: 0.008, ballast: 0, travel: 0, bulb: 0 },
-    rudder: { x: -9.2, yTop: 0.0, span: 3.5, chord: 0.55, tipChord: 0.38, sweep: 0.05, cd0: 0.008, max: 24, rate: 45 },
+    board: { type: 'fixed', x: 0.9, yTop: 0.1, span: 3.9, chord: 0.5, tipChord: 0.4, sweep: 0, cd0: 0.004, ballast: 0, travel: 0, bulb: 0 },
+    rudder: { x: -9.2, yTop: 0.0, span: 3.5, chord: 0.42, tipChord: 0.3, sweep: 0.05, cd0: 0.0042, max: 24, rate: 45 },
     mast: { x: 1.9, height: 26.5, mass: 340, deckY: 1.25, seal: 0.2 },
-    main: { area: 142, foot: 7.4, luff: 25.4, y: 1.5, x: 1.9, xHead: 1.1, taper: 0.45, min: 1, max: 45 },
-    jib: { area: 88, foot: 7.7, luff: 20.5, y: 1.45, x: 9.6, xHead: 2.3, taper: 0.93, min: 6, max: 40 },
-    reefs: 0, planing: true, resid: 0.55, trimRate: 0.5, heelTarget: 0, upTwa: 46, downTwa: 142,
+    main: { area: 142, foot: 7.4, luff: 25.4, y: 1.5, x: 1.9, xHead: 1.1, taper: 0.45, min: 1, max: 45, stiff: true },
+    jib: { area: 88, foot: 7.7, luff: 20.5, y: 1.45, x: 9.6, xHead: 2.3, taper: 0.93, min: 6, max: 40, stiff: true },
+    reefs: 0, planing: true, resid: 0.32, trimRate: 0.5, heelTarget: 0, upTwa: 46, downTwa: 142,
     hullColor: '#14181d', motorKn: 9,
-    flight: { kind: 'arms', span: 4.0, chord: 0.95, tipChord: 0.4, tailSpan: 2.9, tailChord: 0.4, ride: 1.6, takeoff: 17, arm: { x: 0.9, y: 0.25, z: 2.05, length: 4.6, mass: 1250, down: 32, up: 112 } },
+    flight: { kind: 'arms', span: 4.0, chord: 0.62, tipChord: 0.3, tailSpan: 2.4, tailChord: 0.3, ride: 1.6, takeoff: 17, cd0: 0.0031, cda: 0.9, tail: 0, grip: 14, arm: { x: 0.9, y: 0.25, z: 2.05, length: 4.6, mass: 1250, down: 32, up: 112 } },
   },
 };
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];

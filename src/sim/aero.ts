@@ -4,13 +4,16 @@ const A = [0, 4, 8, 12, 18, 25, 32, 45, 60, 75, 90].map((d) => d * DEG);
 /** Soft sail: nothing until it fills, peaks near 22 deg, then separates. */
 const CL = [0, 0.12, 0.72, 1.14, 1.45, 1.5, 1.35, 1.08, 0.74, 0.38, 0];
 const CD = [0.07, 0.07, 0.05, 0.055, 0.09, 0.2, 0.4, 0.74, 1.02, 1.2, 1.27];
+/** Double-skinned or fully battened sail: works from zero incidence, clean until it stalls. */
+const WCL = [0, 0.4, 0.8, 1.17, 1.62, 1.75, 1.5, 1.1, 0.74, 0.38, 0];
+const WCD = [0.01, 0.011, 0.016, 0.028, 0.07, 0.2, 0.4, 0.74, 1.02, 1.2, 1.27];
 const KA = [0, 8, 15, 22, 30, 38, 48, 62, 78, 90].map((d) => d * DEG);
 const KCL = [0, 0.08, 0.6, 1.15, 1.5, 1.58, 1.42, 1.1, 0.55, 0.1];
 const KCD = [0.09, 0.09, 0.12, 0.2, 0.32, 0.5, 0.78, 1.08, 1.28, 1.34];
 
 /** Lift and drag for |angle of attack| 0..PI/2. */
-export const sailCl = (a: number, kite: boolean) => (kite ? table(KA, KCL, a) : table(A, CL, a));
-export const sailCd = (a: number, kite: boolean) => (kite ? table(KA, KCD, a) : table(A, CD, a));
+export const sailCl = (a: number, kite: boolean, stiff = false) => (kite ? table(KA, KCL, a) : table(A, stiff ? WCL : CL, a));
+export const sailCd = (a: number, kite: boolean, stiff = false) => (kite ? table(KA, KCD, a) : table(A, stiff ? WCD : CD, a));
 
 export interface FoilOut { cl: number; cd: number; stall: number }
 /** Finite-span symmetric section with stall. `ar` is effective aspect ratio. */
@@ -43,11 +46,11 @@ export const friction = (v: number, len: number) => {
 };
 
 /** Angle of attack giving the most drive for a given apparent wind angle, less a cost for heeling force. */
-export function bestAlpha(awa: number, kite: boolean, sideCost: number) {
+export function bestAlpha(awa: number, kite: boolean, sideCost: number, stiff = false) {
   let best = 14 * DEG, bv = -1e9;
   const s = Math.sin(awa), c = Math.cos(awa);
   for (let d = 5; d <= 90; d += d < 34 ? 1.5 : 6) {
-    const a = d * DEG, L = sailCl(a, kite), D = sailCd(a, kite) + (L * L) / 16;
+    const a = d * DEG, L = sailCl(a, kite, stiff), D = sailCd(a, kite, stiff) + (L * L) / 16;
     const v = L * s - D * c - sideCost * Math.abs(L * c + D * s);
     if (v > bv) { bv = v; best = a; }
   }
