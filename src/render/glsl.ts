@@ -20,41 +20,47 @@ void gerstner(vec2 p, float cell, float att, out vec3 disp, out vec2 slope, out 
   }
 }`;
 
-export const SKY_GLSL = /* glsl */ `
-uniform vec3 uSunDir, uSunCol, uZenith, uHorizon, uCloudLit, uCloudDark;
-uniform float uCover, uDay, uFlash;
-uniform sampler2D uNoise;
-uniform vec2 uCloudOff;
-vec3 skyBase(vec3 d) {
-  float h = max(d.y, 0.0);
-  vec3 c = mix(uHorizon, uZenith, 1.0 - exp(-h * 3.4));
-  float mu = max(dot(d, uSunDir), 0.0);
-  float clear = 1.0 - uCover * 0.85;
-  c += uSunCol * (0.09 * pow(mu, 6.0) + 0.25 * pow(mu, 60.0)) * clear;
-  return c;
-}
-float cloudField(vec2 uv) {
-  float n = texture2D(uNoise, uv * 0.30).r * 0.55 + texture2D(uNoise, uv * 0.83 + 0.3).r * 0.27
-          + texture2D(uNoise, uv * 2.1 + 0.7).r * 0.12 + texture2D(uNoise, uv * 5.3).r * 0.06;
-  return n;
-}
-vec4 clouds(vec3 d) {
-  if (d.y < 0.004) return vec4(0.0);
-  vec2 uv = d.xz / (d.y + 0.11) * 0.62 + uCloudOff;
-  float n = cloudField(uv);
-  float lo = mix(0.72, 0.26, uCover);
-  float a = smoothstep(lo, lo + mix(0.13, 0.22, uCover), n);
-  float toSun = cloudField(uv + uSunDir.xz * 0.07);
-  float shade = clamp(0.62 + (n - toSun) * 3.2 - (n - lo) * mix(0.6, 1.5, uCover), 0.0, 1.0);
-  vec3 c = mix(uCloudDark, uCloudLit, shade);
-  float mu = max(dot(d, uSunDir), 0.0);
-  c += uSunCol * pow(mu, 10.0) * 0.22 * (1.0 - a * 0.7) * (1.0 - uCover * 0.7);
-  c += vec3(0.7, 0.75, 0.9) * uFlash * n;
-  a *= smoothstep(0.004, 0.10, d.y);
-  return vec4(c, a);
-}`;
+/** The finished sky as a panorama: longitude across, square root of the sine of elevation up. */
+export const PANO_GLSL = /* glsl */ `
+uniform sampler2D uPano;
+vec2 panoUv(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(clamp(d.y, 0.0, 1.0))); }
+vec3 skyAt(vec3 d, float lod) { vec2 q = panoUv(d); return textureLod(uPano, vec2(q.x, max(q.y, 0.004 * exp2(lod))), lod).rgb; }
+`;
 
 export const FOG_GLSL = /* glsl */ `
 uniform float uFogDensity;
 uniform vec3 uFogCol;
-float fogAmount(float d) { float f = d * uFogDensity; return 1.0 - exp(-f * f); }`;
+float fogAmount(float d) { float f = d * uFogDensity; return 1.0 - exp(-f * f - f * 0.18); }`;
+
+/** Haze takes the colour of the sky behind it, so distance glows towards the sun. Needs PANO_GLSL and FOG_GLSL. */
+export const HAZE_GLSL = /* glsl */ `
+vec3 hazeAt(vec3 dir) { return mix(uFogCol, skyAt(normalize(vec3(dir.x, 0.035, dir.z)), 4.0), 0.75); }`;
+
+/** Single scattering through air, haze and ozone, in kilometres. Mirrored in sky.ts. */
+export const ATMO_GLSL = /* glsl */ `
+uniform vec3 uSunDir; uniform float uHaze;
+const float RE = 6360.0, RA = 6420.0;
+const vec3 BR = vec3(5.8e-3, 13.5e-3, 33.1e-3), BO = vec3(0.65e-3, 1.88e-3, 0.085e-3);
+float toTop(vec3 p, vec3 d) { float b = dot(p, d); return -b + sqrt(max(0.0, b * b - dot(p, p) + RA * RA)); }
+vec3 dens(float h) { return vec3(exp(-h / 8.0), exp(-h / 1.2), max(0.0, 1.0 - abs(h - 25.0) / 15.0)); }
+vec3 sunThrough(vec3 p) {
+  float b = dot(p, uSunDir), c = length(p - b * uSunDir), vis = b > 0.0 ? 1.0 : smoothstep(RE - 6.0, RE + 14.0, c);
+  float t = toTop(p, uSunDir) / 6.0; vec3 o = vec3(0.0);
+  for (int i = 0; i < 6; i++) { vec3 q = p + uSunDir * t * (float(i) + 0.5); o += dens(max(0.0, length(q) - RE)) * t; }
+  return vis * exp(-(BR * o.x + 0.0044 * uHaze * o.y + BO * o.z));
+}
+vec3 atmosphere(vec3 d) {
+  vec3 p = vec3(0.0, RE + 0.02, 0.0); float T = toTop(p, d), mu = dot(d, uSunDir), last = 0.0;
+  float pr = 0.0596831 * (1.0 + mu * mu), g = 0.77, pm = 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
+  vec3 L = vec3(0.0), o = vec3(0.0);
+  for (int i = 1; i <= 18; i++) {
+    float t = T * pow(float(i) / 18.0, 2.0), ds = t - last; vec3 q = p + d * (last + ds * 0.5); last = t;
+    float h = length(q) - RE; vec3 k = dens(h) * ds; o += k * 0.5;
+    vec3 through = exp(-(BR * o.x + 0.0044 * uHaze * o.y + BO * o.z)); o += k * 0.5;
+    vec3 S = sunThrough(q);
+    // Light bounced around more than once is nearly even in all directions.
+    vec3 multi = (0.055 + 0.25 * S) * vec3(0.9, 1.0, 1.12) * smoothstep(-0.12, 0.25, uSunDir.y) * 0.32;
+    L += through * ((BR * k.x) * (pr * S + multi * 0.35) + 0.004 * uHaze * k.y * (pm * S + multi * 0.12));
+  }
+  return L * 5.6;
+}`;
