@@ -39,7 +39,7 @@ export function buildCourse(spec: BoatSpec, cfg: RaceConfig, windFrom: number, c
   const loa = spec.hull.loa;
   const vmg = (0.36 * Math.sqrt(9.81 * spec.hull.lwl) * (spec.pace ?? 1)) * 0.72;
   // Foilers cover the longest course that still fits the clear water in the middle of the archipelago.
-  const D = clamp(vmg * 125 * cfg.length, 200, spec.flight ? 2300 : 1500);
+  const D = clamp(vmg * 125 * cfg.length, 200, spec.flight ? 2050 : 1500);
   const L = spec.flight ? Math.max(70, loa * 1.8 * (cfg.entries + 2)) : Math.max(40, loa * 1.35 * (cfg.entries + 2));
   const at = (up: number, right: number) => ({ x: cx + ux * up + rx * right, z: cz + uz * up + rz * right });
   const s = -D * 0.45;
@@ -143,7 +143,7 @@ export class Race {
   /** Starting slots below the line, reaching parallel to it. */
   slot(i: number, loa: number) {
     const c = this.course, n = this.cfg.entries;
-    const right = (i - (n - 1) / 2) * Math.max(loa * 2.4, 14), down = Math.max(loa * 5, 45) + (i % 2) * loa * 2;
+    const right = (i - (n - 1) / 2) * Math.max(loa * (c.runup ? 3 : 2.4), 14), down = Math.max(loa * 5, 45) + (i % 2) * loa * 2;
     // Foilers all set off the same way, to turn and come back at the line at speed.
     if (c.runup) return { ...this.at(c.runup + (i % 2) * loa * 3, right - c.runup * 0.5), heading: c.windFrom + Math.PI / 2 };
     const mx = (c.pin.x + c.boat.x) / 2, mz = (c.pin.z + c.boat.z) / 2;

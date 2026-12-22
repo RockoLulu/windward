@@ -45,11 +45,10 @@ export class Skipper {
     const brg = vecBearing(x - b.x, z - b.z), rel = wrap(wf - brg), a = Math.abs(rel);
     const up = (b.spec.upTwa + (b.tws < 3 ? 3 : 0) + clamp((b.tws - 9) * 0.8, 0, 6)) * DEG, dn = b.spec.downTwa * DEG;
     const co = this.race.course, mean = co.windFrom, fl = b.spec.flight;
-    if (fl && this.sinceTack > 8 && (a < up || a > dn)) {
+    if (fl && this.sinceTack > 8 && (a < up || a > dn) && b.twa * this.tack > 0) {
       // At these speeds the edge of the race area, or a skerry, arrives quickly.
-      const side = (b.x - co.marks[0].x) * co.rx + (b.z - co.marks[0].z) * co.rz, [vx, vz] = [b.vx * 9, b.vz * 9];
-      const out = Math.abs(side) > co.leg * 0.36 && side * (b.vx * co.rx + b.vz * co.rz) > 0;
-      if (out || terrainHeight(b.x + vx, b.z + vz) > -8 || terrainHeight(b.x + vx * 0.5, b.z + vz * 0.5) > -8) this.flip();
+      const side = (b.x - co.marks[0].x) * co.rx + (b.z - co.marks[0].z) * co.rz;
+      if ((Math.abs(side) > co.leg * 0.36 && side * this.tack < 0) || this.shoal(b.heading, 9)) this.flip();
     }
     if (a < up) {
       // Tack on the layline, or on a header worth taking.
@@ -75,8 +74,8 @@ export class Skipper {
     // Count on flying home when there is wind enough for it.
     const v = Math.max(2, b.stw, b.tws * KN > 8.5 && this.tack < 0 ? (b.spec.flight!.takeoff / KN) * 1.35 : 0), under = -this.race.line(b.x, b.z).up, low = under / co.runup, far = (this.race.line(b.x, b.z).f - 0.5) * Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
     if (this.tack < 0) {
-      if (d / v + 15 > T || far > co.leg * 0.4) this.flip();
-      else return wf + (low < 0.8 ? 112 : low > 1.5 ? 80 : 95) * DEG;
+      if (d / v + 15 > T || far > co.leg * 0.3) this.flip();
+      else return wf + (low < 0.8 ? 105 : low > 1.2 ? 78 : 92) * DEG;
     }
     const rel = Math.max(b.spec.upTwa * DEG, wrap(wf - vecBearing(dx, dz)));
     const eta = rel < 1.3 ? under / (v * Math.cos(rel)) : d / v;
@@ -91,6 +90,11 @@ export class Skipper {
     return b.wind.from - (Math.sign(a) || 1) * clamp(Math.abs(a), lo, 108 * DEG);
   }
   private boost = 0;
+  /** Too shallow for the foils within so many seconds on this heading? */
+  private shoal(h: number, secs: number) {
+    const b = this.r.boat, [x, z] = bearingVec(h), d = Math.max(6, b.stw) * secs + 20;
+    return terrainHeight(b.x + x * d, b.z + z * d) > -b.spec.board.span - 4 || terrainHeight(b.x + x * d * 0.5, b.z + z * d * 0.5) > -b.spec.board.span - 4;
+  }
   private flip() { this.tack = -this.tack; this.sinceTack = 0; }
 
   /** Tacking takes momentum: foot off for speed first, and give up on a tack that stalls. */
@@ -122,7 +126,7 @@ export class Skipper {
       c.kite = false;
       steerTo(b, b.wind.from - this.tack * 70 * DEG);
       // Left alone, a foiler would be over the horizon in minutes.
-      if (b.spec.flight) { c.autoTrim = false; c.sheet = clamp((b.stw - 3) * 0.2, 0.3, 1); }
+      if (b.spec.flight) { c.autoTrim = false; c.sheet = clamp((b.stw - 1) * 0.2, 0.6, 1); }
       return;
     }
     if (this.r.penalty > 0 && race.t > 0) {
@@ -154,7 +158,7 @@ export class Skipper {
         const at = race.line(b.x, b.z).f, under = at < 0.04 || at > 0.96 ? -loa * 2 : loa;
         tx = px + co.ux * under; tz = pz + co.uz * under;
       }
-      else if (fl) { tx = px; tz = pz; run = this.runUp(T, px, pz); }
+      else if (fl) { tx = px; tz = pz; run = this.runUp(T, px, pz); ease = this.tack < 0 && T > (fl.arm ? 64 : 52); }
       else {
         tx = px - hx * (lead * v + loa * 0.6); tz = pz - hz * (lead * v + loa * 0.6);
         const ahead = (b.x - tx) * hx + (b.z - tz) * hz, d = Math.hypot(b.x - tx, b.z - tz);
@@ -211,6 +215,7 @@ export class Skipper {
       h += (lat > 0 ? -1 : 1) * (Math.abs(lat) < room * 0.5 ? 40 : 25) * DEG;
       break;
     }
+    if (fl && this.shoal(h, 6)) for (const a of [30, -30, 65, -65, 110, -110]) if (!this.shoal(h + a * DEG, 6)) { h += a * DEG; break; }
     h = this.throughWind(h, dt);
     steerTo(b, h);
     if (ease) { c.autoTrim = false; c.sheet = 1; }
