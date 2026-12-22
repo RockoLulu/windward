@@ -12,10 +12,10 @@ const look = (o: [string, RGB, number][]): GroundLook => ({ layers: o.map((k) =>
 const W: RGB = [1, 1, 1];
 export const LOOK: Record<RegionId, GroundLook> = {
   sweden: look([['granite', W, 7], ['crag', W, 21], ['sand', W, 3.4], ['turf', W, 4.5], ['floor', W, 5.5]]),
-  norway: look([['face', [0.72, 0.75, 0.8], 15], ['strata', [0.7, 0.72, 0.76], 34], ['sand', [0.55, 0.57, 0.6], 3.4], ['moss', [1.25, 1.15, 0.95], 19], ['turf', [0.85, 0.95, 0.75], 4.5], ['canopy', [0.62, 0.8, 0.72], 105], ['snow', [1.02, 1.03, 1.06], 30]]),
+  norway: look([['face', [0.72, 0.75, 0.8], 15], ['strata', [0.7, 0.72, 0.76], 34], ['sand', [0.55, 0.57, 0.6], 3.4], ['moss', [1.1, 1.0, 0.85], 19], ['turf', [0.85, 0.95, 0.75], 4.5], ['canopy', [0.42, 0.56, 0.5], 105], ['snow', [1.02, 1.03, 1.06], 30]]),
   denmark: look([['stones', [1.0, 0.86, 0.7], 6], ['lime', [1.5, 1.56, 1.66], 24], ['sand', [1.18, 1.14, 1.05], 3.4], ['turf', [0.95, 1.05, 0.85], 4.5], ['dry', [1.15, 1.08, 0.72], 4], ['canopy', [0.8, 0.95, 0.75], 90]]),
-  caribbean: look([['face', [0.55, 0.47, 0.4], 13], ['coral', [0.62, 0.58, 0.52], 9], ['sand', [1.5, 1.52, 1.62], 3.4], ['turf', [0.95, 1.2, 0.75], 5], ['floor', [1, 1, 0.9], 5.5], ['canopy', [0.85, 1.25, 0.62], 100]]),
-  mediterranean: look([['lime', [1.12, 1.1, 1.06], 17], ['lime', [1.0, 0.95, 0.88], 41], ['sand', [1.3, 1.24, 1.12], 3.4], ['dry', [0.92, 0.9, 0.74], 5], ['stones', [1.12, 1.02, 0.88], 5], ['canopy', [0.72, 0.78, 0.62], 62]]),
+  caribbean: look([['face', [0.55, 0.47, 0.4], 13], ['coral', [0.62, 0.58, 0.52], 9], ['sand', [1.5, 1.52, 1.62], 3.4], ['turf', [0.95, 1.2, 0.75], 5], ['floor', [1, 1, 0.9], 5.5], ['canopy', [0.52, 0.74, 0.42], 100]]),
+  mediterranean: look([['lime', [1.12, 1.1, 1.06], 17], ['lime', [1.0, 0.95, 0.88], 41], ['sand', [1.3, 1.24, 1.12], 3.4], ['dry', [0.7, 0.72, 0.62], 5], ['stones', [0.92, 0.86, 0.76], 5], ['canopy', [0.5, 0.56, 0.46], 58]]),
 };
 
 /** One picture per layer, colour above, normal and roughness below, gathered into two texture arrays. */
@@ -27,7 +27,7 @@ async function load(l: GroundLook): Promise<[THREE.DataArrayTexture, THREE.DataA
   const mk = (d: Uint8Array, srgb: boolean) => { const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, S, S, n); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality.aniso; t.needsUpdate = true; return t; };
   return [mk(col, true), mk(nr, false)];
 }
-const flatLayers = (rgb: number[][]) => { const d = new Uint8Array(rgb.length * 4); rgb.forEach((c, i) => d.set([...c, 255], i * 4)); const t = new THREE.DataArrayTexture(d, 1, 1, rgb.length); t.needsUpdate = true; return t; };
+const flatLayers = (rgb: number[][], srgb: boolean) => { const d = new Uint8Array(rgb.length * 4); rgb.forEach((c, i) => d.set([...c, 255], i * 4)); const t = new THREE.DataArrayTexture(d, 1, 1, rgb.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; };
 
 let patchTex: THREE.DataTexture | null = null;
 export function patchTexture() {
@@ -48,7 +48,7 @@ const COVER: Record<RegionId, string> = {
       float st = texture(uPatch, vec2((abs(G.x) > abs(G.z) ? vWp.z : vWp.x) / 170.0, y / 2600.0)).r; c *= mix(0.62, 1.16, smoothstep(0.3, 0.68, st)) * mix(vec3(1.0), vec3(0.86, 0.92, 0.8), smoothstep(500.0, 150.0, y)); c *= 1.0 - 0.35 * wet; }
     if (moss > 0.0) { cover(3.0, moss, 0.6, c, T, rough); }
     if (farm > 0.0) cover(4.0, farm, 0.4, c, T, rough);
-    if (wood * (1.0 - farm) > 0.0) { float w0 = wood * (1.0 - farm); woods(smoothstep(0.32, 0.55, w0 + 0.25 * pc), mix(vec3(0.72, 0.85, 0.8), vec3(1.5, 1.5, 0.95), smoothstep(-0.05, 0.4, pd + 0.4 * pa) * 0.75), c, T, rough, ao); }
+    if (wood * (1.0 - farm) > 0.0) { float w0 = wood * (1.0 - farm); woods(smoothstep(0.32, 0.55, w0 + 0.25 * pc), mix(vec3(0.6, 0.7, 0.72), vec3(1.35, 1.3, 0.85), smoothstep(-0.05, 0.45, pd + 0.4 * pa + y * 0.0008) * 0.8), c, T, rough, ao); }
     if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
     if (snow > 0.0) { cover(6.0, smoothstep(0.35, 0.6, snow + 0.2 * (0.5 - hgt)), 0.35, c, T, rough); }
     soft = max(beach, max(moss, wood)) * (1.0 - smoothstep(0.7, 1.0, sl));`,
@@ -60,7 +60,7 @@ const COVER: Record<RegionId, string> = {
     vec2 ed = min(ff, 1.0 - ff) * vec2(fr > 0.5 ? 107.0 : 215.0, 330.0); float edge = min(ed.x, ed.y), hedge = smoothstep(4.5, 2.5, edge + 1.5 * pc) * step(0.28, fract(fr * 7.7)) * smoothstep(150.0, 230.0, shore);
     vec3 crop = fs < 0.3 ? vec3(0.86, 1.0, 0.62) : fs < 0.52 ? vec3(1.75, 1.32, 0.62) : fs < 0.66 ? vec3(1.3, 1.25, 0.6) : fs < 0.76 ? vec3(1.05, 0.7, 0.46) : fs < 0.9 ? vec3(0.62, 0.85, 0.5) : vec3(2.2, 1.95, 0.3);
     float tram = smoothstep(0.7, 0.2, abs(mod(ff.x * (fr > 0.5 ? 107.0 : 215.0), 21.0) - 10.5)) * smoothstep(900.0, 150.0, dd);
-    if (cliff > 0.0) { if (chalk > 0.0) { rockLayer(1.0, 24.0, c, T, rough, hgt); float band = texture(uPatch, vec2((vWp.x + vWp.z) / 2400.0, (y + (vWp.x + vWp.z) * 0.03) / 34.0)).r; c = mix(vec3(dot(c, vec3(0.33))), c, 0.35) * vec3(1.0, 0.99, 0.94); c *= mix(0.74, 1.0, smoothstep(0.34, 0.42, band)); c = mix(c, c * vec3(0.72, 0.74, 0.5), smoothstep(0.15, 0.5, pb + 0.5 * pc) * 0.5); T *= 0.55; }
+    if (cliff > 0.0) { if (chalk > 0.0) { rockLayer(1.0, 24.0, c, T, rough, hgt); float band = texture(uPatch, vec2((vWp.x + vWp.z) / 2400.0, (y + (vWp.x + vWp.z) * 0.03) / 34.0)).r; c = mix(vec3(dot(c, vec3(0.33))), c, 0.35) * vec3(1.0, 0.99, 0.94); c *= mix(0.74, 1.0, smoothstep(0.34, 0.42, band)); c *= 0.86; c = mix(c, c * vec3(0.62, 0.62, 0.42), smoothstep(0.1, 0.5, pb + 0.6 * pc) * 0.55); T *= 0.6; }
       vec3 c1 = c, T1 = T; float r1 = rough; if (chalk < 1.0) { rockLayer(0.0, 9.0, c, T, rough, hgt); c = mix(c, c1, chalk); T = mix(T, T1, chalk); rough = mix(rough, r1, chalk); } }
     if (cliff < 1.0) { float k = 1.0 - cliff, fld = (1.0 - dune) * (1.0 - beach); vec3 c1 = c, T1 = T; float r1 = rough;
       if (fld > 0.0) { flat2(fs < 0.52 && fs >= 0.3 || fs > 0.66 && fs < 0.76 ? 4.0 : 3.0, far, c, T, rough); c *= crop * (1.0 - 0.28 * tram); T *= 0.7; }
@@ -74,16 +74,18 @@ const COVER: Record<RegionId, string> = {
     float bare = smoothstep(1.35, 1.9, sl + 0.35 * pc) , coral = smoothstep(7.0, 3.0, y + 2.0 * pc) * (1.0 - beach);
     if (bare > 0.0 || coral > 0.0) { rock(c, T, rough, hgt); if (coral > 0.0) { vec3 c2, T2; float r2, h2; rockLayer(1.0, 9.0, c2, T2, r2, h2); c = mix(c, c2, coral); T = mix(T, T2, coral); } }
     float gr = (1.0 - bare) * (1.0 - coral * smoothstep(3.6, 2.6, y)); if (gr > 0.0) { cover(3.0, gr, 0.6, c, T, rough); }
-    if (wood > 0.0) woods(smoothstep(0.25, 0.5, wood), mix(vec3(0.75, 0.88, 0.8), vec3(1.3, 1.22, 0.85), smoothstep(-0.3, 0.4, pd * 0.7 + pa * 0.6)) * mix(1.0, 0.8, wet), c, T, rough, ao);
+    if (wood > 0.0) woods(smoothstep(0.25, 0.5, wood), mix(vec3(0.72, 0.82, 0.78), vec3(1.4, 1.22, 0.85), smoothstep(-0.35, 0.45, pd * 0.7 + pa * 0.5 + pc * 0.5)) * mix(1.05, 0.62, wet), c, T, rough, ao);
     if (beach > 0.0) cover(2.0, beach, 0.6, c, T, rough);
     soft = max(beach, wood);`,
   mediterranean: `
-    float maq = smoothstep(-0.15, 0.25, pb + 0.35 * pc) * smoothstep(1.05, 0.7, sl + 0.2 * pc) * smoothstep(4.0, 12.0, y) * 0.8, beach = smoothstep(2.8, 1.8, y + 0.6 * pc) * smoothstep(0.34, 0.2, sl), soil = smoothstep(1.0, 0.55, sl + 0.3 * pc);
+    float maq = smoothstep(-0.15, 0.25, pb + 0.35 * pc) * smoothstep(1.05, 0.7, sl + 0.2 * pc) * smoothstep(4.0, 12.0, y) * 0.8, beach = smoothstep(2.8, 1.8, y + 0.6 * pc) * smoothstep(0.34, 0.2, sl), soil = smoothstep(0.86, 0.36, sl + 0.4 * pc + 0.25 * pd);
     float ter = smoothstep(-0.02, 0.16, pa + 0.12 * pb) * smoothstep(0.08, 0.16, sl) * smoothstep(0.75, 0.55, sl) * smoothstep(5.0, 9.0, y) * smoothstep(210.0, 170.0, y);
     if (soil < 1.0 || ter > 0.0) { rock(c, T, rough, hgt); // Rust and grey streaks in the limestone.
       float st = texture(uPatch, vec2((abs(G.x) > abs(G.z) ? vWp.z : vWp.x) / 210.0, y / 1500.0)).r; c *= mix(vec3(0.78, 0.7, 0.62), vec3(1.05), smoothstep(0.32, 0.6, st)) * mix(0.86, 1.08, smoothstep(0.35, 0.65, texture(uPatch, vec2((vWp.x - vWp.z) / 5200.0, y / 190.0)).r)); }
     vec3 rc = c;
     if (soil > 0.0) { vec3 c2, T2, c3, T3; float r2; flat2(3.0, far, c2, T2, r2); flat2(4.0, far, c3, T3, r2); c2 = mix(c2, c3, smoothstep(-0.2, 0.3, pd)); float k = smoothstep(0.35, 0.62, soil + (0.5 - hgt) * 0.4); c = mix(c, c2, k); T = mix(T, T2, k); rough = mix(rough, r2, k); }
+    // Low scrub speckles everything that is not bare.
+    woods(0.5 * smoothstep(0.1, 0.5, soil) * smoothstep(2.0, 6.0, y) + 0.12 * pd, vec3(1.0, 0.98, 0.9), c, T, rough, ao);
     // Dry stone walls follow the contours.
     if (ter > 0.0) { float q = (y + 0.6 * pc) / 3.6, w = fwidth(q), l = smoothstep(0.24 + w, 0.1, abs(fract(q) - 0.5) * 1.0) * smoothstep(1.1, 0.3, w); c = mix(c, c * vec3(0.95, 0.98, 0.72), ter * 0.7); c = mix(c, rc * 0.82, l * ter); T = mix(T, normalize(vec3(G.x, 0.05, G.z)) * 1.4, l * ter * 0.7); maq *= 1.0 - 0.85 * ter; woods(ter * smoothstep(0.3, 0.45, pd + 0.2) * 0.9 * (1.0 - l), vec3(1.25, 1.2, 1.1), c, T, rough, ao); }
     if (maq > 0.0) woods(smoothstep(0.28, 0.55, maq + 0.12 * pd), mix(vec3(0.8, 0.85, 0.75), vec3(1.25, 1.1, 0.85), smoothstep(-0.2, 0.3, pd)), c, T, rough, ao);
@@ -110,7 +112,7 @@ const LAND_FNS = /* glsl */ `
     if (aw.y > 0.04) { ladder(q.xz, dPx.xz, dPy.xz, l, size, dd, c0, n0); c += c0 * aw.y; T += vec3(n0.x, 0.0, -n0.y) * aw.y; rough += n0.z * aw.y; hgt += n0.w * aw.y; }
     if (aw.x > 0.04) { ladder(q.zy, dPx.zy, dPy.zy, l, size, dd, c0, n0); c += c0 * aw.x; T += vec3(0.0, n0.y, n0.x) * aw.x; rough += n0.z * aw.x; hgt += n0.w * aw.x; }
     if (aw.z > 0.04) { ladder(q.xy, dPx.xy, dPy.xy, l, size, dd, c0, n0); c += c0 * aw.z; T += vec3(n0.x, n0.y, 0.0) * aw.z; rough += n0.z * aw.z; hgt += n0.w * aw.z; }
-    float k = dot(step(0.04, aw), aw); c /= k; rough /= k; hgt /= k; T *= 1.5;
+    float k = dot(step(0.04, aw), aw); c /= k; rough /= k; hgt /= k; T *= 2.1; c *= 0.55 + 1.1 * smoothstep(0.02, 0.34, hgt);
   }
   // Two kinds of rock in broad belts.
   void rock(out vec3 c, out vec3 T, out float rough, out float hgt) {
@@ -121,11 +123,13 @@ const LAND_FNS = /* glsl */ `
   void cover(float l, float k, float bump, inout vec3 c, inout vec3 T, inout float rough) { float dd = length(cameraPosition - vWp); vec3 c0, T0; float r0; flat2(l, smoothstep(40.0, 500.0, dd), c0, T0, r0); c = mix(c, c0, k); T = mix(T, T0 * bump, k); rough = mix(rough, max(r0, 0.8), k); }
   // Woodland too far away for single trees: crowns lit by their own bumps, dark between them.
   void woods(float k, vec3 tint, inout vec3 c, inout vec3 T, inout float rough, inout float ao) {
-    if (k <= 0.0) return; float s = SIZE[5];
-    vec3 c0 = texture(uGc, vec3(vWp.xz / s, 5.0)).rgb, c1 = texture(uGc, vec3(vWp.zx / (s * 5.3) + 0.4, 5.0)).rgb; vec4 n0 = texture(uGn, vec3(vWp.xz / s, 5.0)); vec4 n1 = texture(uGn, vec3(vWp.zx / (s * 5.3) + 0.4, 5.0));
-    float l1 = dot(c1, vec3(0.33)) * 6.0; c0 = c0 * TINT[5] * tint * (0.55 + 0.45 * l1) * 1.35; vec2 nn = (n0.xy * 2.0 - 1.0) * 1.15 + (n1.xy * 2.0 - 1.0).yx * vec2(1.0, -1.0) * 0.4; float lum = dot(c0, vec3(0.33));
+    if (k <= 0.0) return; float s = SIZE[5]; vec3 G = normalize(vWn);
+    // On steep ground the picture is laid along the slope, or crowns would be drawn out into streaks.
+    float ks = smoothstep(0.80, 0.68, G.y), ax = step(abs(G.z), abs(G.x)); vec2 p0 = vWp.xz / s, p1 = (ax > 0.5 ? vec2(vWp.y * 1.25, vWp.z) : vec2(vWp.x, vWp.y * 1.25)) / s; vec2 px = dPx.xz / s, py = dPy.xz / s, qx = (ax > 0.5 ? vec2(dPx.y, dPx.z) : dPx.xy) / s, qy = (ax > 0.5 ? vec2(dPy.y, dPy.z) : dPy.xy) / s;
+    vec3 c0 = mix(textureGrad(uGc, vec3(p0, 5.0), px, py).rgb, textureGrad(uGc, vec3(p1, 5.0), qx, qy).rgb, ks), raw = c0, c1 = texture(uGc, vec3(vWp.zx / (s * 5.3) + 0.4, 5.0)).rgb; vec4 n0 = mix(textureGrad(uGn, vec3(p0, 5.0), px, py), textureGrad(uGn, vec3(p1, 5.0), qx, qy), ks), n1 = texture(uGn, vec3(vWp.zx / (s * 5.3) + 0.4, 5.0));
+    float l1 = dot(c1, vec3(0.33)) * 6.0; c0 = c0 * TINT[5] * tint * (0.55 + 0.45 * l1) * 1.35; vec2 nn = (n0.xy * 2.0 - 1.0) * 1.15 + (n1.xy * 2.0 - 1.0).yx * vec2(1.0, -1.0) * 0.4;
     // The edge of a wood is made of whole crowns.
-    float e = smoothstep(0.0, 0.35, k - 0.55 + clamp(dot(texture(uGc, vec3(vWp.xz / s, 5.0)).rgb, vec3(0.33)) * 7.0, 0.0, 0.6)); c = mix(c, c0, e); T = mix(T, vec3(nn.x, 0.0, -nn.y), e); rough = mix(rough, 0.9, e); }`;
+    float e = smoothstep(0.0, 0.35, k - 0.55 + clamp(dot(raw, vec3(0.33)) * 7.0, 0.0, 0.6)); c = mix(c, c0, e); T = mix(T, vec3(nn.x, 0.0, -nn.y), e); rough = mix(rough, 0.9, e); }`;
 
 /**
  * Photo-textured ground. `isles` is for small islands and boulders that carry their own masks (beach, turf, woodland floor)
@@ -135,7 +139,7 @@ export class GroundMaterials {
   readonly isles: THREE.MeshStandardMaterial;
   private readonly look: GroundLook; private readonly u; private dead = false; private readonly region: RegionId; private readonly atm: Atmosphere;
   constructor(region: RegionId, atm: Atmosphere) {
-    this.region = region; this.atm = atm; this.look = LOOK[region]; this.u = { uGc: { value: flatLayers(this.look.flat) }, uGn: { value: flatLayers(this.look.flat.map(() => [128, 128, 220])) }, uPatch: { value: patchTexture() } };
+    this.region = region; this.atm = atm; this.look = LOOK[region]; this.u = { uGc: { value: flatLayers(this.look.flat, true) }, uGn: { value: flatLayers(this.look.flat.map(() => [128, 128, 220]), false) }, uPatch: { value: patchTexture() } };
     void load(this.look).then(([a, b]) => { if (this.dead) { a.dispose(); b.dispose(); return; } this.u.uGc.value.dispose(); this.u.uGn.value.dispose(); this.u.uGc.value = a; this.u.uGn.value = b; }).catch((e: unknown) => console.warn('Ground textures could not be loaded', e));
     this.isles = this.make('isles');
   }
@@ -166,7 +170,7 @@ export class GroundMaterials {
       s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand;\n${LAND_FNS}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
         { vec2 mu = (vWp.xz + uLand.z) / (2.0 * uLand.z); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
           float ao = M.z, wet = M.w, sl = length(G.xz) / max(G.y, 0.05), y = vWp.y, dd = length(cameraPosition - vWp), far = smoothstep(40.0, 500.0, dd); dPx = dFdx(vWp); dPy = dFdy(vWp);
-          float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0;
+          float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0; pc += (texture(uPatch, vWp.xz / 53.0 + 0.2).r - 0.5) * 0.9;
           vec3 c = vec3(0.3), T = vec3(0.0); float rough = 0.95, hgt = 0.4, soft = 1.0;
           ${COVER[this.region]}
           float wear = 0.5 + 0.4 * pc, wl = 0.25 + uHs * 0.55 + (wear - 0.5) * 0.7, dk = smoothstep(wl + 0.35, wl - 0.1, y), lich = (1.0 - soft) * smoothstep(wl + 1.9, wl + 0.3, y) * (1.0 - dk * 0.4);

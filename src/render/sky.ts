@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Env } from '../sim/weather.ts';
+import type { RegionId } from '../sim/world.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { WAVES } from '../sim/waves.ts';
 import { SkyPanorama } from './clouds.ts';
@@ -31,6 +32,9 @@ function air(d: THREE.Vector3, sun: THREE.Vector3, haze: number): RGB {
   }
   return L.map((v) => v * SUN) as RGB;
 }
+
+/** How far the air of a region carries the eye, and how much of the fair-weather cloud it gets. Thick weather is the same everywhere. */
+const AIR: Record<RegionId, [clear: number, cloud: number]> = { sweden: [1, 1], norway: [1.7, 1.05], denmark: [1.15, 1.1], caribbean: [1.5, 0.95], mediterranean: [1.45, 0.4] };
 
 /** Uniforms shared by sky and water, plus the matching three.js lights and fog. */
 export class Atmosphere {
@@ -118,7 +122,7 @@ export class Atmosphere {
   }
 
   update(env: Env, dt: number, scene: THREE.Scene, focus: THREE.Vector3, span: number) {
-    this.focus.copy(focus); const s = env.sun(), w = env.now, u = this.u, alt = s.y; this.day = s.day;
+    this.focus.copy(focus); const s = env.sun(), [clear, few] = AIR[env.map.region], w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
     u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
     const key = `${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}`;

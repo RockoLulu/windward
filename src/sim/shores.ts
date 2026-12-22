@@ -79,12 +79,12 @@ function denmark(): Grid {
   g.each((x, z, i) => R0[i] + 26 * fbm(x, z, 230, 115, 2));
   const f = g.up(), d = shoreDistance(f), S = broad((x, z) => { let sh = 1e9; for (const l of shoals) sh = Math.min(sh, toLine(l, x + 70 * vnoise(x / 260, z / 260, 165), z, out).d); return sh; });
   f.each((x, z, i) => {
-    const s = d[i], hills = 13 + 11 * fbm(x, z, 1700, 121, 2) + 6 * vnoise(x / 520, z / 520, 123) + 9 * smooth(300, 1500, s);
+    const s = d[i], hills = 15 + 15 * fbm(x, z, 1500, 121, 2) + 9 * vnoise(x / 520, z / 520, 123) + 20 * smooth(250, 1300, s);
     // The chalk: a hill the sea has cut in half.
     const cx = x - 3000, cz = z + 2150, chalk = smooth(1500, 500, Math.sqrt(cx * cx * 0.6 + cz * cz * 0.42)) * smooth(4400, 3700, x), bluff = Math.max(chalk, 0.32 * smooth(0.12, 0.5, fbm(x, z, 1500, 131, 2)));
     if (s > 0) {
       const spit = smooth(-2300, -1900, x) * smooth(-2300, -2600, z) * smooth(1500, 900, x), dune = (1 - bluff) * smooth(18, 62, s) * smooth(190, 85, s) * (4.5 + 5 * vnoise(x / 70, z / 70, 141) + 3 * vnoise(x / 31, z / 31, 143));
-      const top = hills * smooth(40, 520, s) * (1 - spit) + 88 * chalk * (0.8 + 0.2 * vnoise(x / 260, z / 260, 151)) + 12 * bluff * (1 - chalk), cut = 14 + 26 * (1 - Math.min(1, bluff * 2.5));
+      const top = hills * smooth(40, 520, s) * (1 - spit) + 92 * chalk * (0.78 + 0.22 * vnoise(x / 420, z / 420, 151) - 0.3 * smooth(0.25, 0.7, vnoise(x / 230, z / 230, 153))) + 12 * bluff * (1 - chalk), cut = 14 + 26 * (1 - Math.min(1, bluff * 2.5)) + 22 * smooth(-0.2, 0.7, vnoise(x / 95, z / 95, 155));
       return 0.028 * Math.min(s, 60) + Math.max(0, dune) + (bluff > 0.03 ? lerp(top * smooth(20, 420, s), top, smooth(0.03, 0.3, bluff)) * smooth(cut, cut + 34 + 90 * (1 - bluff), s) : top);
     }
     // Bars run along the shore; some of them nearly dry out.
@@ -109,13 +109,13 @@ function caribbean(): Grid {
     for (const [cx, cz, H, R] of cones) { const dx = wx - cx, dz = wz - cz, q = 1 - Math.sqrt(dx * dx + dz * dz) / R; if (q > 0) { const v = H * q * (0.35 + 0.75 * q); h = Math.max(h, v, 0) + 0.28 * Math.min(Math.max(h, 0), v); } else h = Math.max(h, q * R * 0.2); }
     return Math.min(h, (Math.sqrt(x * x + z * z) - 1620) * 0.25);
   });
-  g.each((x, z, i) => { const h = E[i]; return h > -40 ? Math.max(h * (0.78 + 0.5 * ridged(x, z, 800, 231, 2)), -50) + 45 * fbm(x, z, 330, 233, 3) + 12 : h; });
-  drain(g); erode(g, 0.016, 15, 5, 0.14, () => 1.05);
+  g.each((x, z, i) => { const h = E[i]; return h > -40 ? Math.max(h * (0.62 + 0.8 * ridged(x, z, 760, 231, 3)), -50) + 45 * fbm(x, z, 330, 233, 3) + 12 : h; });
+  drain(g); erode(g, 0.019, 15, 5, 0.17, () => 1.3);
   // The sea has risen since: valley mouths are bays now.
   for (let i = 0; i < N * N; i++) g.h[i] -= 17;
   const f = g.up();
   f.each((x, z, i) => { const h = f.h[i]; return h > 0 ? Math.max(0.5, h + smooth(4, 60, h) * (13 * vnoise(x / 130, z / 130, 241) + 8 * vnoise(x / 60, z / 60, 242))) : h; });
-  erode(f, 0.012, 4, 4, 0.08, (i) => 0.95 + 0.8 * smooth(0, 0.5, vnoise(f.pos(i % M) / 500, f.pos((i / M) | 0) / 500, 243)));
+  erode(f, 0.014, 4, 4, 0.08, (i) => 1.15 + 1.1 * smooth(0, 0.5, vnoise(f.pos(i % M) / 500, f.pos((i / M) | 0) / 500, 243)));
   const n = M;
   for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < n; k++, i++) { const x = f.pos(k), z = f.pos(j); if (Math.abs(x) > 2000 || Math.abs(z) > 4000) continue; for (const l of cays) { const d = -toLine(l, x + 30 * vnoise(x / 130, z / 130, 251), z + 30 * vnoise(x / 130, z / 130, 253), out).d; if (d > -60) f.h[i] = Math.max(f.h[i], d > 0 ? Math.min(d * 0.06, 2.3 + 0.5 * vnoise(x / 60, z / 60, 255)) : d * 0.05); } }
   const d = shoreDistance(f);
@@ -123,7 +123,7 @@ function caribbean(): Grid {
     const s = d[i], h = f.h[i]; if (s > 0) return s < 70 && h < 40 ? Math.min(h, 0.05 * s + Math.max(0, h - 0.05 * s) * smooth(12, 70, s)) : h;
     let b = 1e9; for (const l of banks) b = Math.min(b, toLine(l, x + 120 * vnoise(x / 420, z / 420, 257), z + 120 * vnoise(x / 420, z / 420, 259), out).d);
     // Lagoon out to a reef that almost reaches the surface, then the drop into the blue.
-    const a = Math.min(-s, Math.max(0, b + 330)), R = 330 + 190 * fbm(x, z, 1300, 261, 2), lee = smooth(0.15, -0.25, vnoise(x / 2100 + 0.3, z / 2100, 263));
+    const R = 330 + 190 * fbm(x, z, 1300, 261, 2), a = Math.min(-s, Math.max(110, R + b)), lee = smooth(0.15, -0.25, vnoise(x / 2100 + 0.3, z / 2100, 263));
     const lagoon = -0.05 * Math.min(a, 34) - 1.9 * smooth(34, 170, a) - 1.1 * vnoise(x / 190, z / 190, 265) * smooth(60, 200, a), head = 2.3 * smooth(0.35, 0.62, vnoise(x / 46, z / 46, 267)) * smooth(90, 200, a);
     const reef = 2.6 * smooth(R - 75, R - 20, a) * smooth(R + 42, R + 8, a) * smooth(-0.55, -0.1, vnoise(x / 330, z / 330, 269)) * lee, drop = smooth(R + 10, R + 330, a);
     const w = lagoon + head + reef - (3 + 41 * drop) * smooth(R - 30, R + 90, a); return clamp(w, -45, -0.25 - 0.012 * Math.min(a, 40));
@@ -148,21 +148,22 @@ function mediterranean(): Grid {
   });
   g.each((x, z, i) => R0[i] + 75 * fbm(x, z, 260, 317, 2));
   const top = broad((x, z) => { if (z < -1500) return 430; let t = 0; for (const [l, H] of isles) { toLine(l, x, z, out); if (out.d < 260) t = Math.max(t, H); } return t; });
+  // Cliffs come and go along the coast.
+  const K = broad((x, z) => smooth(-0.32, 0.12, fbm(x, z, 1000, 321, 2)));
   const d = shoreDistance(g);
   g.each((x, z, i) => {
     const s = d[i], dx = x - CX, dz = z - CZ, r = Math.sqrt(dx * dx + dz * dz);
     if (s <= 0) return Math.max(-60, s * 0.32);
     if (r < 1700) { const t = clamp((r - 700) / 640, 0, 1); if (r < 420) return 34 * smooth(0, 130, s) * (0.7 + 0.5 * ridged(x, z, 200, 331, 2)); return Math.max(1, (lerp(235, 14, t * (0.7 + 0.3 * t)) + 60 * fbm(x, z, 700, 333, 2)) * (t < 0.5 ? smooth(-20, 70, s) : smooth(0, 160, s))); }
-    // Cliffs come and go along the coast.
-    const cliff = smooth(-0.3, 0.2, fbm(x, z, 1000, 321, 2)), T = top[i];
-    const rise = 1 - 1 / (1 + s / (T > 400 ? 900 : 420)), H = T * (0.75 + 0.55 * fbm(x, z, 1500, 341, 2)) + 420 * (ridged(x, z, 1300, 343, 3) - 0.55) + 90 * fbm(x, z, 420, 347, 2);
-    return Math.max(0.5 + s * 0.05, H * rise * (0.35 + 0.65 * smooth(0, 500, s)) + cliff * (45 + 0.12 * T) * smooth(0, 46, s) * (0.8 + 0.4 * vnoise(x / 300, z / 300, 345)));
+    const cliff = K[i], T = top[i];
+    const rise = 1 - 1 / (1 + s / (T > 400 ? 900 : 420)), H = T * (0.75 + 0.55 * fbm(x, z, 1500, 341, 2)) + 620 * (ridged(x, z, 1300, 343, 3) - 0.55) + 130 * fbm(x, z, 420, 347, 2);
+    return Math.max(0.5 + s * 0.05, H * rise * (0.35 + 0.65 * smooth(0, 500, s)) + cliff * (70 + 0.16 * T) * smooth(-10, 40, s) * (0.85 + 0.5 * vnoise(x / 300, z / 300, 345)));
   });
-  drain(g); erode(g, 0.009, 9, 3, 0.16, (i) => 0.8 + 2.2 * smooth(-0.3, 0.3, vnoise(g.pos(i % N) / 700, g.pos((i / N) | 0) / 700, 351)));
+  drain(g); erode(g, 0.013, 12, 4, 0.18, (i) => 0.85 + 2.6 * Math.max(d[i] < 260 ? K[i] : 0, smooth(-0.1, 0.45, vnoise(g.pos(i % N) / 700, g.pos((i / N) | 0) / 700, 351))));
   for (let i = 0; i < N * N; i++) g.h[i] -= 14;
   const f = g.up(), n = M;
   f.each((x, z, i) => { const h = f.h[i]; return h > 0 ? Math.max(0.4, h + smooth(6, 60, h) * (13 * vnoise(x / 120, z / 120, 361) + 8 * vnoise(x / 55, z / 55, 363))) : h; });
-  erode(f, 0.007, 4, 4, 0.1, () => 2.9);
+  erode(f, 0.01, 4, 4, 0.1, () => 3.1);
   const e = shoreDistance(f);
   for (let j = 0, i = 0; j < n; j++) for (let k = 0; k < n; k++, i++) if (f.h[i] <= 0) {
     const x = f.pos(k), z = f.pos(j), a = -e[i], cove = smooth(0.2, -0.3, vnoise(x / 520, z / 520, 371)); f.h[i] = -Math.min(60, a * lerp(0.42, 0.055, cove * smooth(230, 60, a)) + Math.max(0, a - 170) * 0.13 + 0.3) - 1.2 * vnoise(x / 120, z / 120, 373) * smooth(40, 120, a);

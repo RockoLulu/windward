@@ -91,6 +91,8 @@ export function erode(g: Grid, k: number, steps: number, keep: number, lift: num
     }
     for (let q = 0; q < tail; q++) { const i = order[q], r = rec[i]; if (r < 0) continue; const b = h[r] > 0 ? h[r] : 0, f = F[i], v = (h[i] + lift * (was[i] - h[i]) + f * b) / (1 + f), top = b + cap[i] * (diag[i] ? 1.4142 : 1); h[i] = v < top ? v : top; }
   }
+  // Hollows had no way out and kept their height while all around them sank.
+  for (let q = 0; q < L; q++) { const i = land[q]; if (rec[i] < 0) h[i] = 0.25 * (h[i - 1] + h[i + 1] + h[i - n] + h[i + n]); }
   for (let i = 0; i < N; i++) area[i] = h[i] > 0 ? Math.sqrt(area[i]) : 0; g.flow = area;
 }
 
