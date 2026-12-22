@@ -64,6 +64,8 @@ export class BoatSim {
   rudder = 0; board = 0; hike = 0; crewX = 0; reef = 0; flat = 0; kiteUp = 0;
   readonly sails: SailState[] = [];
   crewWet = false;
+  /** Progress swimming round and climbing onto the board, 0..1. */
+  climb = 0;
   events: SimEvent[] = [];
 
   // Telemetry.
@@ -187,11 +189,12 @@ export class BoatSim {
       const bv = d.boardVol * RHO_W;
       this.add(0, ky, 0, -gx * bv, -gy * bv, -gz * bv);
     }
+    this.climb = approach(this.climb, this.crewWet && c.righting ? 1 : 0, dt / (this.crewWet ? 6 : 0.5));
     if (!this.crewWet) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * mc, gy * mc, gz * mc);
     else if (c.righting) {
       // Standing on the board: leverage is however much of it sticks out of the hull.
       // With the board up there is nothing to climb onto and most of the sailor stays in the water.
-      const proud = b.span - lift, out = Math.max(0.05, proud) + d.shape.tc, mc = s.crew.n * s.crew.mass * smooth(0.12, 0.45, proud);
+      const proud = b.span - lift, out = Math.max(0.05, proud) + d.shape.tc, mc = s.crew.n * s.crew.mass * smooth(0.12, 0.45, proud) * smooth(0.6, 1, this.climb);
       const side = this.heel >= 0 ? 1 : -1, away = Math.abs(this.heel) > 135 * DEG ? 0.95 : 0.25;
       this.add(b.x, -out - cg, side * away, gx * mc, gy * mc, gz * mc);
     }
@@ -505,7 +508,7 @@ export class BoatSim {
   }
 
   private autoTrim() {
-    if (!this.c.autoTrim) return;
+    // Always worked out, so the HUD can show the target even when trimming by hand.
     const heel = Math.abs(this.heel) / DEG;
     const over = clamp((heel - this.spec.heelTarget - 3) / (this.spec.board.type === 'daggerboard' ? 9 : 12), 0, 1);
     // Bearing away needs the main eased, or it keeps pushing the bow up into the wind.
@@ -520,6 +523,7 @@ export class BoatSim {
       if (kite && this.rudderStall > 0.4 && heel > this.spec.heelTarget) { S.auto = 1; continue; }
       S.auto = clamp(((awa - a - twist) / DEG - p.min) / (p.max - p.min), 0, 1);
     }
+    if (!this.c.autoTrim) return;
     this.c.sheet = this.sails[0].auto ?? 0.4;
     this.c.flat = clamp(this.c.flat + (heel > this.spec.heelTarget + 2 ? 0.05 : -0.03), 0, 1);
   }
@@ -577,6 +581,32 @@ export class BoatSim {
     this.aws = Math.hypot(ax, az);
     this.awa = this.aws > 0.05 ? wrap(vecBearing(-ax, -az) - this.heading) : 0;
     this.vmg = this.sog * Math.cos(wrap(this.course - W.from));
+  }
+
+  /** Compact state for the network. */
+  pack(): number[] {
+    const r = (v: number, k = 1000) => Math.round(v * k) / k;
+    const o = [r(this.x, 100), r(this.y, 100), r(this.z, 100), r(this.qx, 1e4), r(this.qy, 1e4), r(this.qz, 1e4), r(this.qw, 1e4), r(this.vx, 100), r(this.vy, 100), r(this.vz, 100), r(this.wx, 100), r(this.wy, 100), r(this.wz, 100),
+      r(this.rudder, 100), r(this.board, 100), r(this.hike, 100), r(this.kiteUp, 100), r(this.reef, 100), r(this.flat, 100), this.crewWet ? 1 : 0, r(this.climb, 100), this.capsized ? 1 : 0];
+    for (const S of this.sails) o.push(r(S.beta, 100), r(S.pos, 100), r(S.luff, 100), r(S.alpha, 100));
+    return o;
+  }
+  get packLength() { return 22 + this.sails.length * 4; }
+  /** Follow a remote boat: dead-reckon its last report and ease towards it. */
+  mirror(p: number[], age: number, dt: number, env: Env) {
+    const a = clamp(age, 0, 1.2), k = 1 - Math.exp(-dt * 9), tx = p[0] + p[7] * a, ty = p[1] + p[8] * a * 0.3, tz = p[2] + p[9] * a;
+    const j = Math.hypot(tx - this.x, tz - this.z) > 25 ? 1 : k;
+    this.vx = p[7]; this.vy = p[8]; this.vz = p[9]; this.wx = p[10]; this.wy = p[11]; this.wz = p[12];
+    this.x += this.vx * dt * (1 - j) + (tx - this.x) * j; this.y += (ty - this.y) * j; this.z += this.vz * dt * (1 - j) + (tz - this.z) * j;
+    const s = this.qx * p[3] + this.qy * p[4] + this.qz * p[5] + this.qw * p[6] < 0 ? -1 : 1;
+    this.qx += (p[3] * s - this.qx) * j; this.qy += (p[4] * s - this.qy) * j; this.qz += (p[5] * s - this.qz) * j; this.qw += (p[6] * s - this.qw) * j;
+    const il = 1 / (Math.hypot(this.qx, this.qy, this.qz, this.qw) || 1); this.qx *= il; this.qy *= il; this.qz *= il; this.qw *= il;
+    this.rudder += (p[13] - this.rudder) * k; this.board += (p[14] - this.board) * k; this.hike += (p[15] - this.hike) * k; this.kiteUp += (p[16] - this.kiteUp) * k;
+    this.reef = p[17]; this.flat = p[18]; this.crewWet = p[19] > 0; this.climb = p[20]; this.capsized = p[21] > 0;
+    this.sails.forEach((S, i) => { const o = 22 + i * 4; S.beta += (p[o] - S.beta) * k; S.pos = p[o + 1]; S.luff += (p[o + 2] - S.luff) * k; S.alpha = p[o + 3]; });
+    env.wind(this.x, this.z, this.wind, this.id);
+    this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut);
+    this.updateRot(); this.telemetry();
   }
 
   private capsizeLogic() {

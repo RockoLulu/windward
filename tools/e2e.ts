@@ -1,0 +1,77 @@
+/** Browser test: menus, a solo race, exploring, capsize recovery and a two-player room over a local PeerJS broker. */
+import { chromium, type Page } from 'playwright-core';
+import { PeerServer } from 'peer';
+import { createServer } from 'vite';
+
+const PEER = 9123;
+Object.assign(process.env, { VITE_PEER_HOST: 'localhost', VITE_PEER_PORT: String(PEER), VITE_PEER_PATH: '/', VITE_PEER_SECURE: 'false' });
+PeerServer({ port: PEER, path: '/' });
+const vite = await createServer({ server: { port: 5191, strictPort: true, host: 'localhost' }, logLevel: 'error' }); await vite.listen();
+const url = 'http://localhost:5191/';
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+const errors: string[] = []; let failed = 0;
+const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  (${info})` : ''}`); if (!pass) failed++; };
+const open = async (path = '', phone = false) => {
+  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1100, height: 720 } }), p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await p.goto(url + path); await p.waitForFunction('window.app'); return p;
+};
+const ev = <T>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
+const click = (p: Page, name: string | RegExp) => p.getByRole('button', { name }).first().click();
+/** Advance the simulation without waiting for real time. */
+const skip = (p: Page, s: number) => ev(p, `for (let i = 0; i < ${s * 120}; i++) app.session.fixed()`);
+
+try {
+  const a = await open('', true);
+  await click(a, /^Match race/); await click(a, 'Triangle'); await click(a, 'Go to the start');
+  ok('solo race starts', await ev(a, 'app.session.race.racers.length === 2 && !app.hud.root.hidden'));
+  // Steer with the touch pad.
+  const pad = (await a.locator('.tiller').boundingBox())!, h0 = await ev<number>(a, 'app.session.player.heading');
+  await a.mouse.move(pad.x + pad.width / 2, pad.y + 40); await a.mouse.down(); await a.mouse.move(pad.x + pad.width * 0.85, pad.y + 40, { steps: 4 }); await a.waitForTimeout(1200);
+  const steer = await ev<number>(a, 'app.session.steer'); await a.mouse.up(); await a.waitForTimeout(200);
+  const turn = await ev<number>(a, `((app.session.player.heading - ${h0} + 9.4248) % 6.2832) - 3.1416`);
+  ok('tiller pad turns to starboard', steer > 0.5 && turn > 0.05, `steer ${steer.toFixed(2)}, turned ${(turn * 57.3).toFixed(0)}°`);
+  ok('tiller centres on release', Math.abs(await ev<number>(a, 'app.session.steer')) < 0.01);
+  const rail = (await a.locator('.slider[aria-label=Sheet]').locator('.rail').boundingBox())!;
+  await a.mouse.click(rail.x + 20, rail.y + rail.height - 8); ok('sheet slider pulls in', (await ev<number>(a, 'app.session.player.c.sheet')) < 0.1);
+  await a.mouse.click(rail.x + 20, rail.y + 8); ok('sheet slider eases', (await ev<number>(a, 'app.session.player.c.sheet')) > 0.9);
+  const br = (await a.locator('.slider[aria-label=Board]').locator('.rail').boundingBox())!;
+  await a.mouse.click(br.x + 20, br.y + 8); await skip(a, 3); ok('daggerboard lifts', (await ev<number>(a, 'app.session.player.board')) > 0.9);
+  // Let an AI sail the player's boat round the course.
+  const done = await ev<{ place: number; t: number | null }>(a, `(async () => { const s = app.session, { Skipper } = await import('/src/sim/ai.ts'); s.me.ai = true; const k = new Skipper(s.me, s.race, 'olympic', 5); s.player.c.board = 0; s.skippers.push(k);
+    const f = Object.getOwnPropertyDescriptor(s, 'steer'); Object.defineProperty(s, 'steer', { get: () => s.player.c.steer, set() {}, configurable: true });
+    for (let i = 0; i < 120 * 1500 && s.me.finish === null; i++) s.fixed(); return { place: s.place, t: s.me.finish }; })()`);
+  ok('race can be finished', done.t !== null, `place ${done.place}, ${done.t?.toFixed(0)} s`);
+  await a.waitForSelector('.menu.results', { timeout: 8000 }); ok('results pay out', (await ev<number>(a, 'app.profile.credits')) > 400);
+  await click(a, 'Done'); await click(a, /^Boats and upgrades/);
+  const before = await ev<number>(a, 'app.profile.credits'); await a.locator('.up button:not([disabled])').first().click();
+  ok('upgrade bought and saved', (await ev<number>(a, 'app.profile.credits')) < before && (await ev<boolean>(a, `Object.values(JSON.parse(localStorage['windward.profile.v1']).upgrades.laser).some((v) => v === 1)`)));
+  await click(a, 'Back'); await click(a, /^Explore/); await click(a, 'Cast off'); await skip(a, 5);
+  ok('explore starts with traffic', await ev(a, 'app.session.boats.length === 4 && app.session.cfg.mode === "cruise"'));
+  await ev(a, `(() => { const p = app.session.player; const t = [...app.view.world.treasures.values()][0].position; p.x = t.x; p.z = t.z; })()`); await a.waitForTimeout(900);
+  ok('barrel gives credits', await ev(a, 'app.profile.found.length >= 1'));
+  await ev(a, `(() => { const p = app.session.player, h = Math.sin(0.9), c = Math.cos(0.9); p.qx = h; p.qy = 0; p.qz = 0; p.qw = c; p.c.board = 0; p.c.sheet = 1; p.c.autoTrim = false; })()`); await skip(a, 0.5); // wind can lift a floating rig and right the boat by itself, so look at once
+  const cap = await ev<boolean>(a, 'app.session.player.capsized'); await a.waitForTimeout(250);
+  const btn = await a.getByRole('button', { name: 'Hold to right the boat' }).isVisible(); await ev(a, 'app.session.player.c.righting = true'); await skip(a, 45);
+  const up = !(await ev<boolean>(a, 'app.session.player.capsized')); ok('capsize and recovery', cap && btn && up, `capsized ${cap}, button ${btn}, upright again ${up}, ${await ev(a, 'JSON.stringify([app.session.player.heel, app.session.player.climb, app.session.player.aground, app.session.player.c.righting])')}`);
+  await a.locator('.mini').click(); ok('chart opens', await a.locator('.bigchart').isVisible()); await a.mouse.click(200, 400); await a.waitForTimeout(100); ok('waypoint set', await ev(a, '!!app.session.waypoint'));
+  await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
+
+  // Two players.
+  const host = await open(); await click(host, /^Race friends/); await host.getByLabel('Your name').fill('Ann'); await click(host, 'Create room'); await host.waitForSelector('.menu.lobby');
+  const link = await host.getByLabel('Invite link').inputValue(); ok('invite link', /\?join=[A-Z0-9]{5}$/.test(link), link);
+  const guest = await open(new URL(link).search, true); await guest.getByLabel('Your name').fill('Bo'); await click(guest, 'Join'); await guest.waitForSelector('.menu.lobby', { timeout: 20000 });
+  ok('guest joins from the link', (await guest.locator('.members li').count()) === 2 && (await host.locator('.members li').count()) === 2);
+  await guest.waitForTimeout(1500); await click(guest, 'I am ready'); await host.getByText('Ready', { exact: true }).waitFor(); await click(host, 'Start');
+  for (const p of [host, guest]) await p.waitForFunction('app.session.race && app.session.t > 1', undefined, { timeout: 15000 });
+  await host.waitForTimeout(6000);
+  const st = (p: Page) => ev<{ t: number; now: number; b: Record<string, [number, number]>; w: number; me: string }>(p, `(() => { const s = app.session, o = {}; for (const b of s.boats) o[b.id] = [b.x, b.z]; return { t: s.env.t, now: app.room.now(), b: o, w: s.env.waves.height(3, 4, 1, 0), me: s.player.id }; })()`);
+  const [x, y] = await Promise.all([st(host), st(guest)]), dt = y.t - x.t - (y.now - x.now) / 1000;
+  ok('clocks agree', Math.abs(dt) < 0.25, `${(dt * 1000).toFixed(0)} ms`);
+  for (const id of Object.keys(x.b)) { const d = Math.hypot(x.b[id][0] - y.b[id][0], x.b[id][1] - y.b[id][1]); ok(`both see ${id === x.me ? 'host' : 'guest'} boat in the same place`, d < 4, `${d.toFixed(2)} m apart`); }
+  await host.screenshot({ path: 'shots/e2e-host.png' }); await guest.screenshot({ path: 'shots/e2e-guest.png' });
+  await ev(host, 'app.quit()'); await guest.waitForSelector('.menu.lobby', { timeout: 5000 }); ok('host brings everyone back to the lobby', true);
+  await ev(guest, 'app.room.patience = 4000'); await host.context().close(); await guest.waitForSelector('.menu.friends', { timeout: 30000 }); ok('guest is told when the host leaves', (await guest.locator('.err').innerText()).length > 5);
+} catch (e) { ok('run', false, (e as Error).message); }
+ok('no page errors', errors.length === 0, [...new Set(errors)].slice(0, 5).join(' | '));
+await browser.close(); await vite.close(); process.exit(failed ? 1 : 0);

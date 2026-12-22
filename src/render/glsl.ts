@@ -34,17 +34,17 @@ vec3 skyBase(vec3 d) {
   return c;
 }
 float cloudField(vec2 uv) {
-  float n = texture2D(uNoise, uv * 0.11).r * 0.55 + texture2D(uNoise, uv * 0.31 + 0.3).r * 0.27
-          + texture2D(uNoise, uv * 0.83 + 0.7).r * 0.12 + texture2D(uNoise, uv * 2.3).r * 0.06;
+  float n = texture2D(uNoise, uv * 0.30).r * 0.55 + texture2D(uNoise, uv * 0.83 + 0.3).r * 0.27
+          + texture2D(uNoise, uv * 2.1 + 0.7).r * 0.12 + texture2D(uNoise, uv * 5.3).r * 0.06;
   return n;
 }
 vec4 clouds(vec3 d) {
   if (d.y < 0.004) return vec4(0.0);
   vec2 uv = d.xz / (d.y + 0.11) * 0.62 + uCloudOff;
   float n = cloudField(uv);
-  float lo = mix(0.70, 0.30, uCover);
+  float lo = mix(0.72, 0.26, uCover);
   float a = smoothstep(lo, lo + mix(0.13, 0.22, uCover), n);
-  float toSun = cloudField(uv + uSunDir.xz * 0.16);
+  float toSun = cloudField(uv + uSunDir.xz * 0.07);
   float shade = clamp(0.62 + (n - toSun) * 3.2 - (n - lo) * mix(0.6, 1.5, uCover), 0.0, 1.0);
   vec3 c = mix(uCloudDark, uCloudLit, shade);
   float mu = max(dot(d, uSunDir), 0.0);

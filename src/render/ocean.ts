@@ -110,7 +110,7 @@ export class Ocean {
             wk = texture2D(uWake, wuv).rg;
             float e = 1.0 / 512.0;
             vec2 gr = vec2(texture2D(uWake, wuv + vec2(e, 0.0)).r - texture2D(uWake, wuv - vec2(e, 0.0)).r, texture2D(uWake, wuv + vec2(0.0, e)).r - texture2D(uWake, wuv - vec2(0.0, e)).r);
-            slope -= gr * 1.3;
+            slope -= gr * 0.6;
           }
           slope += r * (0.05 + 0.24 * rough);
           if (uRain > 0.01) { vec2 q = vW.xz * 2.3; float tt = floor(uTime * 14.0); slope += (rip(q + tt * vec2(0.37, 0.71)) * uRain * 0.28) * n1; }
@@ -121,9 +121,9 @@ export class Ocean {
           vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y) + spread * 0.55; Rf = normalize(Rf);
           float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0) * mix(1.0, 0.62, rough);
           vec3 sky = skyBase(Rf);
-          vec4 cl = clouds(Rf); sky = mix(sky, cl.rgb, cl.a * 0.85);
+          vec4 cl = clouds(Rf); sky = mix(sky, cl.rgb, cl.a * mix(0.45, 0.8, uCover));
           // Water body.
-          float light = 0.035 + 0.965 * uDay; light *= mix(1.0, 0.55, uCover);
+          float light = 0.10 + 0.90 * uDay; light *= mix(1.0, 0.55, uCover);
           vec2 dm = texture2D(uDepth, vMap).rg; vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
           float depth = mix(32.0, max(-dm.r + vY * 0.5, 0.0), inb.x * inb.y);
           vec3 deep = mix(vec3(0.004, 0.030, 0.052), vec3(0.010, 0.038, 0.046), uCover);
@@ -142,7 +142,8 @@ export class Ocean {
           float t2 = (1.0 - nh * nh) / max(nh * nh, 1e-4);
           float D = exp(-t2 / m2) / (3.1416 * m2 * nh * nh * nh * nh + 1e-5);
           float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
-          c += uSunCol * min(D * Fh * 0.25 / max(ndv, 0.12), 9.0) * smoothstep(-0.02, 0.08, uSunDir.y) * (1.0 - 0.96 * smoothstep(0.45, 0.95, uCover));
+          float spark = smoothstep(0.30, 0.85, texture2D(uRipple, vW.xz * 0.55 + fl * 0.09).b) * n1 + 0.45 * (1.0 - n1);
+          c += uSunCol * min(D * Fh * 0.25 / max(ndv, 0.12), 9.0) * spark * smoothstep(-0.02, 0.08, uSunDir.y) * (1.0 - 0.96 * smoothstep(0.45, 0.95, uCover));
           // Foam: breaking crests, wakes, surf.
           float ft = texture2D(uRipple, vW.xz * 0.17 + fl * 0.02).a, ft2 = texture2D(uRipple, vW.zx * 0.047 - fl.yx * 0.01).a;
           float caps = smoothstep(5.5, 15.0, local);

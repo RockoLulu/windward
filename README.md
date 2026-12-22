@@ -1,0 +1,74 @@
+# Windward
+
+A sailing game for the browser, built with three.js. Sail a Laser, 49er, J/70, Comfortina 39 or Swan 60 in match races, fleet races, races against friends, or around an archipelago.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Share → Add to Home Screen* gives a full-screen app when the game is served over HTTPS.
+
+## Playing
+
+| | Touch | Keyboard |
+|---|---|---|
+| Steer | round pad, bottom left | A / D or ← → |
+| Sheet in / ease | right slider, down / up | S / W or ↓ ↑ |
+| Board or keel | left slider | F down, R up |
+| Crew weight | turn off Auto hike | Q in, E out |
+| Gennaker, flatten, reef | buttons | G, X, V |
+| Auto trim, hold course | buttons | T, H |
+| Engine or paddle (exploring) | button | N |
+| Right a capsized dinghy | hold the button | hold Space |
+| Camera, chart, menu | buttons | C, M, Esc |
+| Look around, zoom | drag, pinch | drag, wheel |
+
+The markers on the sheet slider show the best trim. Hints, automatic trim and automatic hiking can be switched in Settings.
+
+Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
+
+## Inviting friends
+
+*Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted, so on `npm run dev` it only reaches people on the same network. To play over the internet, run `npm run build` and put `dist/` on any static host (GitHub Pages, Netlify, Cloudflare Pages). No game server is needed.
+
+Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Some mobile and company networks block direct connections. To use your own broker, set at build time:
+
+```bash
+VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
+```
+
+Each device simulates its own boat and reports its position, so this is for friends, not for ranked play.
+
+## How the physics works
+
+`src/sim` has no rendering code and runs the same in Node.
+
+- **Hull**: six-degree-of-freedom rigid body at 120 Hz. The hull is cut into volume cells that are tested against the wave surface, which gives buoyancy, righting moment, pitching and bow burying. Friction and wave-making resistance depend on speed and waterline length; light boats can plane.
+- **Sails**: each sail is a set of strips with lift and drag from its own angle of attack in the local apparent wind, including wind gradient, twist, luffing, stall, blanketing and boom inertia.
+- **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons.
+- **Crew**: movable weight, trapezes on the 49er, and a real capsize and recovery sequence.
+- **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
+
+Wind and waves are a pure function of a seed and a clock, so networked players share the same sea without sending it.
+
+Dimensions follow published figures where available and are estimated elsewhere. `npm run polar` prints the resulting speeds.
+
+## Development
+
+```
+src/sim      physics, weather, racing rules, AI
+src/render   sky, ocean, boats, crew, islands, effects
+src/game     session loop, profile, sound
+src/net      peer-to-peer rooms
+src/ui       instruments, touch controls, menus, chart
+tools        polars, AI race runs, screenshots, browser test
+```
+
+```bash
+npm test           # physics tests
+npm run test:e2e   # drives Chrome: solo race, capsize, two-player room
+npm run build
+```
+
+Windward is not affiliated with or endorsed by the makers of the boats it depicts.

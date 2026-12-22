@@ -123,9 +123,10 @@ export class Env {
 
   /** Sun direction (towards the sun) and altitude-derived daylight 0..1. */
   sun() {
-    const h = ((this.hour - 6) / 12) * Math.PI;
-    const alt = Math.sin(h) * 52 * DEG + 3 * DEG;
-    const az = ((this.hour - 12) / 12) * Math.PI * 0.95 + Math.PI;
+    // Nordic summer: sunrise about 05, noon at 13, sunset about 21.
+    const d = ((this.hour - 13 + 36) % 24) - 12;
+    const alt = Math.cos((d / 16) * Math.PI) * 50 * DEG + 2 * DEG;
+    const az = (d / 12) * Math.PI + Math.PI;
     const [bx, bz] = bearingVec(az);
     const c = Math.cos(alt);
     return { x: bx * c, y: Math.sin(alt), z: bz * c, day: clamp(smooth(-0.1, 0.22, Math.sin(alt)), 0, 1) };

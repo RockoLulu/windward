@@ -1,0 +1,208 @@
+import type { Session } from '../game/session.ts';
+import type { Profile } from '../game/profile.ts';
+import { CAMS } from '../render/view.ts';
+import { fmtTime, kn } from '../sim/race.ts';
+import { DEG, TAU, clamp, vecBearing } from '../sim/math.ts';
+import { INK, MAGENTA, drawChart, fit } from './chart.ts';
+import { h, icon, put } from './dom.ts';
+
+const deg3 = (r: number) => String(Math.round(((r / DEG) % 360 + 360) % 360) % 360).padStart(3, '0') + '°';
+
+export interface HudActions { menu(): void; chart(): void }
+
+/** Instruments, touch controls and keyboard for the boat being sailed. */
+export class Hud {
+  readonly root = h('div.hud');
+  private s: Session | null = null;
+  private readonly profile: Profile; private readonly act: HudActions;
+  private readonly dial = h('canvas.dial', { 'aria-label': 'Wind dial' });
+  private readonly mini = h('canvas.mini', { 'aria-label': 'Chart' });
+  private readonly speed = h('b'); private readonly cells: Record<string, HTMLElement> = {};
+  private readonly race = h('div.racebox'); private readonly clock = h('b.clock'); private readonly leg = h('span.leg'); private readonly order = h('ol.order');
+  private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
+  private readonly pad = h('div.tiller', { 'aria-label': 'Tiller: drag left or right to steer' }); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
+  private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider;
+  private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
+  private readonly righting = h('button.right', { type: 'button' }, 'Hold to right the boat');
+  private readonly keys = new Set<string>();
+  /** Manual crew weight, 0 to leeward of centre .. 1 fully hiked to windward. */
+  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; private slow = 0; private drawn = 0;
+
+  constructor(profile: Profile, act: HudActions) {
+    this.profile = profile; this.act = act;
+    const cell = (k: string, label: string) => h('div.cell', null, h('span', null, label), (this.cells[k] = h('b')));
+    this.sheet = new Slider('Sheet', 'ease', 'pull in', (v) => { const c = this.s?.player.c; if (c) { c.autoTrim = false; c.sheet = 1 - v; } });
+    this.board = new Slider('Board', 'up', 'down', (v) => { if (this.s) this.s.player.c.board = v; });
+    this.hike = new Slider('Weight', 'hike out', 'inboard', (v) => { this.weight = v; });
+    const b = (k: string, label: string, ic: string, fn: () => void) => (this.btn[k] = h('button.tool', { type: 'button', title: label, 'aria-label': label, onclick: () => { fn(); this.refresh(); } }, icon(ic), h('span', null, label)));
+    const c = () => this.s!.player.c;
+    this.buttons.append(
+      b('auto', 'Auto trim', 'auto', () => { c().autoTrim = !c().autoTrim; if (!c().autoTrim) c().sheet = this.s!.player.sails[0].pos; }),
+      b('hold', 'Hold', 'hold', () => this.toggleHold()),
+      b('kite', 'Gennaker', 'kite', () => { c().kite = !c().kite; }),
+      b('flat', 'Flatten', 'flat', () => { c().flat = c().flat > 0.5 ? 0 : 1; }),
+      b('reef', 'Reef', 'reef', () => { c().reef = (Math.round(c().reef) + 1) % (this.s!.player.spec.reefs + 1); }),
+      b('hike', 'Auto hike', 'hike', () => { this.setHike(!c().autoHike); }),
+      b('motor', 'Engine', 'motor', () => this.cycleMotor()),
+      b('fast', 'Speed up', 'fast', () => { this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }));
+    this.pad.append(h('i.track'), this.ghost, this.knob, h('span', null, 'steer'));
+    this.race.append(this.clock, this.leg, this.order);
+    this.root.append(
+      h('div.top', null,
+        h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, this.speed, h('span', null, 'kn')), h('div.cells', null, cell('hdg', 'Heading'), cell('wind', 'Wind'), cell('heel', 'Heel'), cell('vmg', 'VMG')))),
+        this.race,
+        h('div.corner', null, this.mini, h('div.sys', null,
+          h('button.tool', { type: 'button', 'aria-label': 'Change camera', title: 'Camera (C)', onclick: () => this.camera() }, icon('camera')),
+          h('button.tool', { type: 'button', 'aria-label': 'Menu', title: 'Menu (Esc)', onclick: () => this.act.menu() }, icon('menu'))))),
+      this.toasts, this.coach, this.righting,
+      h('div.left', null, this.buttons, this.pad),
+      h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root));
+    this.mini.addEventListener('click', () => this.act.chart());
+    this.bindPad(); this.bindKeys();
+    const hold = (v: boolean) => (e: Event) => { e.preventDefault(); if (this.s) this.s.player.c.righting = v; };
+    this.righting.addEventListener('pointerdown', hold(true)); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) this.righting.addEventListener(e, hold(false));
+    this.root.hidden = true;
+  }
+
+  attach(s: Session | null) {
+    this.s = s; this.root.hidden = !s; this.keys.clear(); this.padSteer = 0; this.toasts.replaceChildren();
+    if (!s) return;
+    const p = s.player, sp = p.spec;
+    this.board.root.hidden = sp.board.type === 'fixed'; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
+    this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race;
+    (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
+    this.refresh();
+  }
+  toast(text: string, kind = 'info') {
+    const e = h(`div.toast.${kind}`, null, text); this.toasts.append(e);
+    while (this.toasts.children.length > 3) this.toasts.firstChild!.remove();
+    setTimeout(() => e.classList.add('gone'), 3600); setTimeout(() => e.remove(), 4100);
+  }
+
+  // ------------------------------------------------------------ input
+  private toggleHold() { const s = this.s!; s.hold = s.hold === null ? s.player.heading : null; if (s.hold === null) this.padSteer = 0; }
+  private cycleMotor() { const c = this.s!.player.c; c.motor = c.motor === 0 ? 1 : c.motor > 0 ? -0.6 : 0; }
+  private camera() { const v = this.s!.view; v.mode = CAMS[(CAMS.indexOf(v.mode) + 1) % CAMS.length]; v.yaw = v.tilt = 0; v.zoom = 1; v.cut(); }
+  private setHike(auto: boolean) { const p = this.s!.player; p.c.autoHike = auto; if (!auto) this.weight = clamp((p.hike * (Math.sign(p.twa) || 1) + 0.4) / 1.4, 0, 1); }
+  private refresh() {
+    const s = this.s; if (!s) return; const c = s.player.c, on = (k: string, v: boolean, label?: string) => { this.btn[k].setAttribute('aria-pressed', String(v)); if (label) put(this.btn[k].lastChild as HTMLElement, label); };
+    on('auto', c.autoTrim); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? `Reef ${c.reef}` : 'Reef'); on('hike', c.autoHike);
+    const m = s.player.spec.hull.loa < 6 ? 'Paddle' : 'Engine'; on('motor', c.motor !== 0, c.motor > 0 ? 'Ahead' : c.motor < 0 ? 'Astern' : m); on('fast', s.speed > 1, s.speed > 1 ? `${s.speed}× speed` : 'Speed up');
+    this.hike.root.hidden = c.autoHike; this.root.classList.toggle('three', !c.autoHike && !this.board.root.hidden);
+  }
+  private bindPad() {
+    const p = this.pad;
+    p.addEventListener('pointerdown', (e) => { e.preventDefault(); this.padId = e.pointerId; p.setPointerCapture(e.pointerId); this.padX = e.clientX - this.padSteer * this.reach(); if (this.s) this.s.hold = null; p.classList.add('on'); this.refresh(); });
+    p.addEventListener('pointermove', (e) => { if (e.pointerId !== this.padId) return; const v = clamp((e.clientX - this.padX) / this.reach(), -1, 1); this.padSteer = v; });
+    const up = (e: PointerEvent) => { if (e.pointerId !== this.padId) return; this.padId = -1; if (!this.profile.settings.holdHelm) this.padSteer = 0; p.classList.remove('on'); };
+    p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
+  }
+  private reach() { return this.pad.clientWidth * 0.4; }
+  private bindKeys() {
+    addEventListener('keydown', (e) => {
+      const s = this.s; if (!s || s.paused || (e.target as HTMLElement).closest?.('input,select')) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, c = s.player.c;
+      if (k.startsWith('Arrow') || k === ' ') e.preventDefault();
+      if (['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(k)) s.hold = null;
+      this.keys.add(k); if (e.repeat) return;
+      if (k === 'g' && s.player.spec.kite) c.kite = !c.kite;
+      else if (k === 't') { c.autoTrim = !c.autoTrim; if (!c.autoTrim) c.sheet = s.player.sails[0].pos; }
+      else if (k === 'x') c.flat = c.flat > 0.5 ? 0 : 1;
+      else if (k === 'v') c.reef = (Math.round(c.reef) + 1) % (s.player.spec.reefs + 1);
+      else if (k === 'c') this.camera(); else if (k === 'h') this.toggleHold(); else if (k === 'm') this.act.chart();
+      else if (k === 'n' && !s.race) this.cycleMotor(); else if (k === ' ') c.righting = true;
+      this.refresh();
+    });
+    addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys.delete(k); if (k === ' ' && this.s) this.s.player.c.righting = false; });
+    addEventListener('blur', () => { this.keys.clear(); });
+  }
+
+  // ------------------------------------------------------------ per frame
+  update(dt: number) {
+    const s = this.s; if (!s) return;
+    const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
+    const key = (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
+    if (this.padId < 0) { // Keys ramp like a hand on the tiller.
+      if (key) this.padSteer = clamp(this.padSteer + key * dt * (Math.sign(key) !== Math.sign(this.padSteer) ? 5 : 2.2), -1, 1);
+      else if (!this.profile.settings.holdHelm) this.padSteer *= Math.exp(-dt * 9);
+    }
+    if (s.hold === null) s.steer = this.padSteer;
+    const sh = (has('w', 'ArrowUp') ? 1 : 0) - (has('s', 'ArrowDown') ? 1 : 0);
+    if (sh) { if (c.autoTrim) { c.autoTrim = false; c.sheet = p.sails[0].pos; this.refresh(); } c.sheet = clamp(c.sheet + sh * dt * 0.75, 0, 1); }
+    const bo = (has('r') ? 1 : 0) - (has('f') ? 1 : 0); if (bo && p.spec.board.type !== 'fixed') c.board = clamp(c.board + bo * dt * 0.8, 0, 1);
+    const hi = (has('e') ? 1 : 0) - (has('q') ? 1 : 0); if (hi) { if (c.autoHike) { this.setHike(false); this.refresh(); } this.weight = clamp(this.weight + hi * dt * 1.1, 0, 1); }
+    const wind = Math.sign(p.twa) || 1; if (!c.autoHike) c.hike = (this.weight * 1.4 - 0.4) * wind;
+
+    this.knob.style.transform = `translateX(${(s.steer * this.reach()).toFixed(1)}px)`;
+    this.ghost.style.transform = `translateX(${((p.rudder / (p.spec.rudder.max * DEG)) * this.reach()).toFixed(1)}px)`;
+    const main = p.sails[0], hint = this.profile.settings.trimHints && main.auto !== undefined && !c.autoTrim;
+    this.sheet.set(1 - (c.autoTrim ? main.pos : c.sheet), 1 - main.pos, hint ? 1 - (main.auto ?? 0) : null);
+    this.board.set(c.board, p.board, null); this.hike.set(this.weight, clamp((p.hike * wind + 0.4) / 1.4, 0, 1), null);
+    this.drawn += dt; if (this.drawn > 1 / 30) { this.drawn = 0; this.drawDial(); }
+    this.slow -= dt; if (this.slow > 0) return; this.slow = 0.12;
+
+    put(this.speed, kn(Math.abs(p.stw))); put(this.cells.hdg, deg3(p.heading)); put(this.cells.wind, `${kn(p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
+    put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, kn(p.vmg)); this.cells.heel.classList.toggle('hot', Math.abs(p.heel) / DEG > p.spec.heelTarget + 12);
+    put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
+    this.righting.hidden = !p.capsized;
+    const r = s.race;
+    if (r && s.me) {
+      const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
+      const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
+      put(this.leg, s.me.finish !== null ? 'Finished' : s.me.penalty > 0 ? `Penalty: spin ${Math.ceil(s.me.penalty / DEG)}°` : t < 0 ? `Start line ${Math.round(d)} m` : !s.me.started ? 'Cross the line' : `${tg.name} ${Math.round(d)} m`); this.leg.classList.toggle('hot', s.me.penalty > 0);
+      const rk = r.ranking().slice(0, 6), key2 = rk.map((q) => q.id + (q.finish ?? '')).join();
+      if (this.order.dataset.k !== key2) { this.order.dataset.k = key2; this.order.replaceChildren(...rk.map((q) => h('li', { className: q === s.me ? 'me' : '' }, h('i', { style: `background:${s.view.models.get(q.id)?.livery.accent}` }), q.name))); }
+    }
+    const el = this.mini, w = el.clientWidth, g = fit(el, w, w);
+    drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / 2600 }, false, this.profile.found);
+  }
+  private raceFrame(w: number) { const c = this.s!.race!.course, a = [c.pin, c.boat, ...c.marks, this.s!.player], x0 = Math.min(...a.map((q) => q.x)), x1 = Math.max(...a.map((q) => q.x)), z0 = Math.min(...a.map((q) => q.z)), z1 = Math.max(...a.map((q) => q.z)); return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: w / (Math.max(x1 - x0, z1 - z0) * 1.28 + 40) }; }
+
+  /** Boat-up wind dial: true and apparent wind, sail angles, close-hauled and running sectors, bearing to mark. */
+  private drawDial() {
+    const s = this.s!, p = s.player, w = this.dial.clientWidth; if (!w) return;
+    const g = fit(this.dial, w, w), c = w / 2, R = c - 3;
+    g.clearRect(0, 0, w, w); g.translate(c, c);
+    g.fillStyle = 'rgba(247,250,249,.94)'; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
+    // No-go zone around the true wind.
+    const tw = p.twa, up = p.spec.upTwa * DEG; // twa > 0: wind over starboard, drawn clockwise from the bow
+    g.fillStyle = 'rgba(181,18,126,.16)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, tw - up - Math.PI / 2, tw + up - Math.PI / 2); g.fill();
+    g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); for (let i = 0; i < 36; i++) { const a = i * 10 * DEG, k = i % 9 === 0 ? 0.82 : i % 3 === 0 ? 0.88 : 0.93; g.moveTo(Math.sin(a) * R, -Math.cos(a) * R); g.lineTo(Math.sin(a) * R * k, -Math.cos(a) * R * k); } g.stroke();
+    // Hull and sails.
+    g.fillStyle = '#d7dde0'; g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, -R * 0.52); g.bezierCurveTo(R * 0.2, -R * 0.2, R * 0.2, R * 0.2, R * 0.13, R * 0.46); g.lineTo(-R * 0.13, R * 0.46); g.bezierCurveTo(-R * 0.2, R * 0.2, -R * 0.2, -R * 0.2, 0, -R * 0.52); g.fill(); g.stroke();
+    g.lineCap = 'round';
+    for (const S of p.sails) {
+      if (S.kind === 'kite' && p.kiteUp < 0.3) continue;
+      const y = S.kind === 'main' ? -R * 0.14 : S.kind === 'jib' ? -R * 0.46 : -R * 0.6, L = R * (S.kind === 'main' ? 0.56 : S.kind === 'jib' ? 0.36 : 0.52);
+      const ex = Math.sin(S.beta) * L, ey = y + Math.cos(S.beta) * L, bulge = Math.sign(S.beta || 1) * L * 0.2 * (1 - S.luff);
+      g.strokeStyle = S.luff > 0.5 ? '#c8202c' : INK; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(ex / 2 + Math.cos(S.beta) * bulge, (y + ey) / 2 - Math.sin(S.beta) * bulge, ex, ey); g.stroke();
+    }
+    const arrow = (a: number, col: string, len: number, wide: number) => { g.save(); g.rotate(a); g.fillStyle = col; g.beginPath(); g.moveTo(0, -R + len); g.lineTo(-wide, -R); g.lineTo(0, -R + len * 0.25); g.lineTo(wide, -R); g.fill(); g.restore(); };
+    arrow(p.awa, '#1f5fbf', R * 0.3, R * 0.1); arrow(tw, MAGENTA, R * 0.4, R * 0.13);
+    const t = s.race && s.me && s.me.finish === null ? s.race.target(s.me) : s.waypoint;
+    if (t) { const a = vecBearing(t.x - p.x, t.z - p.z) - p.heading; g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(Math.sin(a) * R * 0.9, -Math.cos(a) * R * 0.9, 4, 0, TAU); g.fill(); g.stroke(); }
+    g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
+  }
+}
+
+/** Vertical slider with the commanded value (handle), the actual value (fill) and an optional target band. */
+class Slider {
+  readonly root: HTMLElement; private readonly rail = h('div.rail'); private readonly fill = h('i.fill'); private readonly target = h('i.target'); private readonly handle = h('i.handle');
+  constructor(name: string, top: string, bottom: string, set: (v: number) => void) {
+    this.rail.append(this.fill, this.target, this.handle);
+    this.root = h('div.slider', { 'aria-label': name }, h('span.name', null, name), h('small', null, top), this.rail, h('small', null, bottom));
+    // 1 is the top of the rail; the sheet passes 1 - v because easing goes up.
+    const inv = name === 'Sheet';
+    let id = -1; const at = (e: PointerEvent) => { const r = this.rail.getBoundingClientRect(), v = clamp(1 - (e.clientY - r.top - 14) / (r.height - 28), 0, 1); set(inv ? 1 - v : v); };
+    this.root.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; this.root.setPointerCapture(id); at(e); });
+    this.root.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
+    const up = (e: PointerEvent) => { if (e.pointerId === id) id = -1; }; this.root.addEventListener('pointerup', up); this.root.addEventListener('pointercancel', up);
+    this.inv = inv;
+  }
+  private readonly inv: boolean;
+  set(v: number, actual: number, target: number | null) {
+    const y = (q: number) => (this.inv ? q : 1 - q) * 100;
+    this.handle.style.setProperty('--y', y(v).toFixed(1)); this.fill.style.setProperty('--y', y(actual).toFixed(1));
+    this.target.hidden = target === null; if (target !== null) { this.target.style.setProperty('--y', y(target).toFixed(1)); this.target.classList.toggle('ok', Math.abs(target - actual) < 0.07); }
+  }
+}

@@ -82,6 +82,7 @@ describe('capsize and recovery', () => {
     const env = steady(18), b = boat('laser', 90);
     Object.assign(b.c, { autoHike: false, autoTrim: false, sheet: 0.1, hike: 0 });
     sail(b, env, 12, 90);
+    env.weatherAt = steady(10).weatherAt;
     return { env, b };
   };
   it('a Laser goes over when nobody hikes', () => expect(flip().b.capsized).toBe(true));
@@ -99,6 +100,26 @@ describe('capsize and recovery', () => {
     sail(b, env, 25, null, () => { up ||= !b.capsized; });
     expect(up).toBe(false);
   });
+});
+
+it('rights reliably with the sheet eased, and struggles with it cleated and the mast to leeward', () => {
+  const time = (sheet: number, seed: number) => {
+    const env = new Env({ ...cfg, seed }, map);
+    env.weatherAt = steady(18).weatherAt; env.gustAt = () => 0;
+    const b = new BoatSim('t', 'laser');
+    b.place(0, 0, -90 * DEG, 0);
+    const h = (-88 * DEG) / 2, y = b.qy, w = b.qw;
+    b.qx = Math.sin(h) * w; b.qz = -Math.sin(h) * y; b.qy = Math.cos(h) * y; b.qw = Math.cos(h) * w;
+    b.capsized = b.crewWet = true;
+    Object.assign(b.c, { autoHike: false, sheet, righting: true }); b.sails[0].pos = sheet;
+    let up = 40;
+    sail(b, env, 40, null, (t) => { if (!b.capsized) up = Math.min(up, t); });
+    return up;
+  };
+  const eased = [3, 4, 5, 6, 7, 8].map((s) => time(1, s)), cleated = [3, 4, 5, 6, 7, 8].map((s) => time(0, s));
+  const sum = (a: number[]) => a.reduce((p, q) => p + q, 0);
+  expect(Math.max(...eased)).toBeLessThan(12);
+  expect(sum(cleated)).toBeGreaterThan(sum(eased) * 1.5);
 });
 
 describe('sails', () => {

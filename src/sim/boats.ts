@@ -59,7 +59,7 @@ export interface BoatSpec {
   heelTarget: number;
   /** Target true-wind angles upwind / downwind, deg. */
   upTwa: number; downTwa: number;
-  hullColor: string; price: number;
+  hullColor: string;
   motorKn: number;
   wingBeam?: number;
 }
@@ -76,7 +76,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     mast: { x: 1.2, height: 5.55, mass: 9, deckY: 0.3, seal: 0.02 },
     main: { area: 7.06, foot: 2.6, luff: 4.75, y: 0.95, x: 1.2, xHead: 1.05, taper: 0.78, min: 3, max: 96 },
     reefs: 0, planing: true, resid: 1, trimRate: 0.9, heelTarget: 2, upTwa: 46, downTwa: 165,
-    hullColor: '#f4f6f5', price: 0, motorKn: 1.8,
+    hullColor: '#f4f6f5', motorKn: 1.8,
   },
   skiff49: {
     id: 'skiff49', name: '49er', kind: 'Olympic skiff',
@@ -91,7 +91,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     jib: { area: 5.1, foot: 1.5, luff: 5.3, y: 0.75, x: 2.4, xHead: 1.1, taper: 0.9, min: 9, max: 60 },
     kite: { area: 38, foot: 4.6, luff: 8.1, y: 0.9, x: 4.1, xHead: 0.95, taper: 0.45, min: 22, max: 80, asym: true, hoist: 3 },
     reefs: 0, planing: true, resid: 0.5, trimRate: 1.1, heelTarget: 1, upTwa: 44, downTwa: 142,
-    hullColor: '#f7f7f4', price: 1500, motorKn: 1.8, wingBeam: 2.9,
+    hullColor: '#f7f7f4', motorKn: 1.8, wingBeam: 2.9,
   },
   j70: {
     id: 'j70', name: 'J/70', kind: 'Lifting-keel sportsboat',
@@ -106,7 +106,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     jib: { area: 9.0, foot: 2.35, luff: 7.2, y: 1.05, x: 3.3, xHead: 1.15, taper: 0.92, min: 9, max: 62 },
     kite: { area: 45, foot: 5.0, luff: 8.6, y: 1.2, x: 4.9, xHead: 1.05, taper: 0.42, min: 24, max: 82, asym: true, hoist: 4 },
     reefs: 1, planing: true, resid: 0.62, trimRate: 0.6, heelTarget: 14, upTwa: 43, downTwa: 148,
-    hullColor: '#e9eef2', price: 4000, motorKn: 5,
+    hullColor: '#e9eef2', motorKn: 5,
   },
   comfortina39: {
     id: 'comfortina39', name: 'Comfortina 39', kind: 'Swedish cruiser',
@@ -121,7 +121,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     jib: { area: 34, foot: 4.75, luff: 13.0, y: 1.75, x: 5.55, xHead: 2.0, taper: 0.93, min: 10, max: 62 },
     kite: { area: 105, foot: 7.8, luff: 14.2, y: 2.0, x: 6.3, xHead: 1.85, taper: 0.42, min: 26, max: 82, asym: true, hoist: 7 },
     reefs: 2, planing: false, resid: 1, trimRate: 0.24, heelTarget: 20, upTwa: 45, downTwa: 155,
-    hullColor: '#f3f1ea', price: 9000, motorKn: 6.5,
+    hullColor: '#f3f1ea', motorKn: 6.5,
   },
   swan60: {
     id: 'swan60', name: 'Swan 60', kind: 'Grand-prix cruiser-racer',
@@ -136,7 +136,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     jib: { area: 84, foot: 7.3, luff: 22.2, y: 2.15, x: 8.95, xHead: 2.9, taper: 0.93, min: 8, max: 62 },
     kite: { area: 300, foot: 13.2, luff: 24.5, y: 2.4, x: 10.9, xHead: 2.45, taper: 0.4, min: 24, max: 82, asym: true, hoist: 9 },
     reefs: 2, planing: false, resid: 0.6, trimRate: 0.2, heelTarget: 21, upTwa: 42, downTwa: 150,
-    hullColor: '#10243f', price: 25000, motorKn: 9,
+    hullColor: '#10243f', motorKn: 9,
   },
 };
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];

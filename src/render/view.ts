@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import type { BoatSim } from '../sim/boat.ts';
+import type { Upgrades } from '../sim/boats.ts';
+import type { Env } from '../sim/weather.ts';
+import { clamp, lerp, wrap } from '../sim/math.ts';
+import { terrainHeight } from '../sim/world.ts';
+import type { Course } from '../sim/race.ts';
+import { BoatModel } from './boatModel.ts';
+import type { Livery } from './boatParts.ts';
+import { CourseProps, Gulls, Rain, Spray } from './fx.ts';
+import { Ocean } from './ocean.ts';
+import { Atmosphere } from './sky.ts';
+import { World } from './terrain.ts';
+import { Wake } from './wake.ts';
+
+export type CamMode = 'chase' | 'helm' | 'bird';
+export const CAMS: CamMode[] = ['chase', 'helm', 'bird'];
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 24000);
+  readonly atm: Atmosphere; readonly world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly spray: Spray; readonly gulls: Gulls;
+  readonly models = new Map<string, BoatModel>();
+  course: CourseProps | null = null;
+  mode: CamMode = 'chase';
+  /** User orbit on top of the camera mode. */
+  yaw = 0; tilt = 0; zoom = 1;
+  /** Showroom orbit for menus. */
+  showroom = false;
+  /** Screen edges covered by panels, px. */
+  inset = { left: 0, bottom: 0 };
+  /** Seconds since the user last dragged the view. */
+  idle = 99;
+  readonly high: boolean;
+  private ratio: number; private readonly maxRatio: number;
+  private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly focus = new THREE.Vector3();
+  private azimuth = 0; private snap = true; private slow = 0; private before = 0; private stuck = 0; private frames = 0; private shake = 0;
+  private lastDraw = 0;
+
+  constructor(canvas: HTMLCanvasElement, quality: 'auto' | 'low' | 'high') {
+    const touch = matchMedia('(pointer: coarse)').matches;
+    this.high = quality === 'high' || (quality === 'auto' && !touch);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.high || devicePixelRatio < 2, powerPreference: 'high-performance' });
+    this.maxRatio = Math.min(devicePixelRatio, this.high ? 2 : 1.6); this.ratio = Math.min(this.maxRatio, this.high ? 1.75 : 1.4);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.92;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.atm = new Atmosphere(this.renderer, this.scene, this.high ? 2048 : 1024);
+    this.world = new World(this.high); this.wake = new Wake(this.high ? 512 : 384); this.ocean = new Ocean(this.atm, this.wake, this.high);
+    this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm); this.gulls = new Gulls();
+    this.scene.add(this.world.root, this.ocean.mesh, this.rain.mesh, this.spray.mesh, this.gulls.mesh);
+    this.resize(); addEventListener('resize', () => this.resize());
+  }
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.fov = w > h ? 52 : 68;
+    if (this.inset.left || this.inset.bottom) this.camera.setViewOffset(w, h, -this.inset.left / 2, this.inset.bottom / 2, w, h); else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+  }
+  setEnv(env: Env) { this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.snap = true; }
+  setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
+  clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
+  cut() { this.snap = true; }
+  jolt(k: number) { this.shake = Math.min(1, this.shake + k); }
+
+  /** Draw a frame. `alpha` extrapolates poses between physics steps. */
+  draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean) {
+    const L = player.spec.hull.loa;
+    this.moveCamera(env, player, dt, t);
+    this.focus.set(player.x, 0, player.z);
+    this.atm.update(env, dt, this.scene, this.focus, clamp(L * 2.2, 14, 46));
+    const light = this.atm.day * (1 - 0.6 * env.now.cloud) + 0.02;
+    for (const b of boats) {
+      const m = this.models.get(b.id); if (!m) continue;
+      const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
+      m.update(b, t, dt, light, b === player || d < 60);
+      if (d < 200) { this.wake.track(b, dt); if (d < 90) this.spray.boat(b, dt); }
+    }
+    this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
+    this.wake.render(this.renderer, dt, player.x, player.z);
+    this.ocean.update(env, this.focus); this.rain.update(env);
+    this.world.update(t, this.atm.day, env.now.vis);
+    for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
+    this.gulls.update(t, this.focus, dt); this.gulls.mesh.visible = this.atm.day > 0.25 && env.now.storm < 0.6;
+    if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
+    this.renderer.render(this.scene, this.camera);
+    this.adapt();
+  }
+
+  private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {
+    const L = b.spec.hull.loa, mast = b.spec.mast.height, e = this.eye, l = this.look;
+    this.idle += dt;
+    if (!this.showroom && this.mode !== 'bird' && this.idle > 4) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
+    const k = this.snap ? 1 : 1 - Math.exp(-dt * 5);
+    const hx = -b.heading; // screen yaw follows the bow, lagging so tacks read clearly
+    this.azimuth = this.snap ? hx : this.azimuth + wrap(hx - this.azimuth) * (1 - Math.exp(-dt * (this.mode === 'helm' ? 8 : 1.5)));
+    const portrait = innerHeight > innerWidth ? 1.35 : 1;
+    const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5);
+    const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
+    if (this.showroom) {
+      const a = t * 0.07 + this.yaw, r = (L * 1.4 + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
+      e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
+      l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
+    } else if (this.mode === 'chase') {
+      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L * 1.55 + mast * 0.5 + 2) * this.zoom * portrait, p = clamp(0.24 + this.tilt, 0.02, 1.35);
+      l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
+      e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
+    } else if (this.mode === 'helm') {
+      const R = b.R, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
+      const x = small ? b.spec.rudder.x * 0.9 : b.spec.rudder.x + 0.6, z = side * b.spec.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : b.spec.hull.fStern + 1.55) - b.cg0y;
+      e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
+      if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
+      const [fx, fz] = dir(this.azimuth + this.yaw); l.set(e.x + fx * 20, e.y + 0.6 - this.tilt * 18, e.z + fz * 20);
+    } else {
+      const r = (L * 5 + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
+      e.set(b.x - fx * r * 0.18, r, b.z - fz * r * 0.18); l.set(b.x, 0, b.z);
+    }
+    const helm = this.mode === 'helm' && !this.showroom, c = this.camera.position;
+    if (helm || this.snap) c.copy(e); else { c.x += b.vx * dt; c.z += b.vz * dt; c.lerp(e, k); }
+    const floor = Math.max(env.waves.height(c.x, c.z, env.map.shelterAt(c.x, c.z)), terrainHeight(c.x, c.z)) + 0.55;
+    if (c.y < floor && !helm) c.y = floor;
+    if (this.shake > 0.001) { c.x += (Math.random() - 0.5) * this.shake * 0.25; c.y += (Math.random() - 0.5) * this.shake * 0.25; this.shake *= Math.exp(-dt * 5); }
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(l);
+    if (helm) this.camera.rotateZ(-b.heel * 0.35 * Math.cos(this.yaw));
+    this.snap = false;
+    this.camera.near = helm ? 0.12 : lerp(0.3, 1, clamp(L / 20, 0, 1));
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Trade resolution for frame rate on slower GPUs. */
+  private adapt() {
+    const n = performance.now(), ms = n - this.lastDraw; this.lastDraw = n;
+    if (ms > 200) return;
+    this.slow += ms; if (++this.frames < 45) return;
+    const avg = this.slow / this.frames; this.slow = this.frames = 0;
+    let r = this.ratio;
+    // If fewer pixels did not help, the limit is elsewhere (30 Hz power saving, CPU): give them back.
+    if (this.before) { if (avg > this.before * 0.93 && avg > 24) { this.ratio = Math.min(this.maxRatio, r / 0.87); this.stuck = 20; this.before = 0; this.resize(); return; } this.before = 0; }
+    if (this.stuck > 0) { this.stuck--; return; }
+    if (avg > 24 && r > 0.75) { this.before = avg; r = Math.max(0.75, r * 0.87); } else if (avg < 17.4 && r < this.maxRatio) r = Math.min(this.maxRatio, r * 1.05);
+    if (Math.abs(r - this.ratio) > 0.02) { this.ratio = r; this.resize(); }
+  }
+}

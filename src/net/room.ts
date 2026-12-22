@@ -1,0 +1,176 @@
+import { Peer, type DataConnection } from 'peerjs';
+import { BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
+import type { EnvConfig } from '../sim/weather.ts';
+import type { RaceConfig } from '../sim/race.ts';
+import { cleanUpgrades } from '../game/profile.ts';
+
+/**
+ * Peer-to-peer rooms over WebRTC. The host is the hub: guests talk to it and it relays.
+ * Every device simulates only its own boat; wind and waves come from the shared seed and clock.
+ */
+export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean }
+export interface StartInfo { mode: 'race' | 'cruise'; env: EnvConfig; race: RaceConfig | null; oneDesign: boolean; boat: BoatId | null; at: number; entries: Member[] }
+export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number] }
+export interface RoomRules { mode: 'race' | 'cruise'; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null }
+
+type Msg =
+  | { k: 'hello'; m: Member } | { k: 'members'; list: Member[]; rules: RoomRules } | { k: 'ping'; a: number } | { k: 'pong'; a: number; b: number }
+  | { k: 'start'; info: StartInfo } | { k: 'st'; b: BoatState[] } | { k: 'bye'; id: string } | { k: 'full' } | { k: 'lobby' };
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PREFIX = 'windward-v1-';
+export const MAX_PLAYERS = 6;
+export const newCode = () => { const a = crypto.getRandomValues(new Uint8Array(5)); return Array.from(a, (v) => ALPHABET[v % 32]).join(''); };
+export const cleanCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+
+// Point at your own broker with VITE_PEER_HOST/PORT/PATH; the default is the public PeerJS one.
+const env = import.meta.env;
+const opts = env.VITE_PEER_HOST ? { host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : {};
+
+function cleanMember(m: unknown, id: string): Member {
+  const r = (m ?? {}) as Record<string, unknown>;
+  return {
+    id, name: String(r.name ?? 'Sailor').slice(0, 16) || 'Sailor', boat: BOAT_IDS.includes(r.boat as BoatId) ? (r.boat as BoatId) : 'laser',
+    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready,
+  };
+}
+const okState = (b: unknown): b is BoatState => {
+  const s = b as BoatState;
+  return !!s && typeof s.id === 'string' && Number.isFinite(s.t) && Array.isArray(s.s) && s.s.length <= 40 && s.s.every((v) => Number.isFinite(v));
+};
+
+export class Room {
+  readonly code: string; readonly host: boolean;
+  members: Member[] = [];
+  rules: RoomRules = { mode: 'race', weather: 'fair', course: 'wl', laps: 1, oneDesign: true, boat: null };
+  me: Member;
+  onChange: () => void = () => {};
+  onStart: (i: StartInfo) => void = () => {};
+  onStates: (b: BoatState[]) => void = () => {};
+  onLeave: (id: string, name: string) => void = () => {};
+  onLobby: () => void = () => {};
+  onClosed: (why: string) => void = () => {};
+  private readonly peer: Peer;
+  private readonly conns = new Map<string, DataConnection>();
+  private hub: DataConnection | null = null;
+  private offset = 0; private bestRtt = 1e9; private pinger = 0; private dead = false;
+  /** When each connection was last heard from; closed tabs do not always say goodbye. */
+  private readonly heard = new Map<string, number>(); private beat = performance.now();
+  /** Silence tolerated, ms. Long in the lobby, where phones switch apps to share the link. */
+  patience = 90000;
+
+  private constructor(code: string, host: boolean, me: Member, peer: Peer) { this.code = code; this.host = host; this.me = me; this.peer = peer; }
+
+  /** `cancel` lets the caller give up while a guest is still waiting for the host. */
+  static open(code: string, host: boolean, me: Omit<Member, 'id'>, cancel?: AbortSignal): Promise<Room> {
+    return new Promise((ok, fail) => {
+      const peer = host ? new Peer(PREFIX + code, opts) : new Peer(opts);
+      const timer = setTimeout(() => { peer.destroy(); fail(new Error(host ? 'Could not reach the matchmaking server. Check your connection and try again.' : 'No answer from that room. Check the code, and that your friend still has the lobby open.')); }, host ? 15000 : 90000);
+      cancel?.addEventListener('abort', () => { clearTimeout(timer); peer.destroy(); fail(new Error('')); });
+      let settled = false;
+      let connect = () => {};
+      const done = (r: Room) => { settled = true; clearTimeout(timer); ok(r); };
+      peer.on('error', (e) => {
+        if (settled) return;
+        const type = (e as { type?: string }).type;
+        // The host's phone may be asleep while they send the link: keep knocking.
+        if (!host && type === 'peer-unavailable') { setTimeout(() => { if (!settled && !peer.destroyed) connect(); }, 2500); return; }
+        clearTimeout(timer); peer.destroy();
+        fail(new Error(type === 'unavailable-id' ? 'That room code is taken. Try again.' : 'Could not connect. Check your internet connection and try again.'));
+      });
+      peer.on('open', (id) => {
+        const room = new Room(code, host, { ...me, id }, peer);
+        // Losing the broker does not affect connections already made; reconnect so late joiners can find us.
+        peer.on('disconnected', () => { if (!room.dead) setTimeout(() => { if (!room.dead && !peer.destroyed) peer.reconnect(); }, 2000); });
+        room.pinger = window.setInterval(() => room.watch(), 1000);
+        if (host) { room.members = [room.me]; peer.on('connection', (c) => room.accept(c)); done(room); return; }
+        connect = () => {
+        const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+        c.on('open', () => {
+          if (room.hub) { c.close(); return; }
+          room.hub = c; c.send({ k: 'hello', m: room.me } satisfies Msg);
+          const ping = () => c.open && c.send({ k: 'ping', a: performance.now() } satisfies Msg);
+          for (let i = 0; i < 6; i++) setTimeout(ping, i * 220);
+        });
+        c.on('data', (d) => { room.fromHost(d as Msg); if (!settled && (d as Msg).k === 'members') done(room); if ((d as Msg).k === 'full' && !settled) { clearTimeout(timer); settled = true; room.close(); fail(new Error('That room is full.')); } });
+        c.on('close', () => { if (!room.dead) { room.close(); room.onClosed('The host left the room.'); } });
+        };
+        connect();
+      });
+    });
+  }
+
+  private watch() {
+    const n = performance.now(), slept = n - this.beat > 4000; this.beat = n;
+    if (slept) { this.heard.clear(); this.bestRtt = 1e9; }
+    if (this.peer.disconnected && !this.peer.destroyed && !this.dead && document.visibilityState === 'visible') this.peer.reconnect();
+    if (this.hub?.open && Math.round(n / 1000) % 2 === 0) this.hub.send({ k: 'ping', a: n } satisfies Msg);
+    for (const id of this.host ? [...this.conns.keys()] : this.hub ? ['host'] : []) {
+      const last = this.heard.get(id); if (last === undefined) { this.heard.set(id, n); continue; }
+      if (n - last < this.patience) continue;
+      if (this.host) { this.conns.get(id)?.close(); this.drop(id); } else { this.close(); this.onClosed('Lost contact with the host.'); return; }
+    }
+  }
+
+  /** Shared clock in ms (the host's performance.now()). */
+  now() { return performance.now() + this.offset; }
+
+  private accept(c: DataConnection) {
+    c.on('open', () => {
+      if (this.members.length >= MAX_PLAYERS) { c.send({ k: 'full' } satisfies Msg); setTimeout(() => c.close(), 500); return; }
+      this.conns.set(c.peer, c);
+    });
+    c.on('data', (d) => {
+      const m = d as Msg, id = c.peer;
+      if (!m || !this.conns.has(id)) return;
+      this.heard.set(id, performance.now());
+      if (m.k === 'ping') c.send({ k: 'pong', a: m.a, b: performance.now() } satisfies Msg);
+      else if (m.k === 'hello') {
+        const q = cleanMember(m.m, id), i = this.members.findIndex((x) => x.id === id);
+        if (i < 0) this.members.push(q); else this.members[i] = q;
+        this.sync();
+      } else if (m.k === 'st' && Array.isArray(m.b)) {
+        // Guests may only report their own boat.
+        const own = m.b.filter((b) => okState(b) && b.id === id);
+        if (own.length) { this.onStates(own); this.fan({ k: 'st', b: own }, id); }
+      }
+    });
+    c.on('close', () => this.drop(c.peer));
+    c.on('error', () => this.drop(c.peer));
+  }
+  private drop(id: string) {
+    if (!this.conns.delete(id)) return;
+    const m = this.members.find((x) => x.id === id);
+    this.members = this.members.filter((x) => x.id !== id);
+    this.fan({ k: 'bye', id }); this.sync();
+    if (m) this.onLeave(id, m.name);
+  }
+  private fan(m: Msg, except = '') { for (const [id, c] of this.conns) if (id !== except && c.open) c.send(m); }
+  private sync() { this.fan({ k: 'members', list: this.members, rules: this.rules }); this.onChange(); }
+
+  private fromHost(m: Msg) {
+    if (!m) return;
+    this.heard.set('host', performance.now());
+    if (m.k === 'pong') {
+      const n = performance.now(), rtt = n - m.a;
+      const o = m.b + rtt / 2 - n;
+      // A clock that has jumped (a device slept) beats an old low-latency sample.
+      if (rtt < this.bestRtt * 1.1 || Math.abs(o - this.offset) > 250 + rtt) { this.bestRtt = Math.min(rtt, this.bestRtt); this.offset = o; }
+    } else if (m.k === 'members') { this.members = m.list.slice(0, MAX_PLAYERS).map((x) => cleanMember(x, String(x.id))); this.rules = m.rules; this.onChange(); }
+    else if (m.k === 'start') this.onStart(m.info);
+    else if (m.k === 'st') this.onStates(m.b.filter(okState));
+    else if (m.k === 'lobby') this.onLobby();
+    else if (m.k === 'bye') { const q = this.members.find((x) => x.id === m.id); this.onLeave(m.id, q?.name ?? 'A sailor'); }
+  }
+
+  setMe(p: Partial<Member>) {
+    Object.assign(this.me, p);
+    if (this.host) { this.members = this.members.map((m) => (m.id === this.me.id ? { ...this.me } : m)); this.sync(); }
+    else this.hub?.send({ k: 'hello', m: this.me } satisfies Msg);
+  }
+  setRules(r: Partial<RoomRules>) { if (this.host) { Object.assign(this.rules, r); this.sync(); } }
+  start(info: StartInfo) { this.fan({ k: 'start', info }); this.onStart(info); }
+  backToLobby() { if (this.host) this.fan({ k: 'lobby' }); }
+  send(b: BoatState[]) { const m: Msg = { k: 'st', b }; if (this.host) this.fan(m); else if (this.hub?.open) this.hub.send(m); }
+  get peers() { return this.members.filter((m) => m.id !== this.me.id).length; }
+  close() { this.dead = true; clearInterval(this.pinger); for (const c of this.conns.values()) c.close(); this.hub?.close(); setTimeout(() => this.peer.destroy(), 200); }
+}

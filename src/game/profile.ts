@@ -1,0 +1,46 @@
+import { HARBOURS } from '../sim/world.ts';
+import { BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
+
+export interface Settings {
+  autoTrim: boolean; autoHike: boolean; trimHints: boolean;
+  /** Rudder stays where you leave it instead of centring. */
+  holdHelm: boolean;
+  quality: 'auto' | 'low' | 'high'; sound: boolean;
+}
+export interface Profile {
+  name: string; color: string; credits: number; boat: BoatId;
+  upgrades: Record<BoatId, Upgrades>;
+  found: number[]; visited: string[];
+  races: number; wins: number;
+  settings: Settings;
+}
+const KEY = 'windward.profile.v1';
+export const COLORS = ['#c8202c', '#1f5fbf', '#138a4b', '#e39a12', '#7a3fa8', '#0f8f9c', '#e0567a', '#2b2f36'];
+
+const fresh = (): Profile => ({
+  name: '', color: COLORS[1], credits: 400, boat: 'laser',
+  upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
+  found: [], visited: [HARBOURS[0].name], races: 0, wins: 0,
+  settings: { autoTrim: false, autoHike: true, trimHints: true, holdHelm: false, quality: 'auto', sound: true },
+});
+
+export function loadProfile(): Profile {
+  const p = fresh();
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Profile> | null;
+    if (raw) {
+      Object.assign(p, raw, { settings: { ...p.settings, ...raw.settings }, upgrades: { ...p.upgrades, ...raw.upgrades } });
+      for (const b of BOAT_IDS) p.upgrades[b] = cleanUpgrades(p.upgrades[b]);
+      if (!BOAT_IDS.includes(p.boat)) p.boat = 'laser';
+    }
+  } catch { /* corrupt or blocked storage: start fresh */ }
+  return p;
+}
+export function saveProfile(p: Profile) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ }
+}
+export function cleanUpgrades(u: unknown): Upgrades {
+  const o = noUpgrades(), r = (u ?? {}) as Record<string, unknown>;
+  for (const k of Object.keys(o) as (keyof Upgrades)[]) { const v = Math.round(Number(r[k])); o[k] = v >= 0 && v <= 3 ? v : 0; }
+  return o;
+}

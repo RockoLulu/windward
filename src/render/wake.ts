@@ -54,12 +54,12 @@ export class Wake {
       a -= step;
       const j = () => (Math.random() - 0.5) * B * 0.3;
       // Turbulent track from the transom.
-      this.emit(b.x - fx * L * 0.5 + j(), b.z - fz * L * 0.5 + j(), 0, 0, B * (0.3 + 0.2 * e), 0.3 + 0.62 * e, LIFE * (0.35 + 0.5 * e), 0.05 * B + 0.04);
+      this.emit(b.x - fx * L * 0.5 + j(), b.z - fz * L * 0.5 + j(), 0, 0, B * (0.3 + 0.2 * e), 0.22 + 0.5 * e, LIFE * (0.28 + 0.4 * e), 0.05 * B + 0.04);
       // Diverging bow wave on each side.
       for (const s of [-1, 1]) {
         const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, Math.abs(b.heel)) : 0.85;
-        const w = 0.3 * v * (1 - 0.35 * smooth(0.5, 1.2, fr));
-        this.emit(b.x + fx * L * 0.3 - fz * s * B * 0.3, b.z + fz * L * 0.3 + fx * s * B * 0.3, -fz * s * w, fx * s * w, 0.1 * B + 0.12, clamp(0.12 + 0.7 * e, 0, 0.85) * lee, 2.2 + 3.4 * e, 0.12);
+        const w = 0.24 * v * (1 - 0.35 * smooth(0.5, 1.2, fr));
+        this.emit(b.x + fx * L * 0.3 - fz * s * B * 0.3, b.z + fz * L * 0.3 + fx * s * B * 0.3, -fz * s * w, fx * s * w, 0.1 * B + 0.12, clamp(0.08 + 0.52 * e, 0, 0.7) * lee, 1.4 + 2.2 * e, 0.16);
       }
     }
     this.acc.set(b.id, a);

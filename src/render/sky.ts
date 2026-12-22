@@ -6,10 +6,10 @@ import { SKY_GLSL } from './glsl.ts';
 
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
 // Linear-light palette by sun altitude.
-const NIGHT = { z: C(0.004, 0.007, 0.02), h: C(0.012, 0.018, 0.035), s: C(0.05, 0.07, 0.12) };
+const NIGHT = { z: C(0.010, 0.018, 0.05), h: C(0.035, 0.052, 0.095), s: C(0.16, 0.2, 0.32) };
 const DUSK = { z: C(0.06, 0.1, 0.24), h: C(0.85, 0.36, 0.14), s: C(3.2, 1.25, 0.42) };
 const GOLD = { z: C(0.1, 0.21, 0.47), h: C(0.78, 0.6, 0.42), s: C(3.6, 2.35, 1.35) };
-const DAY = { z: C(0.055, 0.17, 0.46), h: C(0.46, 0.62, 0.78), s: C(3.6, 3.3, 2.85) };
+const DAY = { z: C(0.03, 0.15, 0.52), h: C(0.42, 0.64, 0.88), s: C(3.6, 3.3, 2.85) };
 
 /** Uniforms shared by sky and water, plus the matching three.js lights and fog. */
 export class Atmosphere {
@@ -137,14 +137,14 @@ export class Atmosphere {
     const L = this.sun;
     L.color.copy(u.uSunCol.value); const peak = Math.max(L.color.r, 1e-3);
     L.color.multiplyScalar(1 / peak);
-    L.intensity = peak * sunVis * smooth(-0.05, 0.1, alt) * 1.05 + night * 0.12 + this.flash * 2;
+    L.intensity = peak * sunVis * smooth(-0.05, 0.1, alt) * 1.05 + night * 0.75 + this.flash * 2;
     const dx = night > 0.5 ? -s.x : s.x, dy = night > 0.5 ? 0.6 : Math.max(0.08, s.y), dz = night > 0.5 ? -s.z : s.z;
     L.target.position.copy(focus);
     L.position.set(focus.x + dx * span * 3, focus.y + dy * span * 3, focus.z + dz * span * 3);
     const cam = L.shadow.camera;
     if (L.castShadow && cam.right !== span) { cam.left = cam.bottom = -span; cam.right = cam.top = span; cam.near = 1; cam.far = span * 7; cam.updateProjectionMatrix(); }
     this.hemi.color.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.5); this.hemi.groundColor.copy(u.uHorizon.value).multiplyScalar(0.25);
-    this.hemi.intensity = 0.9 + this.flash * 3;
+    this.hemi.intensity = 0.9 + night * 1.6 + this.flash * 3;
 
     const key = `${Math.round(alt * 14)}|${Math.round(w.cloud * 8)}|${Math.round(w.storm * 4)}`;
     if (key !== this.envKey) {

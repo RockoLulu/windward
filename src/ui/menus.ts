@@ -1,0 +1,212 @@
+import type { App } from '../main.ts';
+import { COLORS } from '../game/profile.ts';
+import { cleanCode, MAX_PLAYERS } from '../net/room.ts';
+import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
+import { fmtTime } from '../sim/race.ts';
+import { WEATHER, type WeatherId } from '../sim/weather.ts';
+import { HARBOURS, LIGHTHOUSES, TREASURES, WORLD_HALF } from '../sim/world.ts';
+import type { Skill } from '../sim/ai.ts';
+import { clamp } from '../sim/math.ts';
+import { drawChart, fit } from './chart.ts';
+import { h, icon, put } from './dom.ts';
+
+type W = WeatherId | 'dynamic';
+export interface RaceSetup { format: 'match' | 'fleet'; course: 'wl' | 'tri'; laps: number; weather: WeatherId; skill: Skill }
+const WEATHERS: [WeatherId, string][] = (Object.keys(WEATHER) as WeatherId[]).map((k) => [k, WEATHER[k].name]);
+const cr = (n: number) => `${n.toLocaleString('en')} cr`;
+
+/** One panel, many pages. The live sea stays visible beside (or above) it. */
+export class Menus {
+  readonly root = h('div.menu');
+  private readonly panel = h('section.panel');
+  private readonly app: App;
+  page = '';
+  race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club' };
+  cruise: { weather: W; hour: number; from: string } = { weather: 'dynamic', hour: 14, from: HARBOURS[0].name };
+  private back: () => void = () => {};
+  private timer = 0;
+
+  constructor(app: App) {
+    this.app = app; this.root.append(this.panel); this.root.hidden = true;
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.root.hidden) this.app.pause(); else this.back(); } });
+  }
+  hide() { this.root.hidden = true; this.page = ''; clearInterval(this.timer); this.app.panelMoved(); }
+  private show(page: string, title: string, back: (() => void) | null, body: (Node | null | false)[], foot: (Node | null | false)[] = [], wide = false) {
+    clearInterval(this.timer);
+    const same = this.page === page, top = this.panel.querySelector('.body')?.scrollTop ?? 0;
+    this.page = page; this.back = back ?? (() => {}); this.root.hidden = false; this.root.className = `menu ${page}${wide ? ' wide' : ''}`;
+    this.panel.replaceChildren(
+      h('header', null, back && h('button.icon', { type: 'button', 'aria-label': 'Back', onclick: back }, icon('back')), h('h1', null, title), h('span.credits', null, cr(this.app.profile.credits))),
+      h('div.body', null, ...body.filter(Boolean) as Node[]), ...(foot.some(Boolean) ? [h('footer', null, ...foot.filter(Boolean) as Node[])] : []));
+    if (same) this.panel.querySelector('.body')!.scrollTop = top;
+    this.app.panelMoved();
+  }
+  private pick<T extends string | number | null>(label: string, opts: [T, string][], val: T, set: (v: T) => void, off = false) {
+    return h('fieldset', { disabled: off }, h('legend', null, label), h('div.seg', null, ...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: () => set(v) }, t))));
+  }
+  private toggle(label: string, note: string, val: boolean, set: (v: boolean) => void) {
+    return h('label.toggle', null, h('span', null, h('b', null, label), h('small', null, note)), h('input', { type: 'checkbox', checked: val, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
+  }
+  private go = (text: string, fn: () => void, cls = 'primary') => h(`button.${cls}` as 'button', { type: 'button', onclick: fn }, text);
+
+  // ------------------------------------------------------------ pages
+  main() {
+    const P = this.app.profile, b = BOATS[P.boat];
+    const row = (t: string, s: string, fn: () => void) => h('button.row', { type: 'button', onclick: fn }, h('b', null, t), h('span', null, s));
+    this.show('main', 'Windward', null, [
+      h('div.rows', null,
+        row('Match race', 'One opponent, two marks, right-of-way rules', () => { this.race.format = 'match'; this.raceSetup(); }),
+        row('Fleet race', 'Five opponents on the same line', () => { this.race.format = 'fleet'; this.raceSetup(); }),
+        row('Race friends', 'Open a room and send the link', () => this.friends()),
+        row('Explore', `${P.visited.length} of ${HARBOURS.length + LIGHTHOUSES.length} places, ${P.found.length} of ${TREASURES.length} barrels`, () => this.explore()),
+        row('Boats and upgrades', `Sailing the ${b.name}`, () => this.boats(() => this.main()))),
+      h('div.links', null, h('button', { type: 'button', onclick: () => this.help(() => this.main()) }, 'How to sail'), h('button', { type: 'button', onclick: () => this.settings(() => this.main()) }, 'Settings'))]);
+  }
+
+  boats(back: () => void) {
+    const P = this.app.profile, s = BOATS[P.boat], up = P.upgrades[P.boat], H = s.hull;
+    const f = (n: number, d = 1) => n.toFixed(d), draft = f(-(s.board.yTop - s.board.span));
+    const fact = (k: string, v: string) => h('div', null, h('dt', null, k), h('dd', null, v));
+    this.show('boats', 'Boats', back, [
+      h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, BOATS[id].name))),
+      h('p.blurb', null, h('b', null, s.kind + '. '), s.blurb),
+      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), fact('Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
+      h('h2', null, 'Upgrades'),
+      h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
+        const U = UPGRADES[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
+        return h('div.up', null, h('div', null, h('b', null, U.name), h('span.pips', { 'aria-label': `Level ${l} of 3` }, ...[1, 2, 3].map((i) => h('i', { className: i <= l ? 'on' : '' }))), h('small', null, `${U.levels[l]}. ${U.effect}.`)),
+          l < 3 ? h('button', { type: 'button', disabled: !can, 'aria-label': `Fit ${U.levels[l + 1]} for ${price} credits`, onclick: () => { P.credits -= price; up[u]++; this.app.save(); this.app.sound.good(); this.app.showBoat(); this.boats(back); } }, h('b', null, U.levels[l + 1]), h('span', null, cr(price))) : h('em', null, 'Top spec'));
+      })),
+      h('h2', null, 'Colour'),
+      h('div.colors', null, ...COLORS.map((c) => h('button', { type: 'button', style: `background:${c}`, 'aria-label': `Colour ${c}`, 'aria-pressed': String(c === P.color), onclick: () => { P.color = c; this.app.save(); this.app.showBoat(); this.boats(back); } })))]);
+  }
+  private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, 'Boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, BOATS[id].name)))); }
+
+  raceSetup() {
+    const r = this.race, me = () => this.raceSetup(), set = <K extends keyof RaceSetup>(k: K) => (v: RaceSetup[K]) => { r[k] = v; me(); };
+    this.show('race', r.format === 'match' ? 'Match race' : 'Fleet race', () => this.main(), [
+      this.boatRow(me),
+      this.pick('Course', [['wl', 'Windward / leeward'], ['tri', 'Triangle']], r.course, set('course')),
+      this.pick('Laps', [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps')),
+      this.pick('Weather', WEATHERS, r.weather, set('weather')),
+      this.pick('Opponents', [['club', 'Club'], ['national', 'National'], ['olympic', 'Olympic']], r.skill, set('skill')),
+      h('p.note', null, r.format === 'match' ? 'Leave marks to starboard. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.' : 'Leave marks to port. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.')],
+      [this.go('Go to the start', () => this.app.startRace(r))]);
+  }
+
+  explore() {
+    const c = this.cruise, P = this.app.profile, me = () => this.explore(), ports = HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
+    this.show('explore', 'Explore', () => this.main(), [
+      this.boatRow(me),
+      this.pick('Leave from', ports.map((x) => [x.name, x.name] as [string, string]), c.from, (v) => { c.from = v; me(); }),
+      this.pick<W>('Weather', [['dynamic', 'Changing'], ...WEATHERS], c.weather, (v) => { c.weather = v; me(); }),
+      this.pick('Time of day', [[5.5, 'Dawn'], [14, 'Afternoon'], [19.5, 'Evening'], [23, 'Night']], c.hour, (v) => { c.hour = v; me(); }),
+      h('p.note', null, 'Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.')],
+      [this.go('Cast off', () => this.app.startCruise(c))]);
+  }
+
+  friends(err = '', code = '') {
+    const P = this.app.profile, name = h('input', { type: 'text', value: P.name, maxLength: 16, placeholder: 'Your name', autocomplete: 'nickname', 'aria-label': 'Your name' });
+    const inp = h('input.code', { type: 'text', value: code, maxLength: 5, placeholder: 'CODE', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, 'aria-label': 'Room code' });
+    const msg = h('p.err', { role: 'alert' }, err);
+    const go = async (c: string | null) => { P.name = name.value.trim().slice(0, 16) || 'Sailor'; this.app.save(); if (c !== null && c.length < 5) { put(msg, 'Room codes have five characters.'); return; } const stop = new AbortController(); this.busy(c ? `Joining ${c}` : 'Opening a room', c ? 'Your friend needs to have the game open on their screen.' : '', () => stop.abort()); try { await this.app.openRoom(c, stop.signal); } catch (e) { this.friends((e as Error).message, c ?? ''); } };
+    const join = h('button.primary', { type: 'button', onclick: () => go(cleanCode(inp.value)) }, 'Join');
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') join.click(); });
+    const create = h('fieldset', null, h('legend', null, 'Start a room'), h('button.primary', { type: 'button', onclick: () => go(null) }, 'Create room'));
+    const joinBox = h('fieldset', null, h('legend', null, 'Join a friend'), h('div.join', null, inp, join));
+    this.show('friends', 'Race friends', () => this.main(), [h('fieldset', null, h('legend', null, 'Name'), name), msg, ...(code ? [joinBox, create] : [create, joinBox]), h('p.note', null, `Up to ${MAX_PLAYERS} sailors. Devices connect directly to each other once the room is open.`)]);
+  }
+  private busy(t: string, note: string, cancel: () => void) { this.show('busy', t, null, [h('div.spinner'), h('p.note', null, note)], [this.go('Cancel', cancel, 'plain')]); }
+
+  lobby() {
+    const R = this.app.room; if (!R) return this.main();
+    const r = R.rules, P = this.app.profile, link = this.app.inviteLink(), local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname);
+    const out = h('input', { type: 'text', readOnly: true, value: link, 'aria-label': 'Invite link', onclick: (e: Event) => (e.target as HTMLInputElement).select() });
+    const share = h('button.primary', { type: 'button', onclick: async () => {
+      if (navigator.share) { try { await navigator.share({ title: 'Windward', text: `Race me in Windward. Room ${R.code}`, url: link }); } catch { /* cancelled */ } return; }
+      try { await navigator.clipboard.writeText(link); } catch { out.select(); document.execCommand('copy'); } put(share, 'Link copied');
+    } }, 'share' in navigator ? 'Send invite' : 'Copy link');
+    const set = <K extends keyof typeof r>(k: K) => (v: (typeof r)[K]) => R.setRules({ [k]: v } as Partial<typeof r>);
+    const waiting = R.members.filter((m) => !m.ready && m.id !== R.members[0]?.id).length;
+    this.show('lobby', `Room ${R.code}`, () => this.app.leaveRoom(), [
+      h('fieldset', null, h('legend', null, 'Invite'), h('div.join', null, out, share), local && h('p.note', null, location.hostname === 'localhost' || location.hostname.startsWith('127.') ? 'This link only works on this computer. Open the game on its network or public address to invite others.' : 'This link only works for people on the same Wi-Fi.')),
+      h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.name + (m.id === R.me.id ? ' (you)' : '')), h('span', null, BOATS[r.boat ?? m.boat].name), h('em', null, i === 0 ? 'Host' : m.ready ? 'Ready' : 'Not ready')))),
+      !r.boat ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
+      this.pick('Mode', [['race', 'Race'], ['cruise', 'Sail together']], r.mode, set('mode'), !R.host),
+      this.pick<BoatId | null>('Class', [[null, 'Any boat'], ...BOAT_IDS.map((id) => [id, BOATS[id].name] as [BoatId, string])], r.boat, set('boat'), !R.host),
+      this.pick('Equipment', [['yes', 'One design'], ['no', 'Own upgrades']], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
+      r.mode === 'race' ? this.pick('Course', [['wl', 'Windward / leeward'], ['tri', 'Triangle']], r.course, set('course'), !R.host) : null,
+      r.mode === 'race' ? this.pick('Laps', [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
+      this.pick<W>('Weather', r.mode === 'cruise' ? [['dynamic', 'Changing'], ...WEATHERS] : WEATHERS, r.weather, set('weather'), !R.host)],
+      [R.host ? h('button.primary', { type: 'button', disabled: R.members.length < 2, onclick: () => this.app.hostStart() }, R.members.length < 2 ? 'Waiting for a friend' : waiting ? `Start (${waiting} not ready)` : 'Start') : h('button.primary', { type: 'button', 'aria-pressed': String(R.me.ready), onclick: () => { R.setMe({ ready: !R.me.ready }); this.lobby(); } }, R.me.ready ? 'Ready. Waiting for the host' : 'I am ready')]);
+  }
+
+  pause() {
+    const s = this.app.session, net = !!s.cfg.room;
+    this.show('pause', net ? 'Menu' : 'Paused', () => this.app.resume(), [h('div.rows', null,
+      h('button.row', { type: 'button', onclick: () => this.app.resume() }, h('b', null, 'Keep sailing')),
+      s.race && !net ? h('button.row', { type: 'button', onclick: () => this.app.again() }, h('b', null, 'Restart race')) : null,
+      h('button.row', { type: 'button', onclick: () => this.help(() => this.pause()) }, h('b', null, 'How to sail')),
+      h('button.row', { type: 'button', onclick: () => this.settings(() => this.pause()) }, h('b', null, 'Settings')),
+      h('button.row', { type: 'button', onclick: () => this.app.quit() }, h('b', null, net ? (this.app.room?.host ? 'Back to the lobby' : 'Leave the room') : s.race ? 'Retire from the race' : 'Back to shore')))]);
+  }
+
+  harbour(name: string) {
+    this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Alongside. Change boats or fit new gear here, then sail on from this harbour.'), h('div.rows', null,
+      h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, 'Boats and upgrades'), h('span', null, `Sailing the ${BOATS[this.app.profile.boat].name}`)))],
+      [this.go('Cast off', () => this.app.castOff(name))]);
+  }
+
+  results() {
+    const s = this.app.session, net = !!s.cfg.room, list = h('ol.results'), place = s.place, reward = this.app.lastReward;
+    const fill = () => { const r = s.results(), t0 = r[0]?.time ?? null; list.replaceChildren(...r.map((q) => h('li', { className: q.me ? 'me' : '' }, h('b', null, q.name), h('span', null, q.time === null ? 'racing' : q.time === t0 ? fmtTime(q.time) : `+${fmtTime(q.time - (t0 ?? 0))}`)))); };
+    const title = place === 1 ? 'You won' : `${place}${['th', 'st', 'nd', 'rd'][place % 10 > 3 || (place > 10 && place < 14) ? 0 : place % 10]} place`;
+    this.show('results', title, () => this.app.resume(), [list, h('p.note', null, `${cr(reward)} prize money added.`)],
+      net ? [this.app.room?.host ? this.go('Back to the lobby', () => this.app.quit()) : h('p.note', null, 'The host will open the lobby for the next race.')] : [this.go('Race again', () => this.app.again()), this.go('Done', () => this.app.quit(), 'plain')]);
+    fill(); this.timer = window.setInterval(fill, 700);
+  }
+
+  settings(back: () => void) {
+    const S = this.app.profile.settings, set = <K extends keyof typeof S>(k: K, v: (typeof S)[K]) => { S[k] = v; this.app.save(); this.app.applySettings(); };
+    this.show('settings', 'Settings', back, [
+      this.toggle('Trim hints', 'Shows the target sheet position and advice', S.trimHints, (v) => set('trimHints', v)),
+      this.toggle('Automatic sail trim', 'The crew handles the sheets', S.autoTrim, (v) => set('autoTrim', v)),
+      this.toggle('Automatic hiking', 'The crew moves to keep the boat flat', S.autoHike, (v) => set('autoHike', v)),
+      this.toggle('Helm stays put', 'The tiller does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
+      this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
+      this.pick('Graphics (applies after reload)', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], S.quality, (v) => { set('quality', v); this.settings(back); })]);
+  }
+
+  help(back: () => void) {
+    const kb = matchMedia('(hover: hover)').matches, dt = (a: string, b: string) => h('div', null, h('dt', null, a), h('dd', null, b));
+    this.show('help', 'How to sail', back, [
+      h('p', null, 'The dial is your boat seen from above. The magenta arrow is the true wind; the shaded wedge is where no boat can sail. To go upwind, sail along one edge of the wedge, then tack through it to the other.'),
+      h('p', null, 'Pull the sheet in until the sail stops flapping, then stop. Bear away: ease. Head up: pull in. The marker on the sheet slider shows the best position.'),
+      h('p', null, 'When a gust heels the boat, ease the sheet or steer towards the wind. In a dinghy, too much heel means a swim: ease the sheet, put the board down and hold the righting button.'),
+      h('p', null, 'The board or keel stops the boat sliding sideways. Keep it down upwind. In dinghies raise it when running to cut drag, but bring it down before you gybe or head up. The J/70 is less stiff with its keel up.'),
+      h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
+      kb ? h('dl.keys', null, dt('A / D', 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around and pinch to zoom.')]);
+  }
+
+  chart() {
+    const s = this.app.session, cv = h('canvas.bigchart', { 'aria-label': 'Chart. Tap to set a waypoint.' });
+    const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
+    const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
+    this.show('chart', s.race ? 'Course' : 'Archipelago', () => this.app.resume(), [cv], s.race ? [] : [h('p.note', null, 'Tap to set a waypoint. Drag and pinch to move.'), clear], true);
+    const size = () => [cv.clientWidth, cv.clientHeight] as const;
+    const [w0, h0] = size(); f.k = s.race ? Math.min(w0, h0) / 1500 : Math.min(w0, h0) / 4200;
+    if (s.race) { const c = s.race.course, a = [c.pin, c.boat, ...c.marks]; f.x = a.reduce((q, m) => q + m.x, 0) / a.length; f.z = a.reduce((q, m) => q + m.z, 0) / a.length; f.k = Math.min(w0, h0) / (c.leg * 1.6 + 60); }
+    const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; f.k = clamp(f.k * k, Math.min(w, hh) / (WORLD_HALF * 2.1), 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); if (pts.size === 1) moved = 0; span = 0; });
+    cv.addEventListener('pointermove', (e) => {
+      const o = pts.get(e.pointerId); if (!o) return; const dx = e.offsetX - o[0], dy = e.offsetY - o[1]; moved += Math.hypot(dx, dy); pts.set(e.pointerId, [e.offsetX, e.offsetY]);
+      f.x -= dx / f.k / pts.size; f.z -= dy / f.k / pts.size;
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (span) zoom(d / span, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); span = d; }
+    });
+    const up = (e: PointerEvent) => { if (!pts.delete(e.pointerId)) return; if (moved < 8 && !s.race && e.type === 'pointerup') { const [w, hh] = size(); s.waypoint = { x: f.x + (e.offsetX - w / 2) / f.k, z: f.z + (e.offsetY - hh / 2) / f.k }; } };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
+    const draw = () => { const [w, hh] = size(); if (w) drawChart(fit(cv, w, hh), w, hh, s, f, true, this.app.profile.found); };
+    draw(); this.timer = window.setInterval(draw, 50);
+  }
+}
