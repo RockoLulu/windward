@@ -478,9 +478,9 @@ export class BoatSim {
       // Accelerometers let it answer most of the up- and downwash of the waves before they move the boat.
       const gam = (this.vy - 0.75 * sea[this.arms[0] < this.arms[1] ? 2 : 6]) / u, gamT = (this.vy + this.wz * tx - 0.75 * sea[10]) / u;
       const S0 = ar && (fl.span * (fl.chord + fl.tipChord)) / 2, n = (1 - smooth(0, 0.4, this.arms[0])) + (1 - smooth(0, 0.4, this.arms[1]));
-      const ay = clamp(3 * (fl.ride * go - (this.y - cg - this.seaRef)) - 3 * this.vy, -3, 2);
+      const ay = clamp(3 * (fl.ride * go - (this.y - cg - this.seaRef)) - 3 * this.vy, -5, 2);
       const err = fl.ride - (this.y - cg - this.seaRef);
-      this.rise = clamp(this.rise + clamp(err, -0.6, 0.6) * dt * 1.5 * this.foiling - (1 - this.foiling) * this.rise * dt, -3, 3);
+      this.rise = clamp(this.rise + clamp(err, -0.6, 0.6) * dt * 1.5 * this.foiling - (1 - this.foiling) * this.rise * dt, -2, 2);
       const L = this.m * (G * (1 - Math.min(1, this.sub)) + ay + this.rise);
       const want = L / (q * S0 * Math.max(0.5, n) * slope) - (this.pitch - gam);
       main = clamp(lerp(0.02 - this.pitch, want, go), -7 * DEG, 11 * DEG);
