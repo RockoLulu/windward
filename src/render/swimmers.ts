@@ -109,11 +109,11 @@ const PLANS: Record<SwimmerKind, () => Plan> = {
   seal: () => {
     const back = hex(0x5d5a52), belly = hex(0xa69f8e), spot = hex(0x2f2d29);
     return { L: 2.1, body: [[0, 0.002, -0.018, 0.012], [0.025, 0.026, -0.036, 0.034], [0.065, 0.046, -0.05, 0.048], [0.12, 0.058, -0.058, 0.056], [0.19, 0.068, -0.076, 0.07], [0.3, 0.1, -0.11, 0.11], [0.43, 0.118, -0.12, 0.132], [0.57, 0.108, -0.108, 0.12], [0.7, 0.082, -0.08, 0.09], [0.82, 0.052, -0.05, 0.056], [0.91, 0.028, -0.028, 0.034], [0.95, 0.012, -0.012, 0.02]], fin: hex(0x4c4942), dorsal: null, flipper: [0.27, -0.45, 0.13, 0.06, 0.9, 0.9], fluke: [0.07, 0.07, 0.05, 0.13], eye: [0.052, 0.36, 0.017], gloss: 0.5,
-      skin: (n, v) => { if (n < 0.012) return hex(0x1a1816); const c = blend(back, belly, under(v + n2(n, v, 14) * 0.15, 0.62, 0.2)); return blend(c, spot, smooth(0.18, 0.42, vnoise(n * 34, v * 9, 21)) * 0.7); } };
+      skin: (n, v) => { if (n < 0.012) return hex(0x1a1816); const c = blend(back, belly, under(v + n2(n, v, 14) * 0.15, 0.62, 0.2)); return blend(c, spot, smooth(0.18, 0.42, vnoise(n * 46, v * 13, 21) + 0.5 * vnoise(n * 90, v * 27, 22)) * 0.7); } };
   },
   turtle: () => {
     const shell = hex(0x5b4a2c), dark = hex(0x2f2718), skin = hex(0x7d7550), pale = hex(0xc8bd8c);
-    return { L: 1.15, body: [[0.02, 0.01, -0.03, 0.02], [0.05, 0.045, -0.05, 0.055], [0.12, 0.055, -0.055, 0.065], [0.19, 0.04, -0.05, 0.06], [0.23, 0.05, -0.06, 0.13], [0.3, 0.11, -0.075, 0.27], [0.44, 0.15, -0.085, 0.36], [0.6, 0.145, -0.085, 0.35], [0.76, 0.1, -0.07, 0.25], [0.88, 0.045, -0.05, 0.12], [0.96, 0.005, -0.02, 0.03]], fin: skin, dorsal: null, flipper: [0.27, -0.2, 0.5, 0.15, 0.15, 0.7], flipperPaint: (t, c) => blend(skin, dark, smooth(0.1, 0.35, vnoise(t * 14, c * 5, 3)) * 0.9), fluke: [0.2, 0.12, 0, 0.08], eye: [0.09, 0.36, 0.018], gloss: 0.4,
+    return { L: 1.15, body: [[0.02, 0.01, -0.03, 0.02], [0.05, 0.045, -0.05, 0.055], [0.12, 0.055, -0.055, 0.065], [0.19, 0.04, -0.05, 0.06], [0.23, 0.05, -0.06, 0.13], [0.3, 0.11, -0.075, 0.27], [0.44, 0.15, -0.085, 0.36], [0.6, 0.145, -0.085, 0.35], [0.76, 0.1, -0.07, 0.25], [0.88, 0.045, -0.05, 0.12], [0.96, 0.005, -0.02, 0.03]], fin: skin, dorsal: null, flipper: [0.27, -0.2, 0.5, 0.15, 0.15, 0.7], flipperPaint: (t, c) => blend(skin, dark, smooth(0.1, 0.35, vnoise(t * 14, c * 5, 3)) * 0.9), fluke: [0.15, 0.09, 0.07, 0.07], eye: [0.09, 0.36, 0.018], gloss: 0.4,
       skin: (n, v) => n < 0.2 ? blend(skin, dark, smooth(0, 0.3, vnoise(n * 50, v * 9, 4)) * 0.8) : v > 0.55 ? pale : blend(shell, dark, Math.max(smooth(0.35, 0.5, Math.abs(((n * 6.5) % 1) - 0.5)), smooth(0.4, 0.5, Math.abs(((v * 5.4) % 1) - 0.5)), smooth(0, 0.6, n2(n, v, 30)) * 0.5) * 0.85) };
   },
 };
@@ -154,7 +154,9 @@ function build(kind: SwimmerKind): Built {
   }
   {
     const [half, chord, notch, sweep] = p.fluke, x0 = X(1) + (chord - 0.012) * L * 0.8, rows: number[][] = [], y0 = nodes[0][1];
-    for (const t of [0, 0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92, 1]) { const lead = -sweep * (0.25 * t + 0.75 * t ** 1.9), trail = -chord + notch * smooth(0.16, 0, t) - sweep * (0.2 * t + 0.75 * t ** 2.4) + chord * 0.1 * Math.sin(t * 3.14), tip = t === 1 ? 0.96 : 1; rows.push([t, x0 + lead * L, y0, half * L * t, x0 + (t === 1 ? lead - 0.006 : trail) * L * tip, y0, half * L * t * (t === 1 ? 1.01 : 1), 0.11 * chord * L * (1 - 0.8 * t), 0]); }
+    // Leading edge swept back to a point, trailing edge nearly straight with a notch in the middle.
+    const tip = -chord * 0.86 - sweep * 0.45;
+    for (const t of [0, 0.06, 0.15, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 1]) { const lead = tip * (0.3 * t + 0.7 * t ** 2.1), trail = -chord + notch * smooth(0.14, 0, t) + (tip + chord) * t ** 2.2 - chord * 0.13 * Math.sin(t * 3.14) * (1 - t); rows.push([t, x0 + lead * L, y0, half * L * t, x0 + Math.min(trail, lead - 0.002) * L, y0, half * L * t, 0.11 * chord * L * (1 - 0.8 * t), 0]); }
     g.pair(rows, 18, 6, [0, 1, 0], p.flukePaint ?? F(p.fin), [2, x0 - chord * 0.2 * L, y0, 0]);
   }
   { const [n, v, r] = p.eye, [cy, rh, rw] = at(n), a = v * Math.PI; for (const q of [-1, 1]) { const x = X(n), y = cy + rh * Math.cos(a), z = q * (rw * Math.sin(a) - r * 0.45); g.loft([[x - r, y, r * 0.1, r * 0.1], [x - r * 0.6, y, r * 0.8, r * 0.8], [x, y, r, r], [x + r * 0.6, y, r * 0.8, r * 0.8], [x + r, y, r * 0.1, r * 0.1]], 5, 8, F(hex(0x050505)), { z: [z, z, z, z, z] }); } }
@@ -163,7 +165,7 @@ function build(kind: SwimmerKind): Built {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = tailEnd + (i / (w - 1)) * len, c = p.skin(0.5 - x / L, 1 - j / (h - 1)), o = (j * w + i) * 4; for (let k = 0; k < 3; k++) d[o + k] = Math.round(Math.min(1, Math.max(0, c[k])) * 255); d[o + 3] = 255; }
   const map = new THREE.DataTexture(d, w, h); map.colorSpace = THREE.SRGBColorSpace; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.generateMipmaps = true; map.anisotropy = quality.aniso; map.needsUpdate = true;
   // Fins and eyes carry their own colour; their uv marks them.
-  const geo = g.build(), uv = geo.attributes.uv, col = geo.attributes.color, n0 = (quality.high ? 77 * 24 : 49 * 18) + 2, fins = new Float32Array(uv.count); for (let i = n0; i < uv.count; i++) fins[i] = 1; void col; geo.setAttribute('aFin', new THREE.BufferAttribute(fins, 1));
+  const geo = g.build(), uv = geo.attributes.uv, n0 = (quality.high ? 77 * 24 : 49 * 18) + 2, fins = new Float32Array(uv.count); for (let i = n0; i < uv.count; i++) fins[i] = 1; geo.setAttribute('aFin', new THREE.BufferAttribute(fins, 1));
   const mid = at(0.42), b: Built = { geo, map, L, gloss: p.gloss ?? 0.22, back: mid[0] + mid[1] }; built.set(kind, b); return b;
 }
 
