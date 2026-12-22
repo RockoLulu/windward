@@ -89,7 +89,7 @@ export class View {
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
     this.ocean.update(this.renderer, env, this.focus); this.rain.update(env);
-    this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow);
+    this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     this.gulls.update(t, this.focus, dt); this.gulls.mesh.visible = this.atm.day > 0.25 && env.now.storm < 0.6;
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));

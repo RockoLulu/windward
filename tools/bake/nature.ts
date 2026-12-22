@@ -5,7 +5,7 @@
 import { chromium } from 'playwright-core';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const dir = process.argv[2], OUT = new URL('../../public/nature/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
+const dir = process.argv[2], OUT = new URL('../../public/nature/', import.meta.url).pathname; mkdirSync(`${OUT}ground`, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' }), page = await browser.newPage();
 await page.route('http://bake/**', (r) => { const p = new URL(r.request().url()).pathname; return p === '/' ? r.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }) : r.fulfill({ contentType: 'image/jpeg', body: readFileSync(`${dir}${p}`) }); });
 await page.goto('http://bake/');
@@ -20,9 +20,8 @@ const files = await page.evaluate(async () => {
   // Tileable value noise.
   const noise = (n: number) => { const g = Array.from({ length: n * n }, rnd); return (x: number, y: number) => { x *= n; y *= n; const i = Math.floor(x), j = Math.floor(y), f = x - i, h = y - j, u = f * f * (3 - 2 * f), v = h * h * (3 - 2 * h), q = (a: number, b: number) => g[(((b % n) + n) % n) * n + (((a % n) + n) % n)]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; }; };
 
-  // Ground layers, stacked: granite, mossy crags, sand, grass, forest floor. Tone: multiply per channel, saturation.
+  // Ground layers, one file each with the colour above and normal and roughness below: granite, mossy crags, sand, grass, forest floor. Tone: multiply per channel, saturation.
   const layers: ([string, [number, number, number], number] | null)[] = [['rock_boulder_dry', [0.76, 0.755, 0.77], 0.6], ['aerial_rocks_02', [0.95, 0.98, 1.05], 0.72], null, ['leafy_grass', [0.86, 1.0, 0.8], 1.0], ['forrest_ground_01', [0.8, 0.86, 0.72], 0.9]];
-  const [A, a] = cv(S, S * layers.length), [B, b] = cv(S, S * layers.length);
   for (const [i, l] of layers.entries()) {
     const col = new ImageData(S, S), nr = new ImageData(S, S);
     if (l) {
@@ -35,9 +34,8 @@ const files = await page.evaluate(async () => {
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S, v = y / S; h[y * S + x] = n1(u, v) * 3 + n2(u, v) * 1.2 + n3(u, v) * 0.5 + n4(u, v) * 0.35 + 0.35 * Math.sin((v * 21 + n1(u, v) * 1.6 + n2(u, v) * 0.35) * 6.2832) * n1(v, u) + Math.abs(sp[y * S + x]) * 2; }
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const q = y * S + x, k = q * 4, g = 0.8 + 0.13 * n1(x / S, y / S) + 0.16 * (n4(x / S, y / S) - 0.5) + 0.12 * (n3(x / S, y / S) - 0.5) + sp[q] * 0.55, nx = (h[y * S + ((x + S - 1) % S)] - h[y * S + ((x + 1) % S)]) * 0.9, ny = (h[((y + 1) % S) * S + x] - h[((y + S - 1) % S) * S + x]) * 0.9; col.data.set([212 * g, 193 * g, 158 * g, 255], k); nr.data.set([128 + nx * 110, 128 + ny * 110, 225, 255], k); }
     }
-    a.putImageData(col, 0, i * S); b.putImageData(nr, 0, i * S);
+    const [A, a] = cv(S, S * 2); a.putImageData(col, 0, 0); a.putImageData(nr, 0, S); await both(`ground/${['granite', 'crag', 'sand', 'turf', 'floor'][i]}`, A, 0.82);
   }
-  await both('ground', A, 0.8); await both('ground-nr', B, 0.84);
 
   // Foliage cards: pine spray, spruce branch, birch leaves, juniper. Base of the branch at the bottom centre.
   const tw = await px('pine_tree_01_twig_diff_2k', 2048), al = await px('pine_twig_alpha', 2048);

@@ -94,7 +94,7 @@ function denmark(): Grid {
     h = Math.max(h, -1.1 - 1.2 * vnoise(x / 150, z / 150, 167) - 9 * smooth(-60, 330, sh) - 9 * smooth(300, 520, sh));
     return Math.min(-0.12 - a * 0.012, h - 1.2 * vnoise(x / 600, z / 600, 169) * smooth(300, 900, a));
   });
-  erode(f, 0.003, 2, 2, 0.1, (i) => (f.h[i] > 30 && f.pos(i % M) > 1500 ? 3.8 : 0.9));
+  erode(f, 0.003, 2, 2, 0.1, (i) => (f.h[i] > 30 && f.pos(i % M) > 1500 ? 3.8 : 0.9)); f.flow = d.map((v) => Math.max(0, v));
   return f;
 }
 

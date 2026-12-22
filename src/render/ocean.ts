@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { DepthMap, WORLD_HALF } from '../sim/world.ts';
+import { smooth } from '../sim/math.ts';
+import { DepthMap, WORLD_HALF, type RegionId } from '../sim/world.ts';
+import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
+import { patchTexture } from './ground.ts';
 import type { Atmosphere } from './sky.ts';
 import type { Wake } from './wake.ts';
 
@@ -55,15 +58,44 @@ function foamTexture(r: THREE.WebGLRenderer, px: number): THREE.Texture {
   return rt.texture;
 }
 
+type RGB = [number, number, number];
+/** What the water is made of: light lost per metre, colour of deep and of shoal water, the bed, what grows on it, light through the crests, usual depth. */
+interface Water { fade: RGB; deep: RGB; shoal: RGB; bed: RGB; weed: RGB; glow: RGB; depth: number }
+const WATER: Record<RegionId, Water> = {
+  sweden: { fade: [0.62, 0.16, 0.19], deep: [0.0035, 0.0165, 0.0215], shoal: [0.012, 0.068, 0.062], bed: [0.42, 0.36, 0.25], weed: [0.1, 0.1, 0.05], glow: [0.004, 0.036, 0.03], depth: 32 },
+  norway: { fade: [0.66, 0.27, 0.28], deep: [0.0022, 0.0098, 0.0125], shoal: [0.0045, 0.028, 0.026], bed: [0.17, 0.16, 0.13], weed: [0.06, 0.055, 0.025], glow: [0.003, 0.026, 0.024], depth: 90 },
+  denmark: { fade: [0.55, 0.13, 0.21], deep: [0.0045, 0.0235, 0.0235], shoal: [0.014, 0.082, 0.066], bed: [0.46, 0.4, 0.27], weed: [0.055, 0.07, 0.03], glow: [0.006, 0.044, 0.032], depth: 16 },
+  caribbean: { fade: [0.36, 0.052, 0.034], deep: [0.0016, 0.0165, 0.0455], shoal: [0.008, 0.105, 0.135], bed: [0.74, 0.7, 0.58], weed: [0.17, 0.125, 0.06], glow: [0.003, 0.05, 0.062], depth: 45 },
+  mediterranean: { fade: [0.4, 0.075, 0.046], deep: [0.0016, 0.0105, 0.0365], shoal: [0.004, 0.05, 0.085], bed: [0.6, 0.55, 0.43], weed: [0.05, 0.062, 0.035], glow: [0.003, 0.034, 0.05], depth: 60 },
+};
+/** Reefs, weed and rock on the bed, 0..1 for every cell of the depth map. */
+function growth(m: DepthMap, i: number, j: number): number {
+  const N = DepthMap.N, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26 || m.region === 'sweden') return 0; const x = i * m.texel, z = j * m.texel;
+  if (m.region === 'norway') return 1;
+  if (m.region === 'denmark') return smooth(0.05, 0.5, vnoise(x / 210, z / 210, 41) + 0.4 * vnoise(x / 70, z / 70, 42)) * smooth(-1.6, -3, h) * 0.9;
+  const at = (a: number, b: number) => m.depth[Math.min(N - 1, Math.max(0, j + b)) * N + Math.min(N - 1, Math.max(0, i + a))], bump = h - 0.25 * (at(-3, 0) + at(3, 0) + at(0, -3) + at(0, 3));
+  if (m.region === 'caribbean') return h > -13 ? Math.max(smooth(0.35, 1.2, bump) * smooth(-0.5, -1.0, h - 0.4), 0.75 * smooth(0.25, 0.6, vnoise(x / 260, z / 260, 43)) * smooth(-2.2, -3.6, h)) : 0.35;
+  return Math.max(smooth(0.15, 0.6, vnoise(x / 230, z / 230, 44) + 0.3 * vnoise(x / 80, z / 80, 45)) * smooth(-3, -6, h), 0.55 * smooth(1.2, 3, Math.abs(at(-1, 0) - at(1, 0)) + Math.abs(at(0, -1) - at(0, 1))) * smooth(-14, -5, h));
+}
+
 /** Boats mirrored in the water: a second, small view from below the surface. */
 class Mirror {
   readonly rt: THREE.WebGLRenderTarget; readonly m = new THREE.Matrix4(); private readonly cam = new THREE.PerspectiveCamera(); private readonly w: number;
-  constructor(high: boolean) { this.w = high ? 960 : 384; this.rt = new THREE.WebGLRenderTarget(this.w, this.w, { type: THREE.HalfFloatType, samples: high ? 4 : 0, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); }
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, y: number, keep: Set<THREE.Object3D>) {
+  constructor(high: boolean, w = high ? 960 : 384) { this.w = w; this.rt = new THREE.WebGLRenderTarget(this.w, this.w, { type: THREE.HalfFloatType, samples: high ? 4 : 0, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); }
+  /** Point the eye below the surface and note how its picture maps back onto the water. */
+  private aim(cam: THREE.PerspectiveCamera, y: number) {
     const v = this.cam, h = Math.round(this.w / Math.max(0.5, cam.aspect)); if (this.rt.height !== h) this.rt.setSize(this.w, h);
     cam.updateMatrixWorld(); const e = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld), f = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(cam.matrixWorld);
     v.position.set(e.x, 2 * y - e.y, e.z); v.up.set(up.x, -up.y, up.z); v.lookAt(e.x + f.x, 2 * y - e.y - f.y, e.z + f.z); v.updateMatrixWorld(); v.projectionMatrix.copy(cam.projectionMatrix);
     this.m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
+  }
+  /** Mountains: far away, so the sharp horizon at sea level is all the clipping they need. */
+  renderFar(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
+    const near = cam.near; cam.near = 4; cam.updateProjectionMatrix(); this.aim(cam, 0); cam.near = near; cam.updateProjectionMatrix();
+    const old = r.getRenderTarget(), ca = r.getClearAlpha(); r.setRenderTarget(this.rt); r.setClearAlpha(0); r.clear(); r.render(scene, this.cam); r.setRenderTarget(old); r.setClearAlpha(ca);
+  }
+  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, y: number, keep: Set<THREE.Object3D>) {
+    this.aim(cam, y); const v = this.cam;
     // Oblique near plane keeps everything under water out of the picture.
     const p = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(y - 0.03)).applyMatrix4(v.matrixWorldInverse), c = new THREE.Vector4(p.normal.x, p.normal.y, p.normal.z, p.constant), P = v.projectionMatrix.elements;
     const q = new THREE.Vector4((Math.sign(c.x) + P[8]) / P[0], (Math.sign(c.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]); c.multiplyScalar(2 / c.dot(q)); P[2] = c.x; P[6] = c.y; P[10] = c.z + 1; P[14] = c.w; v.projectionMatrixInverse.copy(v.projectionMatrix).invert();
@@ -75,9 +107,9 @@ class Mirror {
 
 export class Ocean {
   readonly mesh: THREE.Mesh;
-  private readonly u; private readonly ripples: Ripples; private readonly mirror: Mirror;
+  private readonly u; private readonly ripples: Ripples; private readonly mirror: Mirror; private readonly far: Mirror; private readonly atm: Atmosphere;
   constructor(renderer: THREE.WebGLRenderer, atm: Atmosphere, wake: Wake, high: boolean) {
-    this.ripples = new Ripples(high); this.mirror = new Mirror(high);
+    this.ripples = new Ripples(high); this.mirror = new Mirror(high); this.far = new Mirror(high, high ? 768 : 320); this.atm = atm;
     const rings = high ? 230 : 150, seg = high ? 256 : 168, R0 = 0.35, R1 = 15000;
     const pos = new Float32Array((rings * seg + 1) * 3), cell = new Float32Array(rings * seg + 1), idx: number[] = [];
     // Even spacing near the boat, then geometric growth to the horizon.
@@ -107,7 +139,8 @@ export class Ocean {
       ...atm.u,
       uOrigin: { value: new THREE.Vector2() },
       uRipA: { value: this.ripples.rt[0].texture }, uRipB: { value: this.ripples.rt[1].texture }, uFoam: { value: foamTexture(renderer, high ? 1024 : 512) },
-      uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 },
+      uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFar: { value: this.far.rt.texture }, uFarM: { value: this.far.m }, uFarOn: { value: 0 },
+      uPatch: { value: patchTexture() }, uFade: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Vector3() }, uShoal: { value: new THREE.Vector3() }, uBed: { value: new THREE.Vector3() }, uWeed: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() }, uSeabed: { value: 32 },
       uDepth: { value: null as THREE.DataTexture | null },
       uWake: { value: wake.rt.texture }, uWakeO: { value: wake.origin }, uWakeS: { value: wake.size },
       uDrift: { value: new THREE.Vector2() }, uDrift2: { value: new THREE.Vector2() },
@@ -134,8 +167,8 @@ export class Ocean {
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM; uniform float uReflY;
-        uniform sampler2D uRipA, uRipB, uFoam, uDepth, uWake, uNoise, uRefl;
+        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform float uReflY, uFarOn, uSeabed; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec2 uShadeK;
+        uniform sampler2D uRipA, uRipB, uFoam, uDepth, uWake, uNoise, uRefl, uFar, uShade, uPatch;
         varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
         ${PANO_GLSL}
@@ -185,6 +218,12 @@ export class Ocean {
           vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y); Rf = normalize(Rf + vec3(0.0, sg * 0.75 * (1.0 - Rf.y) + 0.004, 0.0));
           float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0 * exp(-2.69 * sg)) / (1.0 + 22.7 * pow(sg, 1.5));
           vec3 sky = min(skyAt(Rf, clamp(1.6 + log2(1.0 + sg * 42.0), 0.0, 5.5)), vec3(9.0));
+          // Shade of the mountains, and the mountains themselves: they fill the lower sky the way they do in a real fjord.
+          float lit = uShadeK.y > 0.0 ? texture2D(uShade, vW.xz * uShadeK.x + 0.5).r : 1.0;
+          if (uFarOn > 0.0) {
+            vec4 acc = vec4(0.0); float lod = clamp(log2(1.0 + sg * 30.0), 0.0, 4.0); for (int i = 0; i < 3; i++) { vec3 q3 = normalize(Rf + vec3(0.0, (float(i) - 1.0) * sg * 0.5, 0.0)); vec4 q = uFarM * vec4(vW + q3 * 900.0, 1.0); vec2 r = q.xy / q.w, in2 = smoothstep(vec2(-0.12), vec2(0.0), r) * smoothstep(vec2(-0.12), vec2(0.0), 1.0 - r); acc += textureLod(uFar, clamp(r, 0.004, 0.996), lod) * (q.w > 0.0 ? in2.x * in2.y : 0.0); }
+            acc /= 3.0; sky = sky * (1.0 - acc.a) + acc.rgb;
+          }
           if (uReflOn > 0.0) {
             // The picture stretches down the wave faces the way real reflections do.
             float amp = min(2.6, 0.35 + dist * 0.09); vec4 acc = vec4(0.0);
@@ -192,22 +231,23 @@ export class Ocean {
             acc /= 3.0; sky = sky * (1.0 - acc.a * uReflOn) + acc.rgb * uReflOn;
           }
           // Light that went in and came back out.
-          vec2 dm = texture2D(uDepth, vMap).rg; vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
-          float depth = mix(32.0, max(-dm.r + vY * 0.5, 0.0), inb.x * inb.y);
-          vec3 down = uSunCol * sun * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) + uSkyLight;
-          vec3 deep = vec3(0.0035, 0.0165, 0.0215), refr = refract(-V, N, 0.75);
-          vec3 sand = vec3(0.42, 0.36, 0.25), att = exp(-vec3(0.62, 0.16, 0.19) * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
+          vec3 dm = texture2D(uDepth, vMap).rgb; vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
+          float depth = mix(uSeabed, max(-dm.r + vY * 0.5, 0.0), inb.x * inb.y);
+          vec3 down = uSunCol * lit * sun * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) + uSkyLight;
+          vec3 deep = uDeep, refr = refract(-V, N, 0.75);
+          vec3 sand = uBed; if (dm.b > 0.004 && depth < 24.0) { float g1 = texture2D(uPatch, vW.xz / 330.0).r, g2 = texture2D(uPatch, vW.zx / 96.0).r; sand = mix(uBed, uWeed * (0.6 + 0.8 * g2), smoothstep(0.32, 0.62, dm.b + (g1 - 0.5) * 0.7 + (g2 - 0.5) * 0.5)); }
+          vec3 att = exp(-uFade * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
           float ca = texture2D(uRipB, vW.xz / 9.0 + slope * 0.08).x; sand *= 1.0 + 0.55 * ca * exp(-depth * 0.5) * (1.0 - uCover);
-          vec3 murk = mix(deep, vec3(0.012, 0.068, 0.062), exp(-depth * 0.14));
+          vec3 murk = mix(deep, uShoal, exp(-depth * 0.14));
           vec3 body = mix(murk, sand, att) * down;
           float lift = clamp(vY / max(uHs, 0.15) + 0.25, 0.0, 1.5), away = pow(max(0.0, dot(normalize(-V.xz + 1e-4), normalize(uSunDir.xz + 1e-4))), 3.0) * (1.0 - V.y);
-          body += vec3(0.004, 0.036, 0.030) * down * lift * (0.35 + smoothstep(0.02, 0.3, length(slope)) * 0.9) * vAtt;
-          body += vec3(0.006, 0.062, 0.050) * uSunCol * away * lift * max(0.0, 0.25 + 2.0 * dot(slope, normalize(uSunDir.xz + 1e-4))) * (1.0 - uCover * 0.85) * 0.55 * vAtt;
+          body += uGlow * down * lift * (0.35 + smoothstep(0.02, 0.3, length(slope)) * 0.9) * vAtt;
+          body += uGlow * vec3(1.5, 1.72, 1.67) * uSunCol * lit * away * lift * max(0.0, 0.25 + 2.0 * dot(slope, normalize(uSunDir.xz + 1e-4))) * (1.0 - uCover * 0.85) * 0.55 * vAtt;
           vec3 c = body * (1.0 - F) + sky * F;
           // Sun glitter from the slopes that are too small to see.
           vec3 H = normalize(V + uSunDir); float hy = max(H.y, 0.05); vec2 hs = -H.xz / hy + vec2(0.0); vec2 ds = hs - (-N.xz / max(N.y, 0.05)); float s2 = 2.0 * max(var * 0.5, 0.00035);
           float pdf = exp(-dot(ds, ds) / s2) / (3.14159 * s2), Fh = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
-          vec3 glint = uSunCol * min(pdf * Fh / (4.0 * hy * hy * hy * hy * max(ndv, 0.08)), 55.0) * smoothstep(-0.01, 0.05, uSunDir.y) * (1.0 - 0.985 * smoothstep(0.45, 0.95, uCover));
+          vec3 glint = uSunCol * lit * min(pdf * Fh / (4.0 * hy * hy * hy * hy * max(ndv, 0.08)), 55.0) * smoothstep(-0.01, 0.05, uSunDir.y) * (1.0 - 0.985 * smoothstep(0.45, 0.95, uCover));
           c += glint;
           // Foam: breaking crests, the lace they leave, wakes and surf.
           vec2 fp = vW.xz - uWindDir * uTime * 0.25; vec4 f1 = texture2D(uFoam, fp / 5.3), f2 = texture2D(uFoam, fp.yx / 17.0 + 0.3), f3 = texture2D(uFoam, fp / 71.0);
@@ -221,7 +261,7 @@ export class Ocean {
           float foam = smoothstep(1.0 - want, 1.0 - want + 0.24, order * 0.92 + 0.04) * smoothstep(0.02, 0.16, want);
           foam = mix(foam, want * want * 0.85, smoothstep(0.6, 2.4, foot));
           vec3 fN = normalize(N + vec3(f1.g - 0.5, 0.0, f2.g - 0.5) * 0.5);
-          vec3 fc = 0.78 * (uSunCol * 0.318 * max(0.0, dot(fN, uSunDir)) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight) * (0.78 + 0.3 * f1.g);
+          vec3 fc = 0.78 * (uSunCol * lit * 0.318 * max(0.0, dot(fN, uSunDir)) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight) * (0.78 + 0.3 * f1.g);
           // Bubbles below the surface tint the water around the foam.
           c += vec3(0.02, 0.10, 0.09) * down * smoothstep(0.05, 0.9, want) * (1.0 - F);
           c = mix(c, fc, clamp(foam, 0.0, 1.0) * 0.94);
@@ -237,7 +277,8 @@ export class Ocean {
 
   setMap(map: DepthMap) {
     const N = DepthMap.N, d = new Float32Array(N * N * 4);
-    for (let i = 0; i < N * N; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; }
+    for (let i = 0; i < N * N; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); }
+    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth;
     // Half floats filter linearly on every WebGL2 device.
     const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
     const t = new THREE.DataTexture(h, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -248,6 +289,7 @@ export class Ocean {
   /** Mirror the given boats in a surface at height y. */
   reflect(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, y: number, keep: Set<THREE.Object3D>) {
     const on = keep.size > 0 && cam.position.y > y + 0.2; this.u.uReflOn.value = on ? 1 : 0; this.u.uReflY.value = y; if (on) this.mirror.render(r, scene, cam, y, keep);
+    const land = this.atm.farLand; this.u.uFarOn.value = land && cam.position.y > 0 ? 1 : 0; if (land && cam.position.y > 0) this.far.renderFar(r, land, cam);
   }
 
   update(r: THREE.WebGLRenderer, env: Env, focus: THREE.Vector3) {
