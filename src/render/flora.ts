@@ -182,7 +182,7 @@ export class Flora {
       // Crown normals are the same on both faces; let some sun through the needles; keep far cards from thinning out.
       s.fragmentShader = 'uniform vec3 uSunDir;\n' + s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace('#include <alphatest_fragment>', '{ vec2 tx = vMapUv * vec2(textureSize(map, 0)); vec2 fx = fwidth(tx); diffuseColor.a *= 1.0 + 0.2 * max(0.0, log2(max(fx.x, fx.y))); }\n#include <alphatest_fragment>')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ vec3 sd = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz); float b = pow(max(0.0, dot(-normalize(vViewPosition), sd) * 0.5 + 0.5), 3.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.1, 0.5) * b * 0.10 * directLightColorSum(); reflectedLight.indirectSpecular *= 0.25; reflectedLight.directSpecular *= 0.35; }')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ vec3 sd = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz); float b = pow(max(0.0, dot(-normalize(vViewPosition), sd) * 0.5 + 0.5), 3.0); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.1, 0.5) * b * 0.10 * directLightColorSum(); reflectedLight.indirectSpecular *= 0.25; reflectedLight.directSpecular *= 0.2; }')
         .replace('void main() {', 'vec3 directLightColorSum() {\n#if NUM_DIR_LIGHTS > 0\nreturn directionalLights[0].color;\n#else\nreturn vec3(0.0);\n#endif\n}\nvoid main() {');
     };
     hazed(leaf, this.atm);
@@ -222,7 +222,7 @@ export class Flora {
         vec4 ic = texture2D(uCol, iu); float raw = max(ic.a, 0.04); ic.rgb /= raw; vec2 fx = fwidth(vA.xy * vec2(${W}.0 / vB.w, ${PX * 2}.0)); ic.a *= 1.0 + 0.35 * max(0.0, log2(max(fx.x, fx.y))); diffuseColor.rgb = min(ic.rgb * ic.rgb, 1.0) * vB.z; diffuseColor.a = ic.a * step(vA.y, 1.0 - 1.3 * fwidth(vA.y)); // no bleeding from the row above
         ${vary ? 'diffuseColor.rgb *= mix(vec3(0.9, 1.0, 0.92), vec3(1.14, 1.02, 0.8), fract(vB.y * 7.3));' : ''}
         vec3 q = texture2D(uNor, iu).xyz / raw * 2.0 - 1.0; float cr = cos(vB.y), sr = sin(vB.y); iN = normalize(vec3(cr * q.x + sr * q.z, q.y, -sr * q.x + cr * q.z)); iN = normalize(iN + vec3(vG.x, 0.0, vG.z) * 1.3);`)
-        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(iN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.25;');
+        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(iN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.25; reflectedLight.directSpecular *= 0.12;');
     };
     hazed(m, this.atm);
     // Far plants in square tiles, so those behind the camera cost nothing.
