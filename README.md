@@ -84,6 +84,6 @@ npm run test:e2e   # drives Chrome: solo race, capsize, two-player room
 npm run build
 ```
 
-Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
+Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage, roofs, walls and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
 
 Windward is not affiliated with or endorsed by the makers of the boats it depicts.
