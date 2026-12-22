@@ -69,7 +69,7 @@ export class Skipper {
     return brg;
   }
   /** Foilers start with a run: out on port until it is time to turn, then back at the line at full speed. */
-  private brake = false;
+  private brake = false; private wide = false; private near = 0;
   private runUp(T: number, px: number, pz: number): number {
     const b = this.r.boat, co = this.race.course, wf = b.wind.from, dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz);
     // Count on flying home when there is wind enough for it.
@@ -186,7 +186,12 @@ export class Skipper {
       const along = (b.x - m.x) * m.ox + (b.z - m.z) * m.oz;
       const lat = (b.x - m.x) * px + (b.z - m.z) * pz;
       rounding = Math.hypot(b.x - m.x, b.z - m.z) < loa * 5;
-      if (along < loa * 0.5 || lat < 0 && along < loa * 3) { tx = m.x + px * off + m.ox * loa * 0.9; tz = m.z + pz * off + m.oz * loa * 0.9; }
+      // Circling a mark it cannot turn inside of, a foiler sails off to try again with room.
+      this.near = rounding || this.wide ? this.near + dt : 0;
+      if (fl && this.near > 24) this.wide = true;
+      if (this.wide && (!rounding && this.near > 36 || this.near > 60)) { this.wide = false; this.near = 0; }
+      if (this.wide) { tx = m.x + px * loa * 9 - m.ox * loa * 7; tz = m.z + pz * loa * 9 - m.oz * loa * 7; rounding = false; }
+      else if (along < loa * 0.5 || lat < 0 && along < loa * 3) { tx = m.x + px * off + m.ox * loa * 0.9; tz = m.z + pz * off + m.oz * loa * 0.9; }
       else { tx = m.x - px * loa * 5 + m.ox * loa * 1.2; tz = m.z - pz * loa * 5 + m.oz * loa * 1.2; }
     } else {
       const { up, f } = race.line(b.x, b.z), g = clamp(f, 0.25, 0.75);
@@ -196,7 +201,7 @@ export class Skipper {
     }
 
     const legId = `${this.r.started}${this.r.leg}`;
-    if (legId !== this.prev) { this.prev = legId; this.think = 0; if (this.r.started && this.r.leg === 0) this.sinceTack = 5 + this.rnd() * 9; }
+    if (legId !== this.prev) { this.prev = legId; this.think = this.near = 0; this.wide = false; if (this.r.started && this.r.leg === 0) this.sinceTack = 5 + this.rnd() * 9; }
     if (this.think <= 0) { this.think = 0.25; if (run === null) this.heading = this.route(tx, tz); }
     let h = run ?? this.heading;
     if (fl && !rounding) h = this.takeOff(h, dt);
