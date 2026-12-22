@@ -28,6 +28,8 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 
 The markers on the sheet slider show the best trim. Hints, automatic trim and automatic hiking can be switched in Settings.
 
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina and Swan have a wheel.
+
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
 ## Inviting friends

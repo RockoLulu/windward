@@ -172,7 +172,9 @@ export class Menus {
       this.toggle('Trim hints', 'Shows the target sheet position and advice', S.trimHints, (v) => set('trimHints', v)),
       this.toggle('Automatic sail trim', 'The crew handles the sheets', S.autoTrim, (v) => set('autoTrim', v)),
       this.toggle('Automatic hiking', 'The crew moves to keep the boat flat', S.autoHike, (v) => set('autoHike', v)),
-      this.toggle('Helm stays put', 'The tiller does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
+      this.pick('Steering', [['simple', 'Simple'], ['real', 'Real rudder']], S.steering, (v) => { set('steering', v); this.settings(back); }),
+      h('p.note', null, S.steering === 'real' ? 'Laser, 49er and J/70: you hold the tiller. Push it right and the boat turns left. Comfortina and Swan: you turn the wheel.' : 'The boat turns the way you push.'),
+      this.toggle('Helm stays put', 'The helm does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
       this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
       this.pick('Graphics (applies after reload)', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], S.quality, (v) => { set('quality', v); this.settings(back); })]);
   }
@@ -180,12 +182,13 @@ export class Menus {
   help(back: () => void) {
     const kb = matchMedia('(hover: hover)').matches, dt = (a: string, b: string) => h('div', null, h('dt', null, a), h('dd', null, b));
     this.show('help', 'How to sail', back, [
+      h('p', null, this.app.profile.settings.steering === 'real' ? 'You steer with the real rudder. A tiller works backwards: push it away from the side you want to turn to. A wheel turns the way you want to go.' : 'The boat turns the way you push the steering pad. For a real tiller or wheel, choose Real rudder in Settings.'),
       h('p', null, 'The dial is your boat seen from above. The magenta arrow is the true wind; the shaded wedge is where no boat can sail. To go upwind, sail along one edge of the wedge, then tack through it to the other.'),
       h('p', null, 'Pull the sheet in until the sail stops flapping, then stop. Bear away: ease. Head up: pull in. The marker on the sheet slider shows the best position.'),
       h('p', null, 'When a gust heels the boat, ease the sheet or steer towards the wind. In a dinghy, too much heel means a swim: ease the sheet, put the board down and hold the righting button.'),
       h('p', null, 'The board or keel stops the boat sliding sideways. Keep it down upwind. In dinghies raise it when running to cut drag, but bring it down before you gybe or head up. The J/70 is less stiff with its keel up.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
-      kb ? h('dl.keys', null, dt('A / D', 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around and pinch to zoom.')]);
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around and pinch to zoom.')]);
   }
 
   chart() {

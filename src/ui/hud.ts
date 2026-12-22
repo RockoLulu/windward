@@ -20,7 +20,7 @@ export class Hud {
   private readonly speed = h('b'); private readonly cells: Record<string, HTMLElement> = {};
   private readonly race = h('div.racebox'); private readonly clock = h('b.clock'); private readonly leg = h('span.leg'); private readonly order = h('ol.order');
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
-  private readonly pad = h('div.tiller', { 'aria-label': 'Tiller: drag left or right to steer' }); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
+  private readonly pad = h('div.tiller'); private readonly padLabel = h('span'); private readonly stick = h('i.stick'); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
   private readonly righting = h('button.right', { type: 'button' }, 'Hold to right the boat');
@@ -45,7 +45,7 @@ export class Hud {
       b('hike', 'Auto hike', 'hike', () => { this.setHike(!c().autoHike); }),
       b('motor', 'Engine', 'motor', () => this.cycleMotor()),
       b('fast', 'Speed up', 'fast', () => { this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }));
-    this.pad.append(h('i.track'), this.ghost, this.knob, h('span', null, 'steer'));
+    this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.order);
     this.root.append(
       h('div.top', null,
@@ -71,6 +71,8 @@ export class Hud {
     this.board.root.hidden = sp.board.type === 'fixed'; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
     this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race;
     (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
+    const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
+    this.pad.setAttribute('aria-label', helm === 'tiller' ? 'Tiller: push it left to turn right, and right to turn left' : helm === 'wheel' ? 'Wheel: drag left or right to steer' : 'Drag left or right to steer');
     this.refresh();
   }
   toast(text: string, kind = 'info') {
@@ -97,6 +99,8 @@ export class Hud {
     const up = (e: PointerEvent) => { if (e.pointerId !== this.padId) return; this.padId = -1; if (!this.profile.settings.holdHelm) this.padSteer = 0; p.classList.remove('on'); };
     p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
   }
+  /** What the hand is on: with real steering, boats under nine metres have a tiller. */
+  private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.hull.loa < 9 ? 'tiller' : 'wheel'; }
   private reach() { return this.pad.clientWidth * 0.4; }
   private bindKeys() {
     addEventListener('keydown', (e) => {
@@ -126,15 +130,17 @@ export class Hud {
       if (key) this.padSteer = clamp(this.padSteer + key * dt * (Math.sign(key) !== Math.sign(this.padSteer) ? 5 : 2.2), -1, 1);
       else if (!this.profile.settings.holdHelm) this.padSteer *= Math.exp(-dt * 9);
     }
-    if (s.hold === null) s.steer = this.padSteer;
+    // A tiller points the opposite way to the rudder blade.
+    const helm = this.helm(), dir = helm === 'tiller' ? -1 : 1; if (s.hold === null) s.steer = this.padSteer * dir;
     const sh = (has('w', 'ArrowUp') ? 1 : 0) - (has('s', 'ArrowDown') ? 1 : 0);
     if (sh) { if (c.autoTrim) { c.autoTrim = false; c.sheet = p.sails[0].pos; this.refresh(); } c.sheet = clamp(c.sheet + sh * dt * 0.75, 0, 1); }
     const bo = (has('r') ? 1 : 0) - (has('f') ? 1 : 0); if (bo && p.spec.board.type !== 'fixed') c.board = clamp(c.board + bo * dt * 0.8, 0, 1);
     const hi = (has('e') ? 1 : 0) - (has('q') ? 1 : 0); if (hi) { if (c.autoHike) { this.setHike(false); this.refresh(); } this.weight = clamp(this.weight + hi * dt * 1.1, 0, 1); }
     const wind = Math.sign(p.twa) || 1; if (!c.autoHike) c.hike = (this.weight * 1.4 - 0.4) * wind;
 
-    this.knob.style.transform = `translateX(${(s.steer * this.reach()).toFixed(1)}px)`;
-    this.ghost.style.transform = `translateX(${((p.rudder / (p.spec.rudder.max * DEG)) * this.reach()).toFixed(1)}px)`;
+    const kx = s.steer * dir * this.reach(); this.knob.style.transform = `translateX(${kx.toFixed(1)}px)${helm === 'wheel' ? ` rotate(${(s.steer * 150).toFixed(0)}deg)` : ''}`;
+    if (helm === 'tiller') { const y = this.pad.clientHeight / 2; this.stick.style.height = `${Math.hypot(kx, y).toFixed(1)}px`; this.stick.style.transform = `rotate(${Math.atan2(kx, y).toFixed(3)}rad)`; }
+    this.ghost.style.transform = `translateX(${((p.rudder / (p.spec.rudder.max * DEG)) * dir * this.reach()).toFixed(1)}px)`;
     const main = p.sails[0], hint = this.profile.settings.trimHints && main.auto !== undefined && !c.autoTrim;
     this.sheet.set(1 - (c.autoTrim ? main.pos : c.sheet), 1 - main.pos, hint ? 1 - (main.auto ?? 0) : null);
     this.board.set(c.board, p.board, null); this.hike.set(this.weight, clamp((p.hike * wind + 0.4) / 1.4, 0, 1), null);
