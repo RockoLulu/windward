@@ -33,7 +33,7 @@ export class Skipper {
     this.r = r; this.race = race; this.k = SKILLS[skill];
     this.rnd = mulberry(seed);
     this.slotF = 0.2 + 0.6 * this.rnd();
-    this.late = this.k.start * (0.4 + this.rnd());
+    this.late = this.k.start * (0.4 + this.rnd()) + (r.boat.spec.flight ? 1 : 0);
     if (r.boat.spec.flight) this.tack = -1;
     Object.assign(r.boat.c, { autoTrim: true, autoHike: true });
     r.boat.mods = { ...r.boat.mods, lift: r.boat.mods.lift * this.k.lift, friction: r.boat.mods.friction * this.k.drag };
@@ -69,17 +69,24 @@ export class Skipper {
     return brg;
   }
   /** Foilers start with a run: out on port until it is time to turn, then back at the line at full speed. */
+  private brake = false;
   private runUp(T: number, px: number, pz: number): number {
     const b = this.r.boat, co = this.race.course, wf = b.wind.from, dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz);
     // Count on flying home when there is wind enough for it.
-    const v = Math.max(2, b.stw, b.tws * KN > 8.5 && this.tack < 0 ? (b.spec.flight!.takeoff / KN) * 1.35 : 0), under = -this.race.line(b.x, b.z).up, low = under / co.runup, far = (this.race.line(b.x, b.z).f - 0.5) * Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
+    const v = Math.max(2, b.stw, b.tws * KN > 8.5 && this.tack < 0 ? (b.spec.flight!.takeoff / KN) * 1.35 : 0), under = -this.race.line(b.x, b.z).up - b.spec.hull.loa * 0.5, low = under / co.runup, far = (this.race.line(b.x, b.z).f - 0.5) * Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
     if (this.tack < 0) {
-      if (d / v + 15 > T || far > co.leg * 0.3) this.flip();
-      else return wf + (low < 0.8 ? 105 : low > 1.2 ? 78 : 92) * DEG;
+      // The fleet turns together, outermost first, so nobody meets a boat still outward bound.
+      const n = this.race.racers.length, turn = (b.spec.flight!.arm ? 34 : 27) + (this.race.racers.indexOf(this.r) - (n - 1) / 2) * 1.2;
+      if (T < turn || d / v + 12 > T || far > co.leg * 0.35) this.flip();
+      if (this.tack < 0) return wf + (low < 0.8 ? 105 : low > 1.2 ? 78 : 92) * DEG;
     }
     const rel = Math.max(b.spec.upTwa * DEG, wrap(wf - vecBearing(dx, dz)));
     const eta = rel < 1.3 ? under / (v * Math.cos(rel)) : d / v;
-    return wf - Math.min(120 * DEG, rel + clamp(T - eta, 0, 7) * 9 * DEG);
+    const early = T - eta;
+    // With time to spare, sail high of the slot and then along the line: that keeps the slot within reach.
+    if (under < b.stw * 3 && early > 0.5) return wf - 92 * DEG;
+    this.brake = early > 2.5 && !!b.spec.flight!.arm;
+    return wf - Math.max(b.spec.upTwa * DEG, rel - clamp(early, 0, 6) * 6 * DEG);
   }
   /** A foiler off its foils gets nowhere: reach for speed until it flies, unless the wind is too light for it. */
   private takeOff(h: number, dt: number) {
@@ -158,7 +165,7 @@ export class Skipper {
         const at = race.line(b.x, b.z).f, under = at < 0.04 || at > 0.96 ? -loa * 2 : loa;
         tx = px + co.ux * under; tz = pz + co.uz * under;
       }
-      else if (fl) { tx = px; tz = pz; run = this.runUp(T, px, pz); ease = this.tack < 0 && T > (fl.arm ? 64 : 52); }
+      else if (fl) { tx = px; tz = pz; this.brake = this.tack < 0 && T > (fl.arm ? 64 : 52); run = this.runUp(T, px, pz); ease = this.brake; }
       else {
         tx = px - hx * (lead * v + loa * 0.6); tz = pz - hz * (lead * v + loa * 0.6);
         const ahead = (b.x - tx) * hx + (b.z - tz) * hz, d = Math.hypot(b.x - tx, b.z - tz);
