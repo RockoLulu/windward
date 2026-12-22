@@ -14,7 +14,7 @@ export const rnd = (a = 1, b?: number) => b === undefined ? Math.random() * a : 
 const LIGHT = 'uniform vec3 uSunCol, uSunDir, uSkyLight; uniform float uCover;';
 /** Fine water hanging in the air: the breath of whales and the smoke of a heavy splash. */
 class Mist {
-  readonly mesh: THREE.Points; private readonly N = 110; private i = 0; private live = 0;
+  readonly mesh: THREE.Points; private readonly N = 220; private i = 0; private live = 0;
   private readonly p = new Float32Array(this.N * 3); private readonly a = new Float32Array(this.N * 3); private readonly v = new Float32Array(this.N * 3); private readonly q = new Float32Array(this.N * 4);
   constructor(atm: Atmosphere) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 3).setUsage(THREE.DynamicDrawUsage));
@@ -24,7 +24,7 @@ class Mist {
       fragmentShader: `${LIGHT} varying vec3 vA, vV; varying float vD; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vA.z * 40.0) * 43758.5453); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-        void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float d = 1.0 - dot(c, c); if (d <= 0.0 || vA.x <= 0.0) discard; float s = n(c * 2.2 + vA.z * 7.0) * 0.6 + n(c * 5.0) * 0.4, a = vA.x * smoothstep(0.0, 0.9, d - 0.5 * s);
+        void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float d = 1.0 - dot(c, c); if (d <= 0.0 || vA.x <= 0.0) discard; float s = n(c * 1.9 + vA.z * 7.0) * 0.5 + n(c * 4.3) * 0.3 + n(c * 10.0 + 3.0) * 0.2, a = vA.x * smoothstep(0.0, 0.75, d * 1.15 - 1.5 * (1.0 - s) + 0.25);
           float f = pow(max(dot(vV, uSunDir), 0.0), 6.0); vec3 col = 0.85 * uSkyLight + uSunCol * (0.17 + 0.5 * f) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)); gl_FragColor = vec4(mix(col, hazeAt(vV), fogAmount(vD)), a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -59,7 +59,7 @@ class Patches {
       fragmentShader: `${LIGHT} varying vec2 vP, vA; varying vec3 vV; varying float vD; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vA.y * 40.0) * 43758.5453); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-        void main(){ float d = 1.0 - dot(vP, vP); if (d <= 0.0) discard; float s = n(vP * 4.0 + 9.0) * 0.6 + n(vP * 11.0) * 0.4, a = smoothstep(1.0 - vA.x, 1.35 - vA.x, s * 0.6 + d * 0.55) * min(1.0, vA.x * 2.0);
+        void main(){ float d = 1.0 - dot(vP, vP); if (d <= 0.0) discard; float s = n(vP * 4.0 + 9.0) * 0.6 + n(vP * 11.0) * 0.4, l = abs(n(vP * 7.0 + 3.0) - 0.5) + abs(n(vP * 15.0) - 0.5), a = smoothstep(1.12 - 0.75 * vA.x, 1.5 - 0.75 * vA.x, s * 0.55 + d * 0.5 + 0.35 * (1.0 - l)) * min(1.0, vA.x * 1.6);
           vec3 col = 0.78 * (uSunCol * 0.318 * max(uSunDir.y, 0.0) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight); gl_FragColor = vec4(mix(col, hazeAt(vV), fogAmount(vD)), a * 0.85);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -111,7 +111,7 @@ export class Habitat {
     const d = this.range(x, z), y = this.surf(x, z);
     if (d < 84) this.wake.splash(x, z, 0.35 + size * 0.7); else if (size > 0.5) { this.patches.add(x, z, size * 0.9, 3 + size); }
     if (d < 110) this.spray.burst(x, y + 0.1, z, 5 + size * 14, 1 + Math.sqrt(size) * 1.8);
-    if (size > 1.2) for (let i = 0; i < 4 + size * 2.5; i++) { const a = rnd(6.28), q = rnd(0.3, 1) * Math.sqrt(size); this.mist.puff(x + Math.cos(a) * size * 0.4, y + 0.3, z + Math.sin(a) * size * 0.4, Math.cos(a) * q * 1.6, rnd(1.4, 3.6) * Math.sqrt(size), Math.sin(a) * q * 1.6, 0.35 * size ** 0.8, rnd(1.2, 2.4), 0.75); }
+    if (size > 2) for (let i = 0; i < 4 + size * 4; i++) { const a = rnd(6.28), q = rnd(0.3, 1) * Math.sqrt(size); this.mist.puff(x + Math.cos(a) * size * 0.4, y + 0.3, z + Math.sin(a) * size * 0.4, Math.cos(a) * q * 1.6, rnd(1.4, 3.6) * Math.sqrt(size), Math.sin(a) * q * 1.6, rnd(0.2, 0.4) * size ** 0.8, rnd(1.2, 2.4), 0.4); }
     if (loud) this.event('splash', x, y, z, clamp(size, 0.1, 6));
   }
   end() { this.mist.update(this.dt, this.wx, this.wz); this.patches.update(this.dt, this.surf); }

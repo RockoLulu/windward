@@ -46,7 +46,7 @@ const PLANS: Record<SwimmerKind, () => Plan> = {
     return { L: 2.2, body: dolphin(0.075, 0.96), fin: hex(0x363d44), dorsal: [0.43, 0.095, 0.115, 0.11], flipper: [0.225, -0.5, 0.15, 0.056, 0.75, 0.75], fluke: [0.115, 0.07, 0.018, 0.075], eye: [0.135, 0.55, 0.018],
       skin: (n, v) => {
         const base = blend(blend(back, side, under(v, 0.34 + 0.1 * smooth(0.35, 0.6, n) - 0.16 * smooth(0.45, 0.62, n) * smooth(0.8, 0.6, n), 0.07)), belly, under(v, 0.68 + 0.2 * smooth(0.6, 0.85, n), 0.08));
-        const sp = smooth(0.38, 0.52, vnoise(n * 105, v * 27, 13)) * smooth(0.1, 0.25, n); return n < 0.012 ? belly : blend(blend(base, v < 0.5 ? hex(0xc9cbc6) : hex(0x4a5156), sp * 0.75), hex(0x2a2f33), mouth(n, v, 0.115, 0.56, 0.05) * 0.8);
+        const sp = smooth(0.42, 0.56, vnoise(n * 150, v * 40, 13)) * smooth(0.12, 0.35, n); return n < 0.012 ? belly : blend(blend(base, v < 0.5 ? hex(0xb4b8b5) : hex(0x5d656a), sp * 0.5), hex(0x2a2f33), mouth(n, v, 0.115, 0.56, 0.05) * 0.8);
       } };
   },
   common: () => {

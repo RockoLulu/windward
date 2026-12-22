@@ -12,12 +12,12 @@ const PODS: Record<RegionId, [SwimmerKind, string, number, number, boolean][]> =
   caribbean: [['bottlenose', 'Bottlenose dolphins', 4, 7, true], ['spotted', 'Spotted dolphins', 5, 8, true]], mediterranean: [['striped', 'Striped dolphins', 5, 8, true], ['common', 'Common dolphins', 5, 8, true]],
 };
 interface WhaleKind { kind: SwimmerKind; name: string; odds: number; depth: number; v: number; /** Blowhole from the nose; height and width of the blow, forward lean. */ hole: number; blow: [number, number, number]; fluke: boolean; breach: number; breaths: [number, number]; gap: number }
-const HUMP: WhaleKind = { kind: 'humpback', name: 'Humpback whale', odds: 1, depth: 15, v: 2.1, hole: 0.17, blow: [3.4, 0.9, 0], fluke: true, breach: 0.5, breaths: [3, 5], gap: 9 };
+const HUMP: WhaleKind = { kind: 'humpback', name: 'Humpback whale', odds: 1, depth: 15, v: 2.1, hole: 0.17, blow: [3.4, 1.5, 0], fluke: true, breach: 0.5, breaths: [3, 5], gap: 9 };
 const MINKE: WhaleKind = { kind: 'minke', name: 'Minke whale', odds: 1, depth: 13, v: 2.9, hole: 0.15, blow: [1.5, 0.4, 0], fluke: false, breach: 0.12, breaths: [3, 5], gap: 7 };
 const WHALES: Record<RegionId, WhaleKind[]> = {
   sweden: [], denmark: [{ ...MINKE, odds: 0.45 }],
   norway: [{ ...HUMP, odds: 0.45 }, { ...MINKE, odds: 0.25 }, { kind: 'orca', name: 'Orcas', odds: 0.3, depth: 14, v: 3, hole: 0.1, blow: [1.6, 0.5, 0], fluke: false, breach: 0, breaths: [0, 0], gap: 0 }],
-  caribbean: [HUMP], mediterranean: [{ ...HUMP, kind: 'fin', name: 'Fin whale', odds: 0.55, v: 3, hole: 0.17, blow: [5.2, 0.8, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', name: 'Sperm whale', odds: 0.45, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }],
+  caribbean: [HUMP], mediterranean: [{ ...HUMP, kind: 'fin', name: 'Fin whale', odds: 0.55, v: 3, hole: 0.17, blow: [5.2, 1.3, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', name: 'Sperm whale', odds: 0.45, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }],
 };
 const SEALS: Partial<Record<RegionId, true>> = { sweden: true, denmark: true, norway: true };
 
@@ -107,13 +107,15 @@ export class Sealife {
     }
     if (!any) { this.mode = 'off'; if (this.orcas) this.whaleAt = rnd(200, 420); else this.podAt = rnd(120, 300) * (c.race ? 2 : 1); }
   }
+  /** Clear water between the animal and the player's topsides, or 9 ahead and astern of them. */
+  private beside(s: Swimmer) { const p = this.c.p, x = Math.sin(p.heading), z = -Math.cos(p.heading), dx = s.x - p.x, dz = s.z - p.z, a = dx * x + dz * z; return Math.abs(a) > p.spec.hull.loa / 2 + 4 ? 9 : Math.abs(dz * x - dx * z) - p.spec.hull.beam / 2; }
   /** Decide on the next breath: a quiet roll, a run of low leaps when there is speed, now and then a big one. */
   private breathe(s: Swimmer, i: number, playful: boolean) {
     const c = this.c, dt = c.dt, L = s.s.L * s.scale, back = s.s.back * s.scale; s.tau += dt; const was = s.y; s.y = arc(s.tau, s.a, s.top, s.D);
     if (s.tau > 2.2) {
       s.next -= dt;
       if (s.next <= 0 && !(this.mode === 'leave' && this.clock < 0)) {
-        const fast = s.v > 4.2, q = Math.random(), wide = i > 1 && c.boatGap(s.x, s.z) > 2.2; s.tau = -1.6; s.blown = false;
+        const fast = s.v > 4.2, q = Math.random(), wide = i > 1 && this.beside(s) > 2.1; s.tau = -1.6; s.blown = false;
         if (playful && fast && wide && q < (this.mode === 'pass' ? 0.12 : 0.24)) { s.top = rnd(1.0, 2.1) + (Math.random() < 0.15 ? 0.7 : 0); s.a = 9.4; s.rollTo = Math.random() < 0.25 ? rnd(-1.2, 1.2) : 0; s.next = rnd(4, 9); }
         else if (playful && fast && q < 0.72 && i !== 0) { s.top = rnd(0.15, 0.55) * Math.min(1.2, s.v / 6); s.a = 8.6; s.next = rnd(0.2, 1.1) + (Math.random() < 0.25 ? rnd(3, 7) : 0); }
         else { s.top = -back + L * (this.orcas ? 0.085 : 0.075); s.a = this.orcas ? 0.75 : playful ? 3.2 : 1.5; s.tau = this.orcas ? -4.2 : -2.4; s.next = this.orcas ? rnd(3.5, 6) + (Math.random() < 0.25 ? 9 : 0) : playful ? rnd(1.5, 6) : rnd(0.8, 2.6) + (Math.random() < 0.3 ? rnd(8, 15) : 0); }
@@ -126,7 +128,7 @@ export class Sealife {
     if (was < line && s.y >= line) { s.out = true; c.splash(s.x + nx * L * 0.2, s.z + nz * L * 0.2, leap ? 0.4 * L / 2.4 : 0.14 * L / 2.4, leap); }
     if (s.out && was > line && s.y <= line) { s.out = false; c.splash(s.x + nx * L * 0.28, s.z + nz * L * 0.28, (leap ? 0.55 + s.top * 0.35 : 0.12) * L / 2.4, leap); }
     // Breath: a quick puff as the head clears the water.
-    const ahead = s.tau + (0.38 * L) / s.v; if (!s.blown && ahead > -0.15 && s.tau < 0.6) { s.blown = true; const x = s.x + nx * L * 0.38, z = s.z + nz * L * 0.38, y = c.surf(x, z) + 0.15 + Math.max(0, s.y); if (this.orcas) { for (let k = 0; k < 9; k++) c.mist.puff(x + rnd(-0.1, 0.1), y + 0.3, z + rnd(-0.1, 0.1), nx * 1.5 + rnd(-0.5, 0.5), rnd(2, 5.4) * s.scale, nz * 1.5 + rnd(-0.5, 0.5), 0.3, rnd(1.3, 2.4), 0.5); c.event('blow', x, y, z, 0.6); } else if (c.range(x, z) < 45) for (let k = 0; k < 3; k++) c.mist.puff(x, y, z, s.vx * 0.7, rnd(1, 2.6), s.vz * 0.7, 0.09, rnd(0.4, 0.7), 0.35); }
+    const ahead = s.tau + (0.38 * L) / s.v; if (!s.blown && ahead > -0.15 && s.tau < 0.6) { s.blown = true; const x = s.x + nx * L * 0.38, z = s.z + nz * L * 0.38, y = c.surf(x, z) + 0.15 + Math.max(0, s.y); if (this.orcas) { for (let k = 0; k < 18; k++) c.mist.puff(x + rnd(-0.1, 0.1), y + 0.3, z + rnd(-0.1, 0.1), nx * 1.5 + rnd(-0.5, 0.5), rnd(1.5, 5.4) * s.scale, nz * 1.5 + rnd(-0.5, 0.5), rnd(0.12, 0.3), rnd(1.1, 2.4), 0.3); c.event('blow', x, y, z, 0.6); } else if (c.range(x, z) < 45) for (let k = 0; k < 3; k++) c.mist.puff(x, y, z, s.vx * 0.7, rnd(1, 2.6), s.vz * 0.7, 0.09, rnd(0.4, 0.7), 0.35); }
     s.beat += ((s.out && leap ? 0.05 : s.tau > 0.2 && s.tau < 1 ? 0.5 : 1) - s.beat) * (1 - Math.exp(-dt * 5)); s.ph -= dt * (2.2 + s.v * 1.25) * (2.6 / s.s.L) ** 0.5;
   }
   /** Lay the body along its own path through the water. */
@@ -154,8 +156,8 @@ export class Sealife {
   }
   private breath() { const w = this.w, B = w.s.back * w.scale, L = w.s.L * w.scale; this.act = 'breath'; w.a = 0.42 * (L / 14); w.top = -B + 0.095 * L * 0.8; w.tau = -7; w.blown = false; w.out = false; }
   private puffs(w: Swimmer, x: number, y: number, z: number) {
-    const [H, W, lean] = this.wk!.blow, c = this.c, nx = Math.sin(w.h), nz = -Math.cos(w.h), n = c.dt * 34, m = Math.floor(n + Math.random());
-    for (let i = 0; i < m; i++) { const u = rnd(0.45, 1), vy = 2.4 * H * u * (lean ? 0.75 : 1); c.mist.puff(x + rnd(-0.1, 0.1), y + 0.2, z + rnd(-0.1, 0.1), nx * (w.v * 0.5 + lean * 3.2 * u) + nz * lean * 1.8 * u + rnd(-W, W) * 0.7, vy, nz * (w.v * 0.5 + lean * 3.2 * u) - nx * lean * 1.8 * u + rnd(-W, W) * 0.7, 0.28 + 0.1 * H, rnd(2, 3.8), 0.62); }
+    const [H, W, lean] = this.wk!.blow, c = this.c, nx = Math.sin(w.h), nz = -Math.cos(w.h), n = c.dt * 75, m = Math.floor(n + Math.random());
+    for (let i = 0; i < m; i++) { const u = rnd(0.12, 1), vy = 2.4 * H * u * (lean ? 0.75 : 1); c.mist.puff(x + rnd(-0.1, 0.1), y + 0.2, z + rnd(-0.1, 0.1), nx * (w.v * 0.5 + lean * 3.2 * u) + nz * lean * 1.8 * u + rnd(-W, W) * 0.7, vy, nz * (w.v * 0.5 + lean * 3.2 * u) - nx * lean * 1.8 * u + rnd(-W, W) * 0.7, rnd(0.14, 0.3) + 0.075 * H * u, rnd(1.6, 3.6), rnd(0.2, 0.38)); }
   }
   private whaleStep() {
     const c = this.c, dt = c.dt, w = this.w, k = this.wk!, L = w.s.L * w.scale, nx = Math.sin(w.h), nz = -Math.cos(w.h); this.T += dt; let shown = false;
@@ -163,7 +165,7 @@ export class Sealife {
     const gap = c.boatGap(w.x, w.z); if (gap < 130 && this.act !== 'breach') { const away = Math.atan2(w.x - c.p.x, c.p.z - w.z); w.h = wrap(w.h + clamp(wrap(away - w.h), -1, 1) * dt * 0.12); } if (gap < 60) this.left = 0;
     if (this.act === 'breath' || this.act === 'slip') {
       w.x += nx * w.v * dt; w.z += nz * w.v * dt; w.tau += dt; const was = w.y; w.y = arc(w.tau, w.a, w.top, w.D); w.ph -= dt * 1.1; w.beat = smooth(-1, 0, Math.abs(w.tau) - 4) * 0.8 + 0.2; const front = (0.5 - k.hole) * L, bx = w.x + nx * front, bz = w.z + nz * front;
-      if (w.tau + front / w.v > -0.7 && !w.blown) { w.blown = true; this.spout = 0.75; c.event('blow', bx, c.surf(bx, bz, 0.5) + 1, bz, k.blow[0] / 2.5); c.splash(bx, bz, 0.09 * L, false); }
+      if (w.tau + front / w.v > -0.7 && !w.blown) { w.blown = true; this.spout = 0.95; c.event('blow', bx, c.surf(bx, bz, 0.5) + 1, bz, k.blow[0] / 2.5); c.splash(bx, bz, 0.09 * L, false); }
       if (this.spout > 0) { this.spout -= dt; this.puffs(w, bx, c.surf(bx, bz, 0.5) + 0.2, bz); }
       if (was < w.top - 0.02 * L && w.y >= w.top - 0.02 * L) c.splash(w.x, w.z, 0.1 * L, false); shown = Math.abs(w.tau) < 3.2;
       this.pose(w);
@@ -172,7 +174,7 @@ export class Sealife {
     } else if (this.act === 'dive') {
       const T = this.T * (14 / L) ** 0.4, v = w.v * (1 - smooth(1.5, 7, T) * 0.85); w.x += nx * v * dt; w.z += nz * v * dt; const y = c.surf(w.x, w.z, 0.4) + keys(T, DIVE.y) * L; w.y = y;
       this.write(w, y, keys(T, DIVE.p), 0, -keys(T, DIVE.k) / L, 0, 0.02, T, 0, 0.15, keys(T, DIVE.f)); shown = T < 8;
-      const tx = w.x - nx * L * 0.42 * Math.cos(keys(T, DIVE.p)), tz = w.z - nz * L * 0.42 * Math.cos(keys(T, DIVE.p)); if (T > 3 && T < 7.5 && Math.random() < dt * 16) c.mist.puff(tx + rnd(-1.6, 1.6), y + L * 0.36 * smooth(2, 5, T), tz + rnd(-1.6, 1.6), 0, -1, 0, 0.22, 0.9, 0.4); if (T > 7.4 && !w.out) { w.out = true; c.splash(w.x, w.z, 0.16 * L); } if (T > 10.5) this.down();
+      const tx = w.x - nx * L * 0.42 * Math.cos(keys(T, DIVE.p)), tz = w.z - nz * L * 0.42 * Math.cos(keys(T, DIVE.p)); if (T > 3 && T < 7.5 && Math.random() < dt * 16) c.mist.puff(tx + rnd(-1.6, 1.6), y + L * 0.36 * smooth(2, 5, T), tz + rnd(-1.6, 1.6), 0, -2.5, 0, 0.12, 0.7, 0.3); if (T > 7.4 && !w.out) { w.out = true; c.splash(w.x, w.z, 0.09 * L); } if (T > 10.5) this.down();
     } else if (this.act === 'breach') this.breachStep(w, L, nx, nz);
     else {
       w.x += nx * w.v * dt; w.z += nz * w.v * dt;
@@ -191,9 +193,9 @@ export class Sealife {
     const c = this.c, T = this.T * (14 / L) ** 0.35, top = 0.2 * L, up = 1.9, y = T < up ? top - 0.27 * L * (T - up) ** 2 : top - 0.17 * L * (T - up) ** 2.1, s = c.surf(w.x, w.z, 0.4), v = T < 4.2 ? 3.2 : 0.8; w.x += nx * v * c.dt; w.z += nz * v * c.dt;
     const pitch = keys(T, LEAP.p), roll = this.spin * keys(T, LEAP.r), flip = keys(T, LEAP.a), low = Math.max(y, -0.9 * L);
     this.write(w, s + low, pitch, roll, keys(T, LEAP.k) / L, 0, 0.05, T * 3, 0, flip, keys(T, LEAP.f)); w.y = low; if (!this.wSeen && T > 1 && c.inView(w.x, w.z, 1)) { this.wSeen = true; c.sight(this.wk!.name, w.x, w.z); }
-    const wet = T > 0.45 && T < 3.4; if (wet && Math.random() < c.dt * 26) { const a = rnd(6.28); c.mist.puff(w.x + Math.cos(a) * L * 0.1, s + rnd(0, Math.max(0.5, y + 0.2 * L)), w.z + Math.sin(a) * L * 0.1, Math.cos(a), rnd(-1, 1.5), Math.sin(a), 0.5, 1.2, 0.5); }
+    const wet = T > 0.45 && T < 3.4; if (wet && Math.random() < c.dt * 45) { const a = rnd(6.28); c.mist.puff(w.x + Math.cos(a) * L * 0.1, s + rnd(0, Math.max(0.5, y + 0.2 * L)), w.z + Math.sin(a) * L * 0.1, Math.cos(a), rnd(-1, 1.5), Math.sin(a), 0.3, 1.1, 0.35); }
     if (!w.out && T > 0.5) { w.out = true; c.splash(w.x, w.z, 0.14 * L); }
-    if (!w.blown && T > up && y < 0.05 * L) { w.blown = true; for (const o of [-0.25, 0.05, 0.33]) c.splash(w.x + nx * o * L, w.z + nz * o * L, 0.3 * L, false); for (let i = 0; i < 26; i++) { const a = rnd(6.28), o = rnd(-0.35, 0.4) * L; c.mist.puff(w.x + nx * o + Math.cos(a) * 1.5, s + 0.4, w.z + nz * o + Math.sin(a) * 1.5, Math.cos(a) * rnd(1, 4.5), rnd(3, 9.5), Math.sin(a) * rnd(1, 4.5), rnd(0.7, 1.4), rnd(1.6, 3.2), 0.85); } c.event('breach', w.x, s, w.z, L / 5); }
+    if (!w.blown && T > up && y < 0.05 * L) { w.blown = true; for (const o of [-0.25, 0.05, 0.33]) c.splash(w.x + nx * o * L, w.z + nz * o * L, 0.3 * L, false); for (let i = 0; i < 70; i++) { const a = rnd(6.28), o = rnd(-0.35, 0.4) * L; c.mist.puff(w.x + nx * o + Math.cos(a) * 1.5, s + 0.4, w.z + nz * o + Math.sin(a) * 1.5, Math.cos(a) * rnd(1, 4.5), rnd(3, 9.5), Math.sin(a) * rnd(1, 4.5), rnd(0.4, 1.3), rnd(1.4, 3.2), rnd(0.3, 0.6)); } c.event('breach', w.x, s, w.z, L / 5); }
     if (T > 6.5) this.down();
   }
 
