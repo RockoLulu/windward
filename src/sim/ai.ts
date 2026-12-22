@@ -119,7 +119,7 @@ export class Skipper {
   private tacking = false; private tackTimer = 0;
 
   update(dt: number) {
-    const b = this.r.boat, c = b.c, race = this.race, co = race.course, loa = b.spec.hull.loa;
+    const b = this.r.boat, c = b.c, race = this.race, co = race.course, size = b.spec.hull.loa;
     this.sinceTack += dt; this.think -= dt;
     this.heelAvg += (Math.abs(b.heel) - this.heelAvg) * dt * 0.2;
     if (b.capsized) {
@@ -140,7 +140,7 @@ export class Skipper {
     if (this.r.penalty > 0 && race.t > 0) {
       c.kite = false;
       // Spin in clear water: bear away first, gybe, then carry the speed through the tack.
-      const clear = [co.pin, co.boat, ...co.marks].every((m) => Math.hypot(m.x - b.x, m.z - b.z) > loa * 2.5 + 6);
+      const clear = [co.pin, co.boat, ...co.marks].every((m) => Math.hypot(m.x - b.x, m.z - b.z) > size * 2.5 + 6);
       if (b.kiteUp < 0.1 && (clear || this.spinDir) && (this.spinDir || b.stw > 1)) {
         this.spinDir ||= -Math.sign(b.twa) || 1;
         c.steer = this.spinDir * (b.stw < -0.15 ? -0.7 : 0.7);
@@ -148,7 +148,8 @@ export class Skipper {
       }
     } else this.spinDir = 0;
 
-    const fl = b.spec.flight;
+    // A Moth is tiny but fast, so it needs the turning room its speed asks for.
+    const fl = b.spec.flight, loa = fl ? Math.max(size, spd * 0.8) : size;
     let tx: number, tz: number, run: number | null = null, ease = false, rounding = false;
     if (!this.r.started) {
       // Follow a "rabbit" that hits the line at full speed on the gun.
@@ -200,7 +201,7 @@ export class Skipper {
     for (const o of race.racers) {
       if (o === this.r) continue;
       const q = o.boat, dx = q.x - b.x, dz = q.z - b.z, dist = Math.hypot(dx, dz);
-      const R = (loa + q.spec.hull.loa) * 0.5;
+      const R = (size + q.spec.hull.loa) * 0.5;
       const vx = q.vx - b.vx, vz = q.vz - b.vz, fast = fl ? Math.hypot(vx, vz) : 0;
       if (dist > R * 7 + fast * 7) continue;
       const v2 = vx * vx + vz * vz + 0.01;
@@ -220,7 +221,7 @@ export class Skipper {
     // Give the line's ends and other marks room.
     if (!rounding) for (const m of [co.pin, co.boat, ...co.marks]) {
       const dx = m.x - b.x, dz = m.z - b.z, [hx, hz] = bearingVec(h);
-      const along = dx * hx + dz * hz, lat = -dx * hz + dz * hx, room = loa * 0.6 + b.spec.hull.beam + (m === co.boat ? 5 : 2);
+      const along = dx * hx + dz * hz, lat = -dx * hz + dz * hx, room = size * 0.6 + b.spec.hull.beam + (m === co.boat ? 5 : 2);
       if (along < -loa * 0.5 || along > loa * 2.5 + 12 + (fl ? spd * 3 : 0) || Math.abs(lat) > room) continue;
       h += (lat > 0 ? -1 : 1) * (Math.abs(lat) < room * 0.5 ? 40 : 25) * DEG;
       break;
