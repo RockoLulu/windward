@@ -156,7 +156,7 @@ export class BoatSim {
     this.vx = Math.sin(heading) * speed; this.vz = -Math.cos(heading) * speed; this.vy = 0;
     this.wx = this.wy = this.wz = 0;
     this.capsized = false; this.crewWet = false; this.fresh = true; this.aground = false;
-    this.foiling = this.turn = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
+    this.foiling = this.turn = this.down = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
     this.flaps.fill(0); this.vent.fill(0); this.lag.fill(0); this.dry = true;
     this.board = this.c.board; this.lastSide = 0; this.hikeI = 0; this.hike = 0;
     this.updateRot(); this.telemetry();
@@ -223,6 +223,11 @@ export class BoatSim {
         const t = this.cant(i), sd = i ? 1 : -1, l = a.length * ARM_CG;
         this.add(a.x, a.y - l * Math.cos(t) - cg, sd * (a.z + l * Math.sin(t)), gx * w, gy * w, gz * w);
       }
+    }
+    if (s.flight?.arm) {
+      // Nobody can right a boat this size from the water, so after a few seconds the chase boats pull it up.
+      this.down = Math.abs(this.heel) > 70 * DEG ? this.down + dt : this.down && Math.abs(this.heel) > 25 * DEG ? this.down : 0;
+      if (this.down > 3) this.TX -= Math.sign(this.heel) * this.m * G * 1.8 * smooth(3, 6, this.down) + this.wx * this.ix * 0.8;
     }
     this.climb = approach(this.climb, this.crewWet && c.righting ? 1 : 0, dt / (this.crewWet ? 6 : 0.5));
     if (!this.crewWet) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * mc, gy * mc, gz * mc);
@@ -706,6 +711,8 @@ export class BoatSim {
   /** Heel into a turn, as on a bicycle. */
   private get bank() { return this.spec.flight && !this.spec.flight.arm ? this.turn * 14 * DEG * this.foiling : 0; }
   private turn = 0;
+  /** Seconds a big foiler has lain on its side. */
+  private down = 0;
 
   private autoTrim() {
     // Always worked out, so the HUD can show the target even when trimming by hand.
