@@ -1,4 +1,6 @@
+import { digHarbour, type Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
+import { SHORES } from './shores.ts';
 
 /** Cruising grounds. Fixed seeds, so every player and every session shares the same charts. */
 export interface Island {
@@ -9,6 +11,8 @@ export interface Island {
   seed: number;
   trees: number;
   kind: 'island' | 'skerry';
+  /** Part of the region's land grid: the circle only says where the name belongs. */
+  land?: true;
 }
 export interface Harbour { name: string; x: number; z: number; /** Bearing the jetty points, from shore out to sea. */ dir: number }
 export interface Lighthouse { name: string; x: number; z: number }
@@ -17,6 +21,9 @@ export interface Treasure { id: number; x: number; z: number; value: number }
 const I = (name: string, x: number, z: number, r: number, h: number, asp = 1, rot = 0, trees = 1): Island => ({
   name, x, z, r, h, asp, rot, trees, seed: Math.abs(Math.round(x * 7 + z * 13)), kind: r < 90 ? 'skerry' : 'island',
 });
+
+/** A place on the mainland or a large island whose shape comes from shores.ts. */
+const L = (name: string, x: number, z: number, r: number, h: number, trees = 1): Island => ({ ...I(name, x, z, r, h, 1, 0, trees), kind: 'island', land: true });
 
 export const WORLD_HALF = 5120;
 /** Depth where nothing else says otherwise. */
@@ -38,10 +45,17 @@ function islandHeight(i: Island, x: number, z: number): number {
   return Math.min(t * i.r * 0.12, 1.6) + i.h * Math.pow(smooth(0.02, 1.0, t), 1.05) * ridge * 1.5;
 }
 
+const at: Sample = { h: 0, gx: 0, gz: 0 };
+/** Height of the land grid with the ledges and knolls its raster is too coarse for. Same sum as LAND_GLSL. */
+function gridHeight(g: Grid, x: number, z: number): number {
+  const { h, gx, gz } = g.at(x, z, at); if (h < -3) return h;
+  return h + REGION.rough * (0.12 + Math.min(1.4, Math.sqrt(gx * gx + gz * gz))) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3));
+}
+
 /** Terrain elevation in metres relative to mean sea level (negative = depth). */
 export function terrainHeight(x: number, z: number): number {
-  let h = REGION.land ? Math.max(SEABED, REGION.land(x, z)) : SEABED;
-  for (const i of ISLANDS) {
+  let h = LAND ? gridHeight(LAND, x, z) : SEABED;
+  for (const i of HUMPS) {
     const v = islandHeight(i, x, z);
     if (v > h) h = v;
   }
@@ -65,15 +79,21 @@ export interface Region {
   seabed: number;
   /** Open water within ~1.3 km of the origin is kept clear for racing, in every region. */
   islands: Island[];
-  /** Land that is no ellipse: mainland, fjord walls, spits. Elevation in metres, negative = depth. */
-  land?: (x: number, z: number) => number;
+  /** Mainland and everything else that is no ellipse. */
+  shape?: () => Grid;
+  /** How broken the ground of the land grid is between its points. */
+  rough: number;
+  /** Depth dug off the quays, and how far out it takes to reach water that deep anyway. */
+  quay?: [depth: number, reach: number];
+  /** Latitude, declination of the sun and time of local noon, degrees and hours. */
+  sun?: [lat: number, dec: number, noon: number];
   /** Name, island, bearing from its middle; the first harbour is where newcomers start. */
   harbours: [name: string, island: string, bearing: number][];
   lights: [name: string, island: string, bearing: number, elev?: number][];
 }
 export const REGIONS: Record<RegionId, Region> = {
   sweden: {
-    id: 'sweden', name: 'Swedish skärgård', blurb: 'Smooth granite, pines and red cottages.', seabed: -32,
+    id: 'sweden', name: 'Swedish skärgård', blurb: 'Smooth granite, pines and red cottages.', seabed: -32, rough: 0,
     islands: [
       I('Hemön', -2050, 300, 520, 62, 1.5, 0.4),
       I('Björkö', -1500, -2050, 430, 48, 1.3, -0.5),
@@ -100,28 +120,41 @@ export const REGIONS: Record<RegionId, Region> = {
     lights: [['Fyrskär Light', 'Fyrskär', 1.2, 8], ['Svarta Högar Light', 'Svarta Högar', 0, 6], ['Sista Skär Light', 'Sista Skär', 4.7, 7], ['Rödkobb Light', 'Rödkobb', 2.4, 4.5], ['Gråskär Light', 'Gråskär', 1.0, 4]],
   },
   norway: {
-    id: 'norway', name: 'Norwegian fjords', blurb: 'Sheer walls, waterfalls and snow above deep, dark water.', seabed: -90,
-    islands: [I('Storøya', -2300, 200, 620, 420, 1.4, 0.3), I('Høgfjellet', 2300, -1500, 700, 620, 1.3, 0.8), I('Litleholmen', 1500, 1500, 60, 9, 1.4, 0.4, 0)],
-    harbours: [['Storøya', 'Storøya', 1.4], ['Høgfjord', 'Høgfjellet', 4]],
-    lights: [['Litleholmen Fyr', 'Litleholmen', 1, 4]],
+    id: 'norway', name: 'Norwegian fjords', blurb: 'Sheer walls, waterfalls and snow above deep, dark water.', seabed: -90, rough: 1.5, shape: SHORES.norway, quay: [9, 150], sun: [62, 17, 13.4],
+    islands: [
+      L('Storøya', -2900, -1250, 1150, 640), L('Langøya', -2700, 1950, 1150, 520), L('Nesdalen', 2450, 480, 700, 60), L('Kvithornet', 2650, -2700, 900, 1100, 0.5), L('Høgenibba', -1600, -4300, 900, 760), L('Skardnuten', 700, 2900, 900, 900, 0.6), L('Blåtinden', 4300, 2900, 800, 1050, 0.4), L('Fjordbotn', 380, -5050, 500, 30), L('Øyrdal', 3900, 4850, 560, 20), L('Raudberget', 3900, -2700, 800, 980, 0.4), L('Ytterlia', -2700, 4300, 900, 480),
+      I('Gåsøya', -2550, 420, 135, 24, 1.5, 1.2, 0.7), I('Litleholmen', -1750, 640, 60, 9, 1.4, 0.4, 0), I('Skarvholmen', -4050, 900, 75, 14, 1.3, 0.9, 0), I('Ytreskjeret', -4750, -500, 60, 8, 1.6, 0.3, 0), I('Kobbeskjer', -4600, 1550, 55, 6, 1.4, 1.1, 0), I('Terneholmen', 1950, -820, 52, 7, 1.3, 0.2, 0), I('Notholmen', -1300, 2150, 50, 8, 1.2, 0.8, 0),
+    ],
+    harbours: [['Nesvik', 'Nesdalen', 5.2], ['Storøy Brygge', 'Storøya', 1.75], ['Langøyvåg', 'Langøya', 0.25], ['Fjordbotn', 'Fjordbotn', 3.3], ['Øyrdal', 'Øyrdal', 5.25]],
+    lights: [['Skarvholmen Fyr', 'Skarvholmen', 4.9, 8], ['Ytreskjeret Fyr', 'Ytreskjeret', 4.4, 5], ['Litleholmen Fyr', 'Litleholmen', 1, 5], ['Terneholmen Fyr', 'Terneholmen', 5.4, 4], ['Ytterlia Fyr', 'Ytterlia', 5.9, 9]],
   },
   denmark: {
-    id: 'denmark', name: 'Danish coast', blurb: 'Low green fields, dunes, chalk cliffs and thatched roofs.', seabed: -16,
-    islands: [I('Birkø', -2200, 200, 640, 14, 1.6, 0.4, 0.4), I('Lyngø', 2100, -1500, 560, 22, 1.8, 0.9, 0.3), I('Sandholm', 1500, 1500, 70, 3, 2, 0.4, 0)],
-    harbours: [['Birkø Havn', 'Birkø', 1.4], ['Lyngø', 'Lyngø', 4]],
-    lights: [['Sandholm Fyr', 'Sandholm', 1, 1.5]],
+    id: 'denmark', name: 'Danish coast', blurb: 'Low green fields, dunes, chalk cliffs and thatched roofs.', seabed: -16, rough: 0.14, shape: SHORES.denmark, quay: [5.5, 420], sun: [56, 19, 13.2],
+    islands: [
+      L('Vesterland', -3700, -1100, 1100, 26, 0.4), L('Klintø', 3500, -1300, 1000, 95, 0.5), L('Lærkeholm', 200, 3650, 900, 24, 0.4), L('Sandodden', -1500, -3000, 500, 7, 0), L('Fjordland', -3900, 2300, 1000, 24, 0.4), L('Østerland', 5100, 3200, 900, 24, 0.4), L('Nørreø', 2300, -5950, 900, 20, 0.4), L('Hedenæs', -4100, -4500, 700, 24, 0.4), L('Søndermark', 4600, 5900, 900, 24, 0.4),
+      I('Sælsand', 1650, -2250, 48, 1.6, 1.8, 0.9, 0), I('Rågeø', -1750, 2650, 150, 7, 1.7, 0.5, 0.3), I('Tangholm', 2350, 2850, 85, 3, 1.9, 2.4, 0), I('Mågeflak', 1500, -3900, 60, 2, 2, 0.3, 0), I('Halmø', -900, -4300, 190, 9, 1.6, 1.9, 0.4), I('Stenrev', 2900, 4300, 45, 2.2, 1.5, 0.2, 0),
+    ],
+    harbours: [['Møllehavn', 'Vesterland', 1.72], ['Klintehavn', 'Klintø', 3.6], ['Lærkevig', 'Lærkeholm', 0.1], ['Fjordby', 'Fjordland', 1.35], ['Østerhavn', 'Østerland', 5.1]],
+    lights: [['Klintø Fyr', 'Klintø', 5.35, 40], ['Sandodden Fyr', 'Sandodden', 1.3, 1.8], ['Rågeø Fyr', 'Rågeø', 2.2, 3], ['Tangholm Fyr', 'Tangholm', 0.6, 1.5], ['Hedenæs Fyr', 'Hedenæs', 1.7, 5]],
   },
   caribbean: {
-    id: 'caribbean', name: 'Caribbean', blurb: 'Palms, white sand and turquoise water over coral.', seabed: -26,
-    islands: [I('Saint Elmo', -2200, 200, 620, 190, 1.4, 0.4), I('Frigate Island', 2200, -1500, 480, 90, 1.5, 0.9), I('Sandy Cay', 1500, 1500, 60, 2.5, 1.5, 0.4, 0.3)],
-    harbours: [['Elmo Town', 'Saint Elmo', 1.4], ['Frigate Bay', 'Frigate Island', 4]],
-    lights: [['Sandy Cay Light', 'Sandy Cay', 1, 1.5]],
+    id: 'caribbean', name: 'Caribbean', blurb: 'Palms, white sand and turquoise water over coral.', seabed: -45, rough: 0.8, shape: SHORES.caribbean, quay: [6.5, 640], sun: [15, -6, 12.2],
+    islands: [
+      L('Saint Elmo', -3700, -100, 1500, 700), L('Morne Vauclair', -2950, 1150, 800, 420), L('Frigate Island', 3300, -2600, 1200, 420), L('Isla Candela', 3400, 2800, 1300, 610), L('Grand Palmiste', 0, -5600, 1100, 480), L('Anse Marron', -4600, 1500, 800, 300),
+      L('Sandy Cay', -250, 2520, 260, 3, 0.4), L('Pelican Cay', 1120, 2650, 240, 3, 0.4), L('Turtle Cay', -700, -2600, 260, 3, 0.4), L('Conch Cay', 60, 3560, 200, 3, 0.4), L('Little Palmiste', 1100, -3530, 200, 3, 0.4),
+      I('Booby Rock', 1850, -350, 46, 17, 1.3, 0.6, 0), I('The Sisters', -1750, 2150, 52, 24, 1.2, 1.7, 0.2), I('Iguana Rock', 2200, 1500, 70, 19, 1.5, 2.3, 0.4), I('Sugar Loaf', -1900, -2900, 90, 48, 1.2, 0.4, 0.6), I('Wreck Shoal', 250, -3650, 40, 1.4, 1.7, 0.4, 0),
+    ],
+    harbours: [['Elmo Town', 'Saint Elmo', 1.45], ['Frigate Bay', 'Frigate Island', 3.95], ['Port Candela', 'Isla Candela', 5.3], ['Vauclair', 'Morne Vauclair', 2.5], ['Conch Cay', 'Conch Cay', 3.2]],
+    lights: [['Booby Rock Light', 'Booby Rock', 1, 9], ['Sandy Cay Light', 'Sandy Cay', 4.6, 1.4], ['Turtle Cay Light', 'Turtle Cay', 1.5, 1.4], ['Pointe Vauclair Light', 'Morne Vauclair', 1.7, 9], ['Iguana Rock Light', 'Iguana Rock', 5, 8]],
   },
   mediterranean: {
-    id: 'mediterranean', name: 'Mediterranean', blurb: 'White villages, olive terraces and pale cliffs in deep blue.', seabed: -60,
-    islands: [I('Aspros', -2200, 200, 640, 230, 1.5, 0.4, 0.4), I('Kalamos', 2200, -1500, 560, 310, 1.4, 0.9, 0.5), I('Glaros', 1500, 1500, 70, 16, 1.4, 0.4, 0)],
-    harbours: [['Aspros', 'Aspros', 1.4], ['Kalamos', 'Kalamos', 4]],
-    lights: [['Glaros Light', 'Glaros', 1, 6]],
+    id: 'mediterranean', name: 'Mediterranean', blurb: 'White villages, olive terraces and pale cliffs in deep blue.', seabed: -60, rough: 1.2, shape: SHORES.mediterranean, quay: [8, 260], sun: [38, 18, 13.3],
+    islands: [
+      L('Aspros', -3050, 3400, 700, 240, 0.4), L('Nea Fotia', -3170, 2440, 260, 34, 0), L('Thirasos', -3300, 1330, 460, 150, 0.2), L('Karavos', 3150, 700, 1000, 330, 0.5), L('Lykanthos', 1250, 3750, 600, 190, 0.5), L('Cap Valère', 150, -3000, 900, 430, 0.6), L('Cala Serrana', -1500, -2900, 700, 420, 0.6), L('Monte Averno', -3600, -3500, 1000, 520, 0.4), L('Pinedda', 2650, -3400, 800, 480, 0.6), L('Sant Orso', 5300, 3300, 800, 420, 0.4), L('Isola Grana', -5700, 100, 600, 260, 0.3),
+      I('Glaros', 1750, 1900, 70, 22, 1.4, 0.4, 0), I('Mikros Glaros', 2050, 2150, 45, 12, 1.2, 1.4, 0), I('Les Aiguilles', -350, -1780, 40, 26, 1.2, 0.7, 0), I('Scoglio Nero', -1500, 2500, 50, 13, 1.5, 2.1, 0), I('Formica', 4300, -1100, 60, 14, 1.3, 0.9, 0),
+    ],
+    harbours: [['Port Valère', 'Cap Valère', 2.75], ['Aspros', 'Aspros', 0.55], ['Karavos', 'Karavos', 4.5], ['Lykanthos', 'Lykanthos', 0.2], ['Porto Pinedda', 'Pinedda', 2.7]],
+    lights: [['Glaros Light', 'Glaros', 1, 10], ['Scoglio Nero Light', 'Scoglio Nero', 1.2, 6], ['Cap Valère Light', 'Cap Valère', 3.6, 22], ['Karavos Light', 'Karavos', 3.2, 12], ['Formica Light', 'Formica', 4, 7]],
   },
 };
 export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
@@ -129,16 +162,27 @@ export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 /** The region being sailed. These bindings change with `setRegion`; do not keep copies across a session. */
 export let REGION: Region = REGIONS.sweden;
 export let ISLANDS: Island[] = [], HARBOURS: Harbour[] = [], LIGHTHOUSES: Lighthouse[] = [], TREASURES: Treasure[] = [];
+/** Height grid of the mainland and large islands, null where every island is an ellipse. */
+export let LAND: Grid | null = null;
+let HUMPS: Island[] = [];
 
-const built = new Map<RegionId, [Harbour[], Lighthouse[], Treasure[]]>();
+const built = new Map<RegionId, { land: Grid | null; places: [Harbour[], Lighthouse[], Treasure[]] }>();
 export function setRegion(id: RegionId) {
-  REGION = REGIONS[id] ?? REGIONS.sweden; SEABED = REGION.seabed; ISLANDS = REGION.islands;
+  REGION = REGIONS[id] ?? REGIONS.sweden; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land);
   let b = built.get(REGION.id);
   if (!b) {
-    b = [REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id))];
+    LAND = REGION.shape?.() ?? null;
+    if (LAND) {
+      const { n, h } = LAND; for (const [, i, dir] of REGION.harbours) digHarbour(LAND, { ...shorePoint(i, dir, 1), ux: Math.sin(dir), uz: -Math.cos(dir) }, ...REGION.quay!);
+      // Racing needs room for five metres of foil, whatever the wind.
+      for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (h[j * n + k] > -12) { const x = LAND.pos(k), z = LAND.pos(j), r = Math.sqrt(x * x + z * z); if (r < 1640) h[j * n + k] = Math.min(h[j * n + k], lerp(-12, -3, smooth(1480, 1640, r))); }
+    }
+    b = { land: LAND, places: [REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id))] };
+    // Two grids are plenty to keep on a phone.
+    if (LAND) for (const [k, v] of built) if (v.land && [...built.values()].filter((q) => q.land).length > 1) { built.delete(k); break; }
     built.set(REGION.id, b);
   }
-  [HARBOURS, LIGHTHOUSES, TREASURES] = b;
+  LAND = b.land; [HARBOURS, LIGHTHOUSES, TREASURES] = b.places;
 }
 /** Drifting barrels; ids are unique across regions because the profile remembers them. */
 function scatter(region: number): Treasure[] {
