@@ -69,7 +69,7 @@ export class Skipper {
     return brg;
   }
   /** Foilers start with a run: out on port until it is time to turn, then back at the line at full speed. */
-  private brake = false; private wide = false; private near = 0;
+  private stuck = 0; private brake = false; private wide = false; private near = 0;
   private runUp(T: number, px: number, pz: number): number {
     const b = this.r.boat, co = this.race.course, wf = b.wind.from, dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz);
     // Count on flying home when there is wind enough for it.
@@ -224,6 +224,12 @@ export class Skipper {
       if (!mine && dist > R * 1.6 + fast * 1.5) continue;
       const brg = wrap(vecBearing(dx, dz) - b.heading);
       const same = Math.sign(b.twa) === Math.sign(q.twa);
+      if (fl && same && b.foiling < 0.5 && dist < R * 2.2) {
+        // Two foilers wallowing side by side would stay there for good: the windward one stops, the other bears off and leaves.
+        const sd = Math.sign(b.twa), lee = (dx * Math.cos(b.heading) + dz * Math.sin(b.heading)) * sd > 0;
+        h = b.wind.from - sd * (lee ? 115 : 42) * DEG; ease = !lee;
+        break;
+      }
       // Duck behind crossing boats, otherwise turn away from them.
       const turn = !same && mine ? -Math.sign(wrap(b.wind.from - b.heading)) : -(Math.sign(brg) || 1);
       h = b.heading + turn * (dist < R * 2.5 + fast * 2 ? 45 : 25) * DEG;
@@ -238,7 +244,13 @@ export class Skipper {
       break;
     }
     if (fl && this.shoal(h, 6)) for (const a of [30, -30, 65, -65, 110, -110]) if (!this.shoal(h + a * DEG, 6)) { h += a * DEG; break; }
-    h = this.throughWind(h, dt);
+    // Aground: turn for the nearest deep water, and take whatever tack gets there.
+    this.stuck = fl && b.aground ? this.stuck + dt : Math.max(0, this.stuck - dt * 0.3);
+    if (this.stuck > 3) {
+      const e = 12, a = Math.PI / 3, down = vecBearing(terrainHeight(b.x - e, b.z) - terrainHeight(b.x + e, b.z), terrainHeight(b.x, b.z - e) - terrainHeight(b.x, b.z + e)), t = wrap(b.wind.from - down);
+      this.tack = Math.sign(t) || 1;
+      h = b.wind.from - this.tack * Math.max(a, Math.abs(t));
+    } else h = this.throughWind(h, dt);
     steerTo(b, h);
     if (ease) { c.autoTrim = false; c.sheet = 1; }
 
