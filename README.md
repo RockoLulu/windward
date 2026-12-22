@@ -54,6 +54,15 @@ Wind and waves are a pure function of a seed and a clock, so networked players s
 
 Dimensions follow published figures where available and are estimated elsewhere. `npm run polar` prints the resulting speeds.
 
+## Graphics
+
+- **Sky**: single scattering through air, haze and ozone, with ray-marched clouds, drawn into a panorama a few columns per frame. Water, haze and boats all take their light from it.
+- **Water**: the waves the hull feels, plus animated ripples whose steepness follows the local gust. Waves too small to see become roughness, so glitter and reflections stay right at any distance.
+- **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
+- **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
+
+`tools/bake` turns the source assets into the files in `public/crew` and `public/nature`; the sources are not in the repository.
+
 ## Development
 
 ```
@@ -70,5 +79,7 @@ npm test           # physics tests
 npm run test:e2e   # drives Chrome: solo race, capsize, two-player room
 npm run build
 ```
+
+Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
 
 Windward is not affiliated with or endorsed by the makers of the boats it depicts.

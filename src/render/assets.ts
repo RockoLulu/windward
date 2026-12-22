@@ -20,3 +20,10 @@ export function loadTexture(p: string, o: { srgb?: boolean; max?: number; repeat
   })();
   cache.set(key, t); return t;
 }
+
+// Flat-coloured markers and lamps keep their brightness while the exposure follows the daylight.
+const glowing = new Map<THREE.MeshBasicMaterial, THREE.Color>();
+export function glowMaterial(o: THREE.MeshBasicMaterialParameters, k = 1): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial(o); glowing.set(m, m.color.clone().multiplyScalar(k)); m.addEventListener('dispose', () => glowing.delete(m)); return m;
+}
+export const setGlow = (k: number) => { for (const [m, c] of glowing) m.color.copy(c).multiplyScalar(k); };

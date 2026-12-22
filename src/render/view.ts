@@ -11,7 +11,8 @@ import { CourseProps, Gulls, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
 import { World } from './terrain.ts';
-import { quality as q } from './assets.ts';
+import { Post } from './post.ts';
+import { quality as q, setGlow } from './assets.ts';
 import { Wake } from './wake.ts';
 
 export type CamMode = 'chase' | 'helm' | 'bird';
@@ -37,25 +38,27 @@ export class View {
   private ratio: number; private readonly maxRatio: number;
   private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly focus = new THREE.Vector3();
   private azimuth = 0; private snap = true; private slow = 0; private before = 0; private stuck = 0; private frames = 0; private shake = 0;
-  private lastDraw = 0;
+  private lastDraw = 0; private readonly post: Post | null;
 
   constructor(canvas: HTMLCanvasElement, quality: 'auto' | 'low' | 'high') {
     const touch = matchMedia('(pointer: coarse)').matches;
     this.high = quality === 'high' || (quality === 'auto' && !touch);
     q.high = this.high; q.aniso = this.high ? 8 : 4;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.high || devicePixelRatio < 2, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.high, powerPreference: 'high-performance' });
     this.maxRatio = Math.min(devicePixelRatio, this.high ? 2 : 1.6); this.ratio = Math.min(this.maxRatio, this.high ? 1.75 : 1.4);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.atm = new Atmosphere(this.renderer, this.scene, this.high ? 2048 : 1024, this.high);
     this.world = new World(this.high, this.renderer, this.atm); this.wake = new Wake(this.high ? 512 : 384); this.ocean = new Ocean(this.renderer, this.atm, this.wake, this.high);
-    this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm); this.gulls = new Gulls();
+    this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm, this.high ? 2200 : 700); this.gulls = new Gulls();
     this.scene.add(this.world.root, this.ocean.mesh, this.rain.mesh, this.spray.mesh, this.gulls.mesh);
+    this.post = this.high ? new Post() : null;
     this.resize(); addEventListener('resize', () => this.resize());
   }
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false);
+    // Four million pixels, multisampled, is plenty on any screen.
+    this.renderer.setPixelRatio(Math.min(this.ratio, Math.sqrt(4e6 / (w * h)))); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.fov = w > h ? 52 : 68;
     if (this.inset.left || this.inset.bottom) this.camera.setViewOffset(w, h, -this.inset.left / 2, this.inset.bottom / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
@@ -74,11 +77,11 @@ export class View {
     this.moveCamera(env, player, dt, t);
     this.focus.set(player.x, 0, player.z);
     this.atm.update(env, dt, this.scene, this.focus, clamp(L * 2.2, 14, 46));
-    const light = this.atm.day * (1 - 0.6 * env.now.cloud) + 0.02;
+    setGlow(this.atm.glow);
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
-      m.update(b, t, dt, light, d, env.now.rain, b === player || d < 60);
+      m.update(b, t, dt, d, env.now.rain, b === player || d < 60);
       if (d < 200) { this.wake.track(b, dt); if (d < 90) this.spray.boat(b, dt); }
     }
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
@@ -90,7 +93,7 @@ export class View {
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     this.ocean.reflect(this.renderer, this.scene, this.camera, player.waterY, near);
-    this.renderer.render(this.scene, this.camera);
+    if (this.post) this.post.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
     this.adapt();
   }
 

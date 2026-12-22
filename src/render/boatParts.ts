@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { quality } from './assets.ts';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoatSpec, FoilSpec, HullShape } from '../sim/boats.ts';
 import { clamp, lerp } from '../sim/math.ts';
@@ -25,6 +26,7 @@ export function hullGeometry(sh: HullShape, ns = 52, nt = 20): THREE.BufferGeome
   const base = c + 1;
   for (let j = 0; j < row; j++) { pos.push(pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]); uv.push(uv[j * 2], uv[j * 2 + 1]); }
   for (let j = 0; j < row - 1; j++) idx.push(c, base + j + 1, base + j);
+  idx.push(c, base, base + row - 1);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -140,8 +142,8 @@ export function hullTexture(spec: BoatSpec, tc: number, l: Livery): THREE.Canvas
 const rgb = (h: string) => new THREE.Color(h);
 /** Sail cloth: panel layout, battens, insignia and number. Cloth follows the upgrade level. */
 export function sailTexture(kind: 'main' | 'jib' | 'kite', level: number, spec: BoatSpec, l: Livery): THREE.CanvasTexture {
-  const W = 512, H = 1024, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d')!;
+  const W = 512, H = 1024, k = quality.high ? 2 : 1, c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
+  const g = c.getContext('2d')!; g.scale(k, k);
   if (kind === 'kite') {
     const a = rgb(l.kite), b = rgb('#ffffff'), d = a.clone().lerp(rgb('#000000'), 0.35);
     g.fillStyle = `#${b.getHexString()}`; g.fillRect(0, 0, W, H);

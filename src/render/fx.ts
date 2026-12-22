@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth } from '../sim/math.ts';
+import { glowMaterial } from './assets.ts';
 import { FOG_GLSL } from './glsl.ts';
 import { V, box, merge, tube } from './boatParts.ts';
 import type { Atmosphere } from './sky.ts';
@@ -20,7 +21,7 @@ export class Rain {
       vertexShader: `attribute float e; uniform float uT, uAmt; uniform vec3 uVel; varying float vA;
         void main(){ vec3 B = vec3(34.0, 22.0, 34.0); vec3 p = position * B + uVel * uT; p = mod(p - cameraPosition + B * 0.5, B) - B * 0.5 + cameraPosition;
         p -= uVel * e * 0.06; vA = (0.6 - 0.5 * e) * uAmt; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); if (fract(position.x * 91.7) > uAmt) gl_Position = vec4(2.0); }`,
-      fragmentShader: `uniform vec3 uFogCol; varying float vA; void main(){ gl_FragColor = vec4(uFogCol * 1.5 + 0.12, vA);
+      fragmentShader: `uniform vec3 uFogCol; varying float vA; void main(){ gl_FragColor = vec4(uFogCol * 1.7, vA * 0.8);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -38,16 +39,21 @@ export class Rain {
 /** Spray thrown by bows and slapping waves. */
 export class Spray {
   readonly mesh: THREE.Points;
-  private readonly N = 700; private i = 0;
-  private readonly p = new Float32Array(700 * 3); private readonly a = new Float32Array(700 * 2);
-  private readonly v = new Float32Array(700 * 3); private readonly life = new Float32Array(700);
-  constructor(atm: Atmosphere) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 2));
+  private readonly N: number; private i = 0; private readonly rate: number;
+  private readonly p: Float32Array; private readonly a: Float32Array; private readonly v: Float32Array; private readonly life: Float32Array;
+  constructor(atm: Atmosphere, n: number) {
+    this.N = n; this.rate = n / 700; this.p = new Float32Array(n * 3); this.a = new Float32Array(n * 2); this.v = new Float32Array(n * 3); this.life = new Float32Array(n); const seed = Float32Array.from({ length: n }, Math.random);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 2)); g.setAttribute('aS', new THREE.BufferAttribute(seed, 1));
     this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: { uFogCol: atm.u.uFogCol, uFogDensity: atm.u.uFogDensity, uSunCol: atm.u.uSunCol, uCover: atm.u.uCover, uPx: { value: 900 } }, transparent: true, depthWrite: false,
-      vertexShader: `attribute vec2 aA; uniform float uPx; varying float vA; varying float vD; void main(){ vA = aA.x; vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; gl_PointSize = clamp(aA.y * uPx / max(0.5, -q.z), 0.0, 90.0); gl_Position = projectionMatrix * q; }`,
-      fragmentShader: `uniform vec3 uSunCol; uniform float uCover; varying float vA; varying float vD; ${FOG_GLSL}
-        void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float d = 1.0 - dot(c, c); if (d < 0.0) discard; vec3 col = uFogCol * 0.95 + uSunCol * 0.16 * (1.0 - uCover * 0.7); gl_FragColor = vec4(mix(col, uFogCol, fogAmount(vD)), vA * d * d);
+      uniforms: { ...atm.u, uPx: { value: 900 } }, transparent: true, depthWrite: false,
+      vertexShader: `attribute vec2 aA; attribute float aS; uniform float uPx; varying float vA, vD, vS; varying vec3 vV; void main(){ vA = aA.x; vS = aS; vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; vV = normalize(position - cameraPosition); gl_PointSize = clamp(aA.y * uPx / max(0.5, -q.z), 0.0, 120.0); gl_Position = projectionMatrix * q; }`,
+      fragmentShader: `uniform vec3 uSunCol, uSunDir, uSkyLight; uniform float uCover; varying float vA, vD, vS; varying vec3 vV; ${FOG_GLSL}
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vS * 40.0) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        // A puff is a loose cluster of drops: thin veil plus bright beads that thin out towards the rim.
+        void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float d = 1.0 - dot(c, c); if (d < 0.0) discard; float an = vS * 6.28; vec2 q = mat2(cos(an), sin(an), -sin(an), cos(an)) * c; q.x *= 1.0 + vS;
+          float veil = n(q * 2.6) * n(q * 5.3 + 7.0), bead = smoothstep(0.66, 0.9, n(q * 9.0 + vS * 9.0)); float rag = smoothstep(0.15, 0.75, d - 0.55 * n(q * 3.4 + 3.0)); float a = vA * rag * (veil * 0.8 + bead * 0.55 * d);
+          float mu = dot(vV, uSunDir), fwd = 0.5 + 3.2 * pow(max(mu, 0.0), 8.0); vec3 col = 0.8 * uSkyLight + uSunCol * 0.2 * fwd * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)); gl_FragColor = vec4(mix(col, uFogCol, fogAmount(vD)), clamp(a, 0.0, 1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -56,27 +62,27 @@ export class Spray {
   }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
     const i = this.i; this.i = (i + 1) % this.N;
-    this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = life; this.a[i * 2] = 0.5; this.a[i * 2 + 1] = size;
+    this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = life; this.a[i * 2] = 0.8; this.a[i * 2 + 1] = size;
   }
   boat(b: BoatSim, dt: number) {
     const L = b.spec.hull.loa, v = b.stw, fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
-    const slam = clamp(-(b.vy + b.wz * L * 0.4) * 0.9 + 0.1, 0, 2.5), rate = (smooth(0.32, 1.3, fr) * 85 + slam * smooth(0.15, 0.5, fr) * 130) * dt * Math.min(1.6, 0.6 + L / 14);
+    const slam = clamp(-(b.vy + b.wz * L * 0.4) * 0.9 + 0.1, 0, 2.5), rate = (smooth(0.32, 1.3, fr) * 85 + slam * smooth(0.15, 0.5, fr) * 130) * dt * Math.min(1.6, 0.6 + L / 14) * this.rate;
     const n = Math.floor(rate + Math.random()), R = b.R;
     for (let i = 0; i < n; i++) {
       const s = Math.random() < 0.5 + 0.35 * Math.sign(b.heel) * Math.min(1, Math.abs(b.heel) * 4) ? 1 : -1, k = 0.12 + Math.random() * 0.24;
       const lx = L * k, lz = s * b.spec.hull.beam * 0.36, x = b.x + R[0] * lx + R[2] * lz, z = b.z + R[6] * lx + R[8] * lz, q = Math.random();
       const out = (0.7 + q * 1.5) * (0.4 + fr) * s, sc = Math.sqrt(L / 5);
-      this.emit(x, b.waterY + 0.08 * sc, z, b.vx * 0.55 + R[2] * out * sc, (0.7 + Math.random() * 1.9) * sc * (0.35 + 0.55 * fr + slam * 0.35), b.vz * 0.55 + R[8] * out * sc, (0.05 + Math.random() * 0.16) * sc, 0.45 + Math.random() * 0.6);
+      this.emit(x, b.waterY + 0.08 * sc, z, b.vx * 0.55 + R[2] * out * sc, (0.7 + Math.random() * 1.9) * sc * (0.35 + 0.55 * fr + slam * 0.35), b.vz * 0.55 + R[8] * out * sc, (0.04 + Math.random() ** 2 * 0.3) * sc, 0.45 + Math.random() * 0.6);
     }
   }
-  burst(x: number, y: number, z: number, n: number, sp: number) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28; this.emit(x, y, z, Math.cos(a) * sp * Math.random(), sp * (0.5 + Math.random()), Math.sin(a) * sp * Math.random(), 0.1 + Math.random() * 0.25, 0.6 + Math.random() * 0.8); } }
+  burst(x: number, y: number, z: number, n: number, sp: number) { n *= this.rate; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28; this.emit(x, y, z, Math.cos(a) * sp * Math.random(), sp * (0.5 + Math.random()), Math.sin(a) * sp * Math.random(), 0.1 + Math.random() * 0.25, 0.6 + Math.random() * 0.8); } }
   update(dt: number, wx: number, wz: number, px: number) {
     for (let i = 0; i < this.N; i++) {
       if (this.life[i] <= 0) { this.a[i * 2] = 0; this.a[i * 2 + 1] = 0; continue; }
       this.life[i] -= dt; const j = i * 3, k = 1.3 * dt;
       this.v[j] += (wx - this.v[j]) * k; this.v[j + 2] += (wz - this.v[j + 2]) * k; this.v[j + 1] -= 9.5 * dt;
       this.p[j] += this.v[j] * dt; this.p[j + 1] += this.v[j + 1] * dt; this.p[j + 2] += this.v[j + 2] * dt;
-      this.a[i * 2] = Math.min(0.55, this.life[i] * 1.3); this.a[i * 2 + 1] *= 1 + dt * 1.1;
+      this.a[i * 2] = Math.min(0.85, this.life[i] * 1.7); this.a[i * 2 + 1] *= 1 + dt * 1.1;
     }
     (this.mesh.material as THREE.ShaderMaterial).uniforms.uPx.value = px;
     this.mesh.geometry.attributes.position.needsUpdate = true; this.mesh.geometry.attributes.aA.needsUpdate = true;
@@ -104,10 +110,10 @@ export class CourseProps {
     const f1 = flag(0xff5a14, 5.4); f1.position.set(-1.5, 1, 0); const f2 = flag(0x1f5fbf, 4.2); f2.position.set(-3, 1, 0);
     g.add(h, cab, gl, f1, f2); g.rotation.y = Math.PI / 2 - c.windFrom; put(g, c.boat.x, c.boat.z, 0.6);
     const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z);
-    this.line = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.5, 60, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
+    this.line = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.5, 60, 1).rotateX(-Math.PI / 2), glowMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
     this.line.position.set((c.pin.x + c.boat.x) / 2, 0.15, (c.pin.z + c.boat.z) / 2); this.line.rotation.y = -Math.atan2(c.rz, c.rx); this.line.renderOrder = 15; this.root.add(this.line);
     const ag = new THREE.ConeGeometry(1.6, 3.4, 4).rotateX(Math.PI);
-    this.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xd6248f, transparent: true, opacity: 0.9, fog: false })); this.arrow.renderOrder = 25; this.root.add(this.arrow);
+    this.arrow = new THREE.Mesh(ag, glowMaterial({ color: 0xd6248f, transparent: true, opacity: 0.9, fog: false })); this.arrow.renderOrder = 25; this.root.add(this.arrow);
   }
   update(env: Env, t: number, target: { x: number; z: number }, showLine: boolean, camDist: number) {
     for (const f of this.floats) {

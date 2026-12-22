@@ -11,7 +11,7 @@ const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardM
 
 /** Height grid with, per vertex, how much beach, turf and woodland floor covers the bare rock. */
 function islandMesh(i: Island, high: boolean): THREE.BufferGeometry {
-  const ext = i.r * i.asp * 1.32 + 25, step = Math.max(i.r < 90 ? 1.7 : 5, (ext * 2) / (high ? 250 : 130)), n = Math.ceil((ext * 2) / step);
+  const ext = i.r * i.asp * 1.32 + 25, step = Math.max(i.r < 90 ? 1.7 : 5, (ext * 2) / (high ? 250 : 105)), n = Math.ceil((ext * 2) / step);
   const pos: number[] = [], mix: number[] = [], idx: number[] = [], H = new Float32Array((n + 1) ** 2);
   const id = new Int32Array((n + 1) ** 2).fill(-1);
   for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) {

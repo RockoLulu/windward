@@ -59,8 +59,7 @@ const files = await page.evaluate(async () => {
   const im = t.getImageData(0, 0, 1024, 1024), D = im.data; for (let q = 0; q < 4; q++) { const ox = (q % 2) * 512, oy = (q >> 1) * 512, m = [0, 0, 0, 0]; for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const k = ((oy + y) * 1024 + ox + x) * 4, w = D[k + 3]; if (w > 200) { m[0] += D[k]; m[1] += D[k + 1]; m[2] += D[k + 2]; m[3]++; } } for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const k = ((oy + y) * 1024 + ox + x) * 4, w = D[k + 3] / 255; for (let c = 0; c < 3; c++) D[k + c] = D[k + c] * w + (m[c] / m[3]) * (1 - w); D[k + 3] = Math.max(D[k + 3], 1); } } t.putImageData(im, 0, 0);
   await both('foliage', T, 0.82);
 
-  const [K, k] = cv(S, S), [N, n] = cv(S, S), w = await px('teak_veneer_diff_2k'), wn = await px('teak_veneer_nor_gl_1k'), wr = await px('teak_veneer_rough_1k');
-  for (let i = 0; i < S * S * 4; i += 4) { wn.data[i + 2] = wr.data[i]; } k.putImageData(w, 0, 0); n.putImageData(wn, 0, 0); await both('teak', K, 0.8); await both('teak-nr', N, 0.8);
+  const [K, k] = cv(S, S); k.putImageData(await px('teak_veneer_diff_2k'), 0, 0); await both('teak', K, 0.8);
   return out;
 });
 for (const [k, v] of Object.entries(files)) { const b = Buffer.from(v, 'base64'); writeFileSync(`${OUT}${k}.webp`, b); console.log(k, `${(b.length / 1024) | 0} kB`); }

@@ -76,7 +76,7 @@ export class Atmosphere {
           float night = 1.0 - smoothstep(0.0, 0.5, uDay);
           if (night > 0.0 && d.y > 0.0) {
             vec3 g = floor(d * 210.0); float st = h31(g), rr = length(fract(d * 210.0) - 0.5);
-            c += vec3(0.8, 0.86, 1.0) * step(0.9968, st) * smoothstep(0.42, 0.0, rr) * night * s.a * smoothstep(0.02, 0.3, d.y) * 0.075 * pow(fract(st * 913.0), 3.0);
+            c += vec3(0.8, 0.86, 1.0) * step(0.995, st) * smoothstep(0.42, 0.0, rr) * night * s.a * smoothstep(0.02, 0.3, d.y) * 0.22 * pow(fract(st * 913.0), 3.0);
             vec3 md = normalize(vec3(-uSunDir.x, 0.55, -uSunDir.z)); float mm = acos(clamp(dot(d, md), -1.0, 1.0)) / 0.0085;
             float seas = 0.75 + 0.25 * smoothstep(0.3, 0.6, h31(floor(d * 900.0)) * 0.15 + 0.5 + 0.35 * sin(d.x * 700.0) * sin(d.y * 520.0 + 1.0));
             c += vec3(1.0, 0.97, 0.9) * (smoothstep(1.03, 0.97, mm) * 0.32 * seas + 0.006 * exp(-mm * 0.12)) * night * s.a;
@@ -152,13 +152,13 @@ export class Atmosphere {
 
     const L = this.sun, moon = night > 0.5; u.uSunCol.value.multiplyScalar(1);
     L.color.copy(u.uSunCol.value).multiplyScalar(sunVis); const peak = Math.max(L.color.r, L.color.g, 1e-4); L.color.multiplyScalar(1 / peak); L.intensity = peak;
-    if (moon) { L.color.setRGB(0.75, 0.86, 1); L.intensity = 0.05 * night * (1 - 0.85 * cov); }
+    if (moon) { L.color.setRGB(0.75, 0.86, 1); L.intensity = 0.085 * night * (1 - 0.85 * cov); }
     L.intensity += this.flash * 1.2;
     const dx = moon ? -s.x : s.x, dy = moon ? 0.6 : Math.max(0.05, s.y), dz = moon ? -s.z : s.z;
     L.target.position.copy(focus);
     L.position.set(focus.x + dx * span * 3, focus.y + dy * span * 3, focus.z + dz * span * 3);
     const cam = L.shadow.camera;
-    if (L.castShadow && cam.right !== span) { cam.left = cam.bottom = -span; cam.right = cam.top = span; cam.near = 1; cam.far = span * 7; cam.updateProjectionMatrix(); }
+    if (L.castShadow && cam.right !== span) { cam.left = cam.bottom = -span; cam.right = cam.top = span; cam.near = 1; cam.far = span * 7; const px = (span * 2) / L.shadow.mapSize.x; L.shadow.normalBias = px * 2.4; L.shadow.bias = -0.0011; cam.updateProjectionMatrix(); }
     this.hemi.intensity = this.flash * 0.8;
 
     // The eye adapts: exposure follows a white card lying on deck.

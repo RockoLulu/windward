@@ -114,11 +114,11 @@ export class Ocean {
       uWind: { value: 6 }, uGust: { value: 0.2 }, uRain: { value: 0 }, uWindDir: { value: new THREE.Vector2(0, 1) }, uHs: { value: 0.5 },
     };
     const mat = new THREE.ShaderMaterial({
-      uniforms: this.u, defines: high ? { HIGH: 1 } : {},
+      uniforms: this.u, defines: high ? { HIGH: 1, FINE: '280.0' } : { FINE: '0.0' },
       vertexShader: /* glsl */ `
         attribute float cell;
         uniform vec2 uOrigin; uniform sampler2D uDepth;
-        varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vCell;
+        varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
         void main(){
           vec2 p = position.xz;
@@ -127,7 +127,8 @@ export class Ocean {
           vec2 inb = step(vec2(0.0), vMap) * step(vMap, vec2(1.0));
           vAtt = mix(1.0, dm.g, inb.x * inb.y);
           vec3 d; gerstner(p, cell, vAtt, d, vS, vFold);
-          vP = p; vY = d.y; vCell = cell;
+          vP = p; vY = d.y; float far = distance(cameraPosition, vec3(p.x + uOrigin.x, 0.0, p.y + uOrigin.y)); vVar = 0.0;
+          for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; vVar += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * max(cell * step(FINE, far), far * 0.003)); }
           vec3 w = vec3(p.x + d.x + uOrigin.x, d.y, p.y + d.z + uOrigin.y);
           vW = w;
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -135,7 +136,7 @@ export class Ocean {
       fragmentShader: /* glsl */ `
         uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM; uniform float uReflY;
         uniform sampler2D uRipA, uRipB, uFoam, uDepth, uWake, uNoise, uRefl;
-        varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vCell;
+        varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
         ${PANO_GLSL}
         ${FOG_GLSL}
@@ -151,10 +152,10 @@ export class Ocean {
           vec2 slope = vS; float fold = vFold, var = 0.0;
           float foot = dist * 0.0016 / max(0.06, V.y);
           #ifdef HIGH
-          if (dist < 420.0) { vec3 dd; vec2 s2; float f2; gerstner(vP, max(0.05, dist * 0.003), vAtt, dd, s2, f2); float k = smoothstep(420.0, 240.0, dist); slope = mix(slope, s2, k); fold = mix(fold, f2, k); }
+          if (dist < 280.0) { vec3 dd; vec2 s2; float f2; gerstner(vP, max(0.05, dist * 0.003), vAtt, dd, s2, f2); float k = smoothstep(280.0, 160.0, dist); slope = mix(slope, s2, k); fold = mix(fold, f2, k); }
           #endif
           // Big waves too fine for this distance become roughness.
-          for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; var += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * max(vCell * step(420.0, dist), dist * 0.003)); }
+          var += max(vVar, 0.0); // multisampling can extrapolate below zero at the rim
           // Gusts: the same field the sails feel, drawn as cat's paws.
           vec2 X = vW.xz - uDrift, X2 = vW.xz - uDrift2;
           float gust = 0.62 * (texture2D(uNoise, X / 1100.0).r * 2.0 - 1.0) + 0.38 * (texture2D(uNoise, X2 / 370.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0);
