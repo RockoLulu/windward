@@ -79,7 +79,7 @@ tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics tests
+npm test           # physics and chart tests
 npm run test:e2e   # drives Chrome: solo race, capsize, two-player room
 npm run build
 ```

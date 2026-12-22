@@ -237,24 +237,22 @@ export class DepthMap {
   }
   /** Waves need fetch: water in the lee of an island is flatter. */
   computeShelter(windFrom: number) {
-    const N = DepthMap.N, steps = 14, reach = 1700;
+    const N = DepthMap.N, steps = 14, reach = 1700, ox: number[] = [], oz: number[] = [], left: number[] = [], land = new Uint8Array(N * N), depth = this.depth; for (let k = 0; k < N * N; k++) land[k] = depth[k] > 0 ? 1 : 0;
+    for (let a = -1; a <= 1; a++) for (let s = 1; s <= steps; s++) { const d = (s / steps) * reach; ox.push((Math.sin(windFrom + a * 0.45) / this.texel) * d); oz.push((-Math.cos(windFrom + a * 0.45) / this.texel) * d); left.push(lerp(0.22, 1, d / reach)); }
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {
-        const k = j * N + i;
-        const shoal = 0.12 + 0.88 * smooth(0, 7, -this.depth[k]);
+        const k = j * N + i; if (land[k]) { this.shelter[k] = 0.1; continue; }
         let open = 0;
-        for (let a = -1; a <= 1; a++) {
-          const ux = Math.sin(windFrom + a * 0.45) / this.texel, uz = -Math.cos(windFrom + a * 0.45) / this.texel;
+        for (let a = 0; a < 3 * steps; a += steps) {
           let f = 1;
-          for (let s = 1; s <= steps; s++) {
-            const d = (s / steps) * reach;
-            const x = Math.round(i + ux * d), z = Math.round(j + uz * d);
+          for (let s = a; s < a + steps; s++) {
+            const x = Math.floor(i + ox[s] + 0.5), z = Math.floor(j + oz[s] + 0.5);
             if (x < 0 || z < 0 || x >= N || z >= N) break;
-            if (this.depth[z * N + x] > 0) { f = lerp(0.22, 1, d / reach); break; }
+            if (land[z * N + x]) { f = left[s]; break; }
           }
           open += f / 3;
         }
-        this.shelter[k] = this.depth[k] > 0 ? 0.1 : shoal * open;
+        this.shelter[k] = (0.12 + 0.88 * smooth(0, 7, -depth[k])) * open;
       }
   }
   private bilinear(a: Float32Array, x: number, z: number, outside: number) {

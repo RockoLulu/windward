@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HARBOURS, ISLANDS, LAND, LIGHTHOUSES, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, setRegion, terrainHeight } from '../src/sim/world.ts';
+import { DepthMap, HARBOURS, ISLANDS, LAND, LIGHTHOUSES, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, setRegion, terrainHeight } from '../src/sim/world.ts';
 
 // Taken before the other regions were built.
 const SWEDEN: [number, number, number][] = [[-2050, 300, 18.28291653], [-1950, 520, 42.60180643], [-1500, -2050, 54.38497067], [1750, -1650, 157.08457431], [1900, -1500, 32.18595050], [2450, 350, 43.11618034], [1300, 1950, 40.23161348], [250, -3050, 44.92723811], [-900, 2450, 110.14268234], [-3600, -1300, 79.64386740], [3350, 2350, 47.97009390], [1650, -350, 7.25239071], [700, 1450, 8.76070468], [4350, -400, 23.34171882], [-1300, 300, -7.50913199], [-1010, 90, -32.00000000], [1200, -1400, -13.92164235], [0, 0, -32.00000000], [3000, 2600, 49.24435673], [-3650, 2050, 36.17487599]];
@@ -35,6 +35,12 @@ describe.each(REGION_IDS)('%s', (id) => {
     for (const t of TREASURES) expect(terrainHeight(t.x, t.z)).toBeLessThan(-3);
     for (const i of ISLANDS) expect(terrainHeight(i.x, i.z), i.name).toBeGreaterThan(0);
     expect(new Set(ISLANDS.map((i) => i.name)).size).toBe(ISLANDS.length); expect(ISLANDS.length).toBeGreaterThanOrEqual(12); expect(REGIONS[id].harbours[0][0]).toBe(HARBOURS[0].name);
+  });
+  it('never becalms the racing area or a harbour', () => {
+    setRegion(id); if (id === 'sweden') return; const m = new DepthMap(4);
+    for (let k = 0; k < 16; k++) { const f = (k * Math.PI) / 8;
+      for (let x = -1200; x <= 1200; x += 200) for (let z = -1200; z <= 1200; z += 200) if (Math.hypot(x, z) < 1300) { expect(m.windShadow(x, z, f)).toBeLessThan(0.3); expect(m.windTurn(x, z, f)).toBeCloseTo(0, 1); }
+      for (const h of HARBOURS) expect(m.windShadow(h.x + Math.sin(h.dir) * 90, h.z - Math.cos(h.dir) * 90, f), h.name).toBeLessThanOrEqual(0.5); }
   });
   it('comes out the same every time', () => {
     setRegion(id); const a = sum(), h = HARBOURS.map((q) => [q.x, q.z]);
