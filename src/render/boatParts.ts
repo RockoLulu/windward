@@ -94,6 +94,12 @@ export function foilGeometry(f: FoilSpec, up = 0, thick = 0.12): THREE.BufferGeo
   return g;
 }
 
+/** Steering wheel position and radius, shared by the fittings and the helmsman's hands. */
+export function wheelAt(s: BoatSpec, sheer: (st: number) => number) {
+  const L = s.hull.loa, twin = L > 15, x = s.rudder.x + (twin ? 2.3 : 0.95), r = twin ? 0.62 : 0.48, deck = sheer(x / L + 0.5);
+  return { x, r, y: deck - 0.13 + r, z: twin ? 1.15 : 0, floor: deck - (twin ? 0.48 : 0.5) };
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 export function tube(a: THREE.Vector3Like, b: THREE.Vector3Like, r: number, r2 = r, seg = 8): THREE.BufferGeometry {
   const A = new THREE.Vector3(a.x, a.y, a.z), B = new THREE.Vector3(b.x, b.y, b.z), d = B.clone().sub(A), L = d.length() || 1e-3;

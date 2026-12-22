@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BoatSim, SailState } from '../sim/boat.ts';
 import { derive, type BoatSpec, type Upgrades } from '../sim/boats.ts';
 import { DEG, clamp, lerp, smooth } from '../sim/math.ts';
-import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeometry, merge, sailTexture, tube, type Livery, type Zone } from './boatParts.ts';
+import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeometry, merge, sailTexture, tube, wheelAt, type Livery, type Zone } from './boatParts.ts';
 import { Crew } from './crew.ts';
 
 const NU = 13, NV = 17;
@@ -184,13 +184,13 @@ export class BoatModel {
     });
 
     // --- running rigging and deck gear
-    for (const n of ['sheet', 'vang', ...(s.jib ? ['jibP', 'jibS'] : []), ...(s.kite ? ['tackLine', 'kiteSheet'] : []), ...(s.crew.trapeze ? ['trap0', 'trap1'] : [])]) {
-      const q = new Line(n.startsWith('trap') ? 0.004 : 0.005 + L * 0.0007, n === 'vang' || n.startsWith('trap') ? wire : rope); this.lines[n] = q; root.add(q.mesh);
+    for (const n of ['sheet', 'vang', ...(s.jib ? ['jibP', 'jibS'] : []), ...(s.kite ? ['tackLine', 'kiteSheet'] : []), ...(s.crew.trapeze ? ['trap0', 'trap1'] : []), ...(L < 9 ? ['ext'] : []), ...(bd.type === 'daggerboard' ? ['tail'] : [])]) {
+      const q = new Line(n === 'ext' ? 0.012 : n.startsWith('trap') ? 0.004 : 0.005 + L * 0.0007, n === 'ext' ? dark : n === 'vang' || n.startsWith('trap') ? wire : rope); this.lines[n] = q; root.add(q.mesh);
     }
     this.fittings(sh, add, { steel, dark, white, spar }, S);
 
-    this.crew = new Crew(s.crew.n, new THREE.Color(l.accent).getHex(), bd.type === 'daggerboard');
-    root.add(this.crew.limbs, this.crew.heads);
+    this.crew = new Crew(sim, new THREE.Color(l.accent).getHex());
+    root.add(this.crew.root);
 
     if (L > 6) {
       const lamp = (c: number, x: number, y: number, z: number) => { const mt = new THREE.MeshBasicMaterial({ color: c }); this.navMat.push(mt); const q = new THREE.Mesh(new THREE.SphereGeometry(0.03 + L * 0.002, 8, 6), mt); q.position.set(x, y, z); root.add(q); };
@@ -242,7 +242,7 @@ export class BoatModel {
       const hood = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2); hood.scale(0.75, 0.62, 1.12); hood.translate(sh.x(0.345), y(0.34) + 0.42, 0);
       add(hood, new THREE.MeshStandardMaterial({ color: 0x24476b, roughness: 0.92, side: THREE.DoubleSide })); g.dispose();
     }
-    const wz = L > 15 ? [-1.15, 1.15] : [0], wx0 = s.rudder.x + (L > 15 ? 2.3 : 2.3), wr = L > 15 ? 0.62 : 0.48, wy = y(S(wx0)) - 0.45 + wr + 0.32;
+    const wh = wheelAt(s, y), wz = wh.z ? [-wh.z, wh.z] : [0], wx0 = wh.x, wr = wh.r, wy = wh.y;
     for (const z of wz) {
       const w = new THREE.Group(), ring = new THREE.TorusGeometry(wr, 0.016, 6, 32), sp: THREE.BufferGeometry[] = [ring];
       for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; sp.push(tube(V(0, 0, 0), V(Math.cos(a) * wr, Math.sin(a) * wr, 0), 0.01, 0.01, 5)); }
@@ -254,7 +254,7 @@ export class BoatModel {
 
   setNight(k: number) { for (const m of this.navMat) { m.opacity = 1; m.color.multiplyScalar(1); } void k; }
 
-  update(b: BoatSim, t: number, dt: number, light: number, detail: boolean) {
+  update(b: BoatSim, t: number, dt: number, light: number, dist: number, rain: number, detail: boolean) {
     const R = b.R, cg = b.cg0y, L = this.spec.hull.loa, s = this.spec;
     this.root.position.set(b.x - R[1] * cg, b.y - R[4] * cg, b.z - R[7] * cg);
     this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
@@ -264,7 +264,7 @@ export class BoatModel {
     this.board.position.y = bd.yTop + b.board * bd.travel * bd.span;
     for (const w of this.wheels) w.rotation.x = b.rudder * 3.2;
     b.sails.forEach((S, i) => this.sails[i].update(S, b, t, S.kind === 'kite' ? b.kiteUp : 1, light, b.aws));
-    this.crew.pose(b, t, dt);
+    this.crew.pose(b, t, dt, dist, rain);
     if (!detail) return;
 
     const A = this.a, B = this.b, bm = s.main, cb = Math.cos(main.beta), sb = Math.sin(main.beta), sh = b.d.shape;
@@ -288,8 +288,11 @@ export class BoatModel {
     }
     if (s.crew.trapeze) for (const i of [0, 1]) {
       const q = this.lines[`trap${i}`], on = Math.abs(b.hike) > 0.62 && !b.crewWet; q.mesh.visible = on;
-      if (on) q.set(A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), B.set(b.crewX + (i ? 0.45 : -0.35), sh.sheer(0.4) + 0.45, Math.sign(b.hike) * (s.wingBeam! / 2 + 0.75)));
+      if (on) q.set(A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), B.copy(this.crew.sailors[i]?.belt ?? A));
     }
+    const hs = this.crew.sailors[0], held = !!hs && !b.crewWet, tail = this.crew.sailors.at(-1);
+    if (this.lines.ext) { this.lines.ext.mesh.visible = held; if (held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; this.lines.ext.set(A.set(s.rudder.x + Math.cos(b.rudder) * len, y, Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } }
+    if (this.lines.tail) { this.lines.tail.mesh.visible = held; if (held && tail) this.lines.tail.set(A.set(bm.x - bm.foot * 0.42, sh.sheer(0.45) + 0.02, 0), tail.grip[b.hike >= 0 ? 1 : 0]); }
     // Telltales: stream aft when flow is attached, lift and spin when it is not.
     for (const q of this.tales) {
       const S = b.sails[q.sail], sm = this.sails[q.sail], v = q.mesh.userData.v as number;
@@ -302,7 +305,8 @@ export class BoatModel {
     }
   }
   dispose() {
-    this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) { (k as THREE.MeshStandardMaterial).map?.dispose(); k.dispose(); } });
+    this.crew.dispose();
+    this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || m.userData.shared) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) { (k as THREE.MeshStandardMaterial).map?.dispose(); k.dispose(); } });
     this.root.removeFromParent();
   }
 }

@@ -11,6 +11,7 @@ import { CourseProps, Gulls, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
 import { World } from './terrain.ts';
+import { quality as q } from './assets.ts';
 import { Wake } from './wake.ts';
 
 export type CamMode = 'chase' | 'helm' | 'bird';
@@ -41,6 +42,7 @@ export class View {
   constructor(canvas: HTMLCanvasElement, quality: 'auto' | 'low' | 'high') {
     const touch = matchMedia('(pointer: coarse)').matches;
     this.high = quality === 'high' || (quality === 'auto' && !touch);
+    q.high = this.high; q.aniso = this.high ? 8 : 4;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.high || devicePixelRatio < 2, powerPreference: 'high-performance' });
     this.maxRatio = Math.min(devicePixelRatio, this.high ? 2 : 1.6); this.ratio = Math.min(this.maxRatio, this.high ? 1.75 : 1.4);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.92;
@@ -76,7 +78,7 @@ export class View {
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
-      m.update(b, t, dt, light, b === player || d < 60);
+      m.update(b, t, dt, light, d, env.now.rain, b === player || d < 60);
       if (d < 200) { this.wake.track(b, dt); if (d < 90) this.spray.boat(b, dt); }
     }
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);

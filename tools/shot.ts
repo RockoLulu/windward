@@ -30,6 +30,8 @@ for (const o of Array.isArray(many) ? many : [many]) {
     if (q.steer !== undefined) s.steer = q.steer;
     if (q.mode) for (let i = 0; i < 120 * (q.secs ?? 8); i++) { s.fixed(); if (i % 6 === 0) { for (const b of s.boats) if (Math.hypot(b.x - p.x, b.z - p.z) < 200) app.view.wake.track(b, 0.05); app.view.wake.render(app.view.renderer, 0.05, p.x, p.z); } }
     app.view.mode = q.cam ?? 'chase'; app.view.yaw = q.yaw ?? 0; app.view.tilt = q.tilt ?? 0; app.view.zoom = q.zoom ?? 1; app.view.cut(); app.view.idle = -1e9;
+    // Free camera in boat axes: eye and tgt as [forward, up, starboard] metres.
+    if (q.eye) { const v = app.view, mv = v.moveCamera.bind(v); v.moveCamera = (e: any, b: any, dt: number, t: number) => { mv(e, b, dt, t); const h = b.heading, f = (a: number[]) => [b.x + Math.sin(h) * a[0] + Math.cos(h) * a[2], b.waterY + a[1], b.z - Math.cos(h) * a[0] + Math.sin(h) * a[2]]; v.camera.position.set(...f(q.eye as number[])); v.camera.lookAt(...f((q.tgt ?? [0, 0.8, 0]) as number[])); v.camera.fov = q.fov ?? 40; v.camera.updateProjectionMatrix(); }; }
     if (q.page) app.menus[q.page as string](() => {});
     if (q.nohud) app.hud.root.hidden = true;
   }, o as any);
