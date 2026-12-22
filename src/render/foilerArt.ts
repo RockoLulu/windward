@@ -14,7 +14,7 @@ const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 const mix = (a: string, b: string, k: number) => col(new THREE.Color(a).lerp(new THREE.Color(b), k));
 
 function inks(l: Livery): Inks {
-  const base = new THREE.Color(l.hull), a = new THREE.Color(l.accent), h = a.getHSL({ h: 0, s: 0, l: 0 }), deg = h.h * 360;
+  const base = new THREE.Color(l.hull), a = new THREE.Color(l.accent), h = a.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace), deg = h.h * 360;
   // Graphite on a dark hull would vanish: those boats race in silver.
   const grey = h.s < 0.18, hot = grey && Math.abs(lum(a) - lum(base)) < 0.12 ? new THREE.Color('#c3cace') : a.clone().multiplyScalar(1.12);
   const design = grey ? 1 : deg < 20 || deg > 330 ? 0 : deg < 70 ? 1 : deg < 165 ? 2 : deg < 200 ? 3 : deg < 245 ? 4 : 5;
@@ -37,8 +37,8 @@ function topsides(g: G, k: Inks, l: Livery, flip: boolean) {
   if (k.design === 0) { // Slabs leaning into the wind, packed aft.
     poly(g, hot, [A, bot, -5.2, bot, -4.2, top, A, top]); let x = -4.75; for (const w of [0.9, 0.5, 0.24]) { poly(g, hot, [x, bot, x + w, bot, x + w + 1, top, x + 1, top]); x += w + 0.38; }
     poly(g, hot, [7.6, bot, B, bot, B, top, 8.6, top]); poly(g, lite, [7.2, bot, 7.45, bot, 8.45, top, 8.2, top]);
-  } else if (k.design === 1) { // One long wedge from the stem.
-    poly(g, hot, [B, 0.86, A, bot, A, 0.94]); poly(g, lite, [B, 0.94, A, 1.02, A, 1.1]); tx = 4.6; tc = ink; nx = -7.4; poly(g, deep, [A, bot, -8.9, bot, -8.6, 0.93, A, 0.95]);
+  } else if (k.design === 1) { // A long wedge opening aft, and a painted bow.
+    poly(g, hot, [2.9, 1.0, A, bot, A, 1.0]); poly(g, lite, [2.9, 1.06, A, 1.06, A, 1.14, 2.9, 1.08]); poly(g, hot, [8.3, bot, B, bot, B, top, 9.4, top]); tx = 5.4; tc = ink; nx = -7.4; poly(g, deep, [A, bot, -8.9, bot, -8.6, 1, A, 1]);
   } else if (k.design === 2) { // Chevrons thinning out towards the bow.
     for (let i = 0; i < 11; i++) { const x = -10.6 + i * 1.12, w = 1.12 * (1 - i / 11) * 0.92; poly(g, i % 3 === 2 ? lite : hot, [x, bot, x + w, bot, x + w + 0.8, 0.62, x + w, top, x, top, x + 0.8, 0.62]); }
     poly(g, hot, [8.7, bot, B, bot, B, top, 8.7, top, 9.4, 0.62]); tx = 5.4; nc = '';

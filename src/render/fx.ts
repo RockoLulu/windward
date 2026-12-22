@@ -87,8 +87,8 @@ export class Spray {
     });
     // Falling off the foils: `was` trails behind, so the difference tells how sudden the landing is.
     const hit = clamp((was - f) * 2.2, 0, 1) * smooth(3, 10, v) * (1 - smooth(0.25, 0.7, f)); if (hit < 0.02) return;
-    const n = Math.floor(hit * 260 * dt * this.rate * Math.min(1.8, big) + Math.random());
-    for (let i = 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, lx = L * (Math.random() * 0.75 - 0.3), lz = s * b.spec.hull.beam * 0.45, o = s * (1.5 + Math.random() * 4) * big; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.08, b.z + R[6] * lx + R[8] * lz, b.vx * 0.6 + R[2] * o, (1 + Math.random() * 3) * big, b.vz * 0.6 + R[8] * o, (0.08 + Math.random() ** 2 * 0.42) * big, 0.5 + Math.random() * 0.8); }
+    const n = Math.floor(hit * 420 * dt * this.rate * Math.min(1.8, big) + Math.random());
+    for (let i = 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, q = Math.random(), lx = L * (0.3 - 0.55 * q), lz = s * b.spec.hull.beam * (0.2 + 0.28 * Math.min(1, q * 3)), o = s * (0.8 + Math.random() ** 2 * 3.4) * big; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.08, b.z + R[6] * lx + R[8] * lz, b.vx * 0.78 + R[2] * o, (0.3 + Math.random() ** 2 * 2.1) * big, b.vz * 0.78 + R[8] * o, (0.16 + Math.random() ** 2 * 0.5) * big, 0.3 + Math.random() * 0.6); }
   }
   burst(x: number, y: number, z: number, n: number, sp: number) { n *= this.rate; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28; this.emit(x, y, z, Math.cos(a) * sp * Math.random(), sp * (0.5 + Math.random()), Math.sin(a) * sp * Math.random(), 0.1 + Math.random() * 0.25, 0.6 + Math.random() * 0.8); } }
   update(dt: number, wx: number, wz: number, px: number) {
