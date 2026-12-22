@@ -243,7 +243,7 @@ export class Birdlife {
     const c = this.c, k = b.k; if (b.mode === 'off' || b.mode === 'under' || (b.g.habit === 'fish' && b.clock < 0)) return;
     b.size = Math.min(1, b.size + c.dt * 0.9); const s = b.scale * (b.size < 1 ? smooth(0, 1, b.size) : 1); b.look += (b.lookAt - b.look) * (1 - Math.exp(-c.dt * 7));
     if ((b.mode === 'float' || b.mode === 'perch') && b.sit && !b.dry) {
-      const f = b.sit, i = f.n++; pose(f.m, i, b.x, b.y + (b.mode === 'perch' ? (b.kind === 'cormorant' ? -0.02 : 0.125 * (k === FL.blackhead ? 0.67 : 1)) : -0.012), b.z, b.h, b.mode === 'perch' ? 0 : b.pitch, b.mode === 'perch' ? 0 : b.bank, s); f.b[i * 4] = 0; f.b[i * 4 + 1] = b.mode === 'perch' ? 1 : 0; f.b[i * 4 + 2] = b.look; f.b[i * 4 + 3] = 0; return;
+      const f = b.sit, i = f.n++; pose(f.m, i, b.x, b.y + (b.mode === 'perch' ? (b.kind === 'cormorant' ? -0.08 : 0.125 * (k === FL.blackhead ? 0.67 : 1)) : -0.012), b.z, b.h, b.mode === 'perch' ? 0 : b.pitch, b.mode === 'perch' ? 0 : b.bank, s); f.b[i * 4] = 0; f.b[i * 4 + 1] = b.mode === 'perch' ? 1 : 0; f.b[i * 4 + 2] = b.look; f.b[i * 4 + 3] = 0; return;
     }
     const f = b.fly, i = f.n++, o = i * 4;
     if (b.dry) { // Hung out to dry.

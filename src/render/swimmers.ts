@@ -208,7 +208,7 @@ const ghost = (atm: Atmosphere, b: Built) => new THREE.ShaderMaterial({
     void main(){ if (vD < 0.0) discard; float down = max(0.12, vV.y), F = 0.02 + 0.98 * pow(1.0 - down, 5.0), path = vD * (1.0 + 0.7 / max(0.35, down));
       vec3 light = uSunCol * max(uSunDir.y, 0.0) * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) + uSkyLight, alb = vC * mix(texture2D(map, vU).rgb, vec3(1.0), step(0.5, vFin));
       vec3 water = vec3(0.007, 0.05, 0.05), c = mix(water, alb * 0.75 + vec3(0.01, 0.05, 0.05), exp(-vec3(0.62, 0.2, 0.22) * path)) * light;
-      float a = vA * exp(-path * 0.42) * (1.0 - F) * smoothstep(0.0, 0.08, vD); gl_FragColor = vec4(c, a * 0.9);
+      float a = vA * exp(-path * 0.34) * (1.0 - F) * smoothstep(0.0, 0.08, vD); gl_FragColor = vec4(c, a * 0.9);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

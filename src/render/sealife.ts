@@ -28,6 +28,8 @@ interface Swimmer {
   y: number; roll: number; rollTo: number; ph: number; beat: number; scale: number; sl: number; sb: number; seed: number;
 }
 type PodMode = 'off' | 'approach' | 'ride' | 'pass' | 'leave';
+/** Places around the boat: share of half its length and metres ahead, metres off the side. Some play in the wake, close to the chase camera. */
+const SLOTS = [1, 2.6, 0.5, -1, -2.6, 2.2, 0.35, 1, 2.5, 1, 4.4, 1.6, -1, -5.5, 2.6, 0, 0, 2.9, 1, 9, 2.8, 1, 13, 0.4];
 /** Height along a breath: a parabola at the top, easing into the cruising depth on both sides. */
 const arc = (tau: number, a: number, top: number, D: number) => { const t = Math.abs(tau), j = -0.35 * D, t1 = Math.sqrt((2 * (top - j)) / a); if (t < t1) return top - 0.5 * a * tau * tau; const r = (a * t1) / (j + D); return -D + (j + D) * Math.exp(-r * (t - t1)); };
 const keys = (t: number, k: readonly number[]) => { for (let i = 0; i < k.length - 2; i += 2) if (t < k[i + 2]) { const q = clamp((t - k[i]) / (k[i + 2] - k[i]), 0, 1); return lerp(k[i + 1], k[i + 3], q * q * (3 - 2 * q)); } return k[k.length - 1]; };
@@ -67,18 +69,16 @@ export class Sealife {
       this.n = Math.min(n, this.pod.length); this.mode = ride ? 'approach' : 'pass'; this.clock = ride ? 26 : orcas ? rnd(45, 70) : rnd(26, 42); this.seen = false; this.podName = orcas ? 'Orcas' : p[1];
       for (let k = 0; k < this.n; k++) {
         const s = this.pod[k], q = this.fresh(this.school(orcas ? (k ? 'orcaCow' : 'orca') : p[0], 9)); Object.assign(s, q); s.on = true; const gap = orcas ? 7 : shy ? 3 : 2.6; s.sb = ((k % 3) - 1) * gap + rnd(-0.6, 0.6); s.sl = -Math.floor(k / 3) * gap * 1.2 - (k % 3 ? rnd(0.5, 2.5) : 0);
-        s.x = x + this.hx * s.sl - this.hz * s.sb; s.z = z + this.hz * s.sl + this.hx * s.sb; s.v = orcas ? 3 : shy ? 1.9 : 5; s.vx = this.hx * s.v; s.vz = this.hz * s.v; s.h = Math.atan2(s.vx, -s.vz); s.scale = rnd(0.84, 1.06) * (k && k === this.n - 1 && this.n > 4 ? 0.72 : 1); s.D = s.s.L * (orcas ? 0.45 : 0.42); s.next = rnd(0.3, orcas ? 3 : 1.6) + (near ? 0 : k * 0.35); s.y = -s.D; if (orcas && k && k === this.n - 1) s.scale = 0.62;
+        s.x = x + this.hx * s.sl - this.hz * s.sb; s.z = z + this.hz * s.sl + this.hx * s.sb; s.v = orcas ? 3 : shy ? 1.9 : 5; s.vx = this.hx * s.v; s.vz = this.hz * s.v; s.h = Math.atan2(s.vx, -s.vz); s.scale = rnd(0.84, 1.06) * (k && k === this.n - 1 && this.n > 4 ? 0.72 : 1); s.D = s.s.L * (orcas ? 0.45 : shy ? 0.42 : 0.3); s.next = rnd(0.3, orcas ? 3 : 1.6) + (near ? 0 : k * 0.35); s.y = -s.D; if (orcas && k && k === this.n - 1) s.scale = 0.62;
       }
       return true;
     }
     return false;
   }
-  /** Where each dolphin likes to be around the boat: metres ahead and to starboard. */
+  /** Where each dolphin likes to be: metres ahead and to starboard. Mostly alongside, where hull and sail do not hide them from the chase camera. */
   private slot(i: number, s: Swimmer) {
-    const b = this.c.p.spec.hull, L = b.loa / 2, B = b.beam / 2, t = this.c.t, side = Math.sin(t * 0.045 + s.seed) > -0.35 ? 1 : -1, w = Math.sin(t * 0.35 + s.seed) * 0.8, race = this.c.race ? 2.5 : 0, set = (l: number, q: number) => { this.sl = l; this.sb = q; };
-    switch (i) {
-      case 0: set(L + 3.2 + w, side * (1 + 0.3 * w)); break; case 1: set(L + 4.6 - w, -side * (1.7 + 0.3 * w)); break; case 2: set(L * 0.7 + 1.5 + w * 2, (B + 2.6 + race) * side); break; case 3: set(L * 0.4 + 1 - w * 2, -(B + 3.4 + race) * side); break; case 4: set(L + 8 + w * 2, (3.8 + w) * side); break; case 5: set(L + 6 - w * 2, -(B + 5 + race + w) * side); break; case 6: set(L + 12 + w, (-1.8 + w) * side); break; default: set(L * 0.2 + 5 + w * 3, (B + 6.5 + race) * side);
-    }
+    const b = this.c.p.spec.hull, L = b.loa / 2, B = b.beam / 2 + (this.c.race ? 2.5 : 0), t = this.c.t, side = Math.sin(t * 0.045 + s.seed) > -0.35 ? 1 : -1, w = Math.sin(t * 0.35 + s.seed), j = Math.min(i, 7) * 3, q = i % 2 ? -side : side;
+    this.sl = L * SLOTS[j] + SLOTS[j + 1] + w * (1 + 0.15 * i); this.sb = q * (B + SLOTS[j + 2] + 0.35 * w);
   }
   private sl = 0; private sb = 0;
   private podStep() {
@@ -112,13 +112,13 @@ export class Sealife {
   /** Decide on the next breath: a quiet roll, a run of low leaps when there is speed, now and then a big one. */
   private breathe(s: Swimmer, i: number, playful: boolean) {
     const c = this.c, dt = c.dt, L = s.s.L * s.scale, back = s.s.back * s.scale; s.tau += dt; const was = s.y; s.y = arc(s.tau, s.a, s.top, s.D);
-    if (s.tau > 2.2) {
+    if (s.tau > (playful ? 1.4 : 2.2)) {
       s.next -= dt;
       if (s.next <= 0 && !(this.mode === 'leave' && this.clock < 0)) {
-        const fast = s.v > 4.2, q = Math.random(), wide = i > 1 && this.beside(s) > 2.1; s.tau = -1.6; s.blown = false;
-        if (playful && fast && wide && q < (this.mode === 'pass' ? 0.12 : 0.24)) { s.top = rnd(1.0, 2.1) + (Math.random() < 0.15 ? 0.7 : 0); s.a = 9.4; s.rollTo = Math.random() < 0.25 ? rnd(-1.2, 1.2) : 0; s.next = rnd(4, 9); }
-        else if (playful && fast && q < 0.72 && i !== 0) { s.top = rnd(0.15, 0.55) * Math.min(1.2, s.v / 6); s.a = 8.6; s.next = rnd(0.2, 1.1) + (Math.random() < 0.25 ? rnd(3, 7) : 0); }
-        else { s.top = -back + L * (this.orcas ? 0.085 : 0.075); s.a = this.orcas ? 0.75 : playful ? 3.2 : 1.5; s.tau = this.orcas ? -4.2 : -2.4; s.next = this.orcas ? rnd(3.5, 6) + (Math.random() < 0.25 ? 9 : 0) : playful ? rnd(1.5, 6) : rnd(0.8, 2.6) + (Math.random() < 0.3 ? rnd(8, 15) : 0); }
+        const fast = s.v > 2.3, q = Math.random(), wide = i > 1 && this.beside(s) > 2.1; s.tau = -1.6; s.blown = false;
+        if (playful && fast && wide && q < (this.mode === 'pass' ? 0.14 : 0.3)) { s.top = rnd(1.0, 2.1) + (Math.random() < 0.15 ? 0.7 : 0); s.a = 9.4; s.rollTo = Math.random() < 0.25 ? rnd(-1.2, 1.2) : 0; s.next = rnd(4, 9); }
+        else if (playful && fast && q < 0.72 && i !== 0) { s.top = rnd(0.2, 0.6) * Math.min(1.2, 0.4 + s.v / 10); s.a = 8.6; s.next = rnd(0.2, 1.1) + (Math.random() < 0.2 ? rnd(2, 5) : 0); }
+        else { s.top = -back + L * (this.orcas ? 0.085 : playful ? 0.1 : 0.075); s.a = this.orcas ? 0.75 : playful ? 3.2 : 1.5; s.tau = this.orcas ? -4.2 : -2.4; s.next = this.orcas ? rnd(3.5, 6) + (Math.random() < 0.25 ? 9 : 0) : playful ? rnd(0.3, 2.6) : rnd(0.8, 2.6) + (Math.random() < 0.3 ? rnd(8, 15) : 0); }
         if (c.showroom) s.top = Math.min(s.top, 0.4);
       }
     }
@@ -221,7 +221,7 @@ export class Sealife {
       }
       if (q.mode === 'rock') {
         // Head and tail lifted off the cold stone, resting in between; everyone looks up when a boat comes by.
-        const near = c.boatGap(s.x, s.z), alert = smooth(70, 30, near), idle = smooth(0.2, 0.8, Math.sin(q.clock * 0.23 + s.seed)); q.lift += (Math.max(alert, idle * 0.8) - q.lift) * (1 - Math.exp(-dt * 1.2)); const e = 0.6 * L, y1 = terrainHeight(s.x + nx * e * 0.7, s.z + nz * e * 0.7), y0 = terrainHeight(s.x - nx * e * 0.7, s.z - nz * e * 0.7), y = terrainHeight(s.x, s.z), k = 0.35 + 0.75 * q.lift; q.pitch = Math.atan2(y1 - y0, 1.4 * e); q.y = Math.max(y, (y0 + y1) / 2 - 0.05) + 0.1 * L;
+        const near = c.boatGap(s.x, s.z), alert = smooth(70, 30, near), idle = smooth(0.2, 0.8, Math.sin(q.clock * 0.23 + s.seed)); q.lift += (Math.max(alert, idle * 0.8) - q.lift) * (1 - Math.exp(-dt * 1.2)); const e = 0.6 * L, y1 = terrainHeight(s.x + nx * e * 0.7, s.z + nz * e * 0.7), y0 = terrainHeight(s.x - nx * e * 0.7, s.z - nz * e * 0.7), y = terrainHeight(s.x, s.z), k = 0.12 + 0.62 * q.lift; q.pitch = Math.atan2(y1 - y0, 1.4 * e); q.y = Math.max(y, (y0 + y1) / 2 - 0.05) + 0.065 * L;
         if (near < 15) { q.mode = 'slide'; s.v = 0; q.clock = 0; } this.write(s, q.y, q.pitch, 0.25 * Math.sin(s.seed), k / L, 0.5 * k / (L * L), 0, 0, 0.25 * Math.sin(q.clock * 0.4 + s.seed) / L, 0.1, 0.4 * idle, 0); continue;
       }
       // Into the water.
