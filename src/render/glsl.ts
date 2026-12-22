@@ -32,9 +32,9 @@ uniform float uFogDensity;
 uniform vec3 uFogCol;
 float fogAmount(float d) { float f = d * uFogDensity; return 1.0 - exp(-f * f - f * 0.18); }`;
 
-/** Haze takes the colour of the sky behind it, so distance glows towards the sun. Needs PANO_GLSL and FOG_GLSL. */
+/** Haze takes the colour of the sky behind it, so distance glows towards the sun; in rain that of the deck above. Needs PANO_GLSL and FOG_GLSL. */
 export const HAZE_GLSL = /* glsl */ `
-vec3 hazeAt(vec3 dir) { return mix(uFogCol, skyAt(normalize(vec3(dir.x, 0.035, dir.z)), 4.0), 0.75); }`;
+vec3 hazeAt(vec3 dir) { float wet = smoothstep(2e-4, 4e-4, uFogDensity); return mix(uFogCol, skyAt(normalize(vec3(dir.x, mix(0.035, 0.3, wet), dir.z)), 4.0 + wet), 0.75); }`;
 
 /** Single scattering through air, haze and ozone, in kilometres. Mirrored in sky.ts. */
 export const ATMO_GLSL = /* glsl */ `

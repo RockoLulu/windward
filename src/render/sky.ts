@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Env } from '../sim/weather.ts';
+import type { RegionId } from '../sim/world.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { WAVES } from '../sim/waves.ts';
 import { SkyPanorama } from './clouds.ts';
@@ -32,6 +33,9 @@ function air(d: THREE.Vector3, sun: THREE.Vector3, haze: number): RGB {
   return L.map((v) => v * SUN) as RGB;
 }
 
+/** How far the air of a region carries the eye, and how much of the fair-weather cloud it gets. Thick weather is the same everywhere. */
+const AIR: Record<RegionId, [clear: number, cloud: number]> = { sweden: [1, 1], norway: [1.7, 1.05], denmark: [1.15, 1.1], caribbean: [1.5, 0.95], mediterranean: [1.45, 0.4] };
+
 /** Uniforms shared by sky and water, plus the matching three.js lights and fog. */
 export class Atmosphere {
   readonly u = {
@@ -44,7 +48,12 @@ export class Atmosphere {
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
     uAmp: { value: new Array(WAVES).fill(0) as number[] },
     uTime: { value: 0 }, uHsea: { value: 0.5 },
+    /** Where mountains keep the sun out, over the whole land grid, and 1 / its side, share of sun where the boats are. */
+    uShade: { value: null as THREE.Texture | null }, uShadeK: { value: new THREE.Vector2(1, 1) },
   };
+  readonly noShade = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
+  /** Mountains for the water to mirror, and how much sun they leave the boats. */
+  farLand: THREE.Scene | null = null; landSun = 1; readonly focus = new THREE.Vector3();
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x223344, 0);
   readonly fog = new THREE.FogExp2(0xffffff, 0.0001);
@@ -59,7 +68,7 @@ export class Atmosphere {
   day = 1; exposure = 0;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: number, high: boolean) {
-    this.renderer = renderer; this.pmrem = new THREE.PMREMGenerator(renderer); this.pano = new SkyPanorama(renderer, high, this.u); this.u.uPano.value = this.pano.mix.texture;
+    this.renderer = renderer; this.u.uShade.value = this.noShade; this.pmrem = new THREE.PMREMGenerator(renderer); this.pano = new SkyPanorama(renderer, high, this.u); this.u.uPano.value = this.pano.mix.texture;
     const vertexShader = 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }';
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.pano.u }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, vertexShader,
@@ -113,7 +122,7 @@ export class Atmosphere {
   }
 
   update(env: Env, dt: number, scene: THREE.Scene, focus: THREE.Vector3, span: number) {
-    const s = env.sun(), w = env.now, u = this.u, alt = s.y; this.day = s.day;
+    this.focus.copy(focus); const s = env.sun(), [clear, few] = AIR[env.map.region], w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
     u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
     const key = `${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}`;
@@ -151,7 +160,7 @@ export class Atmosphere {
     }
 
     const L = this.sun, moon = night > 0.5; u.uSunCol.value.multiplyScalar(1);
-    L.color.copy(u.uSunCol.value).multiplyScalar(sunVis); const peak = Math.max(L.color.r, L.color.g, 1e-4); L.color.multiplyScalar(1 / peak); L.intensity = peak;
+    L.color.copy(u.uSunCol.value).multiplyScalar(sunVis); const peak = Math.max(L.color.r, L.color.g, 1e-4); L.color.multiplyScalar(1 / peak); L.intensity = peak * this.landSun; u.uShadeK.value.y = moon ? 0 : this.landSun;
     if (moon) { L.color.setRGB(0.75, 0.86, 1); L.intensity = 0.085 * night * (1 - 0.85 * cov); }
     L.intensity += this.flash * 1.2;
     const dx = moon ? -s.x : s.x, dy = moon ? 0.6 : Math.max(0.05, s.y), dz = moon ? -s.z : s.z;
@@ -162,7 +171,7 @@ export class Atmosphere {
     this.hemi.intensity = this.flash * 0.8;
 
     // The eye adapts: exposure follows a white card lying on deck.
-    const lum = (c: THREE.Color) => c.r * 0.27 + c.g * 0.67 + c.b * 0.06, card = (lum(u.uSunCol.value) * sunVis * Math.max(0, alt)) / Math.PI * 0.9 + lum(this.skyMean) * 0.9 + 0.012 * night, want = (0.98 - 0.2 * w.storm) / Math.pow(card + 0.012, 0.74);
+    const lum = (c: THREE.Color) => c.r * 0.27 + c.g * 0.67 + c.b * 0.06, card = (lum(u.uSunCol.value) * sunVis * Math.max(0, alt) * (0.35 + 0.65 * this.landSun)) / Math.PI * 0.9 + lum(this.skyMean) * 0.9 + 0.012 * night, want = (0.98 - 0.2 * w.storm) / Math.pow(card + 0.012, 0.74);
     this.exposure = this.stale || !this.exposure ? want : lerp(this.exposure, want, 1 - Math.exp(-dt * 0.8)); this.renderer.toneMappingExposure = this.exposure;
 
     this.pano.render(this.renderer, this.stale);
@@ -177,8 +186,11 @@ export class Atmosphere {
 export function hazed<M extends THREE.Material>(m: M, atm: Atmosphere): M {
   const old = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
-    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity;
-    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}`)
+    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
+    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL} uniform sampler2D uShade; uniform vec2 uShadeK;
+      // The lamp is dimmed for the boats' place already; this trades their shade for the mountain shade right here.
+      float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return texture2D(uShade, p * uShadeK.x + 0.5).r / uShadeK.y; }`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= landSun();'))
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(inverseTransformDirection(-normalize(vViewPosition), viewMatrix)), fogAmount(length(vViewPosition)));')
       // Fog belongs before the tone curve.
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '').replace('hazeAt(inverse', 'hazeAt(inverse').replace('fogAmount(length(vViewPosition)));', 'fogAmount(length(vViewPosition)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>');

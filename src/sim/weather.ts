@@ -1,5 +1,5 @@
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, wrap } from './math.ts';
-import { DepthMap, type RegionId } from './world.ts';
+import { DepthMap, REGIONS, type RegionId } from './world.ts';
 import { WaveField } from './waves.ts';
 
 export interface Weather {
@@ -106,7 +106,8 @@ export class Env {
   /** Wind at 10 m height. */
   wind(x: number, z: number, out: WindSample, selfId = ''): WindSample {
     const g = this.gustAt(x, z) * 1.5;
-    const from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG;
+    let from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG;
+    from += this.map.windTurn(x, z, from);
     let v = this.now.wind * Math.max(0.25, 1 + this.now.gust * g);
     v *= 1 - this.map.windShadow(x, z, from);
     for (const s of this.shadowers) {
@@ -125,6 +126,11 @@ export class Env {
 
   /** Sun direction (towards the sun) and altitude-derived daylight 0..1. */
   sun() {
+    const place = REGIONS[this.map.region].sun;
+    if (place) {
+      const [lat, dec] = [place[0] * DEG, place[1] * DEG], H = ((this.hour - place[2]) / 24) * TAU, y = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H);
+      const x = -Math.cos(dec) * Math.sin(H), n = Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.cos(H) * Math.sin(lat); return { x, y, z: -n, day: clamp(smooth(-0.1, 0.22, y), 0, 1) };
+    }
     // Nordic summer: sunrise about 05, noon at 13, sunset about 21.
     const d = ((this.hour - 13 + 36) % 24) - 12;
     const alt = Math.cos((d / 16) * Math.PI) * 50 * DEG + 2 * DEG;

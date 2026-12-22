@@ -1,0 +1,117 @@
+import * as THREE from 'three';
+import { DOTS, type Grid, type Sample } from '../sim/landform.ts';
+import { clamp, smooth } from '../sim/math.ts';
+import type { RegionId } from '../sim/world.ts';
+import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
+import type { GroundMaterials } from './ground.ts';
+import type { Atmosphere } from './sky.ts';
+
+const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+/** The same sum as gridHeight in world.ts. uLand: cells, metres per cell, half the side, roughness. */
+export const LAND_GLSL = /* glsl */ `
+precision highp sampler2D; uniform sampler2D uGrid, uDots; uniform vec4 uLand;
+float dots(vec2 p, float s) { p += s * vec2(37.4, 91.7); vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) & 255, b = (a + 1) & 255;
+  return mix(mix(texelFetch(uDots, a, 0).r, texelFetch(uDots, ivec2(b.x, a.y), 0).r, u.x), mix(texelFetch(uDots, ivec2(a.x, b.y), 0).r, texelFetch(uDots, b, 0).r, u.x), u.y); }
+float landHeight(vec2 p) {
+  float n = uLand.x; vec2 u = (p + uLand.z) / uLand.y; u -= floor(u / (2.0 * n)) * 2.0 * n; u = n - abs(n - u);
+  ivec2 N = ivec2(int(n) - 1), i = clamp(ivec2(floor(u)), ivec2(0), N); vec2 f = u - vec2(i) - 0.5, q0 = 0.5 * (0.5 - f) * (0.5 - f), q1 = 0.75 - f * f, q2 = 0.5 * (0.5 + f) * (0.5 + f), d0 = f - 0.5, d1 = -2.0 * f, d2 = f + 0.5;
+  float h = 0.0; vec2 g = vec2(0.0); for (int b = -1; b <= 1; b++) { float wy = b < 0 ? q0.y : b == 0 ? q1.y : q2.y, dy = b < 0 ? d0.y : b == 0 ? d1.y : d2.y; for (int a = -1; a <= 1; a++) { float wx = a < 0 ? q0.x : a == 0 ? q1.x : q2.x, dx = a < 0 ? d0.x : a == 0 ? d1.x : d2.x, v = texelFetch(uGrid, clamp(i + ivec2(a, b), ivec2(0), N), 0).r; h += v * wx * wy; g += v * vec2(dx * wy, wx * dy); } }
+  if (h < -3.0) return h; float s = length(g) / uLand.y;
+  return h + uLand.w * (0.12 + min(1.4, s)) * smoothstep(-3.0, 3.0, h) * (5.0 * dots(p / 43.0, 1.0) + 2.3 * dots(p / 17.0, 2.0) + 0.9 * dots(p / 6.7, 3.0));
+}`;
+/** A square tile from the shared patch, sliding onto the next coarser raster before it is swapped for it. */
+const TILE_GLSL = /* glsl */ `attribute vec4 aTile; uniform float uM; uniform vec3 uEye; ${LAND_GLSL}`;
+const TILE_VERT = /* glsl */ `
+  vec2 gp = position.xz, wp = aTile.xy + gp * aTile.z; float td = length(vec3(wp - uEye.xz, uEye.y)), mk = clamp((td / aTile.w - 0.7) / 0.28, 0.0, 1.0);
+  wp -= fract(gp * uM * 0.5) * 2.0 / uM * aTile.z * mk; float ty = landHeight(wp);
+  // Shallows sink out of sight with distance, where depth values are too coarse to tell them from the water.
+  if (ty < 0.0) ty -= min(6.0, td * 0.002) * min(1.0, -ty); vWp = vec3(wp.x, ty, wp.y);`;
+
+/** Rough colours for the picture in the water: rock, low cover, woods, top; metres where woods end and the top begins. */
+const FAR: Record<RegionId, [number, number, number, number, number, number]> = { sweden: [0x555555, 0x555555, 0x555555, 0x555555, 9e3, 9e3], norway: [0x5d6064, 0x55603a, 0x26331f, 0xdfe4ea, 360, 700], denmark: [0xb9ad92, 0x6f7a3c, 0x6f7a3c, 0x6f7a3c, 9e3, 9e3], caribbean: [0x4c443b, 0x3c5a20, 0x2c4a18, 0x2c4a18, 9e3, 9e3], mediterranean: [0xa39a8a, 0x84784f, 0x55573a, 0x84784f, 400, 9e3] };
+
+let dotsTex: THREE.DataTexture | null = null;
+const LEVELS = 8, LEAF = 128;
+
+/** Mainland, mountains and large islands: one draw call of tiles whose size grows with the distance, heights read from a texture. */
+export class Land {
+  readonly mesh: THREE.Mesh;
+  /** The same tiles in plain colours, drawn upside down into the water. */
+  readonly mirror = new THREE.Scene();
+  private readonly geo = new THREE.InstancedBufferGeometry(); private readonly tiles: THREE.InstancedBufferAttribute; private readonly max: Float32Array[] = []; private readonly min: Float32Array[] = [];
+  private readonly range: number[]; private readonly u; private readonly macro: THREE.WebGLRenderTarget; private readonly soft: THREE.WebGLRenderTarget; private readonly shade: THREE.WebGLRenderTarget; private readonly shadeMat: THREE.ShaderMaterial; private readonly quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera();
+  private readonly lit = new THREE.Vector3(9, 9, 9); private readonly tex: THREE.DataTexture; private readonly frustum = new THREE.Frustum(); private readonly box = new THREE.Box3(); private readonly m4 = new THREE.Matrix4(); private count = 0; private focusSun = 1; private clock = 0; private readonly grid: Grid; private readonly atm: Atmosphere;
+
+  constructor(grid: Grid, rough: number, region: RegionId, high: boolean, r: THREE.WebGLRenderer, atm: Atmosphere, mats: GroundMaterials) {
+    this.grid = grid; this.atm = atm; const n = grid.n, M = high ? 32 : 18;
+    dotsTex ??= (() => { const t = new THREE.DataTexture(DOTS, 256, 256, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; })();
+    const d = new Float32Array(n * n * 2); for (let i = 0; i < n * n; i++) { d[i * 2] = grid.h[i]; d[i * 2 + 1] = clamp(grid.flow[i] / 620, 0, 1); }
+    this.tex = new THREE.DataTexture(d, n, n, THREE.RGFormat, THREE.FloatType); this.tex.needsUpdate = true;
+    this.quad.frustumCulled = false; this.scene.add(this.quad);
+    const S = high ? 2048 : 1024, tile = { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, depthBuffer: false } as const;
+    this.soft = new THREE.WebGLRenderTarget(n, n, { ...tile, type: THREE.HalfFloatType, format: THREE.RGFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.macro = new THREE.WebGLRenderTarget(S, S, { ...tile, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: high ? 8 : 4 });
+    this.shade = new THREE.WebGLRenderTarget(S / 2, S / 2, { ...tile, format: THREE.RedFormat, minFilter: THREE.LinearFilter });
+    const base = { uGrid: { value: this.tex }, uDots: { value: dotsTex }, uLand: { value: new THREE.Vector4(n, grid.cell, grid.half, rough) } }, mk = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; ${fragmentShader}` });
+    const copy = mk(base, 'precision highp sampler2D; uniform sampler2D uGrid; void main(){ gl_FragColor = vec4(texelFetch(uGrid, ivec2(gl_FragCoord.xy), 0).rg, 0.0, 1.0); }'); this.pass(r, copy, this.soft); copy.dispose();
+    // Once: slope, how much of the sky each spot sees, and where water gathers.
+    const bake = mk({ ...base, uSoft: { value: this.soft.texture } }, `${LAND_GLSL} uniform sampler2D uSoft; void main(){ vec2 p = (vUv * 2.0 - 1.0) * uLand.z; float e = ${((grid.half * 2) / S).toFixed(3)}, h = landHeight(p); vec2 g = vec2(landHeight(p + vec2(e, 0.0)) - landHeight(p - vec2(e, 0.0)), landHeight(p + vec2(0.0, e)) - landHeight(p - vec2(0.0, e))) / (2.0 * e); vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+      float sky = 0.0; h = max(h, 0.0); for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236 + 0.13, top = 0.0; vec2 d = vec2(cos(a), sin(a)); float r = 22.0; for (int j = 0; j < 7; j++) { float t = textureLod(uSoft, vUv + d * r / (2.0 * uLand.z), max(0.0, log2(r / 90.0))).r; top = max(top, (t - h - 2.0) / r); r *= 2.0; } float s = top * top / (1.0 + top * top); sky += 1.0 - s; }
+      gl_FragColor = vec4(N.xz * 0.5 + 0.5, sky / 12.0, textureLod(uSoft, vUv, 0.0).g); }`); this.pass(r, bake, this.macro); bake.dispose();
+    // Now and then: which slopes the sun reaches, with the soft edge that distance gives a shadow.
+    this.shadeMat = mk({ uSoft: { value: this.soft.texture }, uHalf: { value: grid.half }, uSun: { value: new THREE.Vector3() } }, `uniform sampler2D uSoft; uniform float uHalf; uniform vec3 uSun; void main(){ float h = max(textureLod(uSoft, vUv, 0.0).r, 0.0) + 2.5, l = max(length(uSun.xz), 1e-3), up = uSun.y / l, clear = 1.0, d = 18.0; vec2 dir = uSun.xz / l / (2.0 * uHalf);
+      for (int i = 0; i < ${high ? 90 : 60}; i++) { float y = h + d * up; if (y > 1300.0 || d > 7000.0) break; float t = textureLod(uSoft, vUv + dir * d, clamp(log2(d / 700.0), 0.0, 2.0)).r; clear = min(clear, (y - t) / (3.0 + d * 0.022)); d += max(${high ? '16.0' : '22.0'}, d * ${high ? '0.055' : '0.085'}); }
+      gl_FragColor = vec4(smoothstep(-0.6, 0.9, clear) * smoothstep(-0.03, 0.02, uSun.y)); }`);
+
+    // Highest and lowest ground under every tile, level by level.
+    let c = LEAF, step = n / LEAF; const lo = new Float32Array(c * c).fill(1e9), hi = new Float32Array(c * c).fill(-1e9);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = grid.h[j * n + i]; for (const b of [Math.max(0, Math.floor((j - 1) / step)), Math.min(c - 1, Math.floor((j + 1) / step))]) for (const a of [Math.max(0, Math.floor((i - 1) / step)), Math.min(c - 1, Math.floor((i + 1) / step))]) { const k = b * c + a; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } }
+    this.min.push(lo); this.max.push(hi);
+    for (let l = 1; l < LEVELS; l++) { const p = c; c >>= 1; const A = new Float32Array(c * c), B = new Float32Array(c * c), a = this.min[l - 1], b = this.max[l - 1]; for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { const q = [j * 2 * p + i * 2, j * 2 * p + i * 2 + 1, (j * 2 + 1) * p + i * 2, (j * 2 + 1) * p + i * 2 + 1]; A[j * c + i] = Math.min(...q.map((k) => a[k])); B[j * c + i] = Math.max(...q.map((k) => b[k])); } this.min.push(A); this.max.push(B); }
+    this.range = Array.from({ length: LEVELS + 1 }, (_, l) => (high ? 460 : 330) * 2 ** l);
+
+    const pos: number[] = [], idx: number[] = []; for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) pos.push(i / M, 0, j / M);
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const a = j * (M + 1) + i, b = a + 1, e = a + M + 1, f = e + 1; if ((i + j) % 2) idx.push(a, e, b, b, e, f); else idx.push(a, f, b, a, e, f); }
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); this.geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); this.geo.setIndex(idx);
+    this.tiles = new THREE.InstancedBufferAttribute(new Float32Array(1400 * 4), 4); this.tiles.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute('aTile', this.tiles); this.geo.instanceCount = 0;
+    this.u = { ...base, uM: { value: M }, uEye: { value: new THREE.Vector3() }, uMacro: { value: this.macro.texture } };
+    this.mesh = new THREE.Mesh(this.geo, mats.land(this.u, TILE_GLSL, TILE_VERT)); this.mesh.frustumCulled = false; this.mesh.receiveShadow = high; this.mesh.matrixAutoUpdate = false;
+    const F = FAR[region], col = (k: number) => { const q = new THREE.Color(F[k]); return `vec3(${q.r.toFixed(4)}, ${q.g.toFixed(4)}, ${q.b.toFixed(4)})`; };
+    const far = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ uniforms: { ...this.u, ...atm.u }, vertexShader: `varying vec3 vWp; ${TILE_GLSL} void main(){ ${TILE_VERT} gl_Position = projectionMatrix * viewMatrix * vec4(vWp, 1.0); }`, fragmentShader: `varying vec3 vWp; uniform sampler2D uMacro, uShade; uniform vec4 uLand; uniform vec3 uSunCol, uSunDir, uSkyLight; uniform float uCover; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+      void main(){ if (vWp.y < 0.0) discard; vec2 mu = (vWp.xz + uLand.z) / (2.0 * uLand.z); vec4 M = texture2D(uMacro, mu); vec2 g = (M.xy * 2.0 - 1.0) * (1.0 - 2.0 * mod(floor(mu), 2.0)); vec3 N = vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y); float sl = length(g) / N.y;
+        vec3 c = mix(${col(0)}, ${col(1)}, smoothstep(1.3, 0.8, sl)); c = mix(c, ${col(2)}, smoothstep(1.8, 1.2, sl) * smoothstep(${(F[4] + 80).toFixed(1)}, ${(F[4] - 80).toFixed(1)}, vWp.y)); c = mix(c, ${col(3)}, smoothstep(${(F[5] - 60).toFixed(1)}, ${(F[5] + 100).toFixed(1)}, vWp.y) * smoothstep(1.4, 0.8, sl));
+        c *= uSunCol * 0.318 * max(0.0, dot(N, uSunDir)) * texture2D(uShade, mu).r * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight * M.z; vec3 V = vWp - cameraPosition; gl_FragColor = vec4(mix(c, hazeAt(normalize(V)), fogAmount(length(V))), 1.0); }` })); far.frustumCulled = false; this.mirror.add(far);
+    atm.u.uShade.value = this.shade.texture; atm.u.uShadeK.value.set(1 / (2 * grid.half), 1); atm.farLand = this.mirror;
+  }
+  private pass(r: THREE.WebGLRenderer, m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) { const old = r.getRenderTarget(); this.quad.material = m; r.setRenderTarget(to); r.render(this.scene, this.cam); r.setRenderTarget(old); }
+
+  private pick(level: number, i: number, j: number) {
+    // Tiles past the edge are mirror images of those inside.
+    const c = LEAF >> level, wrap = (k: number) => { const q = ((k % (2 * c)) + 2 * c) % (2 * c); return q < c ? q : 2 * c - 1 - q; }, k = wrap(j) * c + wrap(i), hi = this.max[level][k] + 12; if (hi < 8.5) return;
+    const s = (this.grid.half * 2) / c, x = i * s - this.grid.half, z = j * s - this.grid.half, e = this.u.uEye.value, dx = Math.max(x - e.x, 0, e.x - x - s), dz = Math.max(z - e.z, 0, e.z - z - s), d = Math.sqrt(dx * dx + dz * dz + e.y * e.y);
+    this.box.min.set(x, -hi, z); this.box.max.set(x + s, hi, z + s); if (!this.frustum.intersectsBox(this.box)) return;
+    if (level > 0 && d < this.range[level - 1]) { for (let q = 0; q < 4; q++) this.pick(level - 1, i * 2 + (q & 1), j * 2 + (q >> 1)); return; }
+    if (this.count < 1400) (this.tiles.array as Float32Array).set([x, z, s, this.range[level]], this.count++ * 4);
+  }
+  /** Choose the tiles for this view and follow the sun. */
+  update(cam: THREE.PerspectiveCamera, r: THREE.WebGLRenderer) {
+    cam.updateMatrixWorld(); this.u.uEye.value.setFromMatrixPosition(cam.matrixWorld); this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    this.count = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.pick(LEVELS - 1, i, j);
+    this.geo.instanceCount = this.count; this.tiles.clearUpdateRanges(); this.tiles.addUpdateRange(0, this.count * 4); this.tiles.needsUpdate = true; this.mesh.visible = this.count > 0;
+    const s = this.atm.u.uSunDir.value; if (this.lit.distanceToSquared(s) > 3e-5) { this.lit.copy(s); this.shadeMat.uniforms.uSun.value.copy(s); this.pass(r, this.shadeMat, this.shade); this.clock = 0; }
+    // The boats' own light: is the sun behind a mountain where they are?
+    const f = this.atm.focus; if (this.clock-- <= 0) { this.clock = 20; this.focusSun = this.sunAt(f.x, f.z); }
+  }
+  get sunHere() { return this.focusSun; }
+  /** Share of the sun that gets past the mountains at a point on the water. */
+  sunAt(x: number, z: number): number {
+    const s = this.atm.u.uSunDir.value, l = Math.max(1e-3, Math.hypot(s.x, s.z)), o: Sample = { h: 0, gx: 0, gz: 0 }; let clear = 1;
+    for (let d = 25; d < 7000; d *= 1.09) { const y = 3 + (d * s.y) / l; if (y > 1300) break; clear = Math.min(clear, (y - this.grid.at(x + (s.x / l) * d, z + (s.z / l) * d, o).h) / (3 + d * 0.022)); }
+    return smooth(-0.6, 0.9, clear);
+  }
+  get triangles() { return (this.count * this.geo.index!.count) / 3; }
+  dispose() {
+    this.atm.u.uShade.value = this.atm.noShade; this.atm.farLand = null; this.atm.landSun = 1; this.geo.dispose(); for (const t of [this.tex, this.macro, this.soft, this.shade]) t.dispose(); this.shadeMat.dispose(); this.quad.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose(); this.mirror.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) (m.material as THREE.Material).dispose(); });
+  }
+}

@@ -6,20 +6,27 @@ export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8';
 let raster: HTMLCanvasElement | null = null, rasterOf = '';
 const RES = 1024;
 
-/** Chart image in the style of a paper nautical chart: buff land, blue shoals, white deep water. */
+/** Depths where the blue changes, and metres between height contours. A fjord and a sandbank need different ones. */
+const BANDS: Record<string, [number, number, number, number]> = { sweden: [3, 6, 12, 20], norway: [5, 20, 60, 100], denmark: [2, 5, 10, 20], caribbean: [3, 8, 25, 100], mediterranean: [5, 15, 40, 50] };
+
+/** Chart image in the style of a paper nautical chart: buff land with shaded heights, blue shoals, white deep water. */
 function chartImage(map: DepthMap): HTMLCanvasElement {
   if (raster && rasterOf === map.region) return raster;
   const c = document.createElement('canvas'); c.width = c.height = RES;
   const g = c.getContext('2d')!, im = g.createImageData(RES, RES), d = im.data, px = (WORLD_HALF * 2) / RES;
   const h = new Float32Array(RES * RES);
   for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) h[j * RES + i] = map.heightAt((i + 0.5) * px - WORLD_HALF, (j + 0.5) * px - WORLD_HALF);
-  const band = (v: number) => (v > 0 ? 4 : v > -3 ? 3 : v > -6 ? 2 : v > -12 ? 1 : 0);
+  const [A, B, C, step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 4 + Math.floor(v / step) : v > -A ? 3 : v > -B ? 2 : v > -C ? 1 : 0);
   const col = [[247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [243, 230, 190]];
   for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
     const k = j * RES + i, b = band(h[k]), e = band(h[k + (i < RES - 1 ? 1 : 0)]), s = band(h[Math.min(RES * RES - 1, k + RES)]);
-    let [r, G, B] = col[b];
-    if (b !== e || b !== s) { const coast = (b === 4) !== (e === 4) || (b === 4) !== (s === 4), m = coast ? 0.12 : 0.72; r = r * m + 20 * (1 - m); G = G * m + 45 * (1 - m); B = B * m + 66 * (1 - m); }
-    d[k * 4] = r; d[k * 4 + 1] = G; d[k * 4 + 2] = B; d[k * 4 + 3] = 255;
+    let [r, y, u] = col[Math.min(b, 4)];
+    if (b > 3) { // Light from the north-west, as on every printed map.
+      const l = h[j * RES + Math.max(0, i - 1)], n = h[Math.max(0, j - 1) * RES + i], sh = clamp(1 + ((h[k] - l + h[k] - n) / px) * 0.16, 0.7, 1.05), t = Math.min(1, h[k] / 900);
+      r = (r - 26 * t) * sh; y = (y - 42 * t) * sh; u = (u - 58 * t) * (sh * 0.9 + 0.1);
+    }
+    if (b !== e || b !== s) { const coast = b > 3 !== e > 3 || b > 3 !== s > 3, m = coast ? 0.12 : b > 3 ? 0.86 : 0.72, [p, q, w] = b > 3 && !coast ? [120, 78, 30] : [20, 45, 66]; r = r * m + p * (1 - m); y = y * m + q * (1 - m); u = u * m + w * (1 - m); }
+    d[k * 4] = r; d[k * 4 + 1] = y; d[k * 4 + 2] = u; d[k * 4 + 3] = 255;
   }
   g.putImageData(im, 0, 0);
   rasterOf = map.region; return (raster = c);
@@ -43,7 +50,14 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     g.strokeStyle = 'rgba(20,38,58,.13)'; g.lineWidth = 1; g.beginPath();
     for (let q = -5000; q <= 5000; q += 1000) { g.moveTo(X(q), Y(-WORLD_HALF)); g.lineTo(X(q), Y(WORLD_HALF)); g.moveTo(X(-WORLD_HALF), Y(q)); g.lineTo(X(WORLD_HALF), Y(q)); } g.stroke();
     g.fillStyle = 'rgba(20,38,58,.85)'; g.font = `600 ${clamp(150 * f.k + 7, 9, 16)}px "Barlow Condensed", sans-serif`;
-    for (const i of ISLANDS) if (i.kind === 'island' || f.k > 0.09) g.fillText(i.name, X(i.x), Y(i.z) + (i.kind === 'island' ? 4 : -12));
+    // Names give way to harbours and to larger places.
+    const fs = clamp(150 * f.k + 7, 9, 16), taken: number[][] = s.race ? [] : HARBOURS.map((q) => [X(q.x), Y(q.z) + 10, g.measureText(q.name).width / 2 + 3, 15]);
+    g.strokeStyle = 'rgba(247,246,236,.75)'; g.lineWidth = 2.5;
+    for (const i of [...ISLANDS].sort((a, b) => b.r - a.r)) if (i.kind === 'island' || f.k > 0.09) {
+      const x = X(i.x), y = Y(i.z) + (i.kind === 'island' ? 4 : -12), w = g.measureText(i.name).width / 2;
+      if (!s.race && HARBOURS.some((q) => q.name === i.name) || taken.some((t) => Math.abs(t[0] - x) < t[2] + w && Math.abs(t[1] - y) < t[3] / 2 + fs / 2)) continue;
+      taken.push([x, y, w + 3, fs]); g.strokeText(i.name, x, y); g.fillText(i.name, x, y);
+    }
   }
   const R = big ? 1 : 0.8;
   if (!s.race) {
