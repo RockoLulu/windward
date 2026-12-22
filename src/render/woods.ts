@@ -45,7 +45,7 @@ const RULES: Record<Exclude<RegionId, 'sweden'>, { step: number; far: number; ru
   caribbean: { step: 19, far: 26, rule: ({ x, z, h, d, s, rnd, n, put, k }) => {
     if (h < 2) return; if (h < 5 || d < 45) { if (rnd() < 0.62) put(rnd() < 0.8 ? 'scrub' : 'seagrape', x, z, rnd() < 0.8 ? 0.8 + rnd() * 0.5 : 1); if (rnd() < 0.6) put('palm', x + 5 * rnd(), z - 5 * rnd(), 8 + rnd() * 5); return; }
     if (rnd() < smooth(1.1, 1.7, s + n * 0.2)) return; const dry = smooth(60, 15, h) * smooth(0.05, 0.4, vnoise(x * 0.0024, z * 0.0024, 71)); if (rnd() < dry * 0.8) { put('scrub', x, z, 0.8 + rnd() * 0.6); if (rnd() < 0.25) put(rnd() < 0.2 ? 'flame' : 'broadleaf', x + 6, z, 6 + rnd() * 5); return; }
-    put(rnd() < 0.62 - 0.4 * smooth(80, 260, h) ? 'jungle' : 'canopy', x, z, (0.72 + rnd() * 0.4) * (1 - 0.35 * smooth(300, 800, h)) * k);
+    put(rnd() < 0.62 - 0.4 * smooth(80, 260, h) ? 'jungle' : 'canopy', x, z, (0.62 + rnd() * rnd() * 0.75) * (1 - 0.35 * smooth(300, 800, h)) * k);
   }, coast: ({ x, z, ux, uz, back, rnd, put, k }) => {
     if (back > 9) return; const n = (vnoise(x * 0.006, z * 0.006, 73) > -0.35 ? 6 : 2) * Math.min(1, k); for (let i = 0; i < n; i++) {
       const b = (rnd() - 0.5) * 44, a = 7 + rnd() * rnd() * 34, px = x - ux * a - uz * b, pz = z - uz * a + ux * b, h = terrainHeight(px, pz); if (h > 0.75 && h < 9) put('palm', px, pz, 8.5 + rnd() * 5, { turn: Math.atan2(-uz, ux) + (rnd() - 0.5) * (a < 18 ? 1.1 : 5), sink: 0.15 });

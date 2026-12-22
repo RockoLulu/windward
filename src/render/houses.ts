@@ -17,16 +17,19 @@ export function gabled(b: Builder, g: Gable) {
   const X = g.w / 2, Z = g.d / 2, o = g.over ?? 0.35, foot = g.foot ?? 0.8, t = g.thick ?? 0.16, fs = g.footSkin ?? skin(GREY, STONE), k = g.rise / Z, H = g.h + g.rise, hip = g.hip ?? 0;
   if (foot > 0) b.box(0, -foot, 0, g.w + 0.12, foot + 0.28, g.d + 0.12, fs);
   for (let i = 0; i < 4; i++) { const s = side(b, i, g.w, g.d); b.wall(s.at(-s.L / 2, 0), s.at(s.L / 2, 0), g.h, g.wall); }
-  const gs = g.gable ?? g.wall, hy = lerp(H, g.h, hip); for (const s of [-1, 1]) { const x = s * X, zi = Z * hip; b.quad([x, g.h, s * Z], [x, g.h, -s * Z], [x, hy, -s * zi], [x, hy, s * zi], gs, [[0.5, g.h], [0.5, g.h], [0, H], [0, H]]); if (!hip) continue; }
+  const gs = g.gable ?? g.wall, hy = lerp(H, g.h, hip); for (const s of [-1, 1]) { const x = s * X, zi = Z * hip; b.quad([x, g.h, s * Z], [x, g.h, -s * Z], [x, hy, -s * zi], [x, hy, s * zi], gs, [[0.5, g.h], [0.5, g.h], [0, H], [0, H]]); }
   const W = X + (g.thick && g.thick > 0.25 ? 0.12 : o), ye = g.h - o * k, S = Math.hypot(1, k); // eave height
   for (const s of [-1, 1]) {
-    const z = s * (Z + o), e = t * S, hx = hip * (Z + o) * 0.75; b.quad([-W * s, ye + e, z], [W * s, ye + e, z], [(W - hx) * s, H + e, 0], [-(W - hx) * s, H + e, 0], g.roof); b.quad([W * s, ye, z], [-W * s, ye, z], [-W * s, H, 0], [W * s, H, 0], skin(DARK));
+    const z = s * (Z + o), e = t * S, zi = s * Z * hip, hx = hip * Z * 0.75;
+    // A half-hipped roof is straight up to the foot of the hip, then its ends lean in.
+    if (hip) { b.quad([-W * s, ye + e, z], [W * s, ye + e, z], [W * s, hy + e, zi], [-W * s, hy + e, zi], g.roof); b.quad([W * s, ye, z], [-W * s, ye, z], [-W * s, hy, zi], [W * s, hy, zi], skin(DARK)); for (const q of [-1, 1]) { const x = q * W, v: P3[] = [[x, ye, z], [x, hy, zi], [x, hy + e, zi], [x, ye + e, z]]; if (q * s < 0) v.reverse(); b.quad(v[0], v[1], v[2], v[3], g.roof); } }
+    const y1 = hip ? hy : ye, z1 = hip ? zi : z; b.quad([-W * s, y1 + e, z1], [W * s, y1 + e, z1], [(W - hx) * s, H + e, 0], [-(W - hx) * s, H + e, 0], g.roof); b.quad([W * s, y1, z1], [-W * s, y1, z1], [-(W - hx) * s, H, 0], [(W - hx) * s, H, 0], skin(DARK));
     b.quad([-W * s, ye, z], [W * s, ye, z], [W * s, ye + e, z], [-W * s, ye + e, z], g.thick && g.thick > 0.25 ? g.roof : skin(g.trim));
     if (!hip) for (const q of [-1, 1]) { const x = q * (W + 0.02), a: P3 = [x, ye - 0.06, z], c: P3 = [x, H - 0.06, 0], up = e + 0.07; if (q * s > 0) b.quad(a, c, [c[0], c[1] + up, 0], [a[0], a[1] + up, a[2]], skin(g.trim)); else b.quad(c, a, [a[0], a[1] + up, a[2]], [c[0], c[1] + up, 0], skin(g.trim)); }
   }
-  if (hip) for (const q of [-1, 1]) { const hx = hip * (Z + o) * 0.75, e = t * S; b.tri([q * W, ye + e, q * (Z + o)], [q * W, ye + e, -q * (Z + o)], [q * (W - hx), H + e, 0], g.roof); }
-  if (g.roof.m !== TURF && g.roof.m !== THATCH) b.box(0, H + t * S - 0.05, 0, W * 2 - hip * (Z + o) * 1.5, 0.13, 0.26, skin(g.roof.c, PAINT));
-  if (g.roof.m === THATCH) { b.box(0, H + t * S - 0.14, 0, W * 2 - hip * (Z + o) * 1.5 - (hip ? 0.1 : 0), 0.3, 0.75, skin(0x9a8f78, THATCH)); }
+  if (hip) for (const q of [-1, 1]) { const hx = hip * Z * 0.75, e = t * S, w = q * W, zi = q * Z * hip; b.tri([w, hy + e, zi], [w, hy + e, -zi], [w - q * hx, H + e, 0], g.roof); b.quad([w, hy, zi], [w, hy, -zi], [w, hy + e, -zi], [w, hy + e, zi], g.roof); }
+  if (g.roof.m !== TURF && g.roof.m !== THATCH) b.box(0, H + t * S - 0.05, 0, W * 2 - hip * Z * 1.5, 0.13, 0.26, skin(g.roof.c, PAINT));
+  if (g.roof.m === THATCH) { b.box(0, H + t * S - 0.14, 0, W * 2 - hip * Z * 1.5 - (hip ? 0.1 : 0), 0.3, 0.75, skin(0x9a8f78, THATCH)); }
 }
 export function chimney(b: Builder, x: number, y: number, z: number, h: number, k: Skin, s = 0.6) { b.box(x, y, z, s, h, s, k); b.box(x, y + h, z, s + 0.14, 0.12, s + 0.14, skin(0x6d675d)); b.box(x, y + h + 0.12, z, s * 0.5, 0.25, s * 0.5, skin(0x7a3b28)); }
 /** Windows at a regular beat on all four sides, with a door in the front. */
