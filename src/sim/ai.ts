@@ -108,7 +108,11 @@ export class Skipper {
   private throughWind(h: number, dt: number) {
     const b = this.r.boat, cur = Math.sign(b.twa) || 1, d = wrap(b.wind.from - h);
     this.tackTimer -= dt;
-    if (Math.sign(d) === cur || Math.abs(b.twa) + Math.abs(d) > Math.PI) { this.tacking = false; return h; }
+    if (Math.sign(d) === cur || Math.abs(b.twa) + Math.abs(d) > Math.PI) {
+      // Boats abreast that broke off for each other must not try again in step.
+      if (this.tacking && b.spec.flight && Math.abs(b.twa) < 1) this.tackTimer = 2 + this.rnd() * 7;
+      this.tacking = false; return h;
+    }
     const foot = b.wind.from - cur * (b.spec.upTwa + 13) * DEG;
     if (!this.tacking) {
       if (b.stw > 0.84 * Math.sqrt(b.spec.hull.lwl) * Math.min(1, b.tws / 5) && this.tackTimer <= 0) { this.tacking = true; this.tackTimer = 8 + (b.spec.flight ? 6 : b.spec.hull.loa * 0.7); }
@@ -209,6 +213,8 @@ export class Skipper {
       if (miss > R * (fl ? 1.6 : 1.25)) continue;
       // Halfway through the fleet's turn a straight-line forecast means nothing.
       if (run !== null && b.twa * this.tack < 0 && dist > R * 1.5) continue;
+      // Of two boats abreast the windward one tacks away first.
+      if (fl && this.tacking && dx * co.ux + dz * co.uz < 0 && dist > R * 1.2) continue;
       const mine = giveWay(b, q).boat === b;
       if (!mine && dist > R * 1.6 + fast * 1.5) continue;
       const brg = wrap(vecBearing(dx, dz) - b.heading);
