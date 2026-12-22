@@ -46,7 +46,7 @@ export class App {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now;
     if (dt <= 0) return;
-    this.hud.update(dt); this.session.frame(dt);
+    this.hud.update(dt); this.session.frame(dt); this.hud.guide();
   };
   private begin(cfg: SessionConfig) {
     this.session?.dispose();

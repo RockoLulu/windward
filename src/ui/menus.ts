@@ -222,7 +222,7 @@ export class Menus {
     const s = this.app.session, cv = h('canvas.bigchart', { 'aria-label': 'Chart. Tap to set a waypoint.' });
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
-    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [] : [h('p.note', null, 'Tap to set a waypoint. Drag and pinch to move.'), clear], true);
+    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = s.race ? Math.min(w0, h0) / 1500 : Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course, a = [c.pin, c.boat, ...c.marks]; f.x = a.reduce((q, m) => q + m.x, 0) / a.length; f.z = a.reduce((q, m) => q + m.z, 0) / a.length; f.k = Math.min(w0, h0) / (c.leg * 1.6 + 60); }

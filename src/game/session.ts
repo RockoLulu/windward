@@ -154,6 +154,7 @@ export class Session {
     this.messages(); this.advise(dt);
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
     this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null);
+    const cam = this.view.camera, e = cam.matrixWorld.elements; Object.assign(this.sound.ear, { x: cam.position.x, z: cam.position.z, az: Math.atan2(-e[8], e[10]) });
     this.sound.update(this.player, this.env, this.env.t);
   }
 
@@ -218,6 +219,7 @@ export class Session {
     if (this.cfg.mode !== 'cruise') return;
     this.seen += 1; if (this.seen % 12) return;
     const p = this.player, P = this.profile;
+    if (this.waypoint && Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z) < p.spec.hull.loa + 30) { this.waypoint = null; this.toast('Waypoint reached', 'good'); this.sound.good(); }
     for (const q of TREASURES) if (!P.found.includes(q.id) && Math.hypot(q.x - p.x, q.z - p.z) < p.spec.hull.loa * 0.55 + 4) { P.found.push(q.id); this.view.world.treasures.get(q.id)!.visible = false; this.sound.good(); this.view.spray.burst(q.x, 0.6, q.z, 24, 2); this.onReward(q.value, 'Barrel recovered'); }
     for (const l of LIGHTHOUSES) if (!P.visited.includes(l.name) && Math.hypot(l.x - p.x, l.z - p.z) < 170) { P.visited.push(l.name); this.sound.good(); this.onReward(250, l.name); }
     let at = '';

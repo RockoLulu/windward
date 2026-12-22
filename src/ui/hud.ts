@@ -1,8 +1,9 @@
+import { Vector3 } from 'three';
 import type { Session } from '../game/session.ts';
 import type { Profile } from '../game/profile.ts';
 import { CAMS } from '../render/view.ts';
 import { fmtTime, kn } from '../sim/race.ts';
-import { DEG, TAU, clamp, vecBearing } from '../sim/math.ts';
+import { DEG, TAU, clamp, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit } from './chart.ts';
 import { h, icon, put } from './dom.ts';
 
@@ -23,6 +24,9 @@ export class Hud {
   private readonly pad = h('div.tiller'); private readonly padLabel = h('span'); private readonly stick = h('i.stick'); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
   /** Sheet position against the best one, high on the screen where the thumb does not cover it. */
   private readonly trim = h('div.trim'); private readonly trimWord = h('b'); private readonly best = h('i.best'); private readonly now = h('i.now');
+  /** Way to the waypoint: an arrow in perspective, and a pin where the point itself is in view. */
+  private readonly navArrow = arrow3d(); private readonly navDist = h('b'); private readonly navHow = h('small'); private readonly nav = h('div.nav', { hidden: true }, this.navArrow, this.navDist, this.navHow);
+  private readonly pin = h('div.pin', { hidden: true }); private readonly proj = new Vector3();
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
   private readonly righting = h('button.right', { type: 'button' }, 'Hold to right the boat');
@@ -57,7 +61,7 @@ export class Hud {
         h('div.corner', null, this.mini, h('div.sys', null,
           h('button.tool', { type: 'button', 'aria-label': 'Change camera', title: 'Camera (C)', onclick: () => this.camera() }, icon('camera')),
           h('button.tool', { type: 'button', 'aria-label': 'Menu', title: 'Menu (Esc)', onclick: () => this.act.menu() }, icon('menu'))))),
-      this.trim, this.toasts, this.coach, this.righting,
+      this.pin, this.nav, this.trim, this.toasts, this.coach, this.righting,
       h('div.left', null, this.buttons, this.pad),
       h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root));
     this.mini.addEventListener('click', () => this.act.chart());
@@ -174,6 +178,18 @@ export class Hud {
   }
   private raceFrame(w: number) { const c = this.s!.race!.course, a = [c.pin, c.boat, ...c.marks, this.s!.player], x0 = Math.min(...a.map((q) => q.x)), x1 = Math.max(...a.map((q) => q.x)), z0 = Math.min(...a.map((q) => q.z)), z1 = Math.max(...a.map((q) => q.z)); return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: w / (Math.max(x1 - x0, z1 - z0) * 1.28 + 40) }; }
 
+  /** Runs after the frame is drawn, so the pin sits exactly on its spot in the picture. */
+  guide() {
+    const s = this.s, w = s?.waypoint; this.nav.hidden = this.pin.hidden = !w; if (!s || !w) return;
+    const p = s.player, cam = s.view.camera, dx = w.x - p.x, dz = w.z - p.z, d = Math.hypot(dx, dz), brg = vecBearing(dx, dz), e = cam.matrixWorld.elements;
+    this.navArrow.style.transform = `rotateX(52deg) rotateZ(${(wrap(brg - Math.atan2(-e[8], e[10])) / DEG).toFixed(1)}deg)`;
+    const speed = p.sog * Math.cos(wrap(p.course - brg)), min = d / Math.max(0.1, speed) / 60, upwind = Math.abs(wrap(p.wind.from - brg)) < (p.spec.upTwa - 4) * DEG;
+    put(this.navDist, d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1852).toFixed(1)} nm`);
+    put(this.navHow, upwind ? 'upwind: tack' : speed > 0.4 && min < 100 ? `${Math.max(1, Math.round(min))} min` : `${deg3(brg)}`);
+    const q = this.proj.set(w.x, 1.5, w.z).project(cam), on = q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1; this.pin.hidden = !on;
+    if (on) this.pin.style.transform = `translate(${((q.x + 1) * innerWidth) / 2}px, ${((1 - q.y) * innerHeight) / 2}px)`;
+  }
+
   /** Boat-up wind dial: true and apparent wind, sail angles, close-hauled and running sectors, bearing to mark. */
   private drawDial() {
     const s = this.s!, p = s.player, w = this.dial.clientWidth; if (!w) return;
@@ -199,6 +215,13 @@ export class Hud {
     if (t) { const a = vecBearing(t.x - p.x, t.z - p.z) - p.heading; g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(Math.sin(a) * R * 0.9, -Math.cos(a) * R * 0.9, 4, 0, TAU); g.fill(); g.stroke(); }
     g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
   }
+}
+
+function arrow3d() {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '-50 -50 100 100'); s.setAttribute('aria-hidden', 'true');
+  // The lower copy gives the arrow thickness once it is tilted.
+  for (const [cls, dy] of [['side', 5], ['top', 0]] as const) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M0 -44L34 2H14V40H-14V2H-34Z'); p.setAttribute('class', cls); if (dy) p.setAttribute('transform', 'scale(1.07)'); s.append(p); }
+  return s;
 }
 
 /** Vertical slider with the commanded value (handle), the actual value (fill) and an optional target band. */
