@@ -101,7 +101,7 @@ export class Birdlife {
     const d = Math.hypot(b.tx - b.x, b.tz - b.z);
     if (b.circ) { if (b.clock <= 0) b.circ = 0; else { this.wing(b, b.h + b.circ, b.ty, k.v * 0.92, Math.abs(b.circ)); return; } }
     if (d < 9 || b.clock <= 0) {
-      if (base) { b.tx = base.x + rnd(-70, 70); b.tz = base.z + rnd(-70, 70); } else { this.spot(18, 105, 0.72, 4, -99); b.tx = this.at.x; b.tz = this.at.z; }
+      if (base) { b.tx = base.x + rnd(-70, 70); b.tz = base.z + rnd(-70, 70); } else { this.spot(18, 105, 0.8, 4, -99); b.tx = this.at.x; b.tz = this.at.z; }
       b.ty = Math.max(rnd(3.5, 13) + (Math.random() < 0.25 ? 10 : 0), c.ground(b.tx, b.tz) + 7); b.clock = rnd(8, 18);
       if (d < 9 && Math.random() < 0.38) { b.circ = (Math.random() < 0.5 ? -1 : 1) * rnd(0.28, 0.42); b.clock = rnd(8, 20); b.ty = b.y + rnd(2, 9); }
       // Now and then one hangs beside the boat for a while.

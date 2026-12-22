@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth, wrap } from '../sim/math.ts';
+import { CHOP, WAVES } from '../sim/waves.ts';
 import type { Spray } from './fx.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { Atmosphere } from './sky.ts';
@@ -95,7 +96,12 @@ export class Habitat {
     this.lively = smooth(0.12, 0.45, this.day) * (1 - 0.75 * smooth(0.45, 0.95, env.now.storm)) * (1 - 0.3 * env.now.rain);
   }
   /** Water surface as drawn: the mesh drops short waves further out. */
-  readonly surf = (x: number, z: number, cut = 9) => this.env.waves.height(x, z, this.env.map.shelterAt(x, z), Math.min(cut, 1.5 / (this.cell * Math.max(8, Math.hypot(x - this.p.x, z - this.p.z)))));
+  readonly surf = (x: number, z: number, cut = 9) => {
+    // The sum of WaveField.height without the waves that would be filtered out anyway, longest first; most of the time goes here.
+    const w = this.env.waves, d = Math.hypot(x - this.p.x, z - this.p.z), c = Math.min(cut, 1.5 / (this.cell * Math.max(8, d))), atten = this.env.map.shelterAt(x, z), end = c * 1.7; let x0 = x, z0 = z, h = 0;
+    for (let it = d < 40 ? 0 : 1; it < 3; it++) { let dx = 0, dz = 0; h = 0; for (let i = 0; i < WAVES; i++) { const k = w.k[i]; if (k > end) break; const q = k / c, a = w.amp[i] / (1 + q * q * q * q), th = w.kx[i] * x0 + w.kz[i] * z0 + w.phase[i], s = (Math.sin(th) * a * CHOP) / k; dx += w.kx[i] * s; dz += w.kz[i] * s; h += a * Math.cos(th); } x0 = x + dx * atten; z0 = z + dz * atten; }
+    return h * atten;
+  };
   /** Height of the ground, negative under water. */
   ground(x: number, z: number) { return this.env.map.heightAt(x, z); }
   /** True when the whole stretch is at least `d` metres deep. */
