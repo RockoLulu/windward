@@ -10,7 +10,7 @@ import { Env, type WeatherId } from '../src/sim/weather.ts';
 const map = new DepthMap(0);
 export function simulate(id: BoatId, weather: WeatherId = 'fair', skill: Skill = 'national', n = 2, log = 0, maxT = 1500, seed = 5) {
   const env = new Env({ seed, weather, windFrom: 0, hour: 12, dayRate: 0 }, map);
-  const cfg = { course: 'wl' as const, laps: 1, length: 1, countdown: 60, match: n === 2, entries: n };
+  const cfg = { course: 'wl' as const, laps: 1, length: 1, countdown: id === 'ac75' ? 90 : 60, match: n === 2, entries: n };
   const race = new Race(cfg, buildCourse(new BoatSim('x', id).spec, cfg, 0));
   const ai: Skipper[] = [];
   let caps = 0, pens = 0;

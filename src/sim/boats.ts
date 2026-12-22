@@ -83,6 +83,8 @@ export interface BoatSpec {
   trimRate: number;
   /** Heel (deg) sailors aim for. */
   heelTarget: number;
+  /** Speed made good compared with a plain displacement hull, for sizing race courses. */
+  pace?: number;
   /** Target true-wind angles upwind / downwind, deg. */
   upTwa: number; downTwa: number;
   hullColor: string;
@@ -116,7 +118,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     rudder: { x: -2.05, yTop: 0.0, span: 1.06, chord: 0.11, tipChord: 0.1, sweep: 0, cd0: 0.009, max: 30, rate: 200 },
     mast: { x: 0.72, height: 5.2, mass: 3, deckY: 0.36, seal: 0.03 },
     main: { area: 8.25, foot: 2.05, luff: 5.0, y: 0.6, x: 0.72, xHead: 0.5, taper: 0.5, min: 2, max: 85, stiff: true },
-    reefs: 0, planing: true, resid: 0.6, trimRate: 1.1, heelTarget: 0, upTwa: 48, downTwa: 140,
+    reefs: 0, planing: true, resid: 0.6, trimRate: 1.1, heelTarget: 0, pace: 2.9, upTwa: 48, downTwa: 140,
     hullColor: '#1c1f23', motorKn: 1.6, wingBeam: 2.25,
     flight: { kind: 't', span: 0.98, chord: 0.12, tipChord: 0.07, tailSpan: 0.72, tailChord: 0.09, ride: 0.62, takeoff: 7.5, cd0: 0.006, cda: 0.15, tail: 0.5, grip: 4.4 },
   },
@@ -132,7 +134,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     main: { area: 16.1, foot: 2.5, luff: 7.35, y: 1.1, x: 0.95, xHead: 0.7, taper: 0.42, min: 2, max: 80 },
     jib: { area: 5.1, foot: 1.5, luff: 5.3, y: 0.75, x: 2.4, xHead: 1.1, taper: 0.9, min: 9, max: 60 },
     kite: { area: 38, foot: 4.6, luff: 8.1, y: 0.9, x: 4.1, xHead: 0.95, taper: 0.45, min: 22, max: 80, asym: true, hoist: 3 },
-    reefs: 0, planing: true, resid: 0.5, trimRate: 1.1, heelTarget: 1, upTwa: 44, downTwa: 142,
+    reefs: 0, planing: true, resid: 0.5, trimRate: 1.1, heelTarget: 1, pace: 1.35, upTwa: 44, downTwa: 142,
     hullColor: '#f7f7f4', motorKn: 1.8, wingBeam: 2.9,
   },
   j70: {
@@ -191,7 +193,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     mast: { x: 1.9, height: 26.5, mass: 340, deckY: 1.25, seal: 0.2 },
     main: { area: 142, foot: 7.4, luff: 25.4, y: 1.5, x: 1.9, xHead: 1.1, taper: 0.45, min: 1, max: 45, stiff: true },
     jib: { area: 88, foot: 7.7, luff: 20.5, y: 1.45, x: 9.6, xHead: 2.3, taper: 0.93, min: 6, max: 40, stiff: true },
-    reefs: 0, planing: true, resid: 0.32, trimRate: 0.5, heelTarget: 0, upTwa: 46, downTwa: 142,
+    reefs: 0, planing: true, resid: 0.32, trimRate: 0.5, heelTarget: 0, pace: 4.2, upTwa: 46, downTwa: 142,
     hullColor: '#14181d', motorKn: 9,
     flight: { kind: 'arms', span: 4.0, chord: 0.62, tipChord: 0.3, tailSpan: 2.4, tailChord: 0.3, ride: 1.6, takeoff: 17, cd0: 0.0031, cda: 0.9, tail: 0, grip: 14, arm: { x: 0.9, y: 0.25, z: 2.05, length: 4.6, mass: 1250, down: 32, up: 112 } },
   },

@@ -1,6 +1,7 @@
-import { DEG, bearingVec, clamp, mulberry, vecBearing, wrap } from './math.ts';
+import { DEG, KN, bearingVec, clamp, mulberry, vecBearing, wrap } from './math.ts';
 import { steerTo } from './pilot.ts';
 import { giveWay, type Race, type Racer } from './race.ts';
+import { terrainHeight } from './world.ts';
 
 export type Skill = 'club' | 'national' | 'olympic';
 export const SKILLS: Record<Skill, { name: string; lift: number; drag: number; shifts: number; start: number }> = {
@@ -33,6 +34,7 @@ export class Skipper {
     this.rnd = mulberry(seed);
     this.slotF = 0.2 + 0.6 * this.rnd();
     this.late = this.k.start * (0.4 + this.rnd());
+    if (r.boat.spec.flight) this.tack = -1;
     Object.assign(r.boat.c, { autoTrim: true, autoHike: true });
     r.boat.mods = { ...r.boat.mods, lift: r.boat.mods.lift * this.k.lift, friction: r.boat.mods.friction * this.k.drag };
   }
@@ -42,13 +44,19 @@ export class Skipper {
     const b = this.r.boat, wf = b.wind.from;
     const brg = vecBearing(x - b.x, z - b.z), rel = wrap(wf - brg), a = Math.abs(rel);
     const up = (b.spec.upTwa + (b.tws < 3 ? 3 : 0) + clamp((b.tws - 9) * 0.8, 0, 6)) * DEG, dn = b.spec.downTwa * DEG;
-    const mean = this.race.course.windFrom;
+    const co = this.race.course, mean = co.windFrom, fl = b.spec.flight;
+    if (fl && this.sinceTack > 8 && (a < up || a > dn)) {
+      // At these speeds the edge of the race area, or a skerry, arrives quickly.
+      const side = (b.x - co.marks[0].x) * co.rx + (b.z - co.marks[0].z) * co.rz, [vx, vz] = [b.vx * 9, b.vz * 9];
+      const out = Math.abs(side) > co.leg * 0.36 && side * (b.vx * co.rx + b.vz * co.rz) > 0;
+      if (out || terrainHeight(b.x + vx, b.z + vz) > -8 || terrainHeight(b.x + vx * 0.5, b.z + vz * 0.5) > -8) this.flip();
+    }
     if (a < up) {
       // Tack on the layline, or on a header worth taking.
       const lay = rel * this.tack < -(up - 1.5 * DEG);
       const header = wrap(wf - mean) * -this.tack * -1;
       const shift = header * 1 < -this.k.shifts * DEG && rel * this.tack < up * 0.5;
-      if (this.sinceTack > 14 && (lay || (shift && this.sinceTack > 30))) this.flip();
+      if (this.sinceTack > (fl ? 20 : 14) && (lay || (shift && this.sinceTack > 30))) this.flip();
       return wf - this.tack * up;
     }
     if (a > dn) {
@@ -61,6 +69,28 @@ export class Skipper {
     if (want !== this.tack && this.sinceTack > 5) this.flip();
     return brg;
   }
+  /** Foilers start with a run: out on port until it is time to turn, then back at the line at full speed. */
+  private runUp(T: number, px: number, pz: number): number {
+    const b = this.r.boat, co = this.race.course, wf = b.wind.from, dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz);
+    // Count on flying home when there is wind enough for it.
+    const v = Math.max(2, b.stw, b.tws * KN > 8.5 && this.tack < 0 ? (b.spec.flight!.takeoff / KN) * 1.35 : 0), under = -this.race.line(b.x, b.z).up, low = under / co.runup, far = (this.race.line(b.x, b.z).f - 0.5) * Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
+    if (this.tack < 0) {
+      if (d / v + 15 > T || far > co.leg * 0.4) this.flip();
+      else return wf + (low < 0.8 ? 112 : low > 1.5 ? 80 : 95) * DEG;
+    }
+    const rel = Math.max(b.spec.upTwa * DEG, wrap(wf - vecBearing(dx, dz)));
+    const eta = rel < 1.3 ? under / (v * Math.cos(rel)) : d / v;
+    return wf - Math.min(120 * DEG, rel + clamp(T - eta, 0, 7) * 9 * DEG);
+  }
+  /** A foiler off its foils gets nowhere: reach for speed until it flies, unless the wind is too light for it. */
+  private takeOff(h: number, dt: number) {
+    const b = this.r.boat, fl = b.spec.flight!, up = b.foiling > 0.9 && b.stw * KN > fl.takeoff * 1.1;
+    this.boost = up ? 0 : this.boost + dt;
+    if (up || b.tws * KN < 7 || this.boost > 35) { if (this.boost > 80) this.boost = 0; return h; }
+    const a = wrap(b.wind.from - h), lo = (fl.arm ? 82 : 66) * DEG;
+    return b.wind.from - (Math.sign(a) || 1) * clamp(Math.abs(a), lo, 108 * DEG);
+  }
+  private boost = 0;
   private flip() { this.tack = -this.tack; this.sinceTack = 0; }
 
   /** Tacking takes momentum: foot off for speed first, and give up on a tack that stalls. */
@@ -91,6 +121,8 @@ export class Skipper {
     if (this.r.finish !== null) {
       c.kite = false;
       steerTo(b, b.wind.from - this.tack * 70 * DEG);
+      // Left alone, a foiler would be over the horizon in minutes.
+      if (b.spec.flight) { c.autoTrim = false; c.sheet = clamp((b.stw - 3) * 0.2, 0.3, 1); }
       return;
     }
     if (this.r.penalty > 0 && race.t > 0) {
@@ -104,22 +136,25 @@ export class Skipper {
       }
     } else this.spinDir = 0;
 
-    let tx: number, tz: number, ease = false, rounding = false;
+    const fl = b.spec.flight;
+    let tx: number, tz: number, run: number | null = null, ease = false, rounding = false;
     if (!this.r.started) {
       // Follow a "rabbit" that hits the line at full speed on the gun.
       const T = -race.t + this.late, lead = clamp(T, 0, 26);
-      const f = this.slotF, L = Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
+      // Foilers keep their order from the first reach, so nobody has to cross at speed.
+      const i = race.racers.indexOf(this.r), f = fl ? (i + 0.3 + this.slotF * 0.4) / race.racers.length : this.slotF, L = Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
       const px = co.pin.x + co.rx * L * f, pz = co.pin.z + co.rz * L * f;
       const h = co.windFrom - b.spec.upTwa * DEG, [hx, hz] = bearingVec(h), v = Math.max(1.4, b.spec.hull.loa ** 0.5 * 0.85);
       const over = race.line(b.x, b.z).up;
       if (race.t > 0 && over > 0) this.redo = true;
-      if (over < -loa * 2) this.redo = false;
-      if (this.redo) { tx = px - co.ux * loa * 4; tz = pz - co.uz * loa * 4; }
+      if (over < -loa * (fl ? 5 : 2)) this.redo = false;
+      if (this.redo) { tx = px - co.ux * loa * (fl ? 9 : 4); tz = pz - co.uz * loa * (fl ? 9 : 4); }
       else if (T <= 0) {
         // Get under the line before heading up through it.
         const at = race.line(b.x, b.z).f, under = at < 0.04 || at > 0.96 ? -loa * 2 : loa;
         tx = px + co.ux * under; tz = pz + co.uz * under;
       }
+      else if (fl) { tx = px; tz = pz; run = this.runUp(T, px, pz); }
       else {
         tx = px - hx * (lead * v + loa * 0.6); tz = pz - hz * (lead * v + loa * 0.6);
         const ahead = (b.x - tx) * hx + (b.z - tz) * hz, d = Math.hypot(b.x - tx, b.z - tz);
@@ -145,32 +180,34 @@ export class Skipper {
 
     const legId = `${this.r.started}${this.r.leg}`;
     if (legId !== this.prev) { this.prev = legId; this.think = 0; if (this.r.started && this.r.leg === 0) this.sinceTack = 5 + this.rnd() * 9; }
-    if (this.think <= 0) { this.think = 0.25; this.heading = this.route(tx, tz); }
-    let h = this.heading;
+    if (this.think <= 0) { this.think = 0.25; if (run === null) this.heading = this.route(tx, tz); }
+    let h = run ?? this.heading;
+    if (fl && !rounding) h = this.takeOff(h, dt);
 
     // Keep clear when we are the give-way boat and a collision is on.
     for (const o of race.racers) {
       if (o === this.r) continue;
       const q = o.boat, dx = q.x - b.x, dz = q.z - b.z, dist = Math.hypot(dx, dz);
       const R = (loa + q.spec.hull.loa) * 0.5;
-      if (dist > R * 7) continue;
-      const vx = q.vx - b.vx, vz = q.vz - b.vz, v2 = vx * vx + vz * vz + 0.01;
+      const vx = q.vx - b.vx, vz = q.vz - b.vz, fast = fl ? Math.hypot(vx, vz) : 0;
+      if (dist > R * 7 + fast * 7) continue;
+      const v2 = vx * vx + vz * vz + 0.01;
       const tc = clamp(-(dx * vx + dz * vz) / v2, 0, 12), miss = Math.hypot(dx + vx * tc, dz + vz * tc);
-      if (miss > R * 1.25) continue;
+      if (miss > R * (fl ? 1.6 : 1.25)) continue;
       const mine = giveWay(b, q).boat === b;
-      if (!mine && dist > R * 1.6) continue;
+      if (!mine && dist > R * 1.6 + fast * 1.5) continue;
       const brg = wrap(vecBearing(dx, dz) - b.heading);
       const same = Math.sign(b.twa) === Math.sign(q.twa);
       // Duck behind crossing boats, otherwise turn away from them.
       const turn = !same && mine ? -Math.sign(wrap(b.wind.from - b.heading)) : -(Math.sign(brg) || 1);
-      h = b.heading + turn * (dist < R * 2.5 ? 45 : 25) * DEG;
+      h = b.heading + turn * (dist < R * 2.5 + fast * 2 ? 45 : 25) * DEG;
       break;
     }
     // Give the line's ends and other marks room.
     if (!rounding) for (const m of [co.pin, co.boat, ...co.marks]) {
       const dx = m.x - b.x, dz = m.z - b.z, [hx, hz] = bearingVec(h);
       const along = dx * hx + dz * hz, lat = -dx * hz + dz * hx, room = loa * 0.6 + b.spec.hull.beam + (m === co.boat ? 5 : 2);
-      if (along < -loa * 0.5 || along > loa * 2.5 + 12 || Math.abs(lat) > room) continue;
+      if (along < -loa * 0.5 || along > loa * 2.5 + 12 + (fl ? spd * 3 : 0) || Math.abs(lat) > room) continue;
       h += (lat > 0 ? -1 : 1) * (Math.abs(lat) < room * 0.5 ? 40 : 25) * DEG;
       break;
     }
