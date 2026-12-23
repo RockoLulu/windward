@@ -122,6 +122,7 @@ fieldset:disabled button { cursor: default; } fieldset:disabled [aria-pressed=fa
   .set { padding: 5px; gap: 5px; border-radius: 9px; } .lcd { height: 58px; padding: 3px 5px; } .lcd b { font-size: 27px; } .lcd small { font-size: 13px; } .lamps { right: 3px; top: 3px; gap: 0; } .bars { margin: 0 1px 2px 0; gap: 1px; } .bars i { width: 3px; } .bars i:nth-child(5) { height: 13px; } .bars i:nth-child(4) { height: 11px; } .bars i:nth-child(3) { height: 9px; }
   .vhf .coach { left: 12px; transform: none; max-width: calc(100vw - 104px); } .vhf .right { left: calc(50vw - 40px); }
   .menu.lobby:not([hidden]) ~ .radio { top: calc(8px + var(--st)); bottom: calc(84% + 6px); z-index: 3; } .menu.lobby:not([hidden]) ~ .radio .sheet { bottom: auto; top: 0; }
+  .menu.lobby ~ .radio .lcd { height: 34px; } .menu.lobby ~ .radio .lcd :is(small, .bars) { display: none; } .menu.lobby ~ .radio .lcd b { font-size: 25px; } .menu.lobby ~ .radio .lamps { flex-direction: column; } .menu.lobby ~ .radio .ptt svg { width: 22px; height: 22px; } .menu.lobby ~ .radio .ptt span { font-size: 15px; }
   .menu.results:not([hidden]) ~ .radio { top: calc(112px + var(--st)); bottom: calc(64% + 6px); max-height: 130px; }
 }
 @media (max-width: 760px) and (max-height: 739px) and (orientation: portrait) {

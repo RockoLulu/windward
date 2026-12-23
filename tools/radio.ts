@@ -72,7 +72,7 @@ try {
   const cdp = await b.context().newCDPSession(b), pad = (await b.locator('.tiller').boundingBox())!, [px, py] = await box(b), P = (x: number, y: number, id: number) => ({ x, y, id }), send = (type: string, touchPoints: object[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never);
   const steer = P(pad.x + pad.width / 2, pad.y + 40, 1), right = P(pad.x + pad.width * 0.85, pad.y + 40, 1), key = P(px, py, 2);
   await send('touchStart', [steer]); await send('touchMove', [right]); await send('touchStart', [right, key]); await b.waitForTimeout(500);
-  ok('talk and steer with two thumbs', await ev(b, 'app.radio.voice.talking && app.session.steer > 0.5')); await shot(b, 'race-phone-tx'); await send('touchMove', [right]); await b.waitForTimeout(200);
+  ok('talk and steer with two thumbs', await ev(b, 'app.radio.voice.talking && app.session.steer > 0.5')); await shot(b, 'race-phone-tx'); await send('touchEnd', [key]); await b.waitForTimeout(200);
   ok('letting go of the key keeps the helm', await ev(b, '!app.radio.voice.talking && app.session.steer > 0.5')); await send('touchStart', [right, key]); await b.waitForTimeout(200); await send('touchCancel', []); await b.waitForTimeout(200); ok('a cancelled touch releases the key', await ev(b, '!app.radio.voice.talking && !mics[0].enabled'));
 
   // Keyboard, and everything that must let go of the key.

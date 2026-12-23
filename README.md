@@ -24,6 +24,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Engine or paddle (exploring) | button | N |
 | Right a capsized dinghy | hold the button | hold Space |
 | Camera, chart, menu | buttons | C, M, Esc |
+| Talk on the radio (rooms with friends) | hold the key on the handset | hold B |
 | Look around, zoom | drag, pinch | drag, wheel |
 
 The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
@@ -47,6 +48,12 @@ Players connect directly to each other over WebRTC. Finding each other uses the 
 ```bash
 VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
 ```
+
+### VHF radio
+
+In a room, in the lobby as well as on the water, everyone has a handheld VHF. Hold its key and speak; let go to listen. As on a real channel, one person talks at a time and the first to press has it. Tap the display to switch between channels 6, 8, 72 and 77, to set the volume, or to send a short call such as *Starboard!* without speaking. The hiss grows with the distance between the boats. *Settings* turns the radio off altogether.
+
+The browser asks for the microphone when you first press the key. Voice goes from player to player over WebRTC, only within the room and only while the key is down; nothing is recorded, and leaving the room switches the microphone off. Without a microphone you still hear the others. Browsers allow microphones only on `https` pages and on `localhost`.
 
 Each device simulates its own boat and reports its position, so this is for friends, not for ranked play.
 
@@ -85,7 +92,7 @@ All sounds are synthesised while you play: wind, waves, sails, birds and whales.
 src/sim      physics, weather, racing rules, AI
 src/render   sky, ocean, boats, crew, islands, effects
 src/game     session loop, profile, sound
-src/net      peer-to-peer rooms
+src/net      peer-to-peer rooms, voice
 src/ui       instruments, touch controls, menus, chart
 tools        polars, AI race runs, screenshots, browser test
 ```
@@ -93,6 +100,7 @@ tools        polars, AI race runs, screenshots, browser test
 ```bash
 npm test           # physics, land and chart tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
+npm run test:radio # voice between three players, with a fake microphone
 npm run build
 ```
 
