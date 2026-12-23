@@ -81,7 +81,7 @@ export class Buoys {
   /** Distance from the camera to the nearest one, for the picture in the water. */
   nearest = 1e9;
   constructor(marks: Seamark[], high: boolean, atm: Atmosphere) {
-    this.marks = marks; const paint = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0 }), atm), by = new Map<Look, Seamark[]>(); for (const m of marks) { const k = lookOf(m); by.get(k)?.push(m) ?? by.set(k, [m]); }
+    this.marks = marks; for (const m of marks) this.pose.set(m, new THREE.Matrix4()); const paint = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0 }), atm), by = new Map<Look, Seamark[]>(); for (const m of marks) { const k = lookOf(m); by.get(k)?.push(m) ?? by.set(k, [m]); }
     // Seasons at sea: faded and streaked paint, a green foot, and what the gulls leave on top.
     const own = paint.onBeforeCompile.bind(paint);
     paint.onBeforeCompile = (s, r) => {
@@ -120,7 +120,7 @@ export class Buoys {
       }
       // Far away a pole would be thinner than a pixel; it is drawn stouter there, as the eye would still find it.
       const fat = off ? 0 : clamp(d / (m.pillar ? 330 : 135), 1, m.pillar ? 1.9 : 2.5), tall = off ? 0 : 1 + (fat - 1) * 0.35;
-      this.p.set(m.x + m.dx, y, m.z + m.dz); this.e.set(tz, m.phase * 2.1, -tx); this.q.setFromEuler(this.e); this.s.set(fat, tall, fat); this.pose.set(m, this.m4.compose(this.p, this.q, this.s).clone());
+      this.p.set(m.x + m.dx, y, m.z + m.dz); this.e.set(tz, m.phase * 2.1, -tx); this.q.setFromEuler(this.e); this.s.set(fat, tall, fat); this.pose.get(m)!.copy(this.m4.compose(this.p, this.q, this.s));
       const H = LAMP[m.pillar ? 'P' : 'S'], o = n + i, L = this.lights.visible && !off ? flash(m, t) : 0; this.top.set(0, H, 0).applyMatrix4(this.m4).toArray(this.at, i * 3); this.lit[i * 2] = L;
       const f = cam.y / (cam.y + this.top.y); this.at[o * 3] = cam.x + (this.top.x - cam.x) * f; this.at[o * 3 + 1] = 0.35; this.at[o * 3 + 2] = cam.z + (this.top.z - cam.z) * f; this.lit[o * 2] = L * 0.3; this.lit[o * 2 + 1] = 1;
     }

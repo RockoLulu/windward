@@ -7,7 +7,7 @@ export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8';
 let raster: HTMLCanvasElement | null = null, rasterOf = '';
 const RES = 1024;
 
-/** Depth contours, the first three with a blue of their own, and metres between height contours. A fjord and a sandbank need different ones. */
+/** Depth contours, the first three with a blue of their own and the last a mere line, and metres between height contours. A fjord and a sandbank need different ones. */
 const BANDS: Record<string, [number, number, number, number, number]> = { sweden: [3, 6, 10, 20, 20], norway: [5, 10, 20, 50, 100], denmark: [3, 6, 10, 20, 20], caribbean: [3, 6, 10, 20, 100], mediterranean: [5, 10, 20, 50, 50] };
 
 /** Chart image in the style of a paper nautical chart: buff land with shaded heights, blue shoals, white deep water. */
@@ -17,20 +17,31 @@ function chartImage(map: DepthMap): HTMLCanvasElement {
   const g = c.getContext('2d')!, im = g.createImageData(RES, RES), d = im.data, px = (WORLD_HALF * 2) / RES;
   const h = new Float32Array(RES * RES);
   for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) h[j * RES + i] = map.heightAt((i + 0.5) * px - WORLD_HALF, (j + 0.5) * px - WORLD_HALF);
-  const [A, B, C, D, step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 6 + Math.floor(v / step) : v > -0.5 ? 5 : v > -A ? 4 : v > -B ? 3 : v > -C ? 2 : v > -D ? 1 : 0);
-  const col = [[247, 250, 249], [247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [164, 196, 160], [243, 230, 190]];
+  const [A, B, C, , step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 5 + Math.floor(v / step) : v > -0.5 ? 4 : v > -A ? 3 : v > -B ? 2 : v > -C ? 1 : 0);
+  const col = [[247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [164, 196, 160], [243, 230, 190]];
   for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
     const k = j * RES + i, b = band(h[k]), e = band(h[k + (i < RES - 1 ? 1 : 0)]), s = band(h[Math.min(RES * RES - 1, k + RES)]);
-    let [r, y, u] = col[Math.min(b, 6)];
-    if (b > 5) { // Light from the north-west, as on every printed map.
+    let [r, y, u] = col[Math.min(b, 5)];
+    if (b > 4) { // Light from the north-west, as on every printed map.
       const l = h[j * RES + Math.max(0, i - 1)], n = h[Math.max(0, j - 1) * RES + i], sh = clamp(1 + ((h[k] - l + h[k] - n) / px) * 0.16, 0.7, 1.05), t = Math.min(1, h[k] / 900);
       r = (r - 26 * t) * sh; y = (y - 42 * t) * sh; u = (u - 58 * t) * (sh * 0.9 + 0.1);
     }
-    if (b !== e || b !== s) { const coast = b > 5 !== e > 5 || b > 5 !== s > 5, m = coast ? 0.12 : b > 5 ? 0.86 : 0.72, [p, q, w] = b > 5 && !coast ? [120, 78, 30] : [20, 45, 66]; r = r * m + p * (1 - m); y = y * m + q * (1 - m); u = u * m + w * (1 - m); }
+    if (b !== e || b !== s) { const coast = b > 4 !== e > 4 || b > 4 !== s > 4, m = coast ? 0.12 : b > 4 ? 0.86 : 0.72, [p, q, w] = b > 4 && !coast ? [120, 78, 30] : [20, 45, 66]; r = r * m + p * (1 - m); y = y * m + q * (1 - m); u = u * m + w * (1 - m); }
     d[k * 4] = r; d[k * 4 + 1] = y; d[k * 4 + 2] = u; d[k * 4 + 3] = 255;
   }
   g.putImageData(im, 0, 0);
   rasterOf = map.region; return (raster = c);
+}
+
+let line: Path2D | null = null, lineOf = '';
+/** The contour in deep water, where charts are read close up: a true line in metres, thin at any scale. */
+function deepLine(map: DepthMap): Path2D {
+  if (line && lineOf === map.region) return line; const p = new Path2D(), N = DepthMap.N, d = map.depth, L = -(BANDS[map.region] ?? BANDS.sweden)[3], at = (i: number) => (i + 0.5) * map.texel - WORLD_HALF;
+  for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+    const k = j * N + i, q = [d[k] - L, d[k + 1] - L, d[k + N + 1] - L, d[k + N] - L]; if (q[0] > 0 === q[1] > 0 && q[1] > 0 === q[2] > 0 && q[2] > 0 === q[3] > 0) continue; let pen = false;
+    for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; if (a > 0 === b > 0) continue; const t = a / (a - b), x = i + [t, 1, 1 - t, 0][e], z = j + [0, t, 1, 1 - t][e]; if (pen) p.lineTo(at(x), at(z)); else p.moveTo(at(x), at(z)); pen = !pen; }
+  }
+  lineOf = map.region; return (line = p);
 }
 
 export interface Frame { x: number; z: number; /** Pixels per metre. */ k: number }
@@ -47,6 +58,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   const size = WORLD_HALF * 2 * f.k;
   g.imageSmoothingEnabled = true; g.drawImage(chartImage(s.env.map), X(-WORLD_HALF), Y(-WORLD_HALF), size, size);
   g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center';
+  if (big) { g.save(); g.translate(w / 2, hh / 2); g.scale(f.k, f.k); g.translate(-f.x, -f.z); g.strokeStyle = 'rgba(20,45,66,.34)'; g.lineWidth = 1 / f.k; g.stroke(deepLine(s.env.map)); g.restore(); }
   if (big) soundings(g, w, hh, s.env.map, f, X, Y);
   waterways(g, w, hh, f, big, X, Y, !!s.race);
   if (big) {

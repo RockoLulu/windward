@@ -67,29 +67,31 @@ const out = { d: 0, v: 0 };
 /** Metres from a point to the edge of the nearest fairway; negative inside it. */
 export function fairwayGap(id: RegionId, x: number, z: number): number { let d = 1e9; for (const f of WATERWAYS[id].fairways) d = Math.min(d, toLine(f.pts as Line, x, z, out).d); return d; }
 
-/** What a cell of the bed knows: place, distance to the shore, height so far, distance to the nearest fairway, 0 in the racing area to 1 outside it. */
-type Bed = (x: number, z: number, s: number, h: number, c: number, open: number) => number;
+/** What a cell of the bed knows: place, distance to the shore, height so far, distance to the nearest fairway, 0 in the racing area to 1 outside it, and the region's broad swell. */
+type Bed = (x: number, z: number, s: number, h: number, c: number, open: number, big: number) => number;
+/** Noise so wide that an 80 m raster holds it. */
+const BROAD: Partial<Record<RegionId, (x: number, z: number) => number>> = { sweden: (x, z) => fbm(x, z, 1500, 501, 2), denmark: (x, z) => fbm(x, z, 1100, 521, 2), mediterranean: (x, z) => fbm(x, z, 620, 583, 2) };
 const BEDS: Partial<Record<RegionId, Bed>> = {
   // Ice-worn rock: long backs that run north-west, flat on top, with sudden drops into clay-filled deeps between them.
-  sweden: (x, z, s, _h, c, open) => {
-    const u = x * 0.8 + z * 0.6, v = z * 0.8 - x * 0.6, far = Math.max(Math.abs(x), Math.abs(z)), sea = smooth(4100, 4950, far), big = fbm(x, z, 1500, 501, 2);
+  sweden: (x, z, s, _h, c, open, big) => {
+    const u = x * 0.8 + z * 0.6, v = z * 0.8 - x * 0.6, far = Math.max(Math.abs(x), Math.abs(z)), sea = smooth(4100, 4950, far);
     const q = 0.95 * (0.62 * vnoise(u / 430, v / 170, 503) + 0.42 * vnoise(u / 165, v / 74, 505)) + 0.45 * big + 0.5 * smooth(420, 30, s) + 0.36 * smooth(520, 90, c) - 0.31 - 1.1 * sea - 1.6 * (1 - open);
-    const top = clamp(3.4 - 3 * q + 1.3 * vnoise(x / 62, z / 62, 507), 0.8, 4.4), deep = 13 + 6.5 * big + 3 * vnoise(x / 210, z / 210, 509) + 15 * sea + 6 * (1 - open);
+    const top = clamp(3.4 - 3 * q + 1.3 * vnoise(x / 62, z / 62, 507), 1.15, 4.4), deep = 13 + 6.5 * big + 3 * vnoise(x / 210, z / 210, 509) + 15 * sea + 6 * (1 - open);
     return -Math.min(0.5 + 0.2 * s, lerp(deep, top, smooth(-0.07, 0.09, q)));
   },
   // Sand on the move: broad banks with gentle sides, ribbed by the waves, that end where the open sea begins to the north and south.
-  denmark: (x, z, s, h, c, open) => {
-    const q = 0.75 * fbm(x, z, 1100, 521, 2) + 0.4 * vnoise(x / 330, z / 330, 523) + 0.36 * smooth(560, 60, c) + 0.32 * smooth(700, 120, s) - 0.22 - 1.5 * (1 - open) - 1.2 * smooth(4350, 4900, Math.abs(z)) * smooth(120, 500, s);
-    const top = clamp(3.2 - 2.4 * q + 0.7 * vnoise(x / 230 + z / 400, z / 46 - x / 90, 525) + 0.6 * vnoise(x / 120, z / 120, 527), 0.6, 4.2), k = smooth(-0.24, 0.16, q);
+  denmark: (x, z, s, h, c, open, big) => {
+    const q = 0.75 * big + 0.4 * vnoise(x / 330, z / 330, 523) + 0.36 * smooth(560, 60, c) + 0.32 * smooth(700, 120, s) - 0.22 - 1.5 * (1 - open) - 1.2 * smooth(4350, 4900, Math.abs(z)) * smooth(120, 500, s);
+    const top = clamp(3.2 - 2.4 * q + 0.7 * vnoise(x / 230 + z / 400, z / 46 - x / 90, 525) + 0.6 * vnoise(x / 120, z / 120, 527), 0.8, 4.2), k = smooth(-0.24, 0.16, q);
     return Math.max(h, k > 0 ? lerp(Math.min(h, -9), -Math.min(top, 0.5 + 0.02 * s), k) : -1e9);
   },
   // The flats and reefs come with the islands (shores.ts); here only sand waves and heads on the banks.
-  caribbean: (x, z, s, h) => (h > -6 && s > 60 ? clamp(h + 0.45 * vnoise(x / 95, z / 95, 541), -8, -0.5) : h),
+  caribbean: (x, z, s, h) => (h > -6 && s > 60 ? clamp(h + 0.45 * vnoise(x / 95, z / 95, 541), -8, Math.max(h, -1.2)) : h),
   // Walls that go straight down from a ledge a few boat lengths wide; deltas stay as the rivers left them.
   norway: (x, z, s, h) => { const w = 9 + 24 * smooth(-0.3, 0.7, vnoise(x / 260, z / 260, 561)); return Math.max(h, -(0.35 + 0.11 * Math.min(s, w) + 1.55 * Math.max(0, s - w)), -76 - 14 * vnoise(x / 520, z / 520, 563)); },
   // A shelf of rock and seagrass, a step, then the blue; here and there a rocky bank off a headland.
-  mediterranean: (x, z, s, h, _c, open) => {
-    const w = 55 + 45 * vnoise(x / 420, z / 420, 581), bank = smooth(0.52, 0.72, fbm(x, z, 620, 583, 2) + 0.2 * smooth(700, 200, s)) * open;
+  mediterranean: (x, z, s, h, _c, open, big) => {
+    const w = 55 + 45 * vnoise(x / 420, z / 420, 581), bank = smooth(0.52, 0.72, big + 0.2 * smooth(700, 200, s)) * open;
     return Math.max(h, -(0.4 + 0.075 * Math.min(s, w) + 0.3 * Math.max(0, s - w)), lerp(-60, -4 - 3 * vnoise(x / 70, z / 70, 585), bank));
   },
 };
@@ -98,8 +100,8 @@ const BEDS: Partial<Record<RegionId, Bed>> = {
 export function shapeBed(id: RegionId, g: Grid, top: (h: Float32Array) => void): Float32Array {
   const { n, h, cell, half } = g, all = h.slice(); top(all); const s = shoreDistance({ n, h: all, cell }), bed = BEDS[id];
   // Distance to the fairways is smooth, an 80 m raster is enough.
-  const c = new Grid(n / 4, half).each((x, z) => fairwayGap(id, x, z)).up().up().h;
-  g.each((x, z, i) => (h[i] > 0 ? h[i] : s[i] >= 0 || !bed ? Math.min(h[i], -0.6) : bed(x, z, -s[i], h[i], c[i], smooth(1500, 1760, Math.sqrt(x * x + z * z))))); return s;
+  const wide = (f: (x: number, z: number) => number) => new Grid(n / 4, half).each(f).up().up().h, c = wide((x, z) => fairwayGap(id, x, z)), big = wide(BROAD[id] ?? (() => 0));
+  g.each((x, z, i) => (h[i] > 0 ? h[i] : s[i] >= 0 || !bed ? Math.min(h[i], -0.6) : bed(x, z, -s[i], h[i], c[i], smooth(1500, 1760, Math.sqrt(x * x + z * z)), big[i]))); return s;
 }
 
 /** Cut the fairways into the bed, with banks `bank` metres wide. Land stays land, and beaches keep their slope. */

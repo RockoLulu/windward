@@ -181,16 +181,16 @@ export function setRegion(id: RegionId) {
   REGION = REGIONS[id] ?? REGIONS.sweden; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land);
   let b = built.get(REGION.id);
   if (!b) {
-    LAND = REGION.shape?.() ?? null; BED = null; const g = LAND ?? new Grid(512, WORLD_HALF).fill(SEABED);
-    // Ellipses are cheap to leave out: each one only looks at the cells it can reach.
-    const humps = (h: Float32Array) => { for (const i of HUMPS) { const R = i.r * i.asp * 1.5 + 260, a = (v: number) => clamp(Math.floor((v + g.half) / g.cell), 0, g.n - 1); for (let j = a(i.z - R); j <= a(i.z + R); j++) for (let k = a(i.x - R); k <= a(i.x + R); k++) { const v = islandHeight(i, g.pos(k), g.pos(j)), q = j * g.n + k; if (v > h[q]) h[q] = v; } } };
+    LAND = REGION.shape?.() ?? null; BED = null; const g = LAND ?? new Grid(400, WORLD_HALF).fill(SEABED);
+    // Only the rim of an ellipse needs its true height here; the noise on it moves the shore by 0.37 radii at most.
+    const humps = (h: Float32Array) => { for (const i of HUMPS) { const c = Math.cos(i.rot), s = Math.sin(i.rot), R = i.r * i.asp * 1.4, a = (v: number) => clamp(Math.floor((v + g.half) / g.cell), 0, g.n - 1); for (let j = a(i.z - R); j <= a(i.z + R); j++) for (let k = a(i.x - R); k <= a(i.x + R); k++) { const x = g.pos(k), z = g.pos(j), u = ((x - i.x) * c + (z - i.z) * s) / (i.asp * i.r), w = ((z - i.z) * c - (x - i.x) * s) / i.r, e = u * u + w * w; if (e > 1.88) continue; const v = e < 0.39 ? 9 : islandHeight(i, x, z), q = j * g.n + k; if (v > h[q]) h[q] = v; } } };
     const shore = shapeBed(REGION.id, g, humps), { n, h } = g;
     if (LAND) for (const [, i, dir] of REGION.harbours) digHarbour(LAND, { ...shorePoint(i, dir, 1), ux: Math.sin(dir), uz: -Math.cos(dir) }, ...REGION.quay!);
     // Racing needs room for five metres of foil, whatever the wind.
     for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (h[j * n + k] > -12) { const x = g.pos(k), z = g.pos(j), r = Math.sqrt(x * x + z * z); if (r < 1640) h[j * n + k] = Math.min(h[j * n + k], lerp(-12, -3, smooth(1480, 1640, r))); }
-    const quays = REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.5), dir }));
+    const harbours = () => REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), quays = harbours();
     const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60 }[REGION.id], shore); if (!LAND) BED = g;
-    b = { land: LAND, bed: BED, places: [quays, REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id)), layBuoys(WATERWAYS[REGION.id], ways, terrainHeight), ways] };
+    b = { land: LAND, bed: BED, places: [harbours(), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id)), layBuoys(WATERWAYS[REGION.id], ways, terrainHeight), ways] };
     // Two grids are plenty to keep on a phone.
     if (LAND) for (const [k, v] of built) if (v.land && [...built.values()].filter((q) => q.land).length > 1) { built.delete(k); break; }
     built.set(REGION.id, b);
