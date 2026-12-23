@@ -4,6 +4,7 @@ import './style.css';
 import { Sound } from './game/audio.ts';
 import { COLORS, loadProfile, saveProfile, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
+import { HOME } from './net/air.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
 import { BOATS, noUpgrades } from './sim/boats.ts';
@@ -11,6 +12,7 @@ import { DEG, clamp } from './sim/math.ts';
 import type { WeatherId } from './sim/weather.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus, type RaceSetup } from './ui/menus.ts';
+import { Radio } from './ui/radio.ts';
 import { h } from './ui/dom.ts';
 
 const rand = () => Math.floor(Math.random() * 1e6);
@@ -18,7 +20,7 @@ const rand = () => Math.floor(Math.random() * 1e6);
 export class App {
   readonly profile: Profile = loadProfile();
   readonly sound = new Sound();
-  readonly view: View; readonly hud: Hud; readonly menus: Menus;
+  readonly view: View; readonly hud: Hud; readonly menus: Menus; readonly radio: Radio;
   session!: Session; room: Room | null = null; lastReward = 0;
   private last = performance.now(); private harbour = '';
   private readonly dock = h('button.dock', { type: 'button', hidden: true, onclick: () => this.enterHarbour() });
@@ -28,8 +30,9 @@ export class App {
     this.view.atm.onThunder = (d: number) => this.sound.thunder(d);
     this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart() });
     this.menus = new Menus(this);
+    this.radio = new Radio(this.profile, this.sound, { distance: (id) => this.session.apart(id), save: () => this.save(), shown: (on) => this.hud.root.classList.toggle('vhf', on) });
     this.hud.root.append(this.dock);
-    document.getElementById('ui')!.append(this.hud.root, this.menus.root);
+    document.getElementById('ui')!.append(this.hud.root, this.menus.root, this.radio.root);
     this.sound.setEnabled(this.profile.settings.sound);
     this.gestures(); this.showBoat();
     const join = cleanCode(new URLSearchParams(location.search).get('join') ?? '');
@@ -40,7 +43,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { saveProfile(this.profile); }
-  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); if (this.sailing) { this.session.player.c.autoTrim = s.autoTrim; this.session.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.radio.apply(); if (this.sailing) { this.session.player.c.autoTrim = s.autoTrim; this.session.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop);
@@ -98,13 +101,13 @@ export class App {
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
   async openRoom(code: string | null, cancel?: AbortSignal) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), code === null, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false }, cancel);
-    this.room = room;
-    room.onChange = () => { if (this.menus.page === 'lobby') this.menus.lobby(); };
+    const p = this.profile, room = await Room.open(code ?? newCode(), code === null, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0 }, cancel);
+    this.room = room; this.radio.attach(room);
+    room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); };
     room.onStart = (i) => this.netStart(i);
     room.onLobby = () => this.toLobby();
     room.onLeave = (id, name) => { if (this.session.cfg.room) { this.session.drop(id); this.hud.toast(`${name} left`); } };
-    room.onClosed = (why) => { this.room = null; this.showBoat(); this.menus.friends(why); };
+    room.onClosed = (why) => { this.radio.attach(null); this.room = null; this.showBoat(); this.menus.friends(why); };
     if (room.host) room.rules.region = p.region;
     history.replaceState(null, '', location.pathname);
     this.menus.lobby();
@@ -122,7 +125,7 @@ export class App {
     this.begin({ mode: i.mode, env: i.env, race: i.race ?? undefined, boat, upgrades: i.oneDesign ? noUpgrades() : { ...p.upgrades[boat] }, room: this.room!, info: i });
   }
   private toLobby() { if (!this.room) return; this.room.patience = 90000; this.room.setMe({ ready: false }); this.showBoat(); this.menus.lobby(); }
-  leaveRoom() { this.room?.close(); this.room = null; this.showBoat(); this.menus.main(); }
+  leaveRoom() { this.radio.attach(null); this.room?.close(); this.room = null; this.showBoat(); this.menus.main(); }
 
   // ------------------------------------------------------------ looking around
   private gestures() {

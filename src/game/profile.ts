@@ -8,6 +8,8 @@ export interface Settings {
   /** Rudder stays where you leave it instead of centring. */
   holdHelm: boolean;
   quality: 'auto' | 'low' | 'high'; sound: boolean;
+  /** VHF radio in rooms with friends; volume 0 to 3. */
+  radio: boolean; radioVolume: number;
 }
 export interface Profile {
   name: string; color: string; credits: number; boat: BoatId; region: RegionId;
@@ -23,7 +25,7 @@ const fresh = (): Profile => ({
   name: '', color: COLORS[1], credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
   found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0,
-  settings: { autoTrim: false, autoHike: true, trimHints: true, steering: 'simple', holdHelm: false, quality: 'auto', sound: true },
+  settings: { autoTrim: false, autoHike: true, trimHints: true, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2 },
 });
 
 export function loadProfile(): Profile {
