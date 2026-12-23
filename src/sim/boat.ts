@@ -710,7 +710,7 @@ export class BoatSim {
   }
 
   /** Heel into a turn, as on a bicycle. */
-  private get bank() { return this.spec.flight && !this.spec.flight.arm ? this.turn * 14 * DEG * this.foiling : 0; }
+  private get bank() { return this.spec.flight && !this.spec.flight.arm ? this.turn * 14 * DEG * this.foiling * Math.min(1, (this.stw * this.stw) / 50) : 0; }
   private turn = 0;
   /** Seconds a big foiler has lain on its side. */
   private down = 0;
