@@ -227,7 +227,7 @@ export class Crew {
         const turn = clamp(b.rudder * 1.6, -0.5, 0.5); w.fixed = [true, true]; w.hand[0].set(wx - 0.09, cy + Math.cos(0.95 - turn) * wr, z - Math.sin(0.95 - turn) * wr); w.hand[1].set(wx - 0.09, cy + Math.cos(0.95 + turn) * wr, z + Math.sin(0.95 + turn) * wr);
         S.solve(dt); return;
       }
-      const x = dinghy ? b.crewX + (this.n > 1 ? (i ? 0.45 : -0.35) : 0) : L < 9 ? s.crew.x - 1.1 + i * 0.66 : big && L < 15 ? -2.0 - 0.72 * (i - 1) * (i === 3 ? 0.55 : 1) : s.crew.x + (i - this.n / 2) * 0.66;
+      const x = s.crew.seats ? s.crew.seats[i] : dinghy ? b.crewX + (this.n > 1 ? (i ? 0.45 : -0.35) : 0) : L < 9 ? s.crew.x - 1.1 + i * 0.66 : big && L < 15 ? -2.0 - 0.72 * (i - 1) * (i === 3 ? 0.55 : 1) : s.crew.x + (i - this.n / 2) * 0.66;
       const st = clamp(x / L + 0.5, 0.05, 0.92), rise = s.flight ? RACK : 0, deck = sh.sheer(st), half = s.wingBeam ? s.wingBeam / 2 : sh.half(st), inb = v3(0, 0, -sg);
       if (this.walk[i]) {
         const from = sg * (dinghy || !big ? half * lerp(0.1, dinghy ? 1 : 0.86, smooth(0, 0.6, a)) : L < 15 ? half * 0.47 * (i === 3 ? -1 : 1) : half - 0.34), net = s.wingBeam ? 0.06 : 0;
@@ -246,7 +246,7 @@ export class Crew {
         w.hip.set(x, y, z).addScaledVector(up, S.leg * (0.965 - 0.05 * Math.max(0, wob)) + S.ankle); torso(0); look.set(1, 0.12, -0.25 * sg + 0.3 * wob); eyes();
         const f = v3(x + (sg > 0 ? -0.16 : 0.16), y, z).addScaledVector(up, S.ankle), g = v3(x + (sg > 0 ? 0.16 : -0.16), y, z).addScaledVector(up, S.ankle); legs(f, g, F, F); tiller(); S.solve(dt); return;
       }
-      if (dinghy || (helm && !big)) {
+      if (dinghy || s.crew.seats || (helm && !big)) {
         // On the side deck facing inboard, feet under the hiking straps.
         const reach = dinghy ? clamp((a - 0.45) / 0.55, 0, 1) : clamp((a - 0.5) * 0.7, 0, 0.35), an = lerp(1.42, 0.5, reach) + 0.04 * wob * reach;
         const z = sg * half * lerp(0.1, dinghy ? 1.0 : 0.86, smooth(0, 0.6, a)), y = deck + 0.1 + cross * 0.1 + rise * Math.min(1, Math.abs(z) / half); up.set(0, Math.sin(an + 0.18), Math.cos(an + 0.18) * sg);

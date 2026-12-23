@@ -40,7 +40,7 @@ export interface SailState {
   /** 0 full .. 1 flogging. */
   luff: number;
 }
-export type SimEvent = 'gybe' | 'tack' | 'capsize' | 'righted' | 'ground' | 'slam' | 'broach';
+export type SimEvent = 'gybe' | 'tack' | 'capsize' | 'righted' | 'ground' | 'slam' | 'broach' | 'knock';
 
 const NS = 4;
 const GX = [-0.46, -0.24, 0, 0.24, 0.46];
@@ -70,6 +70,8 @@ export class BoatSim {
 
   // Actuator positions lag the controls.
   rudder = 0; board = 0; hike = 0; crewX = 0; reef = 0; flat = 0; kiteUp = 0;
+  /** Spinnaker pole: angle from the bow, + to starboard. */
+  pole = 0;
   readonly sails: SailState[] = [];
   crewWet = false;
   /** 0 hull floating .. 1 hull clear of the water on the foils. */
@@ -282,13 +284,14 @@ export class BoatSim {
     const o = 0.75;
     const Wx = (R[0] * wv.vx + R[6] * wv.vz) * o, Wz = (R[2] * wv.vx + R[8] * wv.vz) * o;
     const u = vX - Wx, v = vZ - Wz, au = Math.abs(u);
-    const fn = au / Math.sqrt(G * h.lwl);
+    // A hull with overhangs floats longer once heeled.
+    const lwl = h.lwl * (1 + (h.grow ?? 0) * smooth(0, 24 * DEG, Math.abs(this.heel))), fn = au / Math.sqrt(G * lwl);
     const heelF = 1 + (s.planing ? 1.5 : 0.55) * (this.heel * this.heel);
     const plane = s.planing ? smooth(0.55, 1.15, fn) : 0;
     const wetA = d.wetted * (1 - 0.42 * plane) * Math.min(1.2, wet);
     const Rf = 0.5 * RHO_W * wetA * au * au * friction(au, h.lwl) * k.friction;
     const Rr = this.m * G * residuary(fn, s.planing) * s.resid * heelF * Math.min(1.2, wet) * (u < 0 ? 3 : 1);
-    const chopDrag = 0.0035 * this.m * G * Math.min(2, (wld.hs * att) / (0.055 * h.lwl)) * smooth(0, 0.35, fn) * (s.flight ? Math.min(1, wet) : 1);
+    const chopDrag = 0.0035 * this.m * G * Math.min(2, (wld.hs * att) / (0.055 * lwl)) * smooth(0, 0.35, fn) * (s.flight ? Math.min(1, wet) : 1);
     this.add(0, -d.shape.tc * 0.5 - cg, 0, -Math.sign(u) * (Rf + Rr + chopDrag), 0, 0);
     if (plane > 0) {
       // Dynamic lift carries part of the weight and trims the bow up.
@@ -556,14 +559,16 @@ export class BoatSim {
     // Direction the wind comes from, relative to the bow, + to starboard.
     const awaR = Math.atan2(-awz, -awx);
     const abAwa = Math.abs(awaR);
-    const reefL = 1 - 0.17 * this.reef;
+    const reefL = 1 - 0.17 * this.reef, pole = s.kite?.pole;
+    if (pole) this.swingPole(dt);
     for (const S of this.sails) {
       const p = S.spec, kite = S.kind === 'kite';
       let up = 1;
       if (kite) { up = this.kiteUp; if (up < 0.02) { S.load = 0; S.luff = 1; continue; } }
       let blanket = 1;
-      if (S.kind === 'jib') blanket = (1 - 0.8 * smooth(125 * DEG, 165 * DEG, abAwa)) * (1 - 0.55 * this.kiteUp);
-      if (kite) blanket = 1 - 0.55 * smooth(150 * DEG, 178 * DEG, abAwa);
+      if (S.kind === 'jib') blanket = (1 - 0.8 * smooth(125 * DEG, 165 * DEG, abAwa)) * (1 - (pole ? 1 : 0.55) * this.kiteUp);
+      // A pole holds the spinnaker out in clean air on the side the main leaves open.
+      if (kite) blanket = 1 - (pole ? 0.12 : 0.55) * smooth(150 * DEG, 178 * DEG, abAwa);
       const rl = S.kind === 'main' ? reefL : S.kind === 'jib' && s.reefs ? 1 - 0.13 * this.reef : 1;
       const luff = p.luff * rl, stiff = !!p.stiff;
       const aArea = p.area * rl * rl * up;
@@ -578,7 +583,7 @@ export class BoatSim {
         const Y = p.y + luff * t - cg, X0 = lerp(p.x, p.xHead, t * rl);
         const be = S.beta + Math.sign(S.beta) * twist * (t - 0.25);
         const cb = Math.cos(be), sb = Math.sin(be);
-        const X = X0 - 0.4 * ch * cb, Z = 0.4 * ch * sb;
+        const out = kite && pole ? 1 - t : 0, X = X0 + out * (s.mast.x + (pole ?? 0) * Math.cos(this.pole) - p.x) - 0.4 * ch * cb, Z = out * (pole ?? 0) * Math.sin(this.pole) + 0.4 * ch * sb;
         const yw = this.y + R[3] * X + R[4] * Y + R[5] * Z;
         // Strip velocity from hull motion plus the boom's own swing.
         const vsx = vX + this.wy * Z - this.wz * Y + S.rate * 0.4 * ch * sb;
@@ -655,6 +660,12 @@ export class BoatSim {
     const cdz = cda + 0.5 * h.loa * h.fBow * (0.35 + 0.65 * Math.abs(R[4]));
     const q = 0.5 * RHO_A * Va;
     this.add(0.1 * h.loa, 0.4 * h.fBow + 0.14 * s.mast.height - cg, 0, q * cda * awx, 0, q * cdz * awz);
+  }
+
+  /** The pole goes square to the apparent wind: against the forestay on a reach, almost athwartships on a run. */
+  private swingPole(dt: number) {
+    const lee = Math.sign(this.sails[2].beta) || -Math.sign(this.awa) || 1;
+    this.pole = approach(this.pole, -lee * clamp(Math.abs(this.awa) - 88 * DEG, 4 * DEG, 74 * DEG), 0.9 * dt);
   }
 
   private actuate(dt: number) {
@@ -835,7 +846,7 @@ export class BoatSim {
     if (this.spec.flight) { const o = 22 + this.sails.length * 4; this.foiling += (p[o] - this.foiling) * k; for (let i = 0; i < 2; i++) this.arms[i] += (p[o + 1 + i] - this.arms[i]) * k; }
     env.wind(this.x, this.z, this.wind, this.id);
     this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut);
-    this.updateRot(); this.telemetry();
+    this.updateRot(); this.telemetry(); if (this.spec.kite?.pole) this.swingPole(dt);
   }
 
   private capsizeLogic() {

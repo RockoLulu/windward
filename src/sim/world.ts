@@ -1,5 +1,7 @@
-import { digHarbour, type Grid, type Sample, vnoise as dots } from './landform.ts';
+import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
+import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
+import { layBuoys, type Fairway, type Seamark } from './seamarks.ts';
 import { SHORES } from './shores.ts';
 
 /** Cruising grounds. Fixed seeds, so every player and every session shares the same charts. */
@@ -15,6 +17,8 @@ export interface Island {
   land?: true;
 }
 export interface Harbour { name: string; x: number; z: number; /** Bearing the jetty points, from shore out to sea. */ dir: number }
+/** Where the i-th boat of a cruise starts: 110 m off the quay, side by side with the others, to either hand in turn. */
+export function berth(h: Harbour, i: number) { const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2); return { x: h.x + Math.sin(h.dir) * 110 - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * 110 - Math.sin(h.dir) * s }; }
 export interface Lighthouse { name: string; x: number; z: number }
 export interface Treasure { id: number; x: number; z: number; value: number }
 
@@ -59,6 +63,8 @@ export function terrainHeight(x: number, z: number): number {
     const v = islandHeight(i, x, z);
     if (v > h) h = v;
   }
+  // Rock runs on below the water for a few metres, then the bed takes over.
+  if (BED && h < 0) h = lerp(h, BED.at(x, z, at).h, smooth(0, -2.6, h) * smooth(WORLD_HALF, WORLD_HALF - 60, Math.max(Math.abs(x), Math.abs(z))));
   return h;
 }
 
@@ -161,28 +167,35 @@ export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 
 /** The region being sailed. These bindings change with `setRegion`; do not keep copies across a session. */
 export let REGION: Region = REGIONS.sweden;
-export let ISLANDS: Island[] = [], HARBOURS: Harbour[] = [], LIGHTHOUSES: Lighthouse[] = [], TREASURES: Treasure[] = [];
+export let ISLANDS: Island[] = [], HARBOURS: Harbour[] = [], LIGHTHOUSES: Lighthouse[] = [], TREASURES: Treasure[] = [], SEAMARKS: Seamark[] = [];
+/** Centrelines of the waterways, sea to harbour. */
+export let ROUTES: Fairway['pts'][] = [];
 /** Height grid of the mainland and large islands, null where every island is an ellipse. */
 export let LAND: Grid | null = null;
+/** Sea bed where there is no land grid to hold it. */
+let BED: Grid | null = null;
 let HUMPS: Island[] = [];
 
-const built = new Map<RegionId, { land: Grid | null; places: [Harbour[], Lighthouse[], Treasure[]] }>();
+const built = new Map<RegionId, { land: Grid | null; bed: Grid | null; places: [Harbour[], Lighthouse[], Treasure[], Seamark[], Fairway['pts'][]] }>();
 export function setRegion(id: RegionId) {
   REGION = REGIONS[id] ?? REGIONS.sweden; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land);
   let b = built.get(REGION.id);
   if (!b) {
-    LAND = REGION.shape?.() ?? null;
-    if (LAND) {
-      const { n, h } = LAND; for (const [, i, dir] of REGION.harbours) digHarbour(LAND, { ...shorePoint(i, dir, 1), ux: Math.sin(dir), uz: -Math.cos(dir) }, ...REGION.quay!);
-      // Racing needs room for five metres of foil, whatever the wind.
-      for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (h[j * n + k] > -12) { const x = LAND.pos(k), z = LAND.pos(j), r = Math.sqrt(x * x + z * z); if (r < 1640) h[j * n + k] = Math.min(h[j * n + k], lerp(-12, -3, smooth(1480, 1640, r))); }
-    }
-    b = { land: LAND, places: [REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id))] };
+    LAND = REGION.shape?.() ?? null; BED = null; const g = LAND ?? new Grid(400, WORLD_HALF).fill(SEABED);
+    // Only the rim of an ellipse needs its true height here; the noise on it moves the shore by 0.37 radii at most.
+    const humps = (h: Float32Array) => { for (const i of HUMPS) { const c = Math.cos(i.rot), s = Math.sin(i.rot), R = i.r * i.asp * 1.4, a = (v: number) => clamp(Math.floor((v + g.half) / g.cell), 0, g.n - 1); for (let j = a(i.z - R); j <= a(i.z + R); j++) for (let k = a(i.x - R); k <= a(i.x + R); k++) { const x = g.pos(k), z = g.pos(j), u = ((x - i.x) * c + (z - i.z) * s) / (i.asp * i.r), w = ((z - i.z) * c - (x - i.x) * s) / i.r, e = u * u + w * w; if (e > 1.88) continue; const v = e < 0.39 ? 9 : islandHeight(i, x, z), q = j * g.n + k; if (v > h[q]) h[q] = v; } } };
+    const shore = shapeBed(REGION.id, g, humps), { n, h } = g;
+    if (LAND) for (const [, i, dir] of REGION.harbours) digHarbour(LAND, { ...shorePoint(i, dir, 1), ux: Math.sin(dir), uz: -Math.cos(dir) }, ...REGION.quay!);
+    // Racing needs room for five metres of foil, whatever the wind.
+    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (h[j * n + k] > -12) { const x = g.pos(k), z = g.pos(j), r = Math.sqrt(x * x + z * z); if (r < 1640) h[j * n + k] = Math.min(h[j * n + k], lerp(-12, -3, smooth(1480, 1640, r))); }
+    const harbours = () => REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), quays = harbours();
+    const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60 }[REGION.id], shore); if (!LAND) BED = g;
+    b = { land: LAND, bed: BED, places: [harbours(), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id)), layBuoys(WATERWAYS[REGION.id], ways, terrainHeight), ways] };
     // Two grids are plenty to keep on a phone.
     if (LAND) for (const [k, v] of built) if (v.land && [...built.values()].filter((q) => q.land).length > 1) { built.delete(k); break; }
     built.set(REGION.id, b);
   }
-  LAND = b.land; [HARBOURS, LIGHTHOUSES, TREASURES] = b.places;
+  LAND = b.land; BED = b.bed; [HARBOURS, LIGHTHOUSES, TREASURES, SEAMARKS, ROUTES] = b.places;
 }
 /** Drifting barrels; ids are unique across regions because the profile remembers them. */
 function scatter(region: number): Treasure[] {

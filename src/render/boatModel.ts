@@ -36,7 +36,7 @@ export function clothMaterial(kind: SailState['kind'], tex: THREE.Texture, dark:
 export class SailMesh {
   readonly mesh: THREE.Mesh;
   readonly geo = new THREE.BufferGeometry();
-  private readonly nu = quality.high ? 23 : 15; private readonly nv = quality.high ? 31 : 21; private readonly pos = new Float32Array(this.nu * this.nv * 3); private readonly nor = new Float32Array(this.nu * this.nv * 3);
+  protected readonly nu = quality.high ? 23 : 15; protected readonly nv = quality.high ? 31 : 21; protected readonly pos = new Float32Array(this.nu * this.nv * 3); protected readonly nor = new Float32Array(this.nu * this.nv * 3);
   readonly mat: THREE.MeshStandardMaterial;
   private readonly kind: SailState['kind'];
   constructor(kind: SailState['kind'], tex: THREE.Texture, dark: boolean) {
@@ -85,9 +85,12 @@ export class SailMesh {
         this.pos[k++] = d * sb + off * cb;
       }
     }
+    this.normals();
+  }
+  protected normals() {
     this.geo.attributes.position.needsUpdate = true;
     // Normals straight from the grid; the general routine is several times slower.
-    const P = this.pos, N = this.nor, W = NU * 3;
+    const P = this.pos, N = this.nor, NU = this.nu, NV = this.nv, W = NU * 3;
     for (let j = 0, q = 0; j < NV; j++) for (let i = 0; i < NU; i++, q += 3) {
       const l = i ? q - 3 : q, r = i < NU - 1 ? q + 3 : q, d = j ? q - W : q, u = j < NV - 1 ? q + W : q, ax = P[r] - P[l], ay = P[r + 1] - P[l + 1], az = P[r + 2] - P[l + 2], bx = P[u] - P[d], by = P[u + 1] - P[d + 1], bz = P[u + 2] - P[d + 2];
       const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, L = Math.sqrt(x * x + y * y + z * z);
