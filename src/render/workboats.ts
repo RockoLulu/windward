@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { AFLOAT, WORKBOATS, type Workboat, type WorkboatKind } from '../sim/workboats.ts';
 import type { Env } from '../sim/weather.ts';
-import { BOARDS, Builder, GLASS, METAL, skin, type P3, type Skin } from './build.ts';
+import { BOARDS, Builder, GLASS, skin, type P3, type Skin } from './build.ts';
 
-const WHITE = skin(0xe9e8e2), BLUE = skin(0x23415f, METAL), GREEN = skin(0x2c5a45, METAL), RUST = skin(0x7a3227), DECK = skin(0x8d8270, BOARDS), DARK = skin(0x2a2d2f), GREY = skin(0x9ba2a3, METAL);
+const WHITE = skin(0xe9e8e2), BLUE = skin(0x23415f), GREEN = skin(0x2c5a45), RUST = skin(0x7a3227), DECK = skin(0x8d8270, BOARDS), DARK = skin(0x2a2d2f), GREY = skin(0x9ba2a3);
 /** A round-bowed hull with sheer, bow at +x: `w` gives the half breadth along the length, 0 at the stern to 1. */
 function hull(b: Builder, L: number, B: number, side: (t: number) => number, k: Skin, trim: Skin, full = 0.62) {
   const n = 12, X = (t: number) => (t - 0.5) * L, W = (t: number) => (B / 2) * (t < full ? 0.88 + 0.12 * Math.min(1, t / 0.25) : Math.sqrt(Math.max(0, 1 - ((t - full) / (1 - full)) ** 2.3)));
-  for (const s of [-1, 1]) { const rows: P3[][] = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, h = side(t); return [[X(t) - (t > 0.9 ? 0.5 * (t - 0.9) * L * 0.4 : 0), -0.6, s * W(t) * 0.72], [X(t), 0.12, s * W(t) * 0.94], [X(t) + (t > 0.95 ? 0.25 : 0), h, s * W(t)]] as P3[]; }); b.patch(rows, k, s > 0); for (let i = 0; i < n; i++) b.beam([rows[i][2][0], rows[i][2][1], rows[i][2][2]], [rows[i + 1][2][0], rows[i + 1][2][1], rows[i + 1][2][2]], 0.14, trim, 0.2); }
+  for (const s of [-1, 1]) { const rows: P3[][] = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, h = side(t); return [[X(t) - (t > 0.9 ? 0.5 * (t - 0.9) * L * 0.4 : 0), -0.6, s * W(t) * 0.72], [X(t), 0.12, s * W(t) * 0.94], [X(t) + (t > 0.95 ? 0.25 : 0), h, s * W(t)]] as P3[]; }); b.patch(rows, k, s < 0); for (let i = 0; i < n; i++) b.beam([rows[i][2][0], rows[i][2][1], rows[i][2][2]], [rows[i + 1][2][0], rows[i + 1][2][1], rows[i + 1][2][2]], 0.14, trim, 0.2); }
   b.quad([X(0), -0.6, -W(0) * 0.72], [X(0), -0.6, W(0) * 0.72], [X(0), side(0), W(0)], [X(0), side(0), -W(0)], k); b.quad([X(0), -0.6, W(0) * 0.72], [X(0), -0.6, -W(0) * 0.72], [X(0), side(0), -W(0)], [X(0), side(0), W(0)], k);
   for (let i = 0; i < n; i++) { const t = i / n, u = (i + 1) / n, y = (q: number) => side(q) - 0.45; b.quad([X(t), y(t), W(t) * 0.97], [X(u), y(u), W(u) * 0.97], [X(u), y(u), -W(u) * 0.97], [X(t), y(t), -W(t) * 0.97], DECK); }
 }

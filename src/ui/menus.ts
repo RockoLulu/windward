@@ -88,7 +88,7 @@ export class Menus {
   private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, 'Boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, BOATS[id].name)))); }
 
   /** Whose map the Schlei is made from; the licence asks for it wherever it is shown. */
-  private credit(id: RegionId) { return id === 'schlei' ? h('p.note', null, 'Map data ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors')) : null; }
+  private credit(id: RegionId) { return id === 'schlei' ? h('p.note.credit', null, 'Map data ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors')) : null; }
   /** A look at the waters on the chart. */
   private preview() {
     const cv = h('canvas.waters', { 'aria-label': `Chart of ${REGION.name}` });

@@ -247,11 +247,11 @@ export class Ocean {
           vec4 dm = texture2D(uDepth, vMap); vec3 fade = mix(uFade, vec3(1.5, 1.95, 3.0), dm.a), glow = mix(uGlow, vec3(0.024, 0.02, 0.009), dm.a); /* Silt and algae: brown water. */ vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
           float depth = mix(uSeabed, max(-dm.r + vY * 0.5, 0.0), inb.x * inb.y);
           vec3 down = uSunCol * lit * sun * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) * (1.0 - 0.85 * shade) + uSkyLight * (1.0 - 0.45 * shade);
-          vec3 deep = mix(uDeep, vec3(0.03, 0.0245, 0.0125), dm.a), refr = refract(-V, N, 0.75);
+          vec3 deep = mix(uDeep, vec3(0.052, 0.037, 0.0165), dm.a), refr = refract(-V, N, 0.75);
           vec3 sand = uBed; if (dm.b > 0.004 && depth < 24.0) { float g1 = texture2D(uPatch, vW.xz / 330.0).r, g2 = texture2D(uPatch, vW.zx / 96.0).r; sand = mix(uBed, uWeed * (0.6 + 0.8 * g2), smoothstep(0.2, 0.8, dm.b + (g1 - 0.5) * 0.7 + (g2 - 0.5) * 0.6)); }
           vec3 att = exp(-fade * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
           float ca = texture2D(uRipB, vQ / 9.7 + slope * 0.08).x; sand *= 1.0 + (0.55 * ca * exp(-depth * 0.5) + 3.0 * sea.a * exp(-depth * 0.2)) * (1.0 - uCover); // crests gather the light on the bed
-          vec3 murk = mix(deep, mix(uShoal, vec3(0.056, 0.044, 0.021), dm.a), exp(-depth * 0.14));
+          vec3 murk = mix(deep, mix(uShoal, vec3(0.082, 0.06, 0.028), dm.a), exp(-depth * 0.14));
           vec3 body = mix(murk, sand, att) * down;
           float lift = clamp(vY / max(uHs, 0.15) + 0.25, 0.0, 1.5), away = pow(max(0.0, dot(normalize(-V.xz + 1e-4), normalize(uSunDir.xz + 1e-4))), 3.0) * (1.0 - V.y);
           body += glow * down * lift * (0.3 + smoothstep(0.02, 0.4, length(slope)) * 0.8) * vAtt;

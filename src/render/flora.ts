@@ -109,11 +109,11 @@ const GROVES = {
   maquis: { r: 6.5, mix: [['macchia', 7, 2.9], ['macchia', 6, 1.7]] }, garrigue: { r: 6.5, mix: [['macchia', 9, 1.4], ['agave', 1, 1]] }, pineta: { r: 12, mix: [['stonepine', 5, 11], ['macchia', 6, 2]] },
 } satisfies Record<string, Grove>;
 export type Plant = Kind | keyof typeof GROVES;
-const PLANTS: Record<RegionId, { sheet: string; rows: number; list: Plant[] }> = {
+const PLANTS: Record<RegionId, { sheet: string; rows: number; hue?: Partial<Record<Kind, [number, number, number]>>; list: Plant[] }> = {
   sweden: { sheet: 'foliage', rows: 2, list: ['pine', 'spruce', 'birch', 'juniper'] },
   norway: { sheet: 'foliage', rows: 2, list: ['pine', 'spruce', 'birch', 'juniper', 'sprucewood', 'birchwood', 'pinewood'] },
   denmark: { sheet: 'foliage-denmark', rows: 3, list: ['beech', 'thorn', 'dunepine', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
-  schlei: { sheet: 'foliage-denmark', rows: 3, list: ['beech', 'thorn', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
+  schlei: { sheet: 'foliage-denmark', rows: 3, hue: { reed: [0.66, 0.92, 0.72] }, list: ['beech', 'thorn', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
   caribbean: { sheet: 'foliage-caribbean', rows: 3, list: ['palm', 'broadleaf', 'seagrape', 'under', 'bougain', 'flame', 'jungle', 'canopy', 'scrub'] },
   mediterranean: { sheet: 'foliage-mediterranean', rows: 3, list: ['olive', 'cypress', 'stonepine', 'macchia', 'agave', 'oleander', 'maquis', 'garrigue', 'pineta'] },
 };
@@ -165,13 +165,13 @@ export class Flora {
   constructor(p: Planting, region: RegionId, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
     this.p = p; this.d = p.data; this.atm = atm;
     for (let i = 0; i < p.n; i++) { const k = this.key(this.d[i * F], this.d[i * F + 2]), g = this.grid.get(k); if (g) g.push(i); else this.grid.set(k, [i]); }
-    const S = PLANTS[region]; void loadTexture(`nature/${S.sheet}${quality.high ? '' : '-s'}.webp`, { srgb: true }).then((t) => { if (!this.gone) this.build(t, renderer, S.rows); }).catch((e: unknown) => console.warn('Trees could not be loaded', e));
+    const S = PLANTS[region]; void loadTexture(`nature/${S.sheet}${quality.high ? '' : '-s'}.webp`, { srgb: true }).then((t) => { if (!this.gone) this.build(t, renderer, S.rows, S.hue); }).catch((e: unknown) => console.warn('Trees could not be loaded', e));
   }
   private key(x: number, z: number) { return Math.floor(x / this.cell) * 4096 + Math.floor(z / this.cell); }
   /** Frees what is not reachable through geometries and materials: pictures, instance buffers, the leaf sheet. */
   dispose() { this.gone = true; for (const t of this.trash) t.dispose(); this.trash.length = 0; this.grid.clear(); this.standing.clear(); }
 
-  private build(map: THREE.Texture, renderer: THREE.WebGLRenderer, rows: number) {
+  private build(map: THREE.Texture, renderer: THREE.WebGLRenderer, rows: number, hues?: (typeof PLANTS)[RegionId]['hue']) {
     const high = quality.high, max = high ? 420 : 70, { types, singles } = this.p, vary = rows > 2, leaf = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.78 }), barks = new Map<number, THREE.MeshStandardMaterial>();
     this.trash.push(map);
     leaf.onBeforeCompile = (s) => {
@@ -187,7 +187,7 @@ export class Flora {
         .replace('void main() {', 'vec3 directLightColorSum() {\n#if NUM_DIR_LIGHTS > 0\nreturn directionalLights[0].color;\n#else\nreturn vec3(0.0);\n#endif\n}\nvoid main() {');
     };
     hazed(leaf, this.atm);
-    const kinds = Object.keys(SPECIES) as Kind[], shapes = singles.map(({ kind, v }) => { const s = spec(kind), k = kinds.indexOf(kind), seed = 11 + k * 7 + v * 3, g = new Grower(seed, s.cell, rows); s.grow(g, v, seed); if (s.hue) g.s.C.forEach((c, q) => { g.s.C[q] = c * s.hue![q % 3]; }); return g.done(); });
+    const kinds = Object.keys(SPECIES) as Kind[], shapes = singles.map(({ kind, v }) => { const s = spec(kind), k = kinds.indexOf(kind), seed = 11 + k * 7 + v * 3, g = new Grower(seed, s.cell, rows); s.grow(g, v, seed); const hue = hues?.[kind] ?? s.hue; if (hue) g.s.C.forEach((c, q) => { g.s.C[q] = c * hue[q % 3]; }); return g.done(); });
     singles.forEach(({ kind }, i) => {
       const g = shapes[i], c = spec(kind).bark; let bark = barks.get(c); if (!bark) barks.set(c, bark = barkMaterial(c, this.atm));
       const mk = (q: THREE.BufferGeometry, m: THREE.Material) => { const I = new THREE.InstancedMesh(q, m, max); I.count = 0; I.visible = false; I.frustumCulled = false; I.castShadow = I.receiveShadow = false; this.root.add(I); this.trash.push(I); return I; };

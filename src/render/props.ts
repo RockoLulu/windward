@@ -55,7 +55,7 @@ export class Props {
     this.strew(relief, high); const n = Math.max(1, this.rocks.length), mk = (d: number, c: number) => { const I = new THREE.InstancedMesh(boulder(d), land, c); I.count = 0; I.frustumCulled = false; this.root.add(I); return I; };
     this.fine = mk(high ? 9 : 4, Math.min(n, 90)); this.plain = mk(high ? 3 : 2, n);
     // World.dispose() frees geometries and materials; the rest goes with the first of them.
-    this.plain.geometry.addEventListener('dispose', () => { this.flora.dispose(); paint.dispose(); this.fine.dispose(); this.plain.dispose(); });
+    this.plain.geometry.addEventListener('dispose', () => { this.flora.dispose(); paint.dispose(); this.fine.dispose(); this.plain.dispose(); for (const I of this.moored) I.dispose(); });
     if (import.meta.env.DEV) { const now = performance.now(), info = { region: id, plants: plants.n, quads, rocks: this.rocks.length, relief: Math.round(t1 - t0), villages: Math.round(t2 - t1), grow: Math.round(t3 - t2), rest: Math.round(now - t3), total: Math.round(now - t0) }; Object.assign(window, { __props: info }); console.debug('props', JSON.stringify(info)); }
   }
 
