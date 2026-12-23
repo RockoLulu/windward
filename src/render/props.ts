@@ -24,6 +24,8 @@ function boulder(detail: number): THREE.BufferGeometry {
 export class Props {
   readonly root = new THREE.Group(); /** What houses are made of, for others that build. */ readonly paint: THREE.Material;
   private readonly beams: { beam: THREE.Mesh; lamp: THREE.Mesh; ph: number }[] = [];
+  /** The lights of the Schlei shine in fixed sectors, without a turning beam. */
+  private readonly sweep = REGION.id !== 'schlei';
   private readonly spin: { mesh: THREE.Object3D; speed: number; ph: number }[] = [];
   private readonly flora: Flora; private readonly glow: { value: number };
   /** Moored boats, drawn within a mile and a half. */
@@ -77,6 +79,6 @@ export class Props {
     const n = clamp(1 - day * 1.6, 0, 1) + smooth(5000, 2500, vis) * 0.4;
     this.glow.value = n * 0.75 * glow;
     for (const s of this.spin) s.mesh.rotation.z = -(t * s.speed + s.ph);
-    for (const b of this.beams) { b.beam.rotation.y = t * 0.62 + b.ph; b.beam.visible = n > 0.05; (b.beam.material as THREE.ShaderMaterial).uniforms.uK.value = n * glow; (b.lamp.material as THREE.MeshBasicMaterial).color.setRGB(lerp(0.5, 2.4, n), lerp(0.5, 2.2, n), lerp(0.45, 1.5, n)).multiplyScalar(glow); }
+    for (const b of this.beams) { b.beam.rotation.y = t * 0.62 + b.ph; b.beam.visible = n > 0.05 && this.sweep; (b.beam.material as THREE.ShaderMaterial).uniforms.uK.value = n * glow; (b.lamp.material as THREE.MeshBasicMaterial).color.setRGB(lerp(0.5, 2.4, n), lerp(0.5, 2.2, n), lerp(0.45, 1.5, n)).multiplyScalar(glow); }
   }
 }

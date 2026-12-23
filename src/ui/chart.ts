@@ -85,7 +85,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     for (const b of CROSSINGS?.bridges ?? []) { g.strokeStyle = INK; g.lineWidth = Math.max(2, b.deck * 2 * f.k); g.lineCap = 'butt'; g.beginPath(); for (const [p, q] of [[b.clear, b.reach[0]], [-b.clear, -b.reach[1]]]) { g.moveTo(X(b.x + b.ux * p), Y(b.z + b.uz * p)); g.lineTo(X(b.x + b.ux * q), Y(b.z + b.uz * q)); } g.stroke(); g.lineCap = 'round'; if (b.gap) continue; g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.beginPath(); g.arc(X(b.x), Y(b.z), Math.max(6, b.clear * f.k), 0, TAU); g.stroke(); if (f.k > 0.13) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(`${b.name}, opens for you`, X(b.x), Y(b.z) - Math.max(6, b.clear * f.k) - 5); } }
     g.setLineDash([3, 3]); g.strokeStyle = MAGENTA; g.lineWidth = 1.2; for (const q of CROSSINGS?.ferries ?? []) { g.beginPath(); g.moveTo(X(q.ax), Y(q.az)); g.lineTo(X(q.ax + q.ux * q.run), Y(q.az + q.uz * q.run)); g.stroke(); if (f.k > 0.2) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(q.name, X(q.ax + q.ux * q.run * 0.5), Y(q.az + q.uz * q.run * 0.5) - 6); } } g.setLineDash([]);
   }
-  const R = big ? 1 : 0.8;
+  const R = big ? 1 : f.k < 0.02 ? 0.55 : 0.8;
   if (!s.race) {
     for (const l of LIGHTHOUSES) { // Magenta flare, the chart symbol for a light.
       g.save(); g.translate(X(l.x), Y(l.z)); g.rotate(0.7); g.fillStyle = MAGENTA; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(5 * R, 9 * R, 0, 17 * R); g.quadraticCurveTo(-5 * R, 9 * R, 0, 0); g.fill(); g.restore();
@@ -93,7 +93,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     }
     for (const h of HARBOURS) { g.fillStyle = MAGENTA; g.beginPath(); g.arc(X(h.x), Y(h.z), 5.5 * R, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = `700 ${8 * R}px "Barlow Condensed", sans-serif`; g.fillText('H', X(h.x), Y(h.z) + 3 * R); if (big) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(h.name, X(h.x), Y(h.z) + 18); } }
     g.fillStyle = '#e39a12'; g.strokeStyle = INK; g.lineWidth = 1;
-    for (const t of TREASURES) if (!found.includes(t.id)) { g.beginPath(); g.rect(X(t.x) - 3 * R, Y(t.z) - 3 * R, 6 * R, 6 * R); g.fill(); g.stroke(); }
+    if (f.k > 0.02) for (const t of TREASURES) if (!found.includes(t.id)) { g.beginPath(); g.rect(X(t.x) - 3 * R, Y(t.z) - 3 * R, 6 * R, 6 * R); g.fill(); g.stroke(); }
     if (s.waypoint) { g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s.player.x), Y(s.player.z)); g.lineTo(X(s.waypoint.x), Y(s.waypoint.z)); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(X(s.waypoint.x), Y(s.waypoint.z), 5, 0, TAU); g.stroke(); }
   } else {
     const c = s.race.course, t = s.me && s.me.finish === null ? s.race.target(s.me) : null;
@@ -150,7 +150,7 @@ const PAINT: Record<Seamark['kind'], string> = { red: '#d0202a', green: '#0c8a4a
 /** The waterways as recommended tracks, with their buoys: cans and cones up close, square and three-cornered dots on a small chart. */
 function waterways(g: CanvasRenderingContext2D, w: number, hh: number, f: Frame, big: boolean, X: Px, Y: Px, race: boolean) {
   if (big) { g.strokeStyle = 'rgba(181,18,126,.5)'; g.lineWidth = 1; g.setLineDash([9, 5]); g.beginPath(); for (const l of ROUTES) l.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.stroke(); g.setLineDash([]); }
-  const R = big ? clamp(1.4 + f.k * 13, 2, 7.5) : 1.9, full = big && f.k > 0.14; g.strokeStyle = INK;
+  const R = big ? clamp(1.4 + f.k * 13, 2, 7.5) : 1.9, full = big && f.k > 0.14; g.strokeStyle = INK; if (f.k < 0.02) return; // Too small to tell buoys from the channel.
   for (const m of SEAMARKS) {
     const x = X(m.x), y = Y(m.z); if (m.roads && race || x < -9 || y < -9 || x > w + 9 || y > hh + 20) continue;
     g.fillStyle = PAINT[m.kind]; g.lineWidth = full ? 1 : 0.6; const r = m.pillar ? R * 1.25 : R, side = m.kind === 'red' || m.kind === 'green';
