@@ -59,7 +59,7 @@ export class SkyPanorama {
       float hg(float mu, float g) { return 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
       float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       void main() {
-        float a = (vUv.x - 0.5) * 6.2831853, y = vUv.y * vUv.y, c = sqrt(max(0.0, 1.0 - y * y)); vec3 d = vec3(cos(a) * c, y, sin(a) * c);
+        float a = (vUv.x - 0.5) * 6.2831853, el = vUv.y * vUv.y * 1.5707963, y = sin(el), c = cos(el); vec3 d = vec3(cos(a) * c, y, sin(a) * c);
         vec3 air = atmosphere(d) + uNight * (1.6 - y);
         // Thick weather flattens the sky towards the light under the cloud.
         vec3 L = vec3(0.0); float T = 1.0, reach = 0.0, wt = 0.0;

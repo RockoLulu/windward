@@ -31,7 +31,7 @@ function clothInto(d: Float32Array, rate: number) {
 /** Everything is synthesised, so there is nothing to download. */
 export class Sound {
   private ctx: BaseAudioContext | null = null;
-  private master!: GainNode; private air!: GainNode;
+  private master!: GainNode; private air!: GainNode; private under!: GainNode;
   private readonly ch: Record<string, Loop> = {};
   private noise!: AudioBuffer;
   private slapAt = 0; private crestAt = 0; private clickAt = 0; private shoreAt = 0; private shore = 0; private bow = 0; private full = 1; private pos = 0;
@@ -40,14 +40,21 @@ export class Sound {
 
   /** Browsers only allow audio after a tap or key press. */
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') void (this.ctx as AudioContext).resume(); return; }
-    this.build(new AudioContext());
+    if (this.ctx) { if (this.ctx.state !== 'running') void (this.ctx as AudioContext).resume().catch(() => {}); return; }
+    const c = new AudioContext(); this.build(c);
+    // iOS stops the context when a call comes in or the microphone starts or stops.
+    c.addEventListener('statechange', () => this.wake());
   }
+  wake() { const c = this.ctx as AudioContext | null; if (c && c.state !== 'running' && c.state !== 'closed' && !document.hidden) void c.resume().catch(() => {}); }
+  /** The radio plays beside the sea, not through it. */
+  get context() { return this.ctx as AudioContext | null; }
+  /** Holds the sea and sails back while somebody speaks. */
+  duck(on: boolean) { if (this.ctx) this.under.gain.setTargetAtTime(on ? 0.4 : 1, this.ctx.currentTime, on ? 0.06 : 0.3); }
   build(c: BaseAudioContext) {
     this.ctx = c; const R = c.sampleRate;
     this.master = c.createGain(); this.master.gain.value = this.enabled ? VOL : 0;
     // A gale with flogging sails must not clip.
-    const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.18; this.master.connect(lim).connect(c.destination);
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.18; this.under = c.createGain(); this.master.connect(this.under).connect(lim).connect(c.destination);
     // Calls carry over water with a faint, late echo.
     this.air = c.createGain(); const d = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(); d.delayTime.value = 0.19; fb.gain.value = 0.28; lp.type = 'lowpass'; lp.frequency.value = 1900; this.air.connect(this.master); this.air.connect(d); d.connect(lp).connect(fb); fb.connect(d); fb.connect(this.master);
     const make = (sec: number, fill: (d: Float32Array, r: number) => void, seam = 0) => { const b = c.createBuffer(1, R * sec, R), q = b.getChannelData(0); fill(q, R); if (seam) loopable(q, seam); return b; };

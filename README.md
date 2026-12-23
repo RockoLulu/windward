@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -19,26 +19,32 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Sheet in / ease | right slider, down / up | S / W or ↓ ↑ |
 | Board or keel | left slider | F down, R up |
 | Crew weight | turn off Auto hike | Q in, E out |
-| Gennaker, flatten, reef | buttons | G, X, V |
+| Gennaker or spinnaker, flatten, reef | buttons | G, X, V |
 | Auto trim, hold course | buttons | T, H |
 | Engine or paddle (exploring) | button | N |
 | Right a capsized dinghy | hold the button | hold Space |
 | Camera, chart, menu | buttons | C, M, Esc |
+| Race guide on the water | button | L |
+| Talk on the radio (rooms with friends) | hold the key on the handset | hold B |
 | Look around, zoom | drag, pinch | drag, wheel |
 
 The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
 
 Ribbons on the sails show the flow: all streaming aft is right, fluttering to windward means pull in or bear away, drooping to leeward means ease or head up. The vane at the masthead points into the apparent wind; close-hauled, its tail sits over one of the two tabs.
 
-Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina, Swan and AC75 have a wheel.
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the Comfortina, Swan and AC75 have a wheel.
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
+In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
+
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
 The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbean real shallows lie around the waterways. The instruments show the depth, yellow when the water under the keel or board gets thin and red just before it touches; the chart has depth contours, soundings when zoomed in, and the buoys. Coming in from sea, leave red cans to port and green cones to starboard; in the Caribbean the colours are the other way round, as they are in the real world. The buoys flash red and green at night.
+
+Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
 
 ## Inviting friends
 
@@ -49,6 +55,12 @@ Players connect directly to each other over WebRTC. Finding each other uses the 
 ```bash
 VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
 ```
+
+### VHF radio
+
+In a room, in the lobby as well as on the water, everyone has a handheld VHF. Hold its key and speak; let go to listen. As on a real channel, one person talks at a time and the first to press has it. Tap the display to switch between channels 6, 8, 72 and 77, to set the volume, or to send a short call such as *Starboard!* without speaking. The hiss grows with the distance between the boats. *Settings* turns the radio off altogether.
+
+The browser asks for the microphone when you first press the key. Voice goes from player to player over WebRTC, only within the room and only while the key is down; nothing is recorded, and leaving the room switches the microphone off. Without a microphone you still hear the others. Browsers allow microphones only on `https` pages and on `localhost`.
 
 Each device simulates its own boat and reports its position, so this is for friends, not for ranked play.
 
@@ -87,14 +99,15 @@ All sounds are synthesised while you play: wind, waves, sails, birds and whales.
 src/sim      physics, weather, racing rules, AI
 src/render   sky, ocean, boats, crew, islands, effects
 src/game     session loop, profile, sound
-src/net      peer-to-peer rooms
+src/net      peer-to-peer rooms, voice
 src/ui       instruments, touch controls, menus, chart
 tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics, land and chart tests
+npm test           # physics, land, race route, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
+npm run test:radio # voice between three players, with a fake microphone
 npm run build
 ```
 
