@@ -62,7 +62,7 @@ export class App {
     s.onHarbour = (n) => { this.harbour = n; this.dock.hidden = !n || !!this.room; this.dock.textContent = `Go alongside at ${n}`; this.save(); };
     s.onFinish = () => {
       this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1) this.profile.wins++; this.save();
-      setTimeout(() => { if (this.session === s && !this.menus.page) this.menus.results(); }, 1800);
+      setTimeout(() => { if (this.session === s && (!this.menus.page || this.menus.page === 'chart')) this.menus.results(); }, 1800);
     };
     if (location.protocol === 'https:') navigator.wakeLock?.request('screen').catch(() => {});
   }

@@ -158,6 +158,8 @@ export class Sound {
   bad() { this.tone(220, 0.35, 0.14, 'square'); }
   thunder(d: number) { this.burst(d < 1500 ? 420 : 160, 3.5, 0.9 * clamp(1400 / d, 0.2, 1), 'lowpass', d / 343); }
   splash(k = 1) { this.burst(1800, 0.7, 0.35 * k, 'bandpass'); }
+  /** Shallow water: two soft pips, like an echo sounder's alarm. */
+  shoal() { this.tone(1480, 0.09, 0.05); this.tone(1480, 0.09, 0.05, 'sine', 0.17); }
   thump(k = 1) { this.burst(200, 0.3, 0.8 * k); }
   whoosh() { this.burst(900, 0.45, 0.4, 'bandpass'); this.burst(240, 0.16, 0.7, 'lowpass', 0.3); }
 }

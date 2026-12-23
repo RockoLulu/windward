@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { smooth, vnoise } from '../sim/math.ts';
-import { ISLANDS, LAND, REGION, TREASURES, terrainHeight, type Island } from '../sim/world.ts';
+import { ISLANDS, LAND, REGION, SEAMARKS, TREASURES, terrainHeight, type Island } from '../sim/world.ts';
 import { tube, V } from './boatParts.ts';
+import { Buoys } from './buoys.ts';
 import { Props } from './props.ts';
 import { GroundMaterials } from './ground.ts';
 import { Land } from './land.ts';
@@ -47,14 +48,14 @@ function islandMesh(i: Island, high: boolean): THREE.BufferGeometry {
 /** Land, buildings, seamarks. */
 export class World {
   readonly root = new THREE.Group(); readonly region = REGION.id;
-  private readonly props: Props;
+  private readonly props: Props; readonly buoys: Buoys;
   readonly treasures = new Map<number, THREE.Group>(); private readonly ground: GroundMaterials; readonly land: Land | null = null; private readonly falls: Falls | null = null; private readonly renderer: THREE.WebGLRenderer; private readonly atm: Atmosphere;
 
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
     this.renderer = renderer; this.atm = atm; this.ground = new GroundMaterials(REGION.id, atm); const land = this.ground.isles;
     if (LAND) { this.land = new Land(LAND, REGION.rough, REGION.id, high, renderer, atm, this.ground); this.root.add(this.land.mesh); if (REGION.id === 'norway') { this.falls = new Falls(LAND, atm); this.root.add(this.falls.root); } }
     for (const i of ISLANDS) if (!i.land) { const mesh = new THREE.Mesh(islandMesh(i, high), land); mesh.position.set(i.x, 0, i.z); mesh.receiveShadow = high; this.root.add(mesh); }
-    this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root);
+    this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root); this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root);
 
     const barrel = new THREE.CylinderGeometry(0.42, 0.42, 1.1, 14).rotateZ(Math.PI / 2), bandM = std({ color: 0xf0b323, roughness: 0.6 }), pole = tube(V(0, 0, 0), V(0, 2.6, 0), 0.03);
     for (const t of TREASURES) {
@@ -64,7 +65,7 @@ export class World {
   }
 
   dispose() {
-    this.root.removeFromParent(); this.land?.dispose(); this.ground.dispose();
+    this.root.removeFromParent(); this.buoys.dispose(); this.land?.dispose(); this.ground.dispose();
     this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) k.dispose(); });
   }
 

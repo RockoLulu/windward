@@ -5,6 +5,8 @@ import { BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.t
 export interface Settings {
   units: Units;
   autoTrim: boolean; autoHike: boolean; trimHints: boolean;
+  /** Way round the course drawn on the water during a race. */
+  guide: boolean;
   /** `simple`: push towards where you want to go. `real`: you move the tiller, which turns the boat the other way, or the wheel. */
   steering: 'simple' | 'real';
   /** Rudder stays where you leave it instead of centring. */
@@ -27,7 +29,7 @@ const fresh = (): Profile => ({
   name: '', color: COLORS[1], credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
   found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0,
-  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2 },
+  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2 },
 });
 
 export function loadProfile(): Profile {

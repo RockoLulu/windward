@@ -24,6 +24,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Engine or paddle (exploring) | button | N |
 | Right a capsized dinghy | hold the button | hold Space |
 | Camera, chart, menu | buttons | C, M, Esc |
+| Race guide on the water | button | L |
 | Talk on the radio (rooms with friends) | hold the key on the handset | hold B |
 | Places on board, leave the helm | *On board* button | P then a number, L |
 | Walk, when not at the helm | stick, bottom left | arrow keys |
@@ -39,9 +40,13 @@ The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, t
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
+In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
+
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
-Tap speed, wind, heading or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
+The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbean real shallows lie around the waterways. The instruments show the depth, yellow when the water under the keel or board gets thin and red just before it touches; the chart has depth contours, soundings when zoomed in, and the buoys. Coming in from sea, leave red cans to port and green cones to starboard; in the Caribbean the colours are the other way round, as they are in the real world. The buoys flash red and green at night.
+
+Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
 
 ## Inviting friends
 
@@ -108,12 +113,14 @@ tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics, land and chart tests
+npm test           # physics, land, race route, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run build
 ```
+
+Waterways are plain data in `src/sim/seafloor.ts`: centreline points with half width and depth, from sea to harbour. Dredging, buoys, their lights and the chart follow from that.
 
 Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage, roofs, walls and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
 

@@ -81,7 +81,8 @@ try {
 
   // Channels.
   await c.locator('.lcd').click(); await shot(c, 'race-phone-360-sheet'); await click(c, /^Channel 77/); await b.locator('.lcd').click(); await shot(b, 'race-phone-sheet'); await b.locator('.lcd').click(); ok('others see the channel change', await soon(a, `app.room.members.find((m) => m.name === 'Cy').ch === 77`));
-  await c.locator('.lcd').click(); t = await talk(a, [b, c]); ok('only the same channel hears', t.l[0].voice > HEARD && t.l[1].all < 1e-4, `72: ${f(t.l[0].voice)}, 77: ${f(t.l[1].all)}`); await t.up();
+  // The crackle after the last words has to die away first.
+  await c.locator('.lcd').click(); await c.waitForTimeout(600); t = await talk(a, [b, c]); ok('only the same channel hears', t.l[0].voice > HEARD && t.l[1].all < 1e-4, `72: ${f(t.l[0].voice)}, 77: ${f(t.l[1].all)}`); await t.up();
 
   // Calls without a voice.
   await a.locator('.lcd').click(); await shot(a, 'race-desktop-sheet'); await a.locator('.calls button', { hasText: 'Starboard!' }).click();
