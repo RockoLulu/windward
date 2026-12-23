@@ -13,7 +13,7 @@ import { DepthMap, HARBOURS, REGION_IDS, ROUTES, SEAMARKS, TREASURES, WORLD_HALF
 function reachable(d: number) {
   const S = 20, n = Math.floor(WORLD_HALF / S), w = 2 * n + 1, seen = new Uint8Array(w * w), todo = [n * w + n];
   while (todo.length) { const k = todo.pop()!, i = k % w, j = (k / w) | 0; if (seen[k]) continue; if (terrainHeight((i - n) * S, (j - n) * S) > -d) { seen[k] = 2; continue; } seen[k] = 1; if (i > 0) todo.push(k - 1); if (i < n * 2) todo.push(k + 1); if (j > 0) todo.push(k - w); if (j < n * 2) todo.push(k + w); }
-  return (x: number, z: number) => seen[(Math.round(z / S) + n) * w + Math.round(x / S) + n] === 1;
+  return (x: number, z: number) => [0, 1].some((a) => [0, 1].some((b) => seen[(Math.floor(z / S) + a + n) * w + Math.floor(x / S) + b + n] === 1));
 }
 const along = (l: (typeof ROUTES)[0], step: number, f: (x: number, z: number, half: number, hx: number, hz: number) => void) => { for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), hx = (b[0] - a[0]) / d, hz = (b[1] - a[1]) / d; for (let q = 0; q <= d; q += step) f(a[0] + hx * q, a[1] + hz * q, a[2] + (b[2] - a[2]) * (q / d), hx, hz); } };
 

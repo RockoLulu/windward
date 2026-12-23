@@ -53,7 +53,7 @@ export function furnishSchlei(q: Site) {
   mark('bienebek', (b, f, w, d) => L.manor(b, w, d, 2, WHITE, REDTILE, f, r), 180); mark('stubbe', (b, f, w, d) => L.manor(b, w, d, 2, RED, SLATES, f, r)); mark('karlsburg', (b, f, w, d) => L.manor(b, w, d + 3, 2, WHITE, SLATES, f, r)); mark('schoenhagen', (b, f, w, d) => L.manor(b, w, d, 3, WHITE, SLATES, f, r)); put(-9110, 10340, 98, 62, 14, (b, f) => L.manor(b, 62, 14, 2, WHITE, SLATES, f, r), 9);
   mark('pamir', (b, f, w) => L.resort(b, w, 15, 4, f, r)); mark('passat', (b, f, w) => L.resort(b, w, 15, 4, f, r)); for (const [x, z, a, w, d, n] of BLOCKS) if (w < 90) put(x, z, a, Math.max(w, d), Math.min(w, d), (b, f) => L.flats(b, Math.max(w, d), Math.min(w, d), n, f, [0xc9c3b6, 0xb9a898, 0xd6d2c8][Math.floor(r() * 3)]));
   // Haithabu: seven houses down to the noor, and the landing stage.
-  for (let i = 0; i < 7; i++) { const x = HAITHABU.x + 128 + (i % 3) * 17 - (i > 4 ? 20 : 0), z = HAITHABU.z - 34 + Math.floor(i / 3) * 21 + (i % 3) * 3; put(x, z, 78 + (i % 3) * 9, 13, 5, (b, f) => L.longhouse(b, f, 9 + (i % 4) * 2.4, 4.4 + (i % 3) * 0.5, i % 2 === 0)); }
+  for (let i = 0; i < 7; i++) { const x = HAITHABU.x - 20 + (i % 3) * 20 - (i > 4 ? 14 : 0), z = HAITHABU.z - 22 + Math.floor(i / 3) * 20 + (i % 3) * 3; put(x, z, 78 + (i % 3) * 9, 13, 5, (b, f) => L.longhouse(b, f, 9 + (i % 4) * 2.4, 4.4 + (i % 3) * 0.5, i % 2 === 0)); }
 
   piers(q, r); olpenitz(put, r);
   // Pilot island: the pilots' house, a restaurant and sheds among a few wind-bent trees.

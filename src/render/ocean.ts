@@ -62,7 +62,7 @@ type RGB = [number, number, number];
 /** What the water is made of: light lost per metre, colour of deep and of shoal water, the bed, what grows on it, light through the crests, usual depth. */
 interface Water { fade: RGB; deep: RGB; shoal: RGB; bed: RGB; weed: RGB; glow: RGB; depth: number; /** White water along the shore: strength, and depth where it starts. */ surf: [number, number] }
 const WATER: Record<RegionId, Water> = {
-  sweden: { fade: [0.62, 0.16, 0.19], deep: [0.0035, 0.0165, 0.0215], shoal: [0.012, 0.068, 0.062], bed: [0.42, 0.36, 0.25], weed: [0.1, 0.1, 0.05], glow: [0.004, 0.036, 0.03], depth: 32, surf: [1, 1.5] },
+  sweden: { fade: [0.62, 0.16, 0.19], deep: [0.0035, 0.0165, 0.0215], shoal: [0.012, 0.068, 0.062], bed: [0.42, 0.36, 0.25], weed: [0.1, 0.1, 0.05], glow: [0.004, 0.036, 0.03], depth: 32, surf: [1, 0.8] },
   norway: { fade: [0.66, 0.27, 0.28], deep: [0.0022, 0.0098, 0.0125], shoal: [0.0045, 0.028, 0.026], bed: [0.17, 0.16, 0.13], weed: [0.06, 0.055, 0.025], glow: [0.003, 0.026, 0.024], depth: 90, surf: [0.35, 0.8] },
   denmark: { fade: [0.44, 0.165, 0.175], deep: [0.005, 0.0195, 0.026], shoal: [0.02, 0.06, 0.063], bed: [0.46, 0.4, 0.29], weed: [0.055, 0.07, 0.03], glow: [0.006, 0.034, 0.031], depth: 16, surf: [0.62, 0.45] },
   // Brackish and full of plankton: a hand's depth of green, then brown.
@@ -74,7 +74,7 @@ const WATER: Record<RegionId, Water> = {
 function growth(m: DepthMap, i: number, j: number): number {
   const N = m.nx, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26) return 0; const x = i * m.texel, z = j * m.texel;
   // Bare rock swept by the waves, bladderwrack below it, mud in the deeps.
-  if (m.region === 'sweden') return smooth(0.1, -0.45, vnoise(x / 95, z / 95, 46) + 0.5 * vnoise(x / 41, z / 41, 47)) * smooth(-0.9, -2, h) * 0.85;
+  if (m.region === 'sweden') return h < -12 ? 0 : smooth(0.1, -0.45, vnoise(x / 95, z / 95, 46) + 0.5 * vnoise(x / 41, z / 41, 47)) * smooth(-0.9, -2, h) * 0.85;
   if (m.region === 'norway') return 1;
   if (m.region === 'schlei') return smooth(0, 0.6, 0.6 * vnoise(x / 130, z / 130, 41) + 0.5 * vnoise(x / 55, z / 55, 42)) * smooth(-0.5, -1.3, h) * 0.85;
   if (m.region === 'denmark') return smooth(-0.1, 0.7, 0.6 * vnoise(x / 190, z / 190, 41) + 0.5 * vnoise(x / 75, z / 75, 42)) * smooth(-1.6, -3, h) * 0.8;

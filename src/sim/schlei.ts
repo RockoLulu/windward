@@ -92,9 +92,13 @@ export function schleiGrid(): Grid {
   } }
   rampart(g); g.flow = flow; return g;
 }
-/** The half circle around Haithabu, open to the noor, eight metres high in places; the gate is in the south-west. */
-export const HAITHABU = { x: -16985, z: 10450, r: 248 };
-function rampart(g: Grid) { const { x: cx, z: cz, r } = HAITHABU; g.each((x, z, i) => { const dx = x - cx, dz = z - cz, d = Math.sqrt(dx * dx + dz * dz); if (d > r + 90 || dx > 170 || g.h[i] < 0.3) return g.h[i]; const e = Math.abs(d - r); return Math.max(g.h[i], (5.5 + 6 * smooth(60, -80, dx)) * smooth(34, 5, e)); }); }
+/** The half circle around Haithabu, open to the noor, up to nine metres high; today beeches stand on it. */
+const RAMPART: P[] = [[-16860, 10015], [-16960, 10040], [-17090, 10130], [-17165, 10220], [-17215, 10400], [-17200, 10530], [-17130, 10625], [-17010, 10680], [-16850, 10715], [-16740, 10715], [-16610, 10665]];
+export const HAITHABU = { x: -16805, z: 10437 };
+function rampart(g: Grid) { const l: number[][] = []; for (let i = 1; i < RAMPART.length; i++) { const [a, b] = [RAMPART[i - 1], RAMPART[i]]; for (let k = 0; k < 24; k++) l.push([a[0] + ((b[0] - a[0]) * k) / 24, a[1] + ((b[1] - a[1]) * k) / 24, 5 + 3.4 * Math.sin((Math.PI * (i - 1 + k / 24)) / (RAMPART.length - 1))]); } for (let j = 1120; j < 1190; j++) for (let i = 95; i < 140; i++) { const k = j * NX + i; if (g.h[k] < 0.3) continue; let h = 0; for (const [x, z, t] of l) { const dx = x - g.pos(i), dz = z - g.posZ(j), d = dx * dx + dz * dz; if (d < 1000) h = Math.max(h, t * smooth(31, 6, Math.sqrt(d))); } g.h[k] += h; } }
+let line: Fairway[] | null = null;
+/** The marked channel for whoever steers by it: half width and depth as kept by dredging. */
+export const schleiWay = (): Fairway[] => (line ??= [{ name: 'Schlei', pts: schleiMap().way.map(([x, z]): Fairway['pts'][0] => [x, z, 27, 5.1]) }]);
 
 /** Where races are sailed and boats are shown: small boats on the Grosse Breite, everything that draws more or flies in the open sea off the mouth. */
 export const ARENAS = { broad: { x: -9560, z: 8480 }, sea: { x: 16150, z: -8850 } };
@@ -112,10 +116,10 @@ export interface Place { name: string; x: number; z: number; dir: number }
 export function places(height: (x: number, z: number) => number, first: number): [Place[], { name: string; x: number; z: number }[], { id: number; x: number; z: number; value: number }[], Seamark[], Fairway['pts'][]] {
   const quays = QUAYS.map(([name, x, z, deg]) => { const dir = (deg * Math.PI) / 180, ux = Math.sin(dir), uz = -Math.cos(dir); for (let i = 0; i < 160 && height(x, z) > 0.5; i++) { x += ux * 2; z += uz * 2; } return { name, x, z, dir }; });
   const marks: Seamark[] = MARKS.map(([x, z, k, no, light], i) => { const post = k[0] === '|', kind = (post ? k.slice(1) : k) as Seamark['kind']; return { x, z, kind, can: kind === 'red', no: Number(no.replace(/\D/g, '')) || 0, label: no, pillar: kind === 'safe', post, light, roads: false, phase: (i * 0.73) % 3, dx: 0, dz: 0 }; });
-  const way = schleiMap().way, line: Fairway['pts'] = way.map(([x, z]) => [x, z, 27, 5.1]), rnd = mulberry(4711 + first), barrels: { id: number; x: number; z: number; value: number }[] = [];
+  const way = schleiMap().way, rnd = mulberry(4711 + first), barrels: { id: number; x: number; z: number; value: number }[] = [];
   // Barrels drift all the way up: eighteen in the Schlei, six in the open sea.
   for (let i = 0; barrels.length < 24; i++) { const out = barrels.length >= 18, p = way[Math.min(way.length - 1, 4 + Math.floor(((barrels.length + rnd()) / 18) * (way.length - 5)))], a = rnd() * 6.2832, d = 60 + rnd() * 700, x = out ? 14300 + rnd() * 4300 : p[0] + Math.cos(a) * d, z = out ? -11800 + rnd() * 20000 : p[1] + Math.sin(a) * d; if (height(x, z) > (out ? -7 : -2.1) || height(x + 25, z) > -1.6 || height(x - 25, z) > -1.6 || height(x, z + 25) > -1.6 || height(x, z - 25) > -1.6) continue; barrels.push({ id: first + barrels.length, x: Math.round(x), z: Math.round(z), value: 100 + 25 * Math.floor(rnd() * 9) }); }
-  return [quays, TOWERS.map(([name, x, z]) => ({ name, x, z })), barrels, marks, [line]];
+  return [quays, TOWERS.map(([name, x, z]) => ({ name, x, z })), barrels, marks, [schleiWay()[0].pts]];
 }
 
 /** Stone moles too narrow for the raster: x, z, x, z, metres above the water. */

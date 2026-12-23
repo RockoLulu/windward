@@ -5,6 +5,7 @@ import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts'
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
 import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
+import { plan, type Guide } from '../sim/route.ts';
 import { Env, type EnvConfig } from '../sim/weather.ts';
 import { DepthMap, HARBOURS, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, berth, setRegion, terrainHeight } from '../sim/world.ts';
 import type { BoatState, Member, Room, StartInfo } from '../net/room.ts';
@@ -29,7 +30,9 @@ export interface SessionConfig {
 }
 /** Each colour in an AC75 fleet races as a crew of its own: hull and sail letters that go with it. */
 const CREWS: Record<string, [hull: string, country: string]> = { '#c8202c': ['#e9ebec', 'SUI'], '#138a4b': ['#10251c', 'ITA'], '#e39a12': ['#1d2a44', 'FRA'], '#7a3fa8': ['#e4e1ea', 'USA'], '#0f8f9c': ['#0d1013', 'NZL'], '#1f5fbf': ['#f1f2f0', 'SWE'], '#e0567a': ['#23262c', 'GBR'], '#2b2f36': ['#c9ced2', 'DEN'] };
-export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d' }[id], accent: color, kite: color, sailNo: no, country });
+/** Dragons are varnished mahogany; some of the fleet is painted. */
+const DRAGONS: Record<string, string> = { '#138a4b': '#12362a', '#7a3fa8': '#16233f', '#0f8f9c': '#f1efe6' };
+export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', dragon: DRAGONS[color] ?? '#7a3517' }[id], accent: color, kite: color, sailNo: no, country });
 
 /** Traffic in the archipelago: sails between waypoints with simple seamanship. */
 export class Cruiser {
@@ -82,6 +85,8 @@ export class Session {
   speed = 1;
   waypoint: { x: number; z: number } | null = null;
   coach = '';
+  /** The way round the race course from here, for the chart and the race guide. */
+  guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
   private readonly skippers: Skipper[] = []; private readonly cruisers: Cruiser[] = [];
   private readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race'] }>();
   private acc = 0; private sendClock = 0; private tick = 0; private lastCount = 99; private coachClock = 0; private seen = 0;
@@ -171,9 +176,20 @@ export class Session {
     for (const b of this.boats) this.effects(b);
     this.messages(); this.advise(dt); if (this.sounder.update(this.player, step) && this.cfg.mode !== 'show') this.sound.shoal();
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
-    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null);
+    this.navigate(dt);
+    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.profile.settings.guide ? this.guide : null);
     const cam = this.view.camera, e = cam.matrixWorld.elements; Object.assign(this.sound.ear, { x: cam.position.x, z: cam.position.z, az: Math.atan2(-e[8], e[10]) });
     this.sound.update(this.player, this.env, this.env.t); this.nature();
+  }
+
+  private navigate(dt: number) {
+    if (!this.race || !this.me || this.me.finish !== null) { this.guide = null; return; }
+    const p = this.player, from = Number.isNaN(this.windFrom) ? p.wind.from : this.windFrom;
+    // Plan on the wind of the last quarter minute: a way that jumps with every gust cannot be followed.
+    this.windFrom = from + wrap(p.wind.from - from) * Math.min(1, dt / 12);
+    if (Math.abs(p.twa) > p.spec.upTwa * 0.6 * DEG && Math.abs(p.twa) < 170 * DEG) this.board = Math.sign(p.twa);
+    if ((this.planClock -= dt) > 0 && this.guide) return;
+    this.planClock = 0.2; this.guide = plan(this.race, this.me, this.windFrom, this.board);
   }
 
   private fixed() {
@@ -269,13 +285,15 @@ export class Session {
     else if (!b.c.autoTrim && main.luff > 0.6 && twa > 32 && off > 0.06) s = 'Sail is luffing: sheet in';
     else if (!b.c.autoTrim && al > 32 && off < -0.12 && twa < 150) s = 'Sail is stalled: ease the sheet';
     else if (twa > 135 && dinghy && lifts && b.board < 0.2 && b.stw > 1) s = 'Running: raise the board to cut drag';
-    else if (b.spec.kite && b.kiteUp < 0.05 && !b.c.kite && twa > 110 && twa < 165 && b.tws < 10 && b.stw > 1) s = 'Good angle for the gennaker';
+    else if (b.spec.kite && b.kiteUp < 0.05 && !b.c.kite && twa > 110 && twa < (b.spec.kite.pole ? 176 : 165) && b.tws < 10 && b.stw > 1) s = `Good angle for the ${b.spec.kite.pole ? 'spinnaker' : 'gennaker'}`;
     this.coach = s;
   }
 
   results(): { name: string; time: number | null; me: boolean; id: string }[] {
     return this.race ? this.race.ranking().map((r) => ({ name: r.name, time: r.finish, me: r === this.me, id: r.id })) : [];
   }
+  /** Metres to another player's boat. */
+  apart(id: string) { const b = this.boats.find((q) => q.id === id); return b && this.cfg.room ? Math.hypot(b.x - this.player.x, b.z - this.player.z) : null; }
   /** AI boats keep racing after the player finishes; estimate nothing, just stop caring. */
   get place() { return this.race && this.me ? this.race.ranking().indexOf(this.me) + 1 : 0; }
   reward() { if (!this.race || !this.me) return 0; const n = this.race.racers.length, p = this.place; const k = this.cfg.info ? 1.5 : { club: 0.7, national: 1, olympic: 1.7 }[this.cfg.skill ?? 'national']; return Math.round(((n - p + 1) * 90 + (p === 1 ? 160 : 0)) * k * this.race.cfg.laps / 10) * 10; }
