@@ -189,6 +189,8 @@ export class Menus {
       h('p.note', null, S.steering === 'real' ? 'Laser, Moth, 49er and J/70: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan and AC75: you turn the wheel.' : 'The boat turns the way you push.'),
       this.toggle('Helm stays put', 'The helm does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
       this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
+      this.toggle('VHF radio', 'Talk to friends in a room: hold the key and speak', S.radio, (v) => set('radio', v)),
+      this.pick('Radio volume', [[0, 'Off'], [1, 'Low'], [2, 'Mid'], [3, 'High']], S.radioVolume, (v) => { set('radioVolume', v); this.settings(back); }),
       this.pick('Graphics (applies after reload)', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], S.quality, (v) => { set('quality', v); this.settings(back); })]);
   }
 
@@ -217,7 +219,8 @@ export class Menus {
       h('p', null, 'The board or keel stops the boat sliding sideways. Keep it down upwind. In dinghies raise it when running to cut drag, but bring it down before you gybe or head up. The J/70 is less stiff with its keel up.'),
       h('p', null, 'The Moth and the AC75 fly on foils. Sail across the wind with the sheet in the band until the hull lifts, then head up or bear away in wide, smooth turns. The foils hold their own height. If she drops, go back across the wind and build speed again.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around and pinch to zoom.')]);
+      h('p', null, 'In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.'),
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around and pinch to zoom.')]);
   }
 
   chart() {

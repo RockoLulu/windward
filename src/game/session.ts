@@ -257,6 +257,8 @@ export class Session {
   results(): { name: string; time: number | null; me: boolean; id: string }[] {
     return this.race ? this.race.ranking().map((r) => ({ name: r.name, time: r.finish, me: r === this.me, id: r.id })) : [];
   }
+  /** Metres to another player's boat. */
+  apart(id: string) { const b = this.boats.find((q) => q.id === id); return b && this.cfg.room ? Math.hypot(b.x - this.player.x, b.z - this.player.z) : null; }
   /** AI boats keep racing after the player finishes; estimate nothing, just stop caring. */
   get place() { return this.race && this.me ? this.race.ranking().indexOf(this.me) + 1 : 0; }
   reward() { if (!this.race || !this.me) return 0; const n = this.race.racers.length, p = this.place; const k = this.cfg.info ? 1.5 : { club: 0.7, national: 1, olympic: 1.7 }[this.cfg.skill ?? 'national']; return Math.round(((n - p + 1) * 90 + (p === 1 ? 160 : 0)) * k * this.race.cfg.laps / 10) * 10; }
