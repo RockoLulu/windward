@@ -73,7 +73,7 @@ export class Wake {
   }
   /** A heavy ship: she pushes a roll of foam along from the stem, drags a thin veil down her side and leaves a wide, slick road. */
   private ship(b: BoatSim, v: number, dt: number) {
-    const L = b.spec.hull.loa, B = b.spec.hull.beam, fx = b.R[0], fz = b.R[6], ang = Math.atan2(fz, fx), e = smooth(1.2, 7.5, v), big = b.stw > 0, at = (x: number, z: number): [number, number] => [b.x + fx * x - fz * z, b.z + fz * x + fx * z], rnd = Math.random;
+    const L = b.spec.hull.loa, B = b.spec.hull.beam, fx = b.R[0], fz = b.R[6], ang = Math.atan2(fz, fx), e = smooth(1.2, 7.5, v), big = b.stw > 0, at = (x: number, z: number): [number, number] => [b.x + b.shX + fx * x - fz * z, b.z + b.shZ + fz * x + fx * z], rnd = Math.random;
     let a = (this.acc.get(b.id) ?? 0) + v * dt; const step = 2.2;
     while (a > step) {
       a -= step;
