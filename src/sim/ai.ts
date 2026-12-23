@@ -205,6 +205,11 @@ export class Skipper {
       tx = co.pin.x + co.rx * L * g + co.ux * past; tz = co.pin.z + co.rz * L * g + co.uz * past;
     }
 
+    if (this.r.penalty > 0 && this.rest < -10) {
+      // Still no room for the penalty turn: leave the marks behind first.
+      const n = [co.pin, co.boat, ...co.marks].reduce((p, m) => (Math.hypot(m.x - b.x, m.z - b.z) < Math.hypot(p.x - b.x, p.z - b.z) ? m : p)), d = Math.hypot(b.x - n.x, b.z - n.z) || 1;
+      tx = b.x + ((b.x - n.x) / d) * loa * 12; tz = b.z + ((b.z - n.z) / d) * loa * 12; rounding = false;
+    }
     const legId = `${this.r.started}${this.r.leg}`;
     if (legId !== this.prev) { this.prev = legId; this.think = this.near = 0; this.wide = false; if (this.r.started && this.r.leg === 0) this.sinceTack = 5 + this.rnd() * 9; }
     if (this.think <= 0) { this.think = 0.25; if (run === null) this.heading = this.route(tx, tz); }
@@ -264,7 +269,7 @@ export class Skipper {
     if (b.spec.kite) {
       const drop = spd * (b.spec.kite.hoist + 4) + loa;
       const want = this.r.started && !rounding && twa > 105 && b.tws < (b.spec.board.type === 'daggerboard' ? 9.5 : 12.5);
-      if (!c.kite && want && dm > drop * 2.2) c.kite = true;
+      if (!c.kite && want && !(this.r.penalty > 0 && race.t > 0) && dm > drop * 2.2) c.kite = true;
       if (c.kite && (twa < 82 || (dm < drop && this.r.leg < co.legs.length))) c.kite = false;
     }
     c.board = b.spec.board.type === 'daggerboard' && twa > 120 && !rounding ? 0.55 : 0;

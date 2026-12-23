@@ -54,7 +54,7 @@ Each device simulates its own boat and reports its position, so this is for frie
 
 - **Hull**: six-degree-of-freedom rigid body at 120 Hz. The hull is cut into volume cells that are tested against the wave surface, which gives buoyancy, righting moment, pitching and bow burying. Friction and wave-making resistance depend on speed and waterline length; light boats can plane.
 - **Sails**: each sail is a set of strips with lift and drag from its own angle of attack in the local apparent wind, including wind gradient, twist, luffing, stall, blanketing and boom inertia.
-- **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons.
+- **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons. One deliberate liberty: with way on, a helm past half lock turns the boat about twice as fast as life, so big boats tack in five to seven seconds.
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
 - **Crew**: movable weight, trapezes on the 49er, and a real capsize and recovery sequence.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.

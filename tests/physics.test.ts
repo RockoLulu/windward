@@ -221,6 +221,13 @@ describe('sails', () => {
     expect(good.stw).toBeGreaterThan(eased.stw * 1.2);
     expect(good.stw).toBeGreaterThan(tight.stw * 1.2);
   });
+  it.each([['laser', 5], ['skiff49', 4], ['j70', 7], ['comfortina39', 7], ['swan60', 8]] as [BoatId, number][])('a hard helm tacks a %s within %d s, a slow boat takes longer', (id, most) => {
+    const tack = (from: number) => {
+      const env = steady(12), b = boat(id, 48, 3); b.c.autoTrim = b.c.autoHike = true; sail(b, env, 30, b.spec.upTwa + 2);
+      b.vx *= from; b.vz *= from; let done = 99; sail(b, env, 15, null, (t) => { b.c.steer = 1; if (done === 99 && b.twa < -30 * DEG) done = t; }); return done;
+    };
+    const fast = tack(1); expect(fast).toBeLessThan(most); expect(tack(0.4)).toBeGreaterThan(fast * 1.2);
+  });
   it('gybes the boom across when the stern passes through the wind', () => {
     const env = steady(9), b = boat('laser', 160);
     sail(b, env, 10, 160);

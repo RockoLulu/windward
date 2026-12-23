@@ -18,9 +18,8 @@ export class Wildlife {
   /** Things to hear, drained by the sound code every frame; the newest are dropped when nobody listens. */
   get events() { return this.c.events; }
   /** Animals that just came into good view. */
-  get sightings() { return this.c.sightings; }
   /** Call when a session or a region starts. */
-  reset() { this.stale = true; this.c.events.length = this.c.sightings.length = 0; }
+  reset() { this.stale = true; this.c.events.length = 0; }
   /** Animals live on the clock `t` of the waves, so they pause and speed up with the sailing. */
   update(env: Env, player: BoatSim, t: number, dt: number, camera: THREE.Vector3, o: { spray: Spray; wake: Wake; showroom: boolean; day: number; race?: boolean; boats?: Iterable<BoatSim> }) {
     const c = this.c; let step = t - this.last; this.last = t; if (this.stale || step < 0 || step > 1) step = Math.min(dt, 0.05);

@@ -9,7 +9,6 @@ import type { Atmosphere } from './sky.ts';
 import type { Wake } from './wake.ts';
 
 export type LifeEvent = { kind: 'gull' | 'tern' | 'eider' | 'eagle' | 'pelican' | 'shearwater' | 'splash' | 'blow' | 'breach'; x: number; y: number; z: number; size: number };
-export type Sighting = { kind: string; x: number; z: number };
 export const rnd = (a = 1, b?: number) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 
 const LIGHT = 'uniform vec3 uSunCol, uSunDir, uSkyLight; uniform float uCover;';
@@ -84,7 +83,7 @@ export class Habitat {
   wx = 0; wz = 0; speed = 0;
   /** 1 in fair daylight, falling towards 0 at night and in a gale. */
   lively = 1;
-  readonly events: LifeEvent[] = []; readonly sightings: Sighting[] = [];
+  readonly events: LifeEvent[] = [];
   readonly mist: Mist; readonly patches: Patches; private readonly cell: number;
   constructor(atm: Atmosphere, high: boolean) { this.mist = new Mist(atm); this.patches = new Patches(atm); this.cell = high ? 0.027 : 0.0411; }
   begin(env: Env, p: BoatSim, t: number, dt: number, cam: THREE.Vector3) {
@@ -113,7 +112,6 @@ export class Habitat {
   /** Distance to the nearest boat's side. */
   boatGap(x: number, z: number) { let m = 1e9; for (const b of this.boats) m = Math.min(m, Math.hypot(x - b.x, z - b.z) - b.spec.hull.loa * 0.5); return m; }
   event(kind: LifeEvent['kind'], x: number, y: number, z: number, size: number) { if (this.events.length < 32) this.events.push({ kind, x, y, z, size }); }
-  sight(kind: string, x: number, z: number) { if (this.sightings.length < 8) this.sightings.push({ kind, x, z }); }
   /** Something of about `size` metres breaks the surface. */
   splash(x: number, z: number, size: number, loud = true) {
     const d = this.range(x, z), y = this.surf(x, z);

@@ -7,17 +7,17 @@ import type { Atmosphere } from './sky.ts';
 import { School, type SwimmerKind } from './swimmers.ts';
 
 /** Playful pods ride the bow, shy ones only pass by. */
-const PODS: Record<RegionId, [SwimmerKind, string, number, number, boolean][]> = {
-  sweden: [['porpoise', 'Harbour porpoises', 2, 3, false]], denmark: [['porpoise', 'Harbour porpoises', 2, 4, false]], norway: [['whitebeak', 'White-beaked dolphins', 5, 8, true]],
-  caribbean: [['bottlenose', 'Bottlenose dolphins', 4, 7, true], ['spotted', 'Spotted dolphins', 5, 8, true]], mediterranean: [['striped', 'Striped dolphins', 5, 8, true], ['common', 'Common dolphins', 5, 8, true]],
+const PODS: Record<RegionId, [SwimmerKind, number, number, boolean][]> = {
+  sweden: [['porpoise', 2, 3, false]], denmark: [['porpoise', 2, 4, false]], norway: [['whitebeak', 5, 8, true]],
+  caribbean: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], mediterranean: [['striped', 5, 8, true], ['common', 5, 8, true]],
 };
-interface WhaleKind { kind: SwimmerKind; name: string; odds: number; depth: number; v: number; /** Blowhole from the nose; height and width of the blow, forward lean. */ hole: number; blow: [number, number, number]; fluke: boolean; breach: number; breaths: [number, number]; gap: number }
-const HUMP: WhaleKind = { kind: 'humpback', name: 'Humpback whale', odds: 1, depth: 15, v: 2.1, hole: 0.17, blow: [3.4, 1.5, 0], fluke: true, breach: 0.5, breaths: [3, 5], gap: 9 };
-const MINKE: WhaleKind = { kind: 'minke', name: 'Minke whale', odds: 1, depth: 13, v: 2.9, hole: 0.15, blow: [1.5, 0.4, 0], fluke: false, breach: 0.12, breaths: [3, 5], gap: 7 };
+interface WhaleKind { kind: SwimmerKind; odds: number; depth: number; v: number; /** Blowhole from the nose; height and width of the blow, forward lean. */ hole: number; blow: [number, number, number]; fluke: boolean; breach: number; breaths: [number, number]; gap: number }
+const HUMP: WhaleKind = { kind: 'humpback', odds: 1, depth: 15, v: 2.1, hole: 0.17, blow: [3.4, 1.5, 0], fluke: true, breach: 0.5, breaths: [3, 5], gap: 9 };
+const MINKE: WhaleKind = { kind: 'minke', odds: 1, depth: 13, v: 2.9, hole: 0.15, blow: [1.5, 0.4, 0], fluke: false, breach: 0.12, breaths: [3, 5], gap: 7 };
 const WHALES: Record<RegionId, WhaleKind[]> = {
   sweden: [], denmark: [{ ...MINKE, odds: 0.45 }],
-  norway: [{ ...HUMP, odds: 0.45 }, { ...MINKE, odds: 0.25 }, { kind: 'orca', name: 'Orcas', odds: 0.3, depth: 14, v: 3, hole: 0.1, blow: [1.6, 0.5, 0], fluke: false, breach: 0, breaths: [0, 0], gap: 0 }],
-  caribbean: [HUMP], mediterranean: [{ ...HUMP, kind: 'fin', name: 'Fin whale', odds: 0.55, v: 3, hole: 0.17, blow: [5.2, 1.3, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', name: 'Sperm whale', odds: 0.45, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }],
+  norway: [{ ...HUMP, odds: 0.45 }, { ...MINKE, odds: 0.25 }, { kind: 'orca', odds: 0.3, depth: 14, v: 3, hole: 0.1, blow: [1.6, 0.5, 0], fluke: false, breach: 0, breaths: [0, 0], gap: 0 }],
+  caribbean: [HUMP], mediterranean: [{ ...HUMP, kind: 'fin', odds: 0.55, v: 3, hole: 0.17, blow: [5.2, 1.3, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', odds: 0.45, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }],
 };
 const SEALS: Partial<Record<RegionId, true>> = { sweden: true, denmark: true, norway: true };
 
@@ -42,9 +42,9 @@ const DIVE = { p: [0, -0.02, 2.2, -0.42, 4.2, -0.9, 6.4, -1.3, 9, -1.47], k: [0,
 export class Sealife {
   readonly root = new THREE.Group(); private readonly schools = new Map<SwimmerKind, School>(); private readonly atm: Atmosphere; private readonly c: Habitat; private region = '';
   // Pod.
-  private readonly pod: Swimmer[] = []; private n = 0; private mode: PodMode = 'off'; private podAt = 60; private clock = 0; private podKind!: (typeof PODS)[RegionId][number]; private hx = 0; private hz = 0; private seen = true; private podName = ''; private orcas = false;
+  private readonly pod: Swimmer[] = []; private n = 0; private mode: PodMode = 'off'; private podAt = 60; private clock = 0; private podKind!: (typeof PODS)[RegionId][number]; private hx = 0; private hz = 0; private orcas = false;
   // Whale.
-  private w!: Swimmer; private wk: WhaleKind | null = null; private whaleAt = 200; private act: 'off' | 'breath' | 'dive' | 'slip' | 'down' | 'breach' = 'off'; private T = 0; private left = 0; private leaps = 0; private again = false; private wSeen = true; private spin = 1; private spout = 0;
+  private w!: Swimmer; private wk: WhaleKind | null = null; private whaleAt = 200; private act: 'off' | 'breath' | 'dive' | 'slip' | 'down' | 'breach' = 'off'; private T = 0; private left = 0; private leaps = 0; private again = false; private spin = 1; private spout = 0;
   // Seals, turtle.
   private readonly seals: { s: Swimmer; mode: 'off' | 'rock' | 'slide' | 'peek'; clock: number; y: number; pitch: number; lift: number }[] = []; private sealAt = 0; private ledges: { x: number; z: number; h: number; y: number; rock: number }[] = []; private readonly rock = { id: -1 }; private readonly turtle: Swimmer; private turtleAt = 40;
   constructor(atm: Atmosphere, c: Habitat) { this.atm = atm; this.c = c; for (let i = 0; i < 9; i++) this.pod.push(this.fresh(null!)); this.w = this.fresh(null!); this.turtle = this.fresh(null!); for (let i = 0; i < 7; i++) this.seals.push({ s: this.fresh(null!), mode: 'off', clock: 0, y: 0, pitch: 0, lift: 0 }); }
@@ -57,18 +57,18 @@ export class Sealife {
       for (const p of PODS[R]) this.school(p[0], 9); for (const w of WHALES[R]) this.school(w.kind, w.kind === 'orca' ? 9 : 1); if (R === 'norway') this.school('orcaCow', 9); if (R === 'caribbean') this.turtle.s = this.school('turtle', 1);
       if (SEALS[R]) { const s = this.school('seal', this.seals.length); for (const q of this.seals) q.s.s = s; ISLANDS.forEach((i, rock) => { if (i.r > 90) return; for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, ux = Math.sin(a), uz = -Math.cos(a); for (let d = i.r * i.asp * 1.5; d > 2; d -= 1) { const x = i.x + ux * d, z = i.z + uz * d, y = terrainHeight(x, z); if (y > 0.32) { if (y < 0.8 && terrainHeight(x + ux * 6, z + uz * 6) < -0.4) this.ledges.push({ x, z, y, h: a, rock }); break; } } } }); }
     }
-    this.mode = 'off'; this.act = 'off'; this.podAt = rnd(45, 105); this.whaleAt = rnd(80, 230); this.turtle.on = false; this.turtleAt = rnd(25, 80); this.sealAt = 1; this.rock.id = -1; for (const q of this.seals) q.mode = 'off'; this.wSeen = this.seen = true;
+    this.mode = 'off'; this.act = 'off'; this.podAt = rnd(45, 105); this.whaleAt = rnd(80, 230); this.turtle.on = false; this.turtleAt = rnd(25, 80); this.sealAt = 1; this.rock.id = -1; for (const q of this.seals) q.mode = 'off';
   }
 
   // ---------------------------------------------------------------- pods
   private startPod(near = false, orcas = false) {
     const c = this.c, P = PODS[REGION.id], p = P[Math.floor(rnd(P.length))]; this.orcas = orcas; this.podKind = p;
-    const lo = orcas ? 3 : p[2], hi = orcas ? 5 : p[3], shy = orcas || !p[4], slow = c.speed < 2.06, ride = !shy && !slow && c.speed < 11, n = Math.round(rnd(lo - 0.4, hi + 0.4) * (c.race && !shy ? 0.6 : 1)), depth = orcas ? 13 : shy ? 4 : 5;
+    const lo = orcas ? 3 : p[1], hi = orcas ? 5 : p[2], shy = orcas || !p[3], slow = c.speed < 2.06, ride = !shy && !slow && c.speed < 11, n = Math.round(rnd(lo - 0.4, hi + 0.4) * (c.race && !shy ? 0.6 : 1)), depth = orcas ? 13 : shy ? 4 : 5;
     for (let i = 0; i < 12; i++) {
       const side = Math.random() < 0.5 ? -1 : 1, r = near ? 30 : ride ? rnd(75, 125) : orcas ? rnd(65, 120) : shy ? rnd(28, 62) : rnd(28, 55), a = c.view + (ride && !near ? rnd(-0.9, 0.9) : rnd(-0.55, 0.55) * c.half), ahead = near ? 0 : 7, mx = c.p.x + c.p.vx * ahead + Math.sin(a) * r, mz = c.p.z + c.p.vz * ahead - Math.cos(a) * r;
       const h = c.view + side * rnd(1.15, 1.9); this.hx = Math.sin(h); this.hz = -Math.cos(h);
       const back = ride || near ? 0 : orcas ? 26 : 14, x = mx - this.hx * back, z = mz - this.hz * back; if (!c.deep(x, z, depth, mx + this.hx * 60, mz + this.hz * 60)) continue;
-      this.n = Math.min(n, this.pod.length); this.mode = ride ? 'approach' : 'pass'; this.clock = ride ? 26 : orcas ? rnd(45, 70) : rnd(26, 42); this.seen = false; this.podName = orcas ? 'Orcas' : p[1];
+      this.n = Math.min(n, this.pod.length); this.mode = ride ? 'approach' : 'pass'; this.clock = ride ? 26 : orcas ? rnd(45, 70) : rnd(26, 42);
       for (let k = 0; k < this.n; k++) {
         const s = this.pod[k], q = this.fresh(this.school(orcas ? (k ? 'orcaCow' : 'orca') : p[0], 9)); Object.assign(s, q); s.on = true; const gap = orcas ? 7 : shy ? 3 : 2.6; s.sb = ((k % 3) - 1) * gap + rnd(-0.6, 0.6); s.sl = -Math.floor(k / 3) * gap * 1.2 - (k % 3 ? rnd(0.5, 2.5) : 0);
         s.x = x + this.hx * s.sl - this.hz * s.sb; s.z = z + this.hz * s.sl + this.hx * s.sb; s.v = orcas ? 3 : shy ? 1.9 : 5; s.vx = this.hx * s.v; s.vz = this.hz * s.v; s.h = Math.atan2(s.vx, -s.vz); s.scale = rnd(0.84, 1.06) * (k && k === this.n - 1 && this.n > 4 ? 0.72 : 1); s.D = s.s.L * (orcas ? 0.45 : shy ? 0.42 : 0.3); s.next = rnd(0.3, orcas ? 3 : 1.6) + (near ? 0 : k * 0.35); s.y = -s.D; if (orcas && k && k === this.n - 1) s.scale = 0.62;
@@ -84,7 +84,7 @@ export class Sealife {
   }
   private sl = 0; private sb = 0;
   private podStep() {
-    const c = this.c, dt = c.dt, p = c.p; this.clock -= dt; const fx = Math.sin(p.heading), fz = -Math.cos(p.heading), playful = this.podKind[4] && !this.orcas;
+    const c = this.c, dt = c.dt, p = c.p; this.clock -= dt; const fx = Math.sin(p.heading), fz = -Math.cos(p.heading), playful = this.podKind[3] && !this.orcas;
     const lead = this.pod[0], range = c.range(lead.x, lead.z);
     if (this.mode === 'approach' && range < 16) { this.mode = 'ride'; this.clock = rnd(35, 70) * (c.race ? 0.5 : 1); }
     if ((this.mode === 'approach' || this.mode === 'ride') && (this.clock <= 0 || c.speed < 1.4 || c.speed > 11.5 || !c.deep(p.x, p.z, 3.5, p.x + p.vx * 5, p.z + p.vz * 5))) { this.mode = 'leave'; this.clock = 16; const s = Math.random() < 0.5 ? -1 : 1, a = p.heading + s * rnd(0.6, 1.1); this.hx = Math.sin(a); this.hz = -Math.cos(a); }
@@ -105,7 +105,6 @@ export class Sealife {
       s.x += s.vx * dt; s.z += s.vz * dt; s.v = Math.max(1.2, Math.min(v, vmax)); const dh = wrap(Math.atan2(s.vx, -s.vz) - s.h), rate = clamp(dh * 3, -1.6, 1.6); s.h = wrap(s.h + rate * dt); s.dh += (rate - s.dh) * (1 - Math.exp(-dt * 4));
       this.breathe(s, i, playful); this.pose(s);
       if (this.mode === 'leave' && this.clock < 0 && s.y < -s.s.back * 1.6 && (c.range(s.x, s.z) > 45 || this.clock < -5)) s.on = false; if (this.mode === 'leave' && this.clock < 4) s.D += dt * 0.25 * s.s.L;
-      if (!this.seen && s.y > -0.3 * s.s.L && c.range(s.x, s.z) < (this.orcas ? 160 : 95) && c.inView(s.x, s.z)) { this.seen = true; c.sight(this.podName, s.x, s.z); }
     }
     if (!any) { this.mode = 'off'; if (this.orcas) this.whaleAt = rnd(200, 420); else this.podAt = rnd(120, 300) * (c.race ? 2 : 1); }
   }
@@ -152,7 +151,7 @@ export class Sealife {
     for (let i = 0; i < 16; i++) {
       const r = dist || rnd(c.race ? 170 : 115, 290), a = c.view + rnd(-0.8, 0.8) * c.half, x = c.p.x + c.p.vx * 10 + Math.sin(a) * r, z = c.p.z + c.p.vz * 10 - Math.cos(a) * r, h = c.view + (Math.random() < 0.5 ? -1 : 1) * rnd(0.9, 1.75), ex = x + Math.sin(h) * 130, ez = z - Math.cos(h) * 130;
       if (!c.deep(x, z, k.depth, ex, ez) || !c.deep(x - Math.cos(h) * 30, z - Math.sin(h) * 30, k.depth) || !c.deep(x + Math.cos(h) * 30, z + Math.sin(h) * 30, k.depth) || c.boatGap(x, z) < 60) continue;
-      const w = this.fresh(this.school(k.kind, 1)); w.on = true; w.x = x; w.z = z; w.h = h; w.v = k.v; w.scale = rnd(0.88, 1.06); w.D = 0.36 * w.s.L; this.w = w; this.wk = k; this.left = Math.round(rnd(k.breaths[0], k.breaths[1])); this.wSeen = false; this.again = Math.random() < 0.55; this.leaps = Math.random() < k.breach ? 1 + Math.floor(rnd(3)) : 0; this.breath(); return true;
+      const w = this.fresh(this.school(k.kind, 1)); w.on = true; w.x = x; w.z = z; w.h = h; w.v = k.v; w.scale = rnd(0.88, 1.06); w.D = 0.36 * w.s.L; this.w = w; this.wk = k; this.left = Math.round(rnd(k.breaths[0], k.breaths[1])); this.again = Math.random() < 0.55; this.leaps = Math.random() < k.breach ? 1 + Math.floor(rnd(3)) : 0; this.breath(); return true;
     }
     return false;
   }
@@ -162,7 +161,7 @@ export class Sealife {
     for (let i = 0; i < m; i++) { const u = rnd(0.12, 1), vy = 2.4 * H * u * (lean ? 0.75 : 1); c.mist.puff(x + rnd(-0.1, 0.1), y + 0.2, z + rnd(-0.1, 0.1), nx * (w.v * 0.5 + lean * 3.2 * u) + nz * lean * 1.8 * u + rnd(-W, W) * 0.7, vy, nz * (w.v * 0.5 + lean * 3.2 * u) - nx * lean * 1.8 * u + rnd(-W, W) * 0.7, rnd(0.14, 0.3) + 0.075 * H * u, rnd(1.6, 3.6), rnd(0.2, 0.38)); }
   }
   private whaleStep() {
-    const c = this.c, dt = c.dt, w = this.w, k = this.wk!, L = w.s.L * w.scale, nx = Math.sin(w.h), nz = -Math.cos(w.h); this.T += dt; let shown = false;
+    const c = this.c, dt = c.dt, w = this.w, k = this.wk!, L = w.s.L * w.scale, nx = Math.sin(w.h), nz = -Math.cos(w.h); this.T += dt;
     // Give way to boats, and go down if one comes near.
     const gap = c.boatGap(w.x, w.z); if (gap < 130 && this.act !== 'breach') { const away = Math.atan2(w.x - c.p.x, c.p.z - w.z); w.h = wrap(w.h + clamp(wrap(away - w.h), -1, 1) * dt * 0.12); } if (gap < 60) this.left = 0;
     // Turn for deep water before the bottom comes up, and leave.
@@ -171,13 +170,13 @@ export class Sealife {
       w.x += nx * w.v * dt; w.z += nz * w.v * dt; w.tau += dt; const was = w.y; w.y = arc(w.tau, w.a, w.top, w.D); w.ph -= dt * 1.1; w.beat = smooth(-1, 0, Math.abs(w.tau) - 4) * 0.8 + 0.2; const front = (0.5 - k.hole) * L, bx = w.x + nx * front, bz = w.z + nz * front;
       if (w.tau + front / w.v > -0.7 && !w.blown) { w.blown = true; this.spout = 0.95; c.event('blow', bx, c.surf(bx, bz, 0.5) + 1, bz, k.blow[0] / 2.5); c.splash(bx, bz, 0.09 * L, false); }
       if (this.spout > 0) { this.spout -= dt; this.puffs(w, bx, c.surf(bx, bz, 0.5) + 0.2, bz); }
-      if (was < w.top - 0.02 * L && w.y >= w.top - 0.02 * L) c.splash(w.x, w.z, 0.1 * L, false); shown = Math.abs(w.tau) < 3.2;
+      if (was < w.top - 0.02 * L && w.y >= w.top - 0.02 * L) c.splash(w.x, w.z, 0.1 * L, false);
       this.pose(w);
       if (this.act === 'breath' && this.left <= 0 && w.tau > -0.1 && w.tau < 0.4) { if (k.fluke) { this.act = 'dive'; this.T = 0; } else { this.act = 'slip'; w.a *= 1.35; } }
       else if (w.tau > 7 + (this.act === 'slip' ? 3 : 0)) { if (this.act === 'slip') this.down(); else { this.left--; this.breath(); w.tau = -7 - rnd(0, 0.6) * k.gap; } }
     } else if (this.act === 'dive') {
       const T = this.T * (14 / L) ** 0.4, v = w.v * (1 - smooth(1.5, 7, T) * 0.85); w.x += nx * v * dt; w.z += nz * v * dt; const y = c.surf(w.x, w.z, 0.4) + keys(T, DIVE.y) * L; w.y = y;
-      this.write(w, y, keys(T, DIVE.p), 0, -keys(T, DIVE.k) / L, 0, 0.02, T, 0, 0.15, keys(T, DIVE.f)); shown = T < 8;
+      this.write(w, y, keys(T, DIVE.p), 0, -keys(T, DIVE.k) / L, 0, 0.02, T, 0, 0.15, keys(T, DIVE.f));
       const tx = w.x - nx * L * 0.42 * Math.cos(keys(T, DIVE.p)), tz = w.z - nz * L * 0.42 * Math.cos(keys(T, DIVE.p)); if (T > 3 && T < 7.5 && Math.random() < dt * 16) c.mist.puff(tx + rnd(-1.6, 1.6), y + L * 0.36 * smooth(2, 5, T), tz + rnd(-1.6, 1.6), 0, -2.5, 0, 0.12, 0.7, 0.3); if (T > 7.4 && !w.out) { w.out = true; c.splash(w.x, w.z, 0.09 * L); } if (T > 10.5) this.down();
     } else if (this.act === 'breach') this.breachStep(w, L, nx, nz);
     else {
@@ -189,14 +188,13 @@ export class Sealife {
         else { this.act = 'off'; this.whaleAt = rnd(150, 330) * (c.race ? 2 : 1); }
       }
     }
-    if (shown && !this.wSeen && c.inView(w.x, w.z)) { this.wSeen = true; c.sight(k.name, w.x, w.z); }
   }
   private down() { this.act = 'down'; this.T = this.leaps > 0 ? -rnd(9, 20) : -rnd(28, 60); }
   /** Out nose first, two thirds clear, turning on to the back, and down flat with a crash. */
   private breachStep(w: Swimmer, L: number, nx: number, nz: number) {
     const c = this.c, T = this.T * (14 / L) ** 0.35, top = 0.2 * L, up = 1.9, y = T < up ? top - 0.27 * L * (T - up) ** 2 : top - 0.17 * L * (T - up) ** 2.1, s = c.surf(w.x, w.z, 0.4), v = T < 4.2 ? 3.2 : 0.8; w.x += nx * v * c.dt; w.z += nz * v * c.dt;
     const pitch = keys(T, LEAP.p), roll = this.spin * keys(T, LEAP.r), flip = keys(T, LEAP.a), low = Math.max(y, -0.9 * L);
-    this.write(w, s + low, pitch, roll, keys(T, LEAP.k) / L, 0, 0.05, T * 3, 0, flip, keys(T, LEAP.f)); w.y = low; if (!this.wSeen && T > 1 && c.inView(w.x, w.z, 1)) { this.wSeen = true; c.sight(this.wk!.name, w.x, w.z); }
+    this.write(w, s + low, pitch, roll, keys(T, LEAP.k) / L, 0, 0.05, T * 3, 0, flip, keys(T, LEAP.f)); w.y = low;
     const wet = T > 0.45 && T < 3.4; if (wet && Math.random() < c.dt * 45) { const a = rnd(6.28); c.mist.puff(w.x + Math.cos(a) * L * 0.1, s + rnd(0, Math.max(0.5, y + 0.2 * L)), w.z + Math.sin(a) * L * 0.1, Math.cos(a), rnd(-1, 1.5), Math.sin(a), 0.3, 1.1, 0.35); }
     if (!w.out && T > 0.5) { w.out = true; c.splash(w.x, w.z, 0.14 * L); }
     if (!w.blown && T > up && y < 0.05 * L) { w.blown = true; for (const o of [-0.25, 0.05, 0.33]) c.splash(w.x + nx * o * L, w.z + nz * o * L, 0.3 * L, false); for (let i = 0; i < 70; i++) { const a = rnd(6.28), o = rnd(-0.35, 0.4) * L; c.mist.puff(w.x + nx * o + Math.cos(a) * 1.5, s + 0.4, w.z + nz * o + Math.sin(a) * 1.5, Math.cos(a) * rnd(1, 4.5), rnd(3, 9.5), Math.sin(a) * rnd(1, 4.5), rnd(0.4, 1.3), rnd(1.4, 3.2), rnd(0.3, 0.6)); } c.event('breach', w.x, s, w.z, L / 5); }
@@ -235,14 +233,13 @@ export class Sealife {
     const c = this.c, s = this.turtle, dt = c.dt; if (REGION.id !== 'caribbean') return;
     if (!s.on) {
       this.turtleAt -= dt; if (this.turtleAt > 0 || c.showroom) return; this.turtleAt = 4; const r = rnd(26, 45), a = c.view + rnd(-0.6, 0.6) * c.half, x = c.p.x + c.p.vx * 4 + Math.sin(a) * r, z = c.p.z + c.p.vz * 4 - Math.cos(a) * r; if (c.ground(x, z) > -3 || c.boatGap(x, z) < 14) return;
-      Object.assign(s, { on: true, x, z, h: rnd(6.28), v: 0.55, D: 0.55, tau: -3, a: 0.13, top: -0.06, blown: false, scale: rnd(0.85, 1.15), next: rnd(6, 14), out: false, y: -0.55 }); this.seen2 = false;
+      Object.assign(s, { on: true, x, z, h: rnd(6.28), v: 0.55, D: 0.55, tau: -3, a: 0.13, top: -0.06, blown: false, scale: rnd(0.85, 1.15), next: rnd(6, 14), out: false, y: -0.55 });
     }
     const gap = c.boatGap(s.x, s.z); s.v += ((gap < 9 ? 1.6 : 0.55) - s.v) * dt; if (gap < 9) { s.D += dt * 0.7; if (s.tau < 0) s.tau = 1; } const bow = Math.atan2(s.x - c.p.x, c.p.z - s.z); if (gap < 14) s.h = wrap(s.h + clamp(wrap(bow - s.h), -1, 1) * dt * 0.7);
     s.x += Math.sin(s.h) * s.v * dt; s.z -= Math.cos(s.h) * s.v * dt; s.tau += dt; s.y = arc(s.tau, s.a, s.top, s.D); if (s.tau > 8) { s.next -= dt; if (s.next < 0) { s.next = rnd(6, 14); s.tau = -4.5; } }
     s.ph += dt * (1.6 + s.v * 1.5); this.write(s, c.surf(s.x, s.z, 3) + s.y, 0.12 * smooth(3, 0, Math.abs(s.tau)) + 0.04, 0.08 * Math.sin(s.ph * 0.5), 0, 0.18 * smooth(3, 0.5, Math.abs(s.tau)), 0, 0, 0, -0.1 + 0.5 * Math.sin(s.ph), 0.1 * Math.sin(s.ph));
-    if (!this.seen2 && s.y > -0.2 && c.range(s.x, s.z) < 45 && c.inView(s.x, s.z)) { this.seen2 = true; c.sight('Sea turtle', s.x, s.z); } if (c.range(s.x, s.z) > 75 || s.D > 5) { s.on = false; this.turtleAt = rnd(200, 480); }
+    if (c.range(s.x, s.z) > 75 || s.D > 5) { s.on = false; this.turtleAt = rnd(200, 480); }
   }
-  private seen2 = true;
 
   update() {
     const c = this.c, dt = c.dt, day = c.day > 0.12;

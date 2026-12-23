@@ -46,6 +46,8 @@ const NS = 4;
 const GX = [-0.46, -0.24, 0, 0.24, 0.46];
 /** Centre of mass of a foil arm, as a fraction of its length: the ballast is in the wing. */
 const ARM_CG = 0.8;
+/** Extra yaw moment of a hard-over helm, and what it costs in drag. */
+const WHIP = 0.16; const WHIP_DRAG = 0.8;
 /** Strips across each hydrofoil. */
 const NW = 4;
 /** Upward tilt of a lowered wing towards its outer tip, so its lift also pushes to windward. */
@@ -337,6 +339,13 @@ export class BoatSim {
         wetN += this.foilStrip(r.x - r.sweep * t, r.yTop - r.span * t - cg, (lerp(r.chord, r.tipChord, t) * r.span) / n, ar, r.cd0 * k.foilDrag, k.foilMax, this.rudder, vX * 0.97, vZ, Wx, Wz, s.flight ? this.sea[8] : wv.h, 3 + i);
       }
       this.rudderStall = f.stall; this.rudderWet = wetN / n;
+      // Livelier than life on purpose: past half helm a boat with way on whips round, the big ones above all.
+      // It grows with speed squared up to hull speed, and costs some of that speed.
+      const hard = smooth(0.5, 1, Math.abs(this.rudder) / (r.max * DEG)) * (s.flight ? 1 - this.foiling : 1);
+      if (hard > 0 && u > 0) {
+        const q = 0.5 * RHO_W * Math.min(u * u, 1.6 * h.lwl) * h.lwl * d.shape.tc * this.rudderWet * hard * WHIP * lerp(0.55, 1, smooth(4, 12, h.loa));
+        this.TY -= Math.sign(this.rudder) * q * h.lwl; this.FX -= q * WHIP_DRAG;
+      }
     }
 
     // --- rig

@@ -209,15 +209,8 @@ export class Session {
     }
   }
 
-  private readonly spotted = new Map<string, number>();
-  /** Calls and blows go to the ears; the first look at an animal is worth a word when nobody is racing. */
-  private nature() {
-    const w = this.view.wildlife, p = this.player; for (const e of w.events.splice(0)) this.sound.animal(e.kind, e.x, e.z, e.size);
-    for (const e of w.sightings.splice(0)) {
-      if (this.cfg.mode !== 'cruise' || this.env.t - (this.spotted.get(e.kind) ?? -1e9) < 420) continue; this.spotted.set(e.kind, this.env.t);
-      const a = wrap(vecBearing(e.x - p.x, e.z - p.z) - p.heading) / DEG; this.toast(`${e.kind} ${Math.abs(a) < 30 ? 'ahead' : Math.abs(a) > 150 ? 'astern' : a > 0 ? 'to starboard' : 'to port'}`);
-    }
-  }
+  /** Calls and blows go to the ears. */
+  private nature() { for (const e of this.view.wildlife.events.splice(0)) this.sound.animal(e.kind, e.x, e.z, e.size); }
   private messages() {
     const r = this.race;
     if (r && this.me) {

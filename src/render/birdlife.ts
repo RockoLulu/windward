@@ -7,13 +7,13 @@ import { rnd, type Habitat, type LifeEvent } from './habitat.ts';
 import type { Atmosphere } from './sky.ts';
 
 /** Airspeed m/s, beats per second, stroke, share of gliding, turn rate, wings at rest: arm, hand, sweep. */
-interface Flight { v: number; f: number; amp: number; glide: number; turn: number; arm: number; hand: number; sweep: number; call?: LifeEvent['kind']; name?: string }
+interface Flight { v: number; f: number; amp: number; glide: number; turn: number; arm: number; hand: number; sweep: number; call?: LifeEvent['kind'] }
 const FL: Record<BirdKind, Flight> = {
   herring: { v: 10, f: 2.5, amp: 0.55, glide: 0.6, turn: 0.75, arm: 0.17, hand: -0.24, sweep: 0.14, call: 'gull' }, yellowleg: { v: 10, f: 2.5, amp: 0.55, glide: 0.65, turn: 0.75, arm: 0.17, hand: -0.24, sweep: 0.14, call: 'gull' },
   blackhead: { v: 8.8, f: 3.3, amp: 0.62, glide: 0.35, turn: 0.95, arm: 0.18, hand: -0.24, sweep: 0.12, call: 'gull' }, tern: { v: 7.8, f: 2.9, amp: 0.72, glide: 0.18, turn: 1.2, arm: 0.2, hand: -0.28, sweep: 0.15, call: 'tern' }, royaltern: { v: 8.8, f: 2.7, amp: 0.66, glide: 0.25, turn: 1, arm: 0.2, hand: -0.28, sweep: 0.15, call: 'tern' },
   cormorant: { v: 14, f: 4, amp: 0.5, glide: 0.1, turn: 0.4, arm: 0.08, hand: -0.1, sweep: 0.05 }, drake: { v: 16, f: 6, amp: 0.5, glide: 0, turn: 0.5, arm: 0.1, hand: -0.1, sweep: 0.1, call: 'eider' }, duck: { v: 16, f: 6, amp: 0.5, glide: 0, turn: 0.5, arm: 0.1, hand: -0.1, sweep: 0.1, call: 'eider' }, swan: { v: 15, f: 3.1, amp: 0.5, glide: 0, turn: 0.3, arm: 0.1, hand: -0.05, sweep: 0.05 },
-  eagle: { v: 9.5, f: 1.8, amp: 0.45, glide: 0.93, turn: 0.4, arm: 0.05, hand: 0.08, sweep: 0.02, call: 'eagle', name: 'White-tailed eagle' }, puffin: { v: 16, f: 8, amp: 0.55, glide: 0, turn: 0.6, arm: 0.12, hand: -0.1, sweep: 0.1, name: 'Puffins' }, pelican: { v: 10.5, f: 1.8, amp: 0.5, glide: 0.7, turn: 0.5, arm: 0.07, hand: -0.05, sweep: 0.06, call: 'pelican', name: 'Brown pelicans' },
-  frigate: { v: 9, f: 1.4, amp: 0.4, glide: 0.97, turn: 0.4, arm: 0.13, hand: -0.2, sweep: 0.08, name: 'Frigatebirds' }, shearwater: { v: 13, f: 3.6, amp: 0.42, glide: 0.86, turn: 1.1, arm: -0.02, hand: -0.07, sweep: 0.03, call: 'shearwater', name: 'Shearwaters' }, flyingfish: { v: 13, f: 0, amp: 0, glide: 1, turn: 0.3, arm: 0.12, hand: 0.03, sweep: 0, name: 'Flying fish' },
+  eagle: { v: 9.5, f: 1.8, amp: 0.45, glide: 0.93, turn: 0.4, arm: 0.05, hand: 0.08, sweep: 0.02, call: 'eagle' }, puffin: { v: 16, f: 8, amp: 0.55, glide: 0, turn: 0.6, arm: 0.12, hand: -0.1, sweep: 0.1 }, pelican: { v: 10.5, f: 1.8, amp: 0.5, glide: 0.7, turn: 0.5, arm: 0.07, hand: -0.05, sweep: 0.06, call: 'pelican' },
+  frigate: { v: 9, f: 1.4, amp: 0.4, glide: 0.97, turn: 0.4, arm: 0.13, hand: -0.2, sweep: 0.08 }, shearwater: { v: 13, f: 3.6, amp: 0.42, glide: 0.86, turn: 1.1, arm: -0.02, hand: -0.07, sweep: 0.03, call: 'shearwater' }, flyingfish: { v: 13, f: 0, amp: 0, glide: 1, turn: 0.3, arm: 0.12, hand: 0.03, sweep: 0 },
 };
 type Habit = 'roam' | 'port' | 'dive' | 'line' | 'soar' | 'skim' | 'raft' | 'perch' | 'fish';
 type Mode = 'off' | 'air' | 'hover' | 'plunge' | 'under' | 'follow' | 'float' | 'perch' | 'flee';
@@ -34,12 +34,12 @@ interface Site { x: number; y: number; z: number; h: number; rock: number }
 
 export class Birdlife {
   readonly root = new THREE.Group(); private readonly mat: THREE.Material; private flocks: Flock[] = []; private groups: Group[] = []; private sites: Site[] = []; private region = '';
-  private callAt = 3; private again: Bird | null = null; private readonly seen = new Set<string>(); private readonly c: Habitat; private readonly at = { x: 0, z: 0 }; private readonly high: boolean;
+  private callAt = 3; private again: Bird | null = null; private readonly c: Habitat; private readonly at = { x: 0, z: 0 }; private readonly high: boolean;
   constructor(atm: Atmosphere, c: Habitat, high: boolean) { this.mat = birdMaterial(atm); this.c = c; this.high = high; }
 
   reset() {
     if (this.region !== REGION.id) this.cast();
-    this.seen.clear(); this.callAt = rnd(2, 5); this.fresh = true;
+    this.callAt = rnd(2, 5); this.fresh = true;
     for (const g of this.groups) { g.live = false; g.clock = 0; g.site = -1; for (const b of g.birds) b.mode = 'off'; }
   }
   private fresh = true;
@@ -263,7 +263,7 @@ export class Birdlife {
     this.callAt = rnd(2.5, 9) / Math.max(0.25, c.lively); if (!best) return; c.event(best.k.call!, best.x, best.y, best.z, rnd(0.7, 1.1)); if (Math.random() < 0.35) { this.again = best; this.callAt = rnd(0.7, 1.6); }
   }
   update() {
-    const c = this.c; for (const g of this.groups) { this.run(g); for (const b of g.birds) this.draw(b); const n = g.birds[0].k.name; if (n && !this.seen.has(n) && !c.showroom && c.t > 6) for (const b of g.birds) if (b.mode === 'air' && b.size === 1 && c.range(b.x, b.z) < (g.habit === 'soar' ? 170 : 75) && c.inView(b.x, b.z)) { this.seen.add(n); c.sight(n, b.x, b.z); break; } }
+    for (const g of this.groups) { this.run(g); for (const b of g.birds) this.draw(b); }
     this.fresh = false; for (const f of this.flocks) f.flush(); this.calls();
   }
   /** Development: bring one habit of one kind to the boat. */
