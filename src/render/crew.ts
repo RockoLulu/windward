@@ -3,6 +3,7 @@ import type { BoatSim } from '../sim/boat.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import type { BoatSpec, HullShape } from '../sim/boats.ts';
 import { wheelAt } from './boatParts.ts';
+import { deckAt, zonesOf } from './rigging.ts';
 import { asset, loadTexture, quality } from './assets.ts';
 
 /** Sailors baked by tools/bake/crew.ts. */
@@ -35,7 +36,7 @@ class Rig extends THREE.Skeleton {
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const _m = new THREE.Matrix4(), _a = v3(), _b = v3(), _c = v3(), _q = new THREE.Quaternion(), ONE = v3(1, 1, 1);
+const _m = new THREE.Matrix4(), _a = v3(), _b = v3(), _c = v3(), _d = v3(), _q = new THREE.Quaternion(), ONE = v3(1, 1, 1);
 /** Rotation that takes body axes (left, up, forward) to the given forward and up. */
 function facing(q: THREE.Quaternion, fwd: THREE.Vector3, up: THREE.Vector3) {
   _b.copy(up).normalize(); _a.crossVectors(_b, fwd).normalize(); _c.crossVectors(_a, _b); return q.setFromRotationMatrix(_m.makeBasis(_a, _b, _c));
@@ -82,8 +83,9 @@ class Sailor {
   }
   private joint(parent: string, pq: THREE.Quaternion, pp: THREE.Vector3, child: string, out: THREE.Vector3) { return out.copy(this.k.J[child]).sub(this.k.J[parent]).applyQuaternion(pq).add(pp); }
 
-  solve(dt: number) {
-    const n = this.now, w = this.want, f = this.fresh ? 1 : 1 - Math.exp(-dt * 7); this.fresh = false;
+  /** `pace` is how quickly the body follows what it should be doing. */
+  solve(dt: number, pace = 7) {
+    const n = this.now, w = this.want, f = this.fresh ? 1 : 1 - Math.exp(-dt * pace); this.fresh = false;
     n.hip.lerp(w.hip, f); n.qP.slerp(w.qP, f); n.qC.slerp(w.qC, f); n.qH.slerp(w.qH, this.fresh ? 1 : f * 0.6);
     for (const i of [0, 1]) { n.foot[i].lerp(w.foot[i], f); n.knee[i].lerp(w.knee[i], f); n.toe[i].lerp(w.toe[i], f); if (n.fixed[i] !== w.fixed[i]) { n.hand[i].copy(w.hand[i]); n.fixed[i] = w.fixed[i]; } else n.hand[i].lerp(w.hand[i], w.fixed[i] ? Math.min(1, f * 2) : f); }
     const B = this.k.bones, id = (s: string) => B.indexOf(s), J = this.k.J, q = new THREE.Quaternion(), p = v3(), hip = n.hip;
@@ -163,9 +165,10 @@ export class Crew {
   readonly root = new THREE.Group();
   readonly sailors: Sailor[] = [];
   private readonly mats: THREE.MeshStandardMaterial[] = []; private readonly u = { uAccent: { value: new THREE.Color() }, uWet: { value: 0 } };
-  private readonly side: Float32Array; private readonly n: number; private dead = false; private wet = 0; private readonly hats: THREE.Mesh[] = [];
+  /** Which side each one sits on, and how far along a walk to the other side is (0: seated). */
+  private readonly side: Float32Array; private readonly on: Int8Array; private readonly walk: Float32Array; private calm = 0; private floor: ((x: number, z: number) => number) | null = null; private readonly n: number; private dead = false; private wet = 0; private readonly hats: THREE.Mesh[] = [];
   constructor(b: BoatSim, accent: number) {
-    const s = b.spec, dinghy = s.board.type === 'daggerboard'; this.n = s.crew.n; this.side = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
+    const s = b.spec, dinghy = s.board.type === 'daggerboard'; this.n = s.crew.n; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
     const h = hash(b.id), D: Name[] = ['d1', 'd2', 'd3'], K: Name[] = ['k4', 'k2', 'k3', 'k1'], names = Array.from({ length: this.n }, (_, i): Name => (dinghy ? D[(h + i) % 3] : i === 0 ? 'k1' : K[(h + i) % 3]));
     void Promise.all(names.map(kit)).then((ks) => { if (this.dead) return; const m = new Map<Kit, THREE.MeshStandardMaterial[]>(); for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e));
   }
@@ -184,6 +187,7 @@ export class Crew {
     const s = b.spec, sh = b.d.shape, L = s.hull.loa, R = b.R, dinghy = s.board.type === 'daggerboard', big = L > 9, U = v3(R[3], R[4], R[5]);
     this.wet += ((b.crewWet ? 1 : Math.max(rain * 0.8, dinghy ? 0.25 : 0)) - this.wet) * Math.min(1, dt * (b.crewWet ? 4 : 0.05)); this.u.uWet.value = this.wet;
     const near = quality.high ? 1 : 0.6, base = dist < 9 * near ? 0 : dist < 40 * near ? 1 : 2;
+    this.calm = Math.abs(b.hike) < 0.1 ? Math.min(1, this.calm + dt * 0.4) : 0; const floor = this.floor ??= deckAt(sh, zonesOf(s.id));
     const inn = v3(), F = v3(), up = v3(), Fc = v3(), Uc = v3(), look = v3();
     this.sailors.forEach((S, i) => {
       const w = S.want, wob = Math.sin(t * 0.37 + i * 2.1) * 0.6 + Math.sin(t * 0.83 + i * 4.4) * 0.4, breath = Math.sin(t * 1.5 + i * 1.7) * 0.004;
@@ -194,7 +198,7 @@ export class Crew {
       const both = (x: number, y: number, z: number) => { w.fixed = [false, false]; w.hand[0].set(x, y, z); w.hand[1].set(-x, y, z); };
 
       if (b.crewWet) {
-        const bd = s.board, k = smooth(0.35, 0.8, b.climb), cg = b.cg0y, x = bd.x + (i ? 0.75 : 0.05);
+        this.walk[i] = 0; this.on[i] = 0; const bd = s.board, k = smooth(0.35, 0.8, b.climb), cg = b.cg0y, x = bd.x + (i ? 0.75 : 0.05);
         const wy = (p: THREE.Vector3) => b.y - R[4] * cg + p.dot(U) - b.waterY;
         // Swimming beside the board, then standing on it hauling on the gunwale.
         const swim = v3(x + 0.35, bd.yTop - 0.35, 0); swim.addScaledVector(U, -0.46 + Math.sin(t * 1.9 + i) * 0.04 - wy(swim));
@@ -207,19 +211,29 @@ export class Crew {
       }
 
       const helm = i === 0, standing = helm && big, h0 = big || L > 6 ? (Math.abs(b.hike) < 0.3 ? Math.sign(b.hike || this.side[i] || 1) * 0.3 : b.hike) : b.hike;
-      this.side[i] += (h0 - this.side[i]) * Math.min(1, dt * (standing ? 2 : 5));
+      // Nobody slides across: they stay on their side until the weight has to go over, then walk.
+      const to = h0 >= 0 ? 1 : -1, was = this.on[i] || to, seat = Math.max(Math.abs(h0), big || L > 6 ? 0.3 : 0.42 * (1 - smooth(0.4, 1, this.calm)));
+      if (!this.on[i]) { this.on[i] = to; this.side[i] = to * seat; }
+      if (!this.walk[i] && to !== was && (Math.abs(b.hike) > 0.06 || this.calm === 1)) { if (Math.abs(this.side[i]) > 0.2) this.walk[i] = 1e-4 - (standing ? 0 : 0.16 * (i % 3)) * (this.n > 2 ? 1 : 0.4); else this.on[i] = to; }
+      this.side[i] += (this.on[i] * (to === this.on[i] ? seat : Math.min(seat, 0.42)) - this.side[i]) * Math.min(1, dt * 5);
       const v = this.side[i], sg = v >= 0 ? 1 : -1, a = Math.abs(v), cross = smooth(0.25, 0, a);
       if (standing) {
-        const wh = wheelAt(s, (q) => sh.sheer(q)), wx = wh.x, floor = wh.floor, z = wh.z ? sg * wh.z : sg * 0.1, wr = wh.r, cy = wh.y;
+        const wh = wheelAt(s, (q) => sh.sheer(q)), wx = wh.x, sole = wh.floor, z = wh.z ? sg * wh.z : sg * 0.1, wr = wh.r, cy = wh.y;
         up.copy(Y).lerp(U, 0.75).normalize(); const fx = wx - 0.42;
-        const l = v3(fx + 0.02, floor + S.ankle, z - 0.17), r = v3(fx - 0.04, floor + S.ankle, z + 0.17);
-        w.hip.set(fx - 0.02, floor + S.ankle, z).addScaledVector(up, S.leg * 0.985 + breath); F.set(1, 0, 0.12 * wob); Fc.set(1, 0, 0.18 * wob); Uc.copy(up).addScaledVector(X, 0.1).normalize(); torso(0);
+        const l = v3(fx + 0.02, sole + S.ankle, z - 0.17), r = v3(fx - 0.04, sole + S.ankle, z + 0.17);
+        if (this.walk[i]) { if (Math.abs(z) > 0.3 && this.cross(S, i, dt, fx - 0.1, z, s, () => sole, up, F, Fc, Uc, look, true)) return; if (Math.abs(z) <= 0.3) { this.walk[i] = 0; this.on[i] = -sg; } }
+        w.hip.set(fx - 0.02, sole + S.ankle, z).addScaledVector(up, S.leg * 0.985 + breath); F.set(1, 0, 0.12 * wob); Fc.set(1, 0, 0.18 * wob); Uc.copy(up).addScaledVector(X, 0.1).normalize(); torso(0);
         look.set(1, 0.05 + 0.25 * smooth(0.5, 0.9, Math.sin(t * 0.21)), 0.75 * wob); eyes(); legs(l, r, X, X, 0.18);
         const turn = clamp(b.rudder * 1.6, -0.5, 0.5); w.fixed = [true, true]; w.hand[0].set(wx - 0.09, cy + Math.cos(0.95 - turn) * wr, z - Math.sin(0.95 - turn) * wr); w.hand[1].set(wx - 0.09, cy + Math.cos(0.95 + turn) * wr, z + Math.sin(0.95 + turn) * wr);
         S.solve(dt); return;
       }
       const x = dinghy ? b.crewX + (this.n > 1 ? (i ? 0.45 : -0.35) : 0) : L < 9 ? s.crew.x - 1.1 + i * 0.66 : big && L < 15 ? -2.0 - 0.72 * (i - 1) * (i === 3 ? 0.55 : 1) : s.crew.x + (i - this.n / 2) * 0.66;
       const st = clamp(x / L + 0.5, 0.05, 0.92), rise = s.flight ? RACK : 0, deck = sh.sheer(st), half = s.wingBeam ? s.wingBeam / 2 : sh.half(st), inb = v3(0, 0, -sg);
+      if (this.walk[i]) {
+        const from = sg * (dinghy || !big ? half * lerp(0.1, dinghy ? 1 : 0.86, smooth(0, 0.6, a)) : L < 15 ? half * 0.47 * (i === 3 ? -1 : 1) : half - 0.34), net = s.wingBeam ? 0.06 : 0;
+        const snug = big && L < 15; // Behind the sprayhood, not over it.
+        if (this.cross(S, i, dt, snug ? x - 0.35 : x, from, s, (px, pz) => floor(snug ? Math.min(px, -0.18 * L) : px, pz) + (net + rise) * Math.min(1, Math.abs(pz) / half), up, F, Fc, Uc, look, false)) return;
+      }
       const steer = helm ? 1 : 0, aft = sg > 0 ? 0 : 1, fore = 1 - aft; // left hand is aft when sitting to starboard
       const tiller = () => {
         w.fixed = [false, false]; const pump = 0.05 * Math.sin(t * 0.9 + i) + 0.12 * (0.5 - b.sails[0].pos), s1 = aft ? -1 : 1;
@@ -257,6 +271,28 @@ export class Crew {
       S.solve(dt);
     });
     this.hats.forEach((q, i) => this.sailors[i].wear(q));
+  }
+  /** Walk from one side to the other, bent double under the boom. False once there, or while still waiting for the others to clear the way. */
+  private cross(S: Sailor, i: number, dt: number, x: number, from: number, s: BoatSpec, floor: (x: number, z: number) => number, up: THREE.Vector3, F: THREE.Vector3, Fc: THREE.Vector3, Uc: THREE.Vector3, look: THREE.Vector3, tall: boolean): boolean {
+    const w = S.want, len = Math.abs(from) * 2, sg = from >= 0 ? 1 : -1, dir = -sg, secs = clamp(len / (this.n > 2 ? 1.25 : 1.7), 0.8, 2.6), p = this.walk[i] += (dt / secs) * (this.walk[i] < 0 ? secs : 1);
+    if (p <= 0) return false;
+    if (p >= 1) { this.walk[i] = 0; this.on[i] = -this.on[i] as 1 | -1; this.side[i] = -this.side[i]; return false; }
+    const N = Math.max(2, Math.round(len / 0.5)), step = len / N, q = lerp(p, p * p * (3 - 2 * p), 0.6), ph = q * N, z = from + dir * q * len, mid = 1 - Math.abs(2 * q - 1), ground = floor(x, z);
+    // Room between the sole and the boom decides how low the back has to go.
+    const room = clamp(s.main.y - 0.16 - ground, 0.55, 1.5), hip = tall ? S.leg * 0.86 : clamp(room * 0.54, 0.34, S.leg * 0.8), lean = Math.acos(clamp((room - 0.24 - hip) / 0.6, 0.08, tall ? 0.6 : 0.34)), bob = 0.025 * Math.cos(ph * Math.PI * 2);
+    F.set(0.45, 0, dir).normalize(); up.set(0, 1, 0).multiplyScalar(Math.cos(lean * 0.6)).addScaledVector(F, Math.sin(lean * 0.6)); Fc.copy(F).multiplyScalar(Math.cos(lean)).addScaledVector(Y, -Math.sin(lean)); Uc.copy(Y).multiplyScalar(Math.cos(lean)).addScaledVector(F, Math.sin(lean));
+    // The hips trail the shoulders, the way weight sits over the feet when bent double.
+    w.hip.set(x, ground + S.ankle + hip + bob, z).addScaledVector(F, -0.2 * Math.sin(lean)); facing(w.qP, _d.copy(F).multiplyScalar(Math.cos(lean * 0.6)).addScaledVector(Y, -Math.sin(lean * 0.6)), up); facing(w.qC, Fc, Uc);
+    look.copy(F).addScaledVector(Y, -0.35 * Math.sin(lean)).addScaledVector(X, 0.25); facing(w.qH, look.normalize(), _d.copy(Y).addScaledVector(F, 0.35).clone());
+    const left = _d.crossVectors(Y, F).normalize().clone();
+    for (const j of [0, 1]) {
+      const c = (ph + j) / 2, m = Math.floor(c), f = c - m, plant = (k: number) => clamp((2 * k - j + 1.5) * step, 0, len), sw = smooth(0, 0.5, f), at = lerp(plant(m - 1), plant(m), sw), fz = from + dir * at, side = j ? -0.11 : 0.11;
+      const fx = x + left.x * side; w.foot[j].set(fx, floor(fx, fz) + S.ankle + (f < 0.5 ? 0.09 * Math.sin(f * 2 * Math.PI) : 0), fz + left.z * side);
+      w.knee[j].copy(F).addScaledVector(left, j ? -0.25 : 0.25).addScaledVector(Y, 0.3); w.toe[j].copy(F).addScaledVector(left, j ? -0.12 : 0.12);
+      // Arms hang and swing against the legs; low down the hands help along.
+      w.hand[j].set(j ? -0.2 : 0.2, 0.02 + 0.12 * Math.cos((c + 0.25) * Math.PI * 2), 0.34 + 0.06 * mid);
+    }
+    w.fixed = [false, false]; S.solve(dt, 7 + 9 * smooth(0, 0.2, p) * smooth(1, 0.85, p)); return true;
   }
   dispose() { this.dead = true; for (const s of this.sailors) s.dispose(); for (const m of this.mats) m.dispose(); }
 }
