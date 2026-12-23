@@ -119,10 +119,12 @@ export class CourseProps {
   constructor(c: Course) {
     const orange = new THREE.MeshStandardMaterial({ color: 0xff5a14, roughness: 0.55 }), yellow = new THREE.MeshStandardMaterial({ color: 0xf6c21c, roughness: 0.55 }), dark = new THREE.MeshStandardMaterial({ color: 0x222831, roughness: 0.7 });
     const cyl = new THREE.CylinderGeometry(0.8, 0.95, 2.4, 18).translate(0, 0.75, 0);
+    // Marks for ships are seen from much farther off.
+    const big = c.axis === c.windFrom ? 1 : 2.4;
     const put = (o: THREE.Object3D, x: number, z: number, k: number) => { o.position.set(x, 0, z); this.floats.push({ o, x, z, k }); this.root.add(o); };
     const flag = (color: number, h: number) => { const g = new THREE.Group(), p = new THREE.Mesh(tube(V(0, 0, 0), V(0, h, 0), 0.035), dark), f = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8).translate(0.65, h - 0.4, 0), new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.9 })); g.add(p, f); return g; };
-    c.marks.forEach((m, i) => { const g = new THREE.Group(); const b = new THREE.Mesh(cyl, i === 0 ? orange : yellow); b.castShadow = true; g.add(b); put(g, m.x, m.z, 1); });
-    const pin = new THREE.Group(); pin.add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 1, 14).translate(0, 0.25, 0), orange), flag(0xff5a14, 3)); put(pin, c.pin.x, c.pin.z, 1);
+    c.marks.forEach((m, i) => { const g = new THREE.Group(); const b = new THREE.Mesh(cyl, i === 0 ? orange : yellow); b.castShadow = true; g.add(b); g.scale.setScalar(big); put(g, m.x, m.z, 1); });
+    const pin = new THREE.Group(); pin.add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 1, 14).translate(0, 0.25, 0), orange), flag(0xff5a14, 3)); pin.scale.setScalar(big); put(pin, c.pin.x, c.pin.z, 1);
     // Committee boat.
     const g = new THREE.Group(), hull = new THREE.Shape(); hull.moveTo(-4.4, -1.35); hull.lineTo(2, -1.35); hull.quadraticCurveTo(4.2, -1, 5, 0); hull.quadraticCurveTo(4.2, 1, 2, 1.35); hull.lineTo(-4.4, 1.35);
     const hg = new THREE.ExtrudeGeometry(hull, { depth: 1.5, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.45, 0);
@@ -131,7 +133,7 @@ export class CourseProps {
     const f1 = flag(0xff5a14, 5.4); f1.position.set(-1.5, 1, 0); const f2 = flag(0x1f5fbf, 4.2); f2.position.set(-3, 1, 0);
     g.add(h, cab, gl, f1, f2); g.rotation.y = Math.PI / 2 - c.windFrom; put(g, c.boat.x, c.boat.z, 0.6);
     const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z);
-    this.line = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.5, 60, 1).rotateX(-Math.PI / 2), glowMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
+    this.line = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.5 * big, 60, 1).rotateX(-Math.PI / 2), glowMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
     this.line.position.set((c.pin.x + c.boat.x) / 2, 0.15, (c.pin.z + c.boat.z) / 2); this.line.rotation.y = -Math.atan2(c.rz, c.rx); this.line.renderOrder = 15; this.root.add(this.line);
     const ag = new THREE.ConeGeometry(1.6, 3.4, 4).rotateX(Math.PI);
     this.arrow = new THREE.Mesh(ag, glowMaterial({ color: 0xd6248f, transparent: true, opacity: 0.9, fog: false })); this.arrow.renderOrder = 25; this.root.add(this.arrow);

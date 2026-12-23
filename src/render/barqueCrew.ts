@@ -47,10 +47,10 @@ export class BarqueCrew {
       if (!mat) {
         const m = mat = new THREE.MeshStandardMaterial({ map: k.albedo, normalMap: k.normal, roughness: 0.9, side: THREE.DoubleSide });
         m.onBeforeCompile = (s) => {
-          s.uniforms.uT = time; s.vertexShader = 'attribute vec3 aWho; varying float vOff; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOff = aWho.z; { float a = uT * 1.2 + aWho.x; transformed.x += sin(a) * 0.022 * aWho.y; transformed.z += cos(a * 0.8) * 0.018 * aWho.y; }');
+          s.uniforms.uT = time; s.vertexShader = 'attribute vec3 aWho; varying float vOff, vTan; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOff = aWho.z; vTan = fract(aWho.x * 0.37 + 0.4); { float a = uT * 1.2 + aWho.x; transformed.x += sin(a) * 0.022 * aWho.y; transformed.z += cos(a * 0.8) * 0.018 * aWho.y; }');
           // Working rig: whatever cloth the kit wears turns navy blue, skin and hair stay.
-          s.fragmentShader = 'varying float vOff;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-            { vec3 q = diffuseColor.rgb; float l = dot(q, vec3(0.3, 0.5, 0.2)), warm = smoothstep(1.35, 1.8, q.r / max(q.b, 0.004)) * smoothstep(0.02, 0.06, q.r); vec3 blue = mix(vec3(0.012, 0.024, 0.075), vec3(0.035, 0.065, 0.17), smoothstep(0.0, 0.5, l)) * (0.7 + 0.9 * l); diffuseColor.rgb = mix(mix(blue, blue * 0.45, vOff), q, warm); }`);
+          s.fragmentShader = 'varying float vOff, vTan;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+            { vec3 q = diffuseColor.rgb; float l = dot(q, vec3(0.3, 0.5, 0.2)), warm = smoothstep(1.35, 1.8, q.r / max(q.b, 0.004)) * smoothstep(0.02, 0.06, q.r); vec3 blue = mix(vec3(0.012, 0.024, 0.075), vec3(0.035, 0.065, 0.17), smoothstep(0.0, 0.5, l)) * (0.7 + 0.9 * l); diffuseColor.rgb = mix(mix(blue, blue * 0.45, vOff), q * mix(vec3(1.0), vec3(3.4, 2.9, 2.6), smoothstep(0.15, 0.6, vTan)), warm); }`);
         };
         m.customProgramCacheKey = () => 'barquecrew';
       }

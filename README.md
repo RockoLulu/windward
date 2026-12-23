@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -30,9 +30,11 @@ The scale at the top right shows the sheet as a black line and the best trim as 
 
 Ribbons on the sails show the flow: all streaming aft is right, fluttering to windward means pull in or bear away, drooping to leeward means ease or head up. The vane at the masthead points into the apparent wind; close-hauled, its tail sits over one of the two tabs.
 
-Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina, Swan and AC75 have a wheel.
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er and J/70 you push a tiller, so the boat turns the other way; the larger boats have a wheel.
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
+
+The tall ship is a barque of 81 metres and 1,760 tonnes. She points no higher than about 60 degrees to the wind, needs a minute or two to tack, and in light air misses it: turn away from the wind instead. The sheet slider braces her yards, and *Reef* takes in the royals, then the topgallants, then the courses.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
@@ -55,7 +57,7 @@ Each device simulates its own boat and reports its position, so this is for frie
 `src/sim` has no rendering code and runs the same in Node.
 
 - **Hull**: six-degree-of-freedom rigid body at 120 Hz. The hull is cut into volume cells that are tested against the wave surface, which gives buoyancy, righting moment, pitching and bow burying. Friction and wave-making resistance depend on speed and waterline length; light boats can plane.
-- **Sails**: each sail is a set of strips with lift and drag from its own angle of attack in the local apparent wind, including wind gradient, twist, luffing, stall, blanketing and boom inertia.
+- **Sails**: each sail is a set of strips with lift and drag from its own angle of attack in the local apparent wind, including wind gradient, twist, luffing, stall, blanketing and boom inertia. A square rig is grouped by mast and braced no closer than 34° to the centreline; taken aback it stops the ship and drives her astern.
 - **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons. One deliberate liberty: with way on, a helm past half lock turns the boat about twice as fast as life, so big boats tack in five to seven seconds.
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
 - **Crew**: movable weight, trapezes on the 49er, and a real capsize and recovery sequence.

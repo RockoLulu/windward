@@ -123,11 +123,11 @@ export class View {
     const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5);
     const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
     if (this.showroom) {
-      const a = t * 0.07 + this.yaw, r = (L * 1.4 + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
+      const a = t * 0.07 + this.yaw, r = (L * (L > 40 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
       e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
       l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
     } else if (this.mode === 'chase') {
-      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L * 1.55 + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp(0.24 + this.tilt, 0.02, 1.35);
+      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L > 40 ? L * 1.05 + mast * 0.5 : L * 1.55 + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp((L > 40 ? 0.17 : 0.24) + this.tilt, 0.02, 1.35);
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
       // On an upright phone the instruments cover the top of the picture: look up enough to keep the masthead vane below them.
@@ -135,14 +135,15 @@ export class View {
     } else if (this.mode === 'helm') {
       const R = b.R, S = b.spec, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
-      if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
+      if (S.square) { x = S.rudder.x - 0.9; z = side * 2.5; y = S.hull.fStern + 2.05 - b.cg0y; } // Behind the wheels, on the weather side.
+      else if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
         this.side += (side - this.side) * (this.snap ? 1 : 1 - Math.exp(-dt * 2.5)); x = trench(S, 0).x - 1.15; z = this.side * S.hull.beam * 0.325; y = S.hull.fStern + 0.95 + 0.5 * (1 - this.side ** 2) - b.cg0y;
       } else if (S.flight) { const e = sailorEye(b); x = e[0] - (portrait > 1 ? 0.6 : 0); y = e[1] - b.cg0y; z = e[2]; }
       e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
       if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
       const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + (wing ? -2.4 : 0.6) - this.tilt * 18, e.z + fz * 20);
     } else {
-      const r = (L * 5 + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
+      const r = (L * (L > 40 ? 3.4 : 5) + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
       // At foiling speed the next minute of racing lies far ahead: slide the picture that way.
       const lead = b.spec.flight ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
       e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);

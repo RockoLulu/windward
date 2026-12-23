@@ -230,7 +230,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     mast: { x: MASTS.main.x, height: 41, mass: 60000, deckY: 4.3, seal: 0 },
     main: { area: 235, foot: 13.6, luff: 25, y: 8.4, x: -22.6, xHead: -23.8, taper: 0.8, min: 5, max: 72, boom: 1500 },
     jib: { area: 560, foot: 11, luff: 25, y: 8.5, x: 21, xHead: 17.5, taper: 0.7, min: 12, max: 62 },
-    square: { masts: [MASTS.main.x, MASTS.fore.x], area: SQUARE_AREA, min: 32, rate: 6.5 },
+    square: { masts: [MASTS.main.x, MASTS.fore.x], area: SQUARE_AREA, min: 34, rate: 6.5 },
     reefs: 3, planing: false, resid: 1.35, trimRate: 0.14, heelTarget: 14, upTwa: 65, downTwa: 160,
     hullColor: '#f2f2ee', motorKn: 15.5, cda: 270, thrust: 0.0165, helm: 0.02, whip: 0.02,
   },

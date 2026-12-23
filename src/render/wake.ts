@@ -76,11 +76,11 @@ export class Wake {
     let a = (this.acc.get(b.id) ?? 0) + v * dt; const step = 2.2;
     while (a > step) {
       a -= step;
-      for (let i = 0; i < 2; i++) this.emit(...at(-L * 0.455 - rnd() * 3, (rnd() - 0.5) * B * 0.55), 0, 0, B * (0.1 + 0.08 * rnd()), (0.1 + 0.4 * e) * (0.5 + rnd()), 13 + 16 * e, 0.16, 1.5 + rnd() * 3, ang);
+      for (let i = 0; i < 2; i++) this.emit(...at(-L * 0.455 - rnd() * 3, (rnd() - 0.5) * B * 0.55), 0, 0, B * (0.11 + 0.1 * rnd()), (0.3 + 0.5 * e) * (0.6 + 0.8 * rnd()), 16 + 20 * e, 0.17, 1.5 + rnd() * 3, ang);
       if (big) for (const s of [-1, 1]) {
         const lee = s === Math.sign(b.heel) ? 1.15 : 0.85, w = 0.2 * v, p = 0.35 + 0.65 * rnd();
-        this.emit(...at(L * 0.425, s * 0.7), fx * v * 0.22 - fz * s * w, fz * v * 0.22 + fx * s * w, 0.45 + 0.35 * e, clamp(0.12 + 0.75 * e, 0, 0.85) * lee * p, 3 + 5 * e, 0.2, 1.1, ang + s * 0.35);
-        this.emit(...at(L * (0.3 - 0.62 * rnd()), s * (B * 0.5 + 0.35 * rnd())), 0, 0, 0.3 + 0.3 * rnd(), (0.06 + 0.4 * e) * lee * rnd(), 2 + 3 * e, 0.07, 1.4 + 2 * rnd(), ang);
+        this.emit(...at(L * 0.425, s * 0.7), fx * v * 0.22 - fz * s * w, fz * v * 0.22 + fx * s * w, 0.9 + 0.7 * e, clamp(0.45 + 0.95 * e, 0, 1.2) * lee * p, 3 + 5 * e, 0.25, 1.6, ang + s * 0.35);
+        this.emit(...at(L * (0.3 - 0.62 * rnd()), s * (B * 0.5 + 0.7 * rnd())), 0, 0, 0.8 + 0.5 * rnd(), (0.4 + 0.75 * e) * lee * rnd(), 3 + 4 * e, 0.07, 1.4 + 2 * rnd(), ang);
       }
     }
     this.acc.set(b.id, a);

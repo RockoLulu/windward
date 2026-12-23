@@ -93,7 +93,7 @@ const WIRE = 0x1d1f21, HEMP = 0xa58f63;
 /** Standing and running rigging as straight pieces: end points, their slots, half width and colour. */
 export function lines(sh: BarqueShape): THREE.BufferGeometry {
   const P: number[] = [], Q: number[] = [], S: number[] = [], C: number[] = [], idx: number[] = [], c = new THREE.Color(), hi = quality.high; type E = [THREE.Vector3, number?];
-  const line = (a: E, b: E, r: number, color = WIRE) => { const k = P.length / 3; c.setHex(color); for (const [o, e, sd] of [[a, b, 1], [a, b, -1], [b, a, -1], [b, a, 1]] as const) { P.push(o[0].x, o[0].y, o[0].z); Q.push(e[0].x, e[0].y, e[0].z); S.push(o[1] ?? 0, e[1] ?? 0, sd * (o === a ? 1 : -1) * r, o === a ? 1 : -1); C.push(c.r, c.g, c.b); } idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); };
+  const line = (a: E, b: E, r: number, color = WIRE) => { const k = P.length / 3; c.setHex(color); for (const [o, e, sd] of [[a, b, 1], [a, b, -1], [b, a, -1], [b, a, 1]] as const) { P.push(o[0].x, o[0].y, o[0].z); Q.push(e[0].x, e[0].y, e[0].z); S.push(o[1] ?? 0, e[1] ?? 0, sd * (o === a ? 1 : -1) * r * 0.72, o === a ? 1 : -1); C.push(c.r, c.g, c.b); } idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); };
   /** Hanging rope in a few pieces. */
   const slack = (a: E, b: E, sag: number, r: number, color = HEMP, n = 5) => { let p = a; for (let i = 1; i <= n; i++) { const t = i / n, q = a[0].clone().lerp(b[0], t); q.y -= sag * 4 * t * (1 - t); const e: E = [q, a[1]]; line(p, i === n ? b : e, r, color); p = e; } };
   const M = (m: MastId, y: number, dx = 0, z = 0) => V(mastX(m, y) + dx, y, z);
@@ -188,7 +188,7 @@ function canvas(bump: boolean): THREE.CanvasTexture {
 }
 let cloth: THREE.MeshStandardMaterial | null = null;
 /** One suit of sails for every ship of the class. */
-export function clothOf(): THREE.MeshStandardMaterial { if (!cloth) { cloth = clothMaterial('jib', canvas(false), false); cloth.bumpMap = canvas(true); cloth.bumpScale = 3; cloth.roughness = 0.85; } return cloth; }
+export function clothOf(): THREE.MeshStandardMaterial { if (!cloth) { cloth = clothMaterial('jib', canvas(false), false); cloth.bumpMap = canvas(true); cloth.bumpScale = 1.4; cloth.roughness = 0.85; } return cloth; }
 
 const wave = (t: number, u: number, v: number, p: number) => Math.sin(t * 6.1 - u * 7 + v * 4 + p) + 0.6 * Math.sin(t * 9.7 + u * 5 - v * 8 + p * 2);
 /** All 23 sails in one mesh. */
