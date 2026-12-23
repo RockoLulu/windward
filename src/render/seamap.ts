@@ -38,7 +38,7 @@ export class SeaMap {
         float gust = 0.62 * (texture2D(uNoise, (w - uDrift) / 1100.0).r * 2.0 - 1.0) + 0.38 * (texture2D(uNoise, (w - uDrift2) / 370.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0);
         float U = uSea.x * max(0.25, 1.0 + uSea.y * gust * 1.7);
         // Only the steepest crests break, more of them the harder it blows, and any wave that runs out of depth.
-        float q = clamp(3.5 - 0.118 * U, 1.3, 4.0) - 1.3 * smoothstep(2.6, 0.9, -dm.r / max(uHeight, 0.12)) * smoothstep(0.0, 0.25, -dm.r);
+        float q = clamp(3.35 - 0.12 * U, 1.2, 4.0) - 1.3 * smoothstep(2.6, 0.9, -dm.r / max(uHeight, 0.12)) * smoothstep(0.0, 0.25, -dm.r);
         crest += ((texture2D(uFoam, w / 13.0).b - 0.5) * 1.1 + (texture2D(uFoam, w.yx / 9.0).r - 0.45) * 1.3) * uSea.z;
         float born = smoothstep(q, q + 0.9, crest / max(uSea.z, 1e-3)) * smoothstep(4.0, 6.5, U);
         vec2 o = vUv + uShift, on = step(vec2(0.0), o) * step(o, vec2(1.0)); float old = texture2D(uOld, o).b * on.x * on.y;

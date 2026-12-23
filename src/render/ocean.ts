@@ -212,8 +212,8 @@ export class Ocean {
           float calm = 1.0 - 0.45 * wk.g;
           // Ripples need a breath of wind to form, and they crowd on the crests of the bigger waves.
           float rough = sqrt(mss) * calm * mix(smoothstep(0.35, 0.62, slick) * 0.75 + 0.25, 1.0, smoothstep(2.5, 6.0, local)) * clamp(1.0 + 2.2 * sea.a, 0.45, 1.7);
-          band(uRipA, vQ, uTurn[0], ${BANDS[0][0].toFixed(1)}, rough * 0.52, slope, var); band(uRipB, vQ, uTurn[1], ${BANDS[1][0].toFixed(1)}, rough * 0.48, slope, var); band(uRipC, vQ, uTurn[2], ${BANDS[2][0].toFixed(1)}, rough * 0.38, slope, var);
-          var += mss * calm * 0.15; // ripples below the finest map: they turn hard white blots under the sun into sparkle
+          band(uRipA, vQ, uTurn[0], ${BANDS[0][0].toFixed(1)}, rough * 0.55, slope, var); band(uRipA, vQ * 3.3 + 1.7, uTurn[0], ${BANDS[0][0].toFixed(1)}, rough * 0.42, slope, var); band(uRipB, vQ, uTurn[1], ${BANDS[1][0].toFixed(1)}, rough * 0.48, slope, var); band(uRipC, vQ, uTurn[2], ${BANDS[2][0].toFixed(1)}, rough * 0.38, slope, var);
+          var += mss * calm * 0.16; // what is finer still
           slope -= wg * 0.55; { vec2 s0 = vec2(0.0); float v0 = 0.0; band(uRipA, vQ.yx * 1.3, vec2(0.8, 0.6), ${BANDS[0][0].toFixed(1)}, 0.16 * wk.g, s0, v0); slope += s0; var += v0; }
           if (uRain > 0.01) {
             // Rings from single drops close by, plain roughness further out.
@@ -246,7 +246,7 @@ export class Ocean {
           vec3 deep = uDeep, refr = refract(-V, N, 0.75);
           vec3 sand = uBed; if (dm.b > 0.004 && depth < 24.0) { float g1 = texture2D(uPatch, vW.xz / 330.0).r, g2 = texture2D(uPatch, vW.zx / 96.0).r; sand = mix(uBed, uWeed * (0.6 + 0.8 * g2), smoothstep(0.2, 0.8, dm.b + (g1 - 0.5) * 0.7 + (g2 - 0.5) * 0.6)); }
           vec3 att = exp(-uFade * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
-          float ca = texture2D(uRipB, vQ / 9.7 + slope * 0.08).x; sand *= 1.0 + 0.55 * ca * exp(-depth * 0.5) * (1.0 - uCover);
+          float ca = texture2D(uRipB, vQ / 9.7 + slope * 0.08).x; sand *= 1.0 + (0.55 * ca * exp(-depth * 0.5) + 3.0 * sea.a * exp(-depth * 0.2)) * (1.0 - uCover); // crests gather the light on the bed
           vec3 murk = mix(deep, uShoal, exp(-depth * 0.14));
           vec3 body = mix(murk, sand, att) * down;
           float lift = clamp(vY / max(uHs, 0.15) + 0.25, 0.0, 1.5), away = pow(max(0.0, dot(normalize(-V.xz + 1e-4), normalize(uSunDir.xz + 1e-4))), 3.0) * (1.0 - V.y);
@@ -273,7 +273,7 @@ export class Ocean {
           vec3 fN = normalize(N + vec3(f1.g - 0.5, 0.0, f2.g - 0.5) * 0.5);
           vec3 fc = 0.78 * (uSunCol * lit * 0.318 * max(0.0, dot(fN, uSunDir)) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight) * (0.62 + 0.4 * f1.g + 0.14 * f2.r);
           // Bubbles below the surface tint the water around the foam.
-          c += vec3(0.02, 0.10, 0.09) * down * smoothstep(0.05, 0.9, want) * (1.0 - F);
+          c += vec3(0.018, 0.08, 0.074) * down * smoothstep(0.05, 0.9, want) * (1.0 - F);
           c = mix(c, fc, clamp(foam, 0.0, 1.0) * 0.94);
           c = mix(c, hazeAt(-V), fogAmount(dist));
           gl_FragColor = vec4(c, 1.0);
