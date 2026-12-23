@@ -39,14 +39,16 @@ export class Trainer {
   accept(run: Run) {
     const w = run.way, old = this.run?.way ?? []; if (this.said && this.said.gate === w[0].gate && this.said.a * w[0].a > 0) w[0].why = this.said.why;
     for (const o of w) if (o.turn) o.why = old.find((q) => q.turn === o.turn && q.gate === o.gate && Math.hypot(q.x - o.x, q.z - o.z) < this.race.course.leg * 0.12)?.why ?? o.why;
-    this.run = run; this.seg = 1; this.off = 0;
+    this.run = run; this.seg = 1; this.off = 0; this.done = false;
   }
   private said: Stop | null = null;
   /** The boat as the search wants it. */
   from(t: number, tack: number): From { const b = this.me.boat; return { x: b.x, z: b.z, t, heading: b.heading, tack, gate: this.gate, way: clamp(b.stw / (this.polar ? speedAt(this.polar, 60 * DEG, b.wind.speed) * 0.7 : 1), 0, 1) }; }
   get turning() { return this.to !== 0; }
+  /** A turn was made: until the way has been looked at again from here, the old one would call her straight back. */
+  private done = false;
   /** Seconds the boat has been too far from the way to join it again just like that. */
-  get astray() { return this.off; }
+  get astray() { return this.done ? 99 : this.off; }
 
   /** Point on the way closest to the boat. Only looks a little ahead, as the way may cross itself. */
   private find(way: Stop[], b: BoatSim) {
@@ -63,7 +65,7 @@ export class Trainer {
     if (this.gate > 0) this.passed[this.gate - 1] ??= t;
     if (this.to && this.held) {
       this.slip = 0;
-      this.since += dt; if (this.since > 14 || (this.since > 4 && b.stw < 0.5) || (tack === this.to && Math.abs(b.twa) > s.upTwa * 0.75 * DEG && (this.held.angle < GYBE || this.since > 5))) this.to = 0;
+      this.since += dt; if (this.since > 14 || (this.since > 4 && b.stw < 0.5) || (tack === this.to && Math.abs(b.twa) > s.upTwa * 0.75 * DEG && (this.held.angle < GYBE || this.since > 5))) { this.to = 0; this.done = true; }
       else { const [x, z] = bearingVec(b.wind.from - this.to * this.held.angle), d = Math.max(10, s.hull.loa * 2); this.held.guide = { ...this.held.guide, aim: { x: b.x + x * d, z: b.z + z * d } }; return this.held; }
     }
     const start = t < this.gun && this.gate === 0, run = start ? this.perfect : this.run; if (!run || !P) return null;
@@ -88,17 +90,18 @@ export class Trainer {
     // All angles in here are those of the track. What the compass and the dial show differs by the leeway.
     const drift = b.sog > 1.5 && Math.abs(b.twa) > s.upTwa * 0.75 * DEG ? clamp(wrap(b.course - b.heading), -12 * DEG, 12 * DEG) : 0, slip = this.slip += (drift - this.slip) * Math.min(1, dt / 4);
     // A course that is too high or, for a boat that has to gybe her way down, too low is turned to the best angle.
-    const w = b.wind.speed, U = bestAngle(P, true, w), D = bestAngle(P, false, w); let h = vecBearing(g.aim.x - b.x, g.aim.z - b.z); const rel = wrap(b.wind.from - h), a = Math.abs(rel), side = g.now && !start ? Math.sign(rel) || 1 : Math.abs(rel) < 25 * DEG || a > 155 * DEG ? tack : Math.sign(rel) || 1;
+    const w = b.wind.speed, U = bestAngle(P, true, w), D = bestAngle(P, false, w); let h = vecBearing(g.aim.x - b.x, g.aim.z - b.z); const rel = wrap(b.wind.from - h), a = Math.abs(rel), side = g.now && !start ? -tack : Math.abs(rel) < 25 * DEG || a > 155 * DEG ? tack : Math.sign(rel) || 1;
     let angle = a < U - 2 * DEG ? U : a > D + 6 * DEG && speedAt(P, a, w) * Math.cos(a) > speedAt(P, D, w) * Math.cos(D) * 0.97 ? D : a;
     // Stopped in the wind: first fall off on the side the bow is already on.
     const irons = this.stuck = Math.abs(b.twa) < 35 * DEG && b.stw < 0.8 || this.stuck && b.stw < speedAt(P, U, w) * 0.6 && Math.abs(b.twa) < 100 * DEG;
     // Off the foils nothing is fast: first across the wind until she lifts.
     const fl = s.flight, drop = !!fl && b.foiling < 0.5 && b.capsized === false && speedAt(P, 95 * DEG, w) > (fl.takeoff / KN) * 1.05; if (drop) angle = clamp(angle, (fl!.arm ? 82 : 66) * DEG, 108 * DEG);
-    if (irons) angle = 70 * DEG;
+    if (irons) angle = 70 * DEG; if (irons || this.done) g.now = false;
+    // Out of a turn she first settles beside the wind, whatever bend the way takes then.
+    if (g.now && !start && g.turn) { this.to = side; this.since = 0; angle = g.turn === 'tack' ? Math.max(U, Math.min(angle, 70 * DEG)) : Math.max(angle, GYBE); }
     if (irons || angle !== a || slip) { h = -slip + (angle === a ? h : b.wind.from - (irons ? Math.sign(b.twa) || 1 : side) * angle); const [x, z] = bearingVec(h), d = Math.max(ahead, 10); g.aim = { x: b.x + x * d, z: b.z + z * d }; }
     if (!start && this.perfect) { const now = run.end + late - this.perfect.end; this.lost = this.lost === null ? now : this.lost + (now - this.lost) * Math.min(1, dt / 1.5); }
     const next = start ? undefined : way.slice(here).find((o) => o.turn && o.gate === this.gate), board = start ? way[0] : [...way.slice(0, here)].reverse().find((o) => o.why), soon = g.turn && (g.now || g.dist < Math.max(1.5, Math.abs(b.stw)) * 14);
-    if (irons) g.now = false; if (g.now && !start && g.turn) { this.to = side; this.since = 0; angle = g.turn === 'tack' ? Math.max(U, Math.min(angle, 70 * DEG)) : Math.max(angle, GYBE); }
     this.said = board ?? null; return this.held = { guide: g, lost: start ? null : this.lost, speed: speedAt(P, angle, w), angle: Math.abs(wrap(b.wind.from - vecBearing(g.aim.x - b.x, g.aim.z - b.z))), why: irons ? 'fall off to get going again' : drop ? 'across the wind to lift off' : start ? '' : soon ? (next?.why ? TURN[next.why] : 'back to the best way') : board?.why && board.gate === this.gate ? STAY[board.why] ?? '' : '' };
   }
 

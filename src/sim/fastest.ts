@@ -69,8 +69,8 @@ export class Router {
   }
   /** A second turn before the boat has her speed back costs extra, and one without speed may end in irons. */
   private again(a: number, b: number, since: number) { return a * b < 0 ? Math.max(0, 1 - since / this.rest) * this.rest * 0.6 : 0; }
-  /** Turning right beside a mark or an end of the line is asking for trouble. */
-  private tight(p: Pt) { return this.discs.some((o) => dist(o, p) < Math.max(this.room * 2.2, o.r + this.room)) ? 6 : 0; }
+  /** Turning right beside a mark or an end of the line, or in the crowded water before the start, is asking for trouble. */
+  private tight(p: Pt & { gate: number }) { return p.gate === 0 || this.discs.some((o) => dist(o, p) < Math.max(this.room * 2.2, o.r + this.room)) ? 6 : 0; }
   /** Time lost in the turn between two angles off the wind. */
   private turn(a: number, b: number, w: number) {
     if (a * b > 0) return Math.abs(a - b) * this.spin * 0.25;
