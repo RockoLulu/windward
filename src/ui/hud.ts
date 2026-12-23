@@ -92,6 +92,7 @@ export class Hud {
     this.refresh();
   }
   toast(text: string, kind = 'info') {
+    for (const o of [...this.toasts.children]) if (o.textContent === text) o.remove();
     const e = h(`div.toast.${kind}`, null, text); this.toasts.append(e);
     while (this.toasts.children.length > 2) this.toasts.firstChild!.remove();
     setTimeout(() => e.classList.add('gone'), 3600); setTimeout(() => e.remove(), 4100);
