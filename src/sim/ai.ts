@@ -1,3 +1,4 @@
+import type { BoatSim } from './boat.ts';
 import { DEG, KN, bearingVec, clamp, mulberry, vecBearing, wrap } from './math.ts';
 import { steerTo } from './pilot.ts';
 import { giveWay, type Race, type Racer } from './race.ts';
@@ -11,6 +12,8 @@ export const SKILLS: Record<Skill, { name: string; lift: number; drag: number; s
 };
 export const AI_NAMES = ['Freja', 'Anders', 'Signe', 'Mikkel', 'Astrid', 'Jonas', 'Liv', 'Oskar'];
 
+/** Wind in which a square-rigger can be tacked; in less she misses stays, in more the masts would suffer. */
+const STAYS = (b: BoatSim) => b.tws > 5.5 && b.tws < 13;
 /** AI skipper. It sails the same physics through the same controls as the player. */
 export class Skipper {
   readonly r: Racer; readonly race: Race;
@@ -45,19 +48,27 @@ export class Skipper {
   private route(x: number, z: number): number {
     const b = this.r.boat, wf = b.wind.from;
     const brg = vecBearing(x - b.x, z - b.z), rel = wrap(wf - brg), a = Math.abs(rel);
-    const up = (b.spec.upTwa + (b.tws < 3 ? 3 : 0) + clamp((b.tws - 9) * 0.8, 0, 6)) * DEG, dn = b.spec.downTwa * DEG;
+    const up = (b.spec.upTwa + (b.tws < 3 ? 3 : 0) + clamp((b.tws - 9) * 0.8, 0, b.spec.square ? 2 : 6)) * DEG, dn = b.spec.downTwa * DEG;
     const co = this.race.course, mean = co.windFrom, fl = b.spec.flight;
     if (fl && this.sinceTack > 8 && (a < up || a > dn) && b.twa * this.tack > 0) {
       // At these speeds the edge of the race area, or a skerry, arrives quickly.
       const side = (b.x - co.marks[0].x) * co.rx + (b.z - co.marks[0].z) * co.rz;
       if ((Math.abs(side) > co.leg * 0.36 && side * this.tack < 0) || this.shoal(b.heading, 9)) this.flip();
     }
+    if (b.spec.square && rel * this.tack > 0 && a < 105 * DEG) {
+      // Ground to windward is hard to win back: keep some in hand while the mark is far, and pinch a little rather than miss it.
+      if (a > up - 5 * DEG) return wf - this.tack * Math.max(Math.min(a, up), a - clamp((Math.hypot(x - b.x, z - b.z) - 300) / 600, 0, 1) * 7 * DEG);
+    } else if (b.spec.square && b.twa * this.tack > 0 && a < 105 * DEG && !STAYS(b)) {
+      // She will have to wear, which costs three to four lengths to leeward: stand on until the mark can be fetched from down there.
+      const w = b.spec.hull.loa * 3.5, r = wrap(wf - vecBearing(x - b.x + Math.sin(wf) * w, z - b.z - Math.cos(wf) * w));
+      if (r * this.tack > -(up + 2 * DEG)) return wf - this.tack * up;
+    }
     if (a < up) {
       // Tack on the layline, or on a header worth taking.
       const lay = rel * this.tack < -(up - 1.5 * DEG);
       const header = wrap(wf - mean) * -this.tack * -1;
       const shift = header * 1 < -this.k.shifts * DEG && rel * this.tack < up * 0.5;
-      if (this.sinceTack > (fl ? 20 : b.spec.square ? 90 : 14) && (lay || (shift && this.sinceTack > 30))) this.flip();
+      if (this.sinceTack > (fl ? 20 : b.spec.square ? 90 : 14) && (lay || (shift && !b.spec.square && this.sinceTack > 30))) this.flip();
       return wf - this.tack * up;
     }
     if (a > dn) {
@@ -129,7 +140,7 @@ export class Skipper {
     const b = this.r.boat, cur = Math.sign(b.twa) || 1, a = Math.abs(b.twa), d = wrap(b.wind.from - h);
     this.tackTimer -= dt;
     if (Math.sign(d) === cur || a + Math.abs(d) > Math.PI) { this.tacking = false; return h; }
-    if (!this.tacking && b.stw > 3.4 && b.tws > 5.5 && b.tws < 13 && a < 90 * DEG && this.tackTimer <= 0) { this.tacking = true; this.tackTimer = 170; }
+    if (!this.tacking && b.stw > 3.4 && STAYS(b) && a < 90 * DEG && this.tackTimer <= 0) { this.tacking = true; this.tackTimer = 170; }
     if (this.tacking && this.tackTimer > 0) return h;
     if (this.tacking) { this.tacking = false; this.tackTimer = 240; }
     return b.wind.from - cur * (a + 70 * DEG);
