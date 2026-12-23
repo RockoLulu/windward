@@ -73,7 +73,7 @@ export class Menus {
     this.show('boats', 'Boats', back, [
       h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, BOATS[id].name))),
       h('p.blurb', null, h('b', null, s.kind + '. '), s.blurb),
-      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : fact('Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
+      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : fact(s.kite?.pole ? 'Spinnaker' : 'Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
       h('h2', null, 'Upgrades'),
       h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
         const U = UPGRADES[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
@@ -186,7 +186,7 @@ export class Menus {
       this.toggle('Automatic sail trim', 'The crew handles the sheets', S.autoTrim, (v) => set('autoTrim', v)),
       this.toggle('Automatic hiking', 'The crew moves to keep the boat flat', S.autoHike, (v) => set('autoHike', v)),
       this.pick('Steering', [['simple', 'Simple'], ['real', 'Real rudder']], S.steering, (v) => { set('steering', v); this.settings(back); }),
-      h('p.note', null, S.steering === 'real' ? 'Laser, Moth, 49er and J/70: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan and AC75: you turn the wheel.' : 'The boat turns the way you push.'),
+      h('p.note', null, S.steering === 'real' ? 'Laser, Moth, 49er, J/70 and Dragon: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan and AC75: you turn the wheel.' : 'The boat turns the way you push.'),
       this.toggle('Helm stays put', 'The helm does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
       this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
       this.toggle('VHF radio', 'Talk to friends in a room: hold the key and speak', S.radio, (v) => set('radio', v)),
@@ -221,7 +221,7 @@ export class Menus {
       h('p', null, 'The Moth and the AC75 fly on foils. Sail across the wind with the sheet in the band until the hull lifts, then head up or bear away in wide, smooth turns. The foils hold their own height. If she drops, go back across the wind and build speed again.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
       h('p', null, 'In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.'),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
   }
 
   chart() {

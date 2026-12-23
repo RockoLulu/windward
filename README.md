@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -19,7 +19,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Sheet in / ease | right slider, down / up | S / W or ↓ ↑ |
 | Board or keel | left slider | F down, R up |
 | Crew weight | turn off Auto hike | Q in, E out |
-| Gennaker, flatten, reef | buttons | G, X, V |
+| Gennaker or spinnaker, flatten, reef | buttons | G, X, V |
 | Auto trim, hold course | buttons | T, H |
 | Engine or paddle (exploring) | button | N |
 | Right a capsized dinghy | hold the button | hold Space |
@@ -31,7 +31,7 @@ The scale at the top right shows the sheet as a black line and the best trim as 
 
 Ribbons on the sails show the flow: all streaming aft is right, fluttering to windward means pull in or bear away, drooping to leeward means ease or head up. The vane at the masthead points into the apparent wind; close-hauled, its tail sits over one of the two tabs.
 
-Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina, Swan and AC75 have a wheel.
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the Comfortina, Swan and AC75 have a wheel.
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 

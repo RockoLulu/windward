@@ -27,7 +27,9 @@ export interface SessionConfig {
 }
 /** Each colour in an AC75 fleet races as a crew of its own: hull and sail letters that go with it. */
 const CREWS: Record<string, [hull: string, country: string]> = { '#c8202c': ['#e9ebec', 'SUI'], '#138a4b': ['#10251c', 'ITA'], '#e39a12': ['#1d2a44', 'FRA'], '#7a3fa8': ['#e4e1ea', 'USA'], '#0f8f9c': ['#0d1013', 'NZL'], '#1f5fbf': ['#f1f2f0', 'SWE'], '#e0567a': ['#23262c', 'GBR'], '#2b2f36': ['#c9ced2', 'DEN'] };
-export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d' }[id], accent: color, kite: color, sailNo: no, country });
+/** Dragons are varnished mahogany; some of the fleet is painted. */
+const DRAGONS: Record<string, string> = { '#138a4b': '#12362a', '#7a3fa8': '#16233f', '#0f8f9c': '#f1efe6' };
+export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', dragon: DRAGONS[color] ?? '#7a3517' }[id], accent: color, kite: color, sailNo: no, country });
 
 /** Traffic in the archipelago: sails between waypoints with simple seamanship. */
 class Cruiser {
@@ -250,7 +252,7 @@ export class Session {
     else if (!b.c.autoTrim && main.luff > 0.6 && twa > 32 && off > 0.06) s = 'Sail is luffing: sheet in';
     else if (!b.c.autoTrim && al > 32 && off < -0.12 && twa < 150) s = 'Sail is stalled: ease the sheet';
     else if (twa > 135 && dinghy && lifts && b.board < 0.2 && b.stw > 1) s = 'Running: raise the board to cut drag';
-    else if (b.spec.kite && b.kiteUp < 0.05 && !b.c.kite && twa > 110 && twa < 165 && b.tws < 10 && b.stw > 1) s = 'Good angle for the gennaker';
+    else if (b.spec.kite && b.kiteUp < 0.05 && !b.c.kite && twa > 110 && twa < (b.spec.kite.pole ? 176 : 165) && b.tws < 10 && b.stw > 1) s = `Good angle for the ${b.spec.kite.pole ? 'spinnaker' : 'gennaker'}`;
     this.coach = s;
   }
 
