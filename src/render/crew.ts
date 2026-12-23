@@ -5,6 +5,8 @@ import type { BoatSpec, HullShape } from '../sim/boats.ts';
 import { wheelAt } from './boatParts.ts';
 import { deckAt, zonesOf } from './rigging.ts';
 import { asset, loadTexture, quality } from './assets.ts';
+import { Cast } from './walker.ts';
+import type { Mate } from '../game/company.ts';
 
 /** Sailors baked by tools/bake/crew.ts. */
 type Name = 'd1' | 'd2' | 'd3' | 'k1' | 'k2' | 'k3' | 'k4';
@@ -93,7 +95,7 @@ class Sailor {
     const qs = new THREE.Quaternion().slerpQuaternions(n.qP, n.qC, 0.5), ps = this.joint('hips', n.qP, hip, 'spine', v3()); this.put(id('spine'), 'spine', qs, ps);
     const pc = this.joint('spine', qs, ps, 'chest', v3()); this.put(id('chest'), 'chest', n.qC, pc);
     q.slerpQuaternions(n.qC, n.qH, 0.45); const pn = this.joint('chest', n.qC, pc, 'neck', v3()); this.put(id('neck'), 'neck', q, pn);
-    const ph = this.joint('neck', q, pn, 'head', v3()); this.put(id('head'), 'head', n.qH, ph);
+    const ph = this.joint('neck', q, pn, 'head', v3()); this.put(id('head'), 'head', n.qH, ph); if (this.headless) for (let c = 0, k = id('head') * 16; c < 12; c++) this.rig.boneMatrices![k + c] = 0;
     this.belt.copy(J.spine).lerp(J.hips, 0.4).add(_c.set(0, 0, 0.13)).sub(J.hips).applyQuaternion(n.qP).add(hip);
     const T = v3(), d = v3(), bend = v3(), mid = v3(), qa = new THREE.Quaternion(), qf = new THREE.Quaternion();
     for (const i of [0, 1]) {
@@ -127,6 +129,9 @@ class Sailor {
     }
     for (const m of [this.body, this.hair]) m.boundingSphere!.center.copy(hip);
   }
+  /** Somebody is looking out through these eyes. */
+  headless = false;
+  eye(out: THREE.Vector3) { return out.set(0, 0.095, 0.1).applyQuaternion(this.now.qH).add(this.at[this.k.bones.indexOf('head')]); }
   /** Put something on the head. */
   wear(o: THREE.Object3D) { const i = this.k.bones.indexOf('head'); o.position.copy(this.at[i]); o.quaternion.copy(this.now.qH); }
   /** Freeze the solved pose into plain triangles, leaving out those that hang on a hidden bone. */
@@ -167,11 +172,24 @@ export class Crew {
   private readonly mats: THREE.MeshStandardMaterial[] = []; private readonly u = { uAccent: { value: new THREE.Color() }, uWet: { value: 0 } };
   /** Which side each one sits on, and how far along a walk to the other side is (0: seated). */
   private readonly side: Float32Array; private readonly on: Int8Array; private readonly walk: Float32Array; private calm = 0; private floor: ((x: number, z: number) => number) | null = null; private readonly n: number; private dead = false; private wet = 0; private readonly hats: THREE.Mesh[] = [];
-  constructor(b: BoatSim, accent: number) {
-    const s = b.spec, dinghy = s.board.type === 'daggerboard'; this.n = s.crew.n; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
-    const h = hash(b.id), D: Name[] = ['d1', 'd2', 'd3'], K: Name[] = ['k4', 'k2', 'k3', 'k1'], names = Array.from({ length: this.n }, (_, i): Name => (dinghy ? D[(h + i) % 3] : i === 0 ? 'k1' : K[(h + i) % 3]));
-    void Promise.all(names.map(kit)).then((ks) => { if (this.dead) return; const m = new Map<Kit, THREE.MeshStandardMaterial[]>(); for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e));
+  /** Players among the crew, if there are any. */
+  private cast: Cast | null = null; private readonly hire: (from: number, to: number) => void; private hired = 0;
+  constructor(b: BoatSim, accent: number, n = b.spec.crew.n) {
+    const s = b.spec, dinghy = s.board.type === 'daggerboard'; this.n = n; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
+    const h = hash(b.id), D: Name[] = ['d1', 'd2', 'd3'], K: Name[] = ['k4', 'k2', 'k3', 'k1'], name = (i: number): Name => (dinghy ? D[(h + i) % 3] : s.flight ? 'd3' : i === 0 ? 'k1' : K[(h + i) % 3]), m = new Map<Kit, THREE.MeshStandardMaterial[]>();
+    this.hire = (from, to) => { this.hired = to; void Promise.all(Array.from({ length: to - from }, (_, i) => kit(name(from + i)))).then((ks) => { if (this.dead) return; for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e)); }; if (n) this.hire(0, n);
   }
+  /** Players on board. Each takes over from one of the crew. */
+  play(b: BoatSim, l: Mate[] | null) { if (!l) { if (this.cast) for (const S of this.sailors) { S.group.visible = true; S.headless = false; } this.cast = null; return; } this.cast ??= new Cast(b, this.n); this.cast.mates = l; if (this.cast.size > this.hired) this.hire(this.hired, this.cast.size); }
+  /** Sailor in a role: at the helm, and whoever has the sheet in hand. */
+  private body(role: number) { const j = this.cast ? this.cast.playing(role) : role; return this.sailors[j] as Sailor | undefined; }
+  get helm() { return this.body(0); }
+  get tail() { const j = this.cast?.holding('main') ?? -1; return j >= 0 ? this.sailors[j] : this.body(this.n - 1) ?? this.helm; }
+  wire(i: number) { return this.body(i); }
+  /** Out on the wire? */
+  hangs(i: number, hike: number) { const j = this.cast?.playing(i) ?? -1; return Math.abs((j >= 0 ? this.cast!.hike(j) : undefined) ?? hike) > 0.62; }
+  /** Eyes of a player, in body axes, with the head's own turn. While `through` is set the head itself is not drawn. */
+  eye(id: string, through: boolean, out: THREE.Vector3): boolean { const S = this.sailors[this.cast?.body(id) ?? -1]; if (!S) return false; S.headless = through; if (S.at[0].lengthSq() < 1e-6) return false; S.eye(out); return true; }
   private material(k: Kit, hair: boolean) {
     const m = new THREE.MeshStandardMaterial({ map: k.maps.albedo, normalMap: k.maps.normal, roughnessMap: k.maps.orm, aoMap: k.maps.orm, roughness: 1, ...(hair ? { alphaTest: 0.42, side: THREE.DoubleSide } : {}) });
     m.onBeforeCompile = (s) => {
@@ -189,7 +207,10 @@ export class Crew {
     const near = quality.high ? 1 : 0.6, base = dist < 9 * near ? 0 : dist < 40 * near ? 1 : 2;
     this.calm = Math.abs(b.hike) < 0.1 ? Math.min(1, this.calm + dt * 0.4) : 0; const floor = this.floor ??= deckAt(sh, zonesOf(s.id));
     const inn = v3(), F = v3(), up = v3(), Fc = v3(), Uc = v3(), look = v3();
-    this.sailors.forEach((S, i) => {
+    const C = this.cast; C?.update(b, dt);
+    this.sailors.forEach((S, j) => {
+      const role = C ? C.role(j) : j, i = role ?? j, hike = C?.hike(j) ?? b.hike;
+      if (C) { S.group.visible = role !== null; if (role === null && !b.crewWet) { S.lod(base); S.group.visible = C.pose(j, S, b, t, dt, this.root); return; } }
       const w = S.want, wob = Math.sin(t * 0.37 + i * 2.1) * 0.6 + Math.sin(t * 0.83 + i * 4.4) * 0.4, breath = Math.sin(t * 1.5 + i * 1.7) * 0.004;
       S.lod(Math.min(2, base + (i > 3 && base === 0 ? 1 : 0)));
       const legs = (l: THREE.Vector3, r: THREE.Vector3, pole: THREE.Vector3, toe: THREE.Vector3, splay = 0.12) => { w.foot[0].copy(l); w.foot[1].copy(r); _c.crossVectors(up, pole).normalize(); w.knee[0].copy(pole).addScaledVector(_c, splay); w.knee[1].copy(pole).addScaledVector(_c, -splay); w.toe[0].copy(toe).addScaledVector(_c, 0.14); w.toe[1].copy(toe).addScaledVector(_c, -0.14); };
@@ -210,11 +231,11 @@ export class Crew {
         both(lerp(0.2, 0.16, k), lerp(0.12 + 0.05 * Math.sin(t * 2.2 + i), 0.12, k), 0.46); S.solve(dt); return;
       }
 
-      const helm = i === 0, standing = helm && big, h0 = big || L > 6 ? (Math.abs(b.hike) < 0.3 ? Math.sign(b.hike || this.side[i] || 1) * 0.3 : b.hike) : b.hike;
+      const helm = i === 0, standing = helm && big, h0 = big || L > 6 ? (Math.abs(b.hike) < 0.3 ? Math.sign(b.hike || this.side[i] || 1) * 0.3 : b.hike) : hike;
       // Nobody slides across: they stay on their side until the weight has to go over, then walk.
       const to = h0 >= 0 ? 1 : -1, was = this.on[i] || to, seat = Math.max(Math.abs(h0), big || L > 6 ? 0.3 : 0.42 * (1 - smooth(0.4, 1, this.calm)));
       if (!this.on[i]) { this.on[i] = to; this.side[i] = to * seat; }
-      if (!this.walk[i] && to !== was && (Math.abs(b.hike) > 0.06 || this.calm === 1)) { if (Math.abs(this.side[i]) > 0.2) this.walk[i] = 1e-4 - (standing ? 0 : 0.16 * (i % 3)) * (this.n > 2 ? 1 : 0.4); else this.on[i] = to; }
+      if (!this.walk[i] && to !== was && (Math.abs(hike) > 0.06 || this.calm === 1)) { if (Math.abs(this.side[i]) > 0.2) this.walk[i] = 1e-4 - (standing ? 0 : 0.16 * (i % 3)) * (this.n > 2 ? 1 : 0.4); else this.on[i] = to; }
       this.side[i] += (this.on[i] * (to === this.on[i] ? seat : Math.min(seat, 0.42)) - this.side[i]) * Math.min(1, dt * 5);
       const v = this.side[i], sg = v >= 0 ? 1 : -1, a = Math.abs(v), cross = smooth(0.25, 0, a);
       if (standing) {
@@ -270,7 +291,7 @@ export class Crew {
       if (big) { w.fixed = [true, true]; w.hand[0].set(x + sg * 0.17, deck + 0.33, sg * (half * 0.96 - 0.02)); w.hand[1].set(x - sg * 0.17, deck + 0.33, sg * (half * 0.96 - 0.02)); if (i % 3 === 2) { w.fixed = [false, false]; both(0.16, -0.26, 0.28); } } else both(0.15, -0.24, 0.3);
       S.solve(dt);
     });
-    this.hats.forEach((q, i) => this.sailors[i].wear(q));
+    this.hats.forEach((q, i) => { this.sailors[i].wear(q); q.visible = this.sailors[i].group.visible && !this.sailors[i].headless; });
   }
   /** Walk from one side to the other, bent double under the boom. False once there, or while still waiting for the others to clear the way. */
   private cross(S: Sailor, i: number, dt: number, x: number, from: number, s: BoatSpec, floor: (x: number, z: number) => number, up: THREE.Vector3, F: THREE.Vector3, Fc: THREE.Vector3, Uc: THREE.Vector3, look: THREE.Vector3, tall: boolean): boolean {
@@ -336,7 +357,7 @@ function team(s: BoatSpec, sh: HullShape, lod: number) {
 /** Eight in the trenches. Two draw calls at most, however many boats race. */
 export class CupCrew {
   readonly root = new THREE.Group(); private readonly lods: THREE.Mesh[] = []; private dead = false; private mat: THREE.MeshStandardMaterial | null = null;
-  private readonly u = { uAccent: { value: new THREE.Color() }, uTrim: { value: new THREE.Color() }, uWet: { value: 0.25 }, uT: { value: 0 }, uDuck: { value: new THREE.Vector2() } };
+  private readonly u = { uAccent: { value: new THREE.Color() }, uTrim: { value: new THREE.Color() }, uWet: { value: 0.25 }, uT: { value: 0 }, uGone: { value: 0 }, uDuck: { value: new THREE.Vector2() } };
   constructor(s: BoatSpec, sh: HullShape, accent: number, trim: number) {
     this.u.uAccent.value.setHex(accent); this.u.uTrim.value.setHex(trim);
     void Promise.all([team(s, sh, 0), team(s, sh, 1)]).then((l) => {
@@ -344,8 +365,8 @@ export class CupCrew {
       m.onBeforeCompile = (q) => {
         Object.assign(q.uniforms, this.u);
         // Grinders work, everybody sways a little, and the leeward side gets down when the foot of the main comes over.
-        q.vertexShader = 'attribute vec4 aFig; attribute float aHat; varying float vHat; uniform float uT; uniform vec2 uDuck;\n' + q.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-          { vHat = aHat; float a = uT * (aFig.y > 0.5 ? 8.5 : 1.3) + aFig.x, h = aFig.w; transformed.x += sin(a) * 0.10 * h * aFig.y; transformed.z += cos(a) * 0.07 * h * aFig.y; float d = aFig.z > 0.0 ? uDuck.y : uDuck.x; transformed.y -= d * h * 0.75; transformed.x += d * h * 0.55; }`);
+        q.vertexShader = 'attribute vec4 aFig; attribute float aHat; varying float vHat; uniform float uT, uGone; uniform vec2 uDuck;\n' + q.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          { vHat = aHat; float a = uT * (aFig.y > 0.5 ? 8.5 : 1.3) + aFig.x, h = aFig.w; transformed.x += sin(a) * 0.10 * h * aFig.y; transformed.z += cos(a) * 0.07 * h * aFig.y; float d = aFig.z > 0.0 ? uDuck.y : uDuck.x; transformed.y -= d * h * 0.75; transformed.x += d * h * 0.55; if (mod(floor(uGone / exp2(floor(aFig.x / 1.9 + 0.5))), 2.0) > 0.5) transformed *= 0.0; }`);
         q.fragmentShader = 'varying float vHat; uniform vec3 uAccent, uTrim; uniform float uWet;\n' + q.fragmentShader
           .replace('#include <map_fragment>', '#include <map_fragment>\n{ float tm = texture2D(roughnessMap, vRoughnessMapUv).b; diffuseColor.rgb *= mix(vec3(1.0), uAccent * 0.95 + 0.02, tm) * (1.0 - 0.32 * uWet); float bl = smoothstep(1.5, 2.2, diffuseColor.b / max(max(diffuseColor.r, diffuseColor.g * 0.75), 0.004)) * smoothstep(0.02, 0.06, diffuseColor.b) * (1.0 - tm); diffuseColor.rgb = mix(diffuseColor.rgb, uAccent * 0.8, bl); if (vHat > 0.5) diffuseColor.rgb = mix(uTrim, uAccent, smoothstep(1.18, 1.2, vHat)); }')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vHat > 0.5 ? 0.25 : roughnessFactor * (1.0 - 0.5 * uWet);');
@@ -354,6 +375,10 @@ export class CupCrew {
       l.forEach((q, i) => { const e = new THREE.Mesh(q.geo, m); e.userData.shared = true; e.castShadow = !i; e.receiveShadow = true; e.visible = i > 0; this.lods.push(e); this.root.add(e); });
     }).catch((e: unknown) => console.warn('Crew could not be loaded', e));
   }
+  /** Leaves out the figures whose places players have taken. */
+  play(l: Mate[] | null) { let gone = 0, rest = 0; for (const m of l ?? []) { if (m.at?.stance === 'trench' && m.gait === 2) gone |= 1 << m.at.n!; else rest++; } for (const i of [7, 3, 6, 2]) if (rest && !(gone & (1 << i))) { gone |= 1 << i; rest--; } this.u.uGone.value = gone; }
   update(t: number, near: boolean, port: number, starboard: number) { this.u.uT.value = t; this.u.uDuck.value.set(port, starboard); this.lods.forEach((m, i) => { m.visible = near === !i; }); }
   dispose() { this.dead = true; this.mat?.dispose(); }
 }
+/** For crews that are posed once and frozen elsewhere. */
+export { Sailor, facing, kit };

@@ -11,6 +11,7 @@ import { CupModel } from './cup.ts';
 import { MothModel } from './moth.ts';
 import { ghosts } from './foilers.ts';
 import type { Livery } from './boatParts.ts';
+import type { Mate } from '../game/company.ts';
 import { CourseProps, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
@@ -20,8 +21,10 @@ import { quality as q, setGlow } from './assets.ts';
 import { Wake } from './wake.ts';
 import { Wildlife } from './wildlife.ts';
 
-export type CamMode = 'chase' | 'helm' | 'bird';
+export type CamMode = 'chase' | 'helm' | 'bird' | 'deck';
 export const CAMS: CamMode[] = ['chase', 'helm', 'bird'];
+/** With people on deck: over the player's shoulder, and through their own eyes in place of the view from the helm. */
+export const ON_DECK: CamMode[] = ['deck', 'helm', 'chase', 'bird'];
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -37,11 +40,14 @@ export class View {
   showroom = false;
   /** Screen edges covered by panels, px. */
   inset = { left: 0, bottom: 0 };
+  /** The player as one of the people on deck, and whether they may look away for as long as they like. */
+  self: { id: string; x: number; y: number; z: number; roams: boolean } | null = null;
   /** Seconds since the user last dragged the view. */
   idle = 99;
   readonly high: boolean;
   private ratio: number; private readonly maxRatio: number;
   private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly focus = new THREE.Vector3();
+  private readonly head = new THREE.Vector3(); private readonly ride = new THREE.Vector3();
   private readonly glimmer = new THREE.Color();
   private readonly last = new THREE.Vector2(); private side = 1;
   private azimuth = 0; private snap = true; private slow = 0; private before = 0; private stuck = 0; private frames = 0; private shake = 0;
@@ -78,6 +84,8 @@ export class View {
   addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
+  /** People to be seen on a boat, or null for her own crew. */
+  cast(b: BoatSim, l: Mate[] | null, me: Mate | null = null, y = 0) { if (l && me) { const s = this.self ??= { id: me.id, x: 0, y: 0, z: 0, roams: false }; s.id = me.id; s.x = me.x; s.y = y; s.z = me.z; s.roams = me.at?.job !== 'helm'; } else if (!l && this.self) this.self = null; this.models.get(b.id)?.play?.(b, l); }
   cut() { this.snap = true; }
   jolt(k: number) { this.shake = Math.min(1, this.shake + k); }
 
@@ -112,10 +120,10 @@ export class View {
   private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {
     const L = b.spec.hull.loa, mast = b.spec.mast.height, e = this.eye, l = this.look;
     this.idle += dt;
-    if (!this.showroom && this.mode !== 'bird' && this.idle > 4) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
+    if (!this.showroom && this.mode !== 'bird' && this.idle > 4 && !(this.self?.roams && (this.mode === 'deck' || this.mode === 'helm'))) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * 5);
     const hx = -b.heading; // screen yaw follows the bow, lagging so tacks read clearly
-    this.azimuth = this.snap ? hx : this.azimuth + wrap(hx - this.azimuth) * (1 - Math.exp(-dt * (this.mode === 'helm' ? 8 : 1.5)));
+    this.azimuth = this.snap ? hx : this.azimuth + wrap(hx - this.azimuth) * (1 - Math.exp(-dt * (this.mode === 'helm' || this.mode === 'deck' ? 8 : 1.5)));
     const portrait = innerHeight > innerWidth ? 1.35 : 1;
     const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5);
     const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
@@ -123,12 +131,20 @@ export class View {
       const a = t * 0.07 + this.yaw, r = (L * 1.4 + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
       e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
       l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
-    } else if (this.mode === 'chase') {
+    } else if (this.mode === 'chase' || (this.mode === 'deck' && !this.self)) {
       const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L * 1.55 + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp(0.24 + this.tilt, 0.02, 1.35);
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
       // On an upright phone the instruments cover the top of the picture: look up enough to keep the masthead vane below them.
       if (portrait > 1) { const far = r * Math.cos(p), up = Math.atan2(b.spec.mast.deckY + mast * 1.05 + L * 0.09 + b.foiling * (b.spec.flight?.ride ?? 0) - e.y, far) - Math.atan(0.38), y = e.y + (far + L * 0.35) * Math.tan(up); l.y += Math.max(0, y - l.y) * smooth(0.75, 0.95, this.zoom) * (1 - smooth(0.4, 0.7, p)); }
+    } else if (this.self && (this.mode === 'helm' || this.mode === 'deck')) {
+      // From the head of somebody on deck, or from just behind it.
+      const me = this.self, R = b.R, o = this.head, own = this.mode === 'helm', f = this.models.get(b.id)?.people?.eye(me.id, own, o); if (!f) o.set(me.x, me.y + 1.62, me.z);
+      if (this.snap || this.ride.distanceToSquared(o) > 4) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * (own ? 22 : 9)));
+      const { x, y: h, z } = this.ride, y = h - b.cg0y; e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
+      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), p = clamp((own ? 0.02 : 0.2) + this.tilt, -0.5, 1.2);
+      if (own) l.set(e.x + fx * 20 * Math.cos(p), e.y - 20 * Math.sin(p), e.z + fz * 20 * Math.cos(p));
+      else { const r = 2.7 * this.zoom * portrait, s = 0.38 * this.zoom; l.set(e.x + fx * 6 - fz * s, e.y - 0.12 - 6 * Math.tan(p) * 0.6, e.z + fz * 6 + fx * s); e.set(e.x - fx * r * Math.cos(p) - fz * s, e.y + 0.1 + r * Math.sin(p), e.z - fz * r * Math.cos(p) + fx * s); }
     } else if (this.mode === 'helm') {
       const R = b.R, S = b.spec, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
@@ -144,7 +160,7 @@ export class View {
       const lead = b.spec.flight ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
       e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);
     }
-    const helm = this.mode === 'helm' && !this.showroom, c = this.camera.position;
+    const helm = (this.mode === 'helm' || (this.mode === 'deck' && !!this.self)) && !this.showroom, c = this.camera.position;
     if (helm || this.snap) c.copy(e); else {
       // Ride along with the boat as drawn: at 40 knots the odd extra physics step in a frame is a visible jerk.
       const mx = b.x - this.last.x, mz = b.z - this.last.y, own = b.spec.flight && Math.hypot(mx, mz) < 6; c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; c.lerp(e, k);
@@ -155,7 +171,7 @@ export class View {
     if (this.shake > 0.001) { c.x += (Math.random() - 0.5) * this.shake * 0.25; c.y += (Math.random() - 0.5) * this.shake * 0.25; this.shake *= Math.exp(-dt * 5); }
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(l);
-    if (helm) this.camera.rotateZ(-b.heel * 0.35 * Math.cos(this.yaw));
+    if (helm) this.camera.rotateZ(-b.heel * (this.mode === 'deck' ? 0.15 : 0.35) * Math.cos(this.yaw));
     this.snap = false;
     this.camera.near = helm ? 0.12 : lerp(0.3, 1, clamp(L / 20, 0, 1));
     this.camera.updateProjectionMatrix();

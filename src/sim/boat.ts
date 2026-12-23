@@ -24,9 +24,13 @@ export interface Controls {
   motor: number;
   autoTrim: boolean;
   autoHike: boolean;
+  /** Headsail sheets on their own: 0 in .. 1 out, `auto`, or null when they go with the main. */
+  head: number | 'auto' | null;
 }
+/** Somebody on board who is not part of the crew that moves as one: where their weight is, in body axes. */
+export interface Hand { x: number; y: number; z: number }
 export const newControls = (): Controls => ({
-  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, motor: 0, autoTrim: false, autoHike: true,
+  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, motor: 0, autoTrim: false, autoHike: true, head: null,
 });
 
 export interface SailState {
@@ -60,6 +64,8 @@ export class BoatSim {
   readonly d: Derived;
   mods: Mods;
   readonly c: Controls = newControls();
+  /** Players with a place of their own on board. Each takes the place of one of the crew, or comes on top once there are more of them. */
+  hands: Hand[] = [];
   // Pose of the reference point (centre of gravity at rest).
   x = 0; y = 0; z = 0;
   /** Body->world rotation, row-major. */
@@ -232,7 +238,11 @@ export class BoatSim {
       if (this.down > 3) this.TX -= Math.sign(this.heel) * this.m * G * 1.8 * smooth(3, 6, this.down) + this.wx * this.ix * 0.8;
     }
     this.climb = approach(this.climb, this.crewWet && c.righting ? 1 : 0, dt / (this.crewWet ? 6 : 0.5));
-    if (!this.crewWet) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * mc, gy * mc, gz * mc);
+    if (!this.crewWet) {
+      const own = this.hands.length, rest = own ? Math.max(0, s.crew.n - own) * s.crew.mass : mc, p = s.crew.mass;
+      if (rest) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * rest, gy * rest, gz * rest);
+      for (const o of this.hands) this.add(o.x, o.y - cg, o.z, gx * p, gy * p, gz * p);
+    }
     else if (c.righting) {
       // Standing on the board: leverage is however much of it sticks out of the hull.
       // With the board up there is nothing to climb onto and most of the sailor stays in the water.
@@ -682,7 +692,7 @@ export class BoatSim {
     this.trimClock -= dt;
     if (this.trimClock <= 0) { this.trimClock = 0.1; this.autoTrim(); }
     for (const S of this.sails) {
-      const tgt = c.autoTrim ? S.auto ?? S.pos : clamp(c.sheet, 0, 1);
+      const own = S.kind === 'jib' || S.kind === 'kite' ? c.head : null, tgt = own === null ? (c.autoTrim ? S.auto ?? S.pos : clamp(c.sheet, 0, 1)) : own === 'auto' ? S.auto ?? S.pos : clamp(own, 0, 1);
       // Easing runs freely; trimming in is work.
       const rate = s.trimRate * k.rate * (tgt > S.pos ? 2.2 : 1);
       S.pos = approach(S.pos, tgt, rate * dt);

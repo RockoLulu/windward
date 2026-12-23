@@ -3,6 +3,7 @@ import type { BoatSim, SailState } from '../sim/boat.ts';
 import { derive, type BoatSpec, type Upgrades } from '../sim/boats.ts';
 import { DEG, clamp, lerp, mulberry } from '../sim/math.ts';
 import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeometry, merge, sailTexture, tube, wheelAt, type Livery } from './boatParts.ts';
+import type { Mate } from '../game/company.ts';
 import { Crew } from './crew.ts';
 import { BLACK, DYNEEMA, JIBSHEET, LINE, Ropes, SATIN, SHEET, hardwareMaterial, rope } from './hardware.ts';
 import { TEAK, gearOf, mastRadius, zonesOf, type Gear } from './rigging.ts';
@@ -147,7 +148,7 @@ function deckMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** What the scene needs from a boat, whatever it is made of. */
-export interface BoatView { readonly root: THREE.Group; readonly livery: Livery; update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean): void; dispose(): void }
+export interface BoatView { readonly root: THREE.Group; readonly livery: Livery; update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean): void; dispose(): void; /** Bodies that players can take over. */ readonly people?: Crew; play?(b: BoatSim, l: Mate[] | null): void }
 
 export class BoatModel implements BoatView {
   readonly root = new THREE.Group();
@@ -333,6 +334,8 @@ export class BoatModel implements BoatView {
     if (dist < 14 || this.lag++ % (dist < 30 ? 2 : 4) === 0) this.reeve(b, t);
   }
 
+  get people() { return this.crew; }
+  play(b: BoatSim, l: Mate[] | null) { this.crew.play(b, l); }
   /** Lead every moving line to where it belongs now. */
   private reeve(b: BoatSim, t: number) {
     const s = this.spec, L = s.hull.loa, main = b.sails[0], cb = Math.cos(main.beta), sb = Math.sin(main.beta), A = this.a, B = this.b, C = this.c, G = this.gear, rp = this.ropes, sh = b.d.shape, goose = this.boom.position;
@@ -353,10 +356,10 @@ export class BoatModel implements BoatView {
       if (b.kiteUp > 0.05) { this.sails[kt].point(0, 0, A); rp.set('tack', A, B.set(s.kite!.x + 0.05, sh.sheer(1), 0)); this.sails[kt].point(1, 0, A); rp.set('kite', A, B.set(G.kite.x, G.kite.y, G.kite.z * Math.sign(b.sails[kt].beta || 1)), 0.1 + 0.02 * L * b.sails[kt].luff); } else { rp.hide('tack'); rp.hide('kite'); }
     }
     if (s.crew.trapeze) for (const i of [0, 1]) {
-      const at = this.crew.sailors[i]?.belt;
-      if (at && Math.abs(b.hike) > 0.62 && !b.crewWet) rp.set(`trap${i}`, A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), at); else rp.hide(`trap${i}`);
+      const at = this.crew.wire(i)?.belt;
+      if (at && this.crew.hangs(i, b.hike) && !b.crewWet) rp.set(`trap${i}`, A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), at); else rp.hide(`trap${i}`);
     }
-    const hs = this.crew.sailors[0], held = !!hs && !b.crewWet, tail = this.crew.sailors.at(-1);
+    const hs = this.crew.helm, held = !!hs && !b.crewWet, tail = this.crew.tail;
     if (L < 9 && held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; rp.set('ext', A.set(s.rudder.x + Math.cos(b.rudder) * len, y, Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
     if (G.ratchet && held && tail) rp.set('tail', G.ratchet, tail.grip[b.hike >= 0 ? 1 : 0], 0.03); else rp.hide('tail');
     rp.flush();
