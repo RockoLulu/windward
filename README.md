@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, 49er, J/70, Comfortina 39 or Swan 60 in match races, fleet races, races against friends, or around an archipelago.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -28,7 +28,11 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 
 The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
 
-Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina and Swan have a wheel.
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina, Swan and AC75 have a wheel.
+
+The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
+
+Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
@@ -51,6 +55,7 @@ Each device simulates its own boat and reports its position, so this is for frie
 - **Hull**: six-degree-of-freedom rigid body at 120 Hz. The hull is cut into volume cells that are tested against the wave surface, which gives buoyancy, righting moment, pitching and bow burying. Friction and wave-making resistance depend on speed and waterline length; light boats can plane.
 - **Sails**: each sail is a set of strips with lift and drag from its own angle of attack in the local apparent wind, including wind gradient, twist, luffing, stall, blanketing and boom inertia.
 - **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons.
+- **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
 - **Crew**: movable weight, trapezes on the 49er, and a real capsize and recovery sequence.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
 
@@ -62,8 +67,13 @@ Dimensions follow published figures where available and are estimated elsewhere.
 
 - **Sky**: single scattering through air, haze and ozone, with ray-marched clouds, drawn into a panorama a few columns per frame. Water, haze and boats all take their light from it.
 - **Water**: the waves the hull feels, plus animated ripples whose steepness follows the local gust. Waves too small to see become roughness, so glitter and reflections stay right at any distance.
+- **Land**: each region is grown from its own recipe of rivers, moraines, volcanoes or limestone, then covered with photo ground, woods and villages. The chart is drawn from the same heights the keel touches.
+- **Boats**: working rigs, with sheets and halyards led through blocks, clutches and winches.
+- **Wildlife**: flocks, pods and whales that keep to the depths they like and give way to boats.
 - **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
 - **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
+
+All sounds are synthesised while you play: wind, waves, sails, birds and whales.
 
 `tools/bake` turns the source assets into the files in `public/crew` and `public/nature`; the sources are not in the repository.
 
@@ -79,8 +89,8 @@ tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics and chart tests
-npm run test:e2e   # drives Chrome: solo race, capsize, two-player room
+npm test           # physics, land and chart tests
+npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run build
 ```
 

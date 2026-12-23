@@ -84,6 +84,8 @@ export class View {
   /** Draw a frame. `alpha` extrapolates poses between physics steps. */
   draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean) {
     const L = player.spec.hull.loa;
+    // First of all, because a new size wipes the canvas.
+    this.adapt();
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
@@ -105,7 +107,6 @@ export class View {
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     this.ocean.reflect(this.renderer, this.scene, this.camera, player.waterY, near);
     if (this.post) this.post.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
-    this.adapt();
   }
 
   private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {

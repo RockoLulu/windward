@@ -135,7 +135,7 @@ export const REGIONS: Record<RegionId, Region> = {
       I('Sælsand', 1650, -2250, 48, 1.6, 1.8, 0.9, 0), I('Rågeø', -1750, 2650, 150, 7, 1.7, 0.5, 0.3), I('Tangholm', 2350, 2850, 85, 3, 1.9, 2.4, 0), I('Mågeflak', 1500, -3900, 60, 2, 2, 0.3, 0), I('Halmø', -900, -4300, 190, 9, 1.6, 1.9, 0.4), I('Stenrev', 2900, 4300, 45, 2.2, 1.5, 0.2, 0),
     ],
     harbours: [['Møllehavn', 'Vesterland', 1.72], ['Klintehavn', 'Klintø', 3.6], ['Lærkevig', 'Lærkeholm', 0.1], ['Fjordby', 'Fjordland', 1.35], ['Østerhavn', 'Østerland', 5.1]],
-    lights: [['Klintø Fyr', 'Klintø', 5.35, 40], ['Sandodden Fyr', 'Sandodden', 1.3, 1.8], ['Rågeø Fyr', 'Rågeø', 2.2, 3], ['Tangholm Fyr', 'Tangholm', 0.6, 1.5], ['Hedenæs Fyr', 'Hedenæs', 1.7, 5]],
+    lights: [['Klintø Fyr', 'Klintø', 5.35, 74], ['Sandodden Fyr', 'Sandodden', 1.3, 1.8], ['Rågeø Fyr', 'Rågeø', 2.2, 3], ['Tangholm Fyr', 'Tangholm', 0.6, 1.5], ['Hedenæs Fyr', 'Hedenæs', 1.7, 5]],
   },
   caribbean: {
     id: 'caribbean', name: 'Caribbean', blurb: 'Palms, white sand and turquoise water over coral.', seabed: -45, rough: 0.8, shape: SHORES.caribbean, quay: [6.5, 640], sun: [15, -6, 12.2],

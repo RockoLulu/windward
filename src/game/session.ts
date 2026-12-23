@@ -1,7 +1,7 @@
 import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
 import { BOATS, BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
-import { DEG, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
+import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
 import { Env, type EnvConfig } from '../sim/weather.ts';
@@ -205,7 +205,7 @@ export class Session {
       if (e === 'gybe') { this.sound.whoosh(); if (mine) this.view.jolt(Math.min(0.8, b.aws * 0.05)); }
       if (e === 'capsize') { this.sound.splash(1.4); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 60, 3.2); this.view.wake.splash(b.x, b.z, 3); if (mine) this.toast('Capsized', 'bad'); }
       if (e === 'righted' && mine) { this.toast('Back up. Sheet in gently.', 'good'); this.sound.splash(0.6); }
-      if (e === 'ground' && mine) { this.sound.thump(1); this.view.jolt(0.7); this.toast(b.spec.board.type === 'fixed' ? 'Aground. Ease sheets and use the engine astern.' : 'Touching bottom. Raise the board.', 'bad'); }
+      if (e === 'ground' && mine) { this.sound.thump(1); this.view.jolt(0.7); this.toast(b.spec.board.type === 'fixed' ? 'Aground. Ease sheets and use the engine astern.' : b.spec.board.travel ? 'Touching bottom. Raise the board.' : 'Touching bottom. Turn for deep water.', 'bad'); }
     }
   }
 
@@ -241,17 +241,22 @@ export class Session {
   /** One line of advice for whatever is going wrong right now. */
   private advise(dt: number) {
     this.coachClock -= dt; if (this.coachClock > 0) return; this.coachClock = 0.7;
-    const b = this.player, twa = Math.abs(b.twa) / DEG, heel = Math.abs(b.heel) / DEG, main = b.sails[0], dinghy = b.spec.board.type === 'daggerboard', al = Math.abs(main.alpha) / DEG, off = main.pos - (main.auto ?? main.pos);
+    const b = this.player, twa = Math.abs(b.twa) / DEG, heel = Math.abs(b.heel) / DEG, main = b.sails[0], dinghy = b.spec.board.type === 'daggerboard', lifts = b.spec.board.travel > 0, al = Math.abs(main.alpha) / DEG, off = main.pos - (main.auto ?? main.pos);
     let s = '';
-    if (b.capsized) s = !b.c.righting ? 'Ease the sheet, board down, then hold Right the boat' : b.board > 0.5 ? 'Lower the board so there is something to stand on' : b.climb < 1 ? 'Swimming round to the board…' : b.c.sheet < 0.5 ? 'Ease the sheet so the sail can drain' : 'Weight on the board, she is coming up';
-    else if (b.aground) s = b.spec.board.type === 'fixed' ? 'Aground: engine astern, or heel her to lift the keel' : 'Aground: raise the board and turn for deep water';
+    const fl = b.spec.flight;
+    if (b.capsized && fl?.arm) s = 'Capsized: the chase boats are pulling her upright';
+    else if (b.capsized) s = !b.c.righting ? 'Ease the sheet, board down, then hold Right the boat' : b.board > 0.5 ? 'Lower the board so there is something to stand on' : b.climb < 1 ? 'Swimming round to the board…' : b.c.sheet < 0.5 ? 'Ease the sheet so the sail can drain' : 'Weight on the board, she is coming up';
+    else if (b.aground) s = fl ? 'Aground: turn for deep water' : b.spec.board.type === 'fixed' ? 'Aground: engine astern, or heel her to lift the keel' : 'Aground: raise the board and turn for deep water';
     else if (twa < 36 && b.stw < 0.7) s = 'In irons: ease the sheet and hold the helm over until she falls off';
+    else if (fl && b.foiling < 0.5 && b.tws * KN < 7) s = 'Not enough wind to fly here: look for a darker patch of water';
+    else if (fl && b.foiling < 0.5 && twa < 65) s = 'Bear away across the wind to build speed for take-off';
+    else if (fl && b.foiling < 0.5 && twa > 125) s = 'Head up across the wind to build speed for take-off';
     else if (b.kiteUp > 0.5 && b.rudderStall > 0.5 && heel > b.spec.heelTarget) s = 'Rounding up: ease everything and bear away';
-    else if (heel > b.spec.heelTarget + (dinghy ? 14 : 9)) s = dinghy ? 'Too much heel: ease the sheet, hike, or head up' : b.spec.reefs > b.c.reef ? 'Overpowered: ease, flatten, or take in a reef' : 'Overpowered: ease the sheets';
-    else if (Math.abs(b.leeway) > 14 * DEG && b.board > 0.4 && twa < 100) s = 'Sliding sideways: put the board down';
+    else if (heel > b.spec.heelTarget + (fl ? 24 : dinghy ? 14 : 9)) s = dinghy ? 'Too much heel: ease the sheet, hike, or head up' : b.spec.reefs > b.c.reef ? 'Overpowered: ease, flatten, or take in a reef' : 'Overpowered: ease the sheets';
+    else if (lifts && Math.abs(b.leeway) > 14 * DEG && b.board > 0.4 && twa < 100) s = 'Sliding sideways: put the board down';
     else if (!b.c.autoTrim && main.luff > 0.6 && twa > 32 && off > 0.06) s = 'Sail is luffing: sheet in';
     else if (!b.c.autoTrim && al > 32 && off < -0.12 && twa < 150) s = 'Sail is stalled: ease the sheet';
-    else if (twa > 135 && dinghy && b.board < 0.2 && b.stw > 1) s = 'Running: raise the board to cut drag';
+    else if (twa > 135 && dinghy && lifts && b.board < 0.2 && b.stw > 1) s = 'Running: raise the board to cut drag';
     else if (b.spec.kite && b.kiteUp < 0.05 && !b.c.kite && twa > 110 && twa < 165 && b.tws < 10 && b.stw > 1) s = 'Good angle for the gennaker';
     this.coach = s;
   }

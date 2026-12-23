@@ -75,7 +75,7 @@ export class Hud {
     this.s = s; this.frame = null; this.root.hidden = !s; this.keys.clear(); this.padSteer = 0; this.toasts.replaceChildren();
     if (!s) return;
     const p = s.player, sp = p.spec;
-    this.board.root.hidden = sp.board.type === 'fixed'; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
+    this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
     this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race;
     (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
@@ -162,9 +162,9 @@ export class Hud {
     this.slow -= dt; if (this.slow > 0) return; this.slow = 0.12;
 
     put(this.speed, kn(Math.abs(p.stw))); put(this.cells.hdg, deg3(p.heading)); put(this.cells.wind, `${kn(p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
-    put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, kn(p.vmg)); this.cells.heel.classList.toggle('hot', Math.abs(p.heel) / DEG > p.spec.heelTarget + 12);
+    put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, kn(p.vmg)); this.cells.heel.classList.toggle('hot', Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
     put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
-    this.righting.hidden = !p.capsized;
+    this.righting.hidden = !p.capsized || !!p.spec.flight?.arm;
     const r = s.race;
     if (r && s.me) {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);

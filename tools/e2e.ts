@@ -74,6 +74,18 @@ try {
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
 
   // Two players.
+  // Every region and the foiling boats, picked in the menu.
+  const w = await open('', true);
+  for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser']]) {
+    await click(w, /^Match race/); await click(w, region); await click(w, boat); await click(w, 'Go to the start');
+    const got = await ev<{ r: string; b: string; deep: boolean; v: number; fly: number }>(w, `(async () => { const s = app.session, W = await import('/src/sim/world.ts'), { Skipper } = await import('/src/sim/ai.ts');
+      s.me.ai = true; s.skippers.push(new Skipper(s.me, s.race, 'olympic', 5)); Object.defineProperty(s, 'steer', { get: () => s.player.c.steer, set() {}, configurable: true });
+      let v = 0, fly = 0; for (let i = 0; i < 120 * 150; i++) { s.fixed(); v = Math.max(v, s.player.stw * 1.944); fly = Math.max(fly, s.player.foiling); }
+      return { r: W.REGION.name, b: s.player.spec.name, deep: s.race.course.marks.every((m) => W.terrainHeight(m.x, m.z) < -8), v, fly }; })()`);
+    ok(`${boat} races in: ${region}`, got.r === region && got.b === boat && got.deep && got.v > 2 && (!/AC75|Moth/.test(boat) || got.fly > 0.9), `${got.v.toFixed(1)} kn${got.fly > 0.9 ? ', flying' : ''}`);
+    await w.waitForTimeout(800); if (process.env.SHOTS) await w.screenshot({ path: `${process.env.SHOTS}/e2e-${boat.replace(/\W/g, '')}.png` }); await ev(w, 'app.quit()');
+  }
+  await w.context().close();
   const host = await open(); await click(host, /^Race friends/); await host.getByLabel('Your name').fill('Ann'); await click(host, 'Create room'); await host.waitForSelector('.menu.lobby');
   const link = await host.getByLabel('Invite link').inputValue(); ok('invite link', /\?join=[A-Z0-9]{5}$/.test(link), link);
   const guest = await open(new URL(link).search, true); await guest.getByLabel('Your name').fill('Bo'); await click(guest, 'Join'); await guest.waitForSelector('.menu.lobby', { timeout: 20000 });
