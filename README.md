@@ -36,7 +36,7 @@ Steering comes in two kinds, also in Settings. *Simple* turns the boat the way y
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 
-Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
+Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
 In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
 
@@ -86,6 +86,7 @@ Dimensions follow published figures where available and are estimated elsewhere.
 - **Land**: each region is grown from its own recipe of rivers, moraines, volcanoes or limestone, then covered with photo ground, woods and villages. The chart is drawn from the same heights the keel touches.
 - **Boats**: working rigs, with sheets and halyards led through blocks, clutches and winches.
 - **Wildlife**: flocks, pods and whales that keep to the depths they like and give way to boats.
+- **Traffic**: `src/sim/ships.ts` lists per region which ships run on which lanes and how often; `traffic.ts` turns that into a two-hour timetable in which no two ships meet too closely. A ship's place follows from seed and clock alone, so a room needs no messages for it. Ship waves are one formula in `wash.ts`, read by the hulls and by the water shader. `watersports.ts` holds the skiers, windsurfers and jet skis.
 - **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
 - **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
 

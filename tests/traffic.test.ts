@@ -4,6 +4,8 @@ import { LAND_HALF } from '../src/sim/shores.ts';
 import { SHIPS } from '../src/sim/ships.ts';
 import { CYCLE, Traffic, between, type Spot } from '../src/sim/traffic.ts';
 import { Wash } from '../src/sim/wash.ts';
+import { SIZE, WATERS, Watersports } from '../src/sim/watersports.ts';
+import { Env } from '../src/sim/weather.ts';
 import { HARBOURS, REGION_IDS, SEAMARKS, berth, setRegion, terrainHeight } from '../src/sim/world.ts';
 
 const spot = (): Spot => ({ x: 0, z: 0, hx: 0, hz: 0, v: 0 });
@@ -42,4 +44,26 @@ it('pushes a boat aside, warns it first, and rocks it with its waves', () => {
   expect(hits).toBeGreaterThan(0); expect(T.horns.some((h) => h.blasts === 5 || h.blasts === 1)).toBe(true);
   const w = new Wash(); w.add(0, 0, 0, -1, 7, 0.4, 20, 0, 140, 1); let top = 0, ahead = 0; for (let z = 70; z < 400; z += 2) for (let x = -200; x < 200; x += 2) top = Math.max(top, Math.abs(w.height(x, z))); for (let z = -300; z < -71; z += 5) for (let x = -200; x < 200; x += 5) ahead = Math.max(ahead, Math.abs(w.height(x, z)));
   expect(top).toBeGreaterThan(0.2); expect(top).toBeLessThan(0.6); expect(ahead).toBe(0);
+});
+
+describe.each(REGION_IDS.filter((id) => WATERS[id]))('water sports of %s', (id) => {
+  it('stay in water deep enough, off the lanes and buoys, and make room for a boat', () => {
+    setRegion(id); const waters = WATERS[id]!.map((w) => ({ ...w, chance: 1 })), ships = new Traffic(77), boat = new BoatSim('b', 'laser'); let seen = 0, depth = 99, buoy = 99, ship = 999, near = 999, jump = 0; const o = spot();
+    for (const weather of ['fair', 'fresh'] as const) {
+      const env = new Env({ seed: 5, region: id, weather, windFrom: 3.7, hour: 12, dayRate: 0 }), S = new Watersports(5, waters), last = new Map<object, [number, number]>(); const dt = 1 / 10;
+      for (let t = 0; t < 500; t += dt) {
+        env.setTime(t); const w = waters[Math.floor(t / 125) % waters.length]; boat.x = w.x + 200 * Math.cos(t / 28); boat.z = w.z + 200 * Math.sin(t / 19); S.update(env, dt, [boat]);
+        for (const p of S.parties) if (p.out) for (const r of p.riders) {
+          seen++; depth = Math.min(depth, -terrainHeight(r.x, r.z)); for (const m of SEAMARKS) buoy = Math.min(buoy, Math.hypot(m.x - r.x, m.z - r.z)); if (t > 10) near = Math.min(near, Math.hypot(boat.x - r.x, boat.z - r.z));
+          const q = last.get(r); if (q) jump = Math.max(jump, Math.hypot(r.x - q[0], r.z - q[1]) / dt); last.set(r, [r.x, r.z]); if (Math.round(t * 10) % 50 === 0) for (const s of ships.ships) if (s.at(t * 14, o)) ship = Math.min(ship, Math.hypot(o.x - r.x, o.z - r.z) - s.spec.loa / 2);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(1000); expect(depth).toBeGreaterThan(1.2); expect(buoy).toBeGreaterThan(8); expect(ship).toBeGreaterThan(40); expect(near).toBeGreaterThan(9); expect(jump).toBeLessThan(26);
+  });
+});
+
+it('sends out the same people everywhere, and nobody at night or in a gale', () => {
+  setRegion('caribbean'); const run = (weather: 'fair' | 'gale', hour: number) => { const env = new Env({ seed: 8, region: 'caribbean', weather, windFrom: 1, hour, dayRate: 0 }), S = new Watersports(8); let n = 0; for (let t = 0; t < 5400; t += 2) { env.setTime(t); S.update(env, 2, []); for (const p of S.parties) if (p.out) n++; } return { n, at: S.parties.map((p) => p.riders.map((r) => [r.x, r.z, r.look])) }; };
+  const a = run('fair', 12); expect(a.n).toBeGreaterThan(500); expect(run('fair', 12)).toEqual(a); expect(run('gale', 12).n).toBe(0); expect(run('fair', 23).n).toBe(0); expect(SIZE.ski[0]).toBeGreaterThan(SIZE.jet[0]);
 });

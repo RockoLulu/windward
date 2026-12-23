@@ -51,7 +51,7 @@ export class Cruiser {
   }
   /** Metres of deep water ahead on this heading, up to `reach`. */
   private room(h: number, reach: number) { const b = this.b, x = Math.sin(h), z = -Math.cos(h); for (let d = 25; d < reach; d += 35) if (terrainHeight(b.x + x * d, b.z + z * d) > -(b.draft + 1.3)) return d - 25; return reach; }
-  update(dt: number, others: BoatSim[]) {
+  update(dt: number, others: BoatSim[], ships: Traffic | null = null) {
     const b = this.b; this.clock -= dt;
     if (b.capsized) { Object.assign(b.c, { righting: true, autoTrim: false, sheet: 1, board: 0 }); return; }
     b.c.autoTrim = true; b.c.righting = false;
@@ -66,7 +66,7 @@ export class Cruiser {
       for (const off of [0, 0.25, -0.25, 0.5, -0.5, 1, -1, 1.7, -1.7, 2.6]) {
         const g = h + off, x = Math.sin(g), z = -Math.cos(g); if (off && Math.abs(wrap(b.wind.from - g)) < close) continue;
         const free = buoyAhead(SEAMARKS, b.x, b.z, x, z, b.spec.hull.loa * 4 + 15, b.spec.hull.beam + 3) ? 20 : this.room(g, reach), land = free < reach;
-        const boat = others.some((o) => o !== b && Math.hypot(o.x - b.x - x * 25, o.z - b.z - z * 25) < 22 + b.spec.hull.loa);
+        const boat = others.some((o) => o !== b && Math.hypot(o.x - b.x - x * 25, o.z - b.z - z * 25) < 22 + b.spec.hull.loa) || !!ships && [30, 80, 140].some((d) => ships.taken(b.x + x * d, b.z + z * d, b.spec.hull.loa + 12));
         if (!land && !boat) { this.want = g; break; }
         if (!boat && free > most) { most = free; this.want = g; }
       }
@@ -211,7 +211,7 @@ export class Session {
         this.race.update(env.t - this.race.cfg.countdown); this.race.contacts();
         for (const s of this.skippers) s.update(DT * 2);
       } else {
-        for (const c of this.cruisers) c.update(DT * 2, this.boats);
+        for (const c of this.cruisers) c.update(DT * 2, this.boats, this.traffic);
         for (let i = 0; i < this.boats.length; i++) for (let j = i + 1; j < this.boats.length; j++) collide(this.boats[i], this.boats[j], !this.remote.has(this.boats[i].id), !this.remote.has(this.boats[j].id));
       }
       for (const b of this.boats) if (!this.remote.has(b.id) && (b === p || !this.cfg.info) && bump(b, this.buoys)) b.events.push('knock');
