@@ -3,7 +3,7 @@ import { BoatSim } from '../src/sim/boat.ts';
 import { BOATS, BOAT_IDS, type BoatId } from '../src/sim/boats.ts';
 import { Crossings, local } from '../src/sim/crossings.ts';
 import { DEG } from '../src/sim/math.ts';
-import { Passage } from '../src/sim/passage.ts';
+import { Passage, Track } from '../src/sim/passage.ts';
 import { buildCourse } from '../src/sim/race.ts';
 import { PLACES } from '../src/sim/schlei-data.ts';
 import { HAITHABU, WATERS } from '../src/sim/schlei.ts';
@@ -67,7 +67,7 @@ describe('bridges and ferries', () => {
   it('stop a ferry short of a boat in its way', () => { for (const f of new Crossings().ferries) { const Y = new Crossings(), g = Y.ferries.find((o) => o.name === f.name)!, b = new BoatSim('a', 'j70'); b.place(f.ax + f.ux * f.run * 0.6, f.az + f.uz * f.run * 0.6, 0, 0); for (let i = 0; i < 60 * 60; i++) { Y.update(1 / 60, [b]); expect(Y.block(b)).toBe(''); } expect(g.s).toBeGreaterThan(g.half); for (let i = 0; i < 60 * 400; i++) Y.update(1 / 60, []); expect(g.s).toBeGreaterThanOrEqual(g.half - 1); expect(g.s).toBeLessThanOrEqual(g.run - g.half + 1); } });
   it('let a yacht on passage through, wind or no wind', () => {
     for (const [id, q, from] of [['comfortina39', kap, 200], ['j70', lind, 240]] as const) {
-      const X2 = new Crossings(), env = new Env({ seed: 5, region: 'schlei', weather: 'fair', windFrom: from * DEG, hour: 12, dayRate: 0 }, new DepthMap(from * DEG)), b = new BoatSim(id, id); b.x = q.x; b.z = q.z; const p = new Passage(b, way, 1, X2), s0 = p.s; const [x, z, hx, hz] = p.point(s0 - 700, 8); env.wind(x, z, b.wind); b.place(x, z, Math.atan2(hx, -hz), 2); p.find(); let ground = 0, hit = 0, t = 0;
+      const X2 = new Crossings(), env = new Env({ seed: 5, region: 'schlei', weather: 'fair', windFrom: from * DEG, hour: 12, dayRate: 0 }, new DepthMap(from * DEG)), b = new BoatSim(id, id); b.x = q.x; b.z = q.z; const p = new Passage(b, new Track(way), 1, X2), s0 = p.s; const [x, z, hx, hz] = p.track.point(s0 - 700, 1, 8); env.wind(x, z, b.wind); b.place(x, z, Math.atan2(hx, -hz), 2); p.find(); let ground = 0, hit = 0, t = 0;
       for (; t < 1200 && p.s < s0 + 500; t += 1 / 60) { env.setTime(t); X2.update(1 / 60, [b]); p.update(1 / 60, [b]); b.step(1 / 120, env); b.step(1 / 120, env); if (X2.block(b)) hit++; for (const e of b.events.splice(0)) if (e === 'ground') ground++; }
       expect(p.s, `${id} at the ${q.name}`).toBeGreaterThan(s0 + 499); expect(ground).toBe(0); expect(hit).toBe(0);
     }

@@ -3,6 +3,9 @@ import { smooth, vnoise } from '../sim/math.ts';
 import { ISLANDS, LAND, REGION, SEAMARKS, TREASURES, terrainHeight, type Island } from '../sim/world.ts';
 import { tube, V } from './boatParts.ts';
 import { Buoys } from './buoys.ts';
+import type { Env } from '../sim/weather.ts';
+import { LOCAL } from '../sim/workboats.ts';
+import { WorkboatModels } from './workboats.ts';
 import { CrossingModels } from './crossings.ts';
 import { Props } from './props.ts';
 import { GroundMaterials } from './ground.ts';
@@ -49,7 +52,7 @@ function islandMesh(i: Island, high: boolean): THREE.BufferGeometry {
 /** Land, buildings, seamarks. */
 export class World {
   readonly root = new THREE.Group(); readonly region = REGION.id;
-  private readonly props: Props; readonly buoys: Buoys; private readonly crossings: CrossingModels | null = null;
+  private readonly props: Props; readonly buoys: Buoys; private readonly crossings: CrossingModels | null = null; private readonly craft: WorkboatModels | null = null;
   readonly treasures = new Map<number, THREE.Group>(); private readonly ground: GroundMaterials; readonly land: Land | null = null; private readonly falls: Falls | null = null; private readonly renderer: THREE.WebGLRenderer; private readonly atm: Atmosphere;
 
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
@@ -59,6 +62,8 @@ export class World {
     this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root); this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root);
     if (REGION.id === 'schlei') { this.crossings = new CrossingModels(this.props.paint, high); this.root.add(this.crossings.root); }
 
+    if (LOCAL[REGION.id]) { this.craft = new WorkboatModels(this.props.paint, high); this.root.add(this.craft.root); }
+
     const barrel = new THREE.CylinderGeometry(0.42, 0.42, 1.1, 14).rotateZ(Math.PI / 2), bandM = std({ color: 0xf0b323, roughness: 0.6 }), pole = tube(V(0, 0, 0), V(0, 2.6, 0), 0.03);
     for (const t of TREASURES) {
       const g = new THREE.Group(), f = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 2.3, 0), new THREE.MeshStandardMaterial({ color: 0xb5127e, side: THREE.DoubleSide, roughness: 0.9 }));
@@ -67,15 +72,15 @@ export class World {
   }
 
   dispose() {
-    this.root.removeFromParent(); this.buoys.dispose(); const x = this.crossings; this.land?.dispose(); this.ground.dispose();
+    this.root.removeFromParent(); this.buoys.dispose(); const x = this.crossings, w = this.craft; this.land?.dispose(); this.ground.dispose();
     this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) k.dispose(); });
-    x?.dispose();
+    x?.dispose(); w?.dispose();
   }
 
   /** Before drawing: tiles and mountain shadows for this camera. */
   aim(cam: THREE.PerspectiveCamera) { if (!this.land) return; this.land.update(cam, this.renderer); this.atm.landSun += (Math.max(0.04, this.land.sunHere) - this.atm.landSun) * 0.03; }
 
-  update(t: number, day: number, vis: number, cam: THREE.Vector3, wind: number, glow: number) {
-    this.falls?.update(t); this.props.update(t, day, vis, cam, wind, glow); this.crossings?.update(t, day, glow);
+  update(t: number, day: number, vis: number, cam: THREE.Vector3, wind: number, glow: number, env: Env) {
+    this.craft?.update(env, t); this.falls?.update(t); this.props.update(t, day, vis, cam, wind, glow); this.crossings?.update(t, day, glow);
   }
 }

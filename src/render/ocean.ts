@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { smooth } from '../sim/math.ts';
-import { type DepthMap, type RegionId } from '../sim/world.ts';
+import { silt } from '../sim/schlei.ts';
+import { HALF_X, HALF_Z, type DepthMap, type RegionId } from '../sim/world.ts';
 import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
@@ -237,18 +238,18 @@ export class Ocean {
             acc /= 3.0; sky = sky * (1.0 - acc.a * uReflOn) + acc.rgb * uReflOn;
           }
           // Light that went in and came back out.
-          vec3 dm = texture2D(uDepth, vMap).rgb; vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
+          vec4 dm = texture2D(uDepth, vMap); vec3 fade = mix(uFade, vec3(1.5, 1.95, 3.0), dm.a), glow = mix(uGlow, vec3(0.024, 0.02, 0.009), dm.a); // Silt and algae: brown water. vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
           float depth = mix(uSeabed, max(-dm.r + vY * 0.5, 0.0), inb.x * inb.y);
           vec3 down = uSunCol * lit * sun * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) * (1.0 - 0.85 * shade) + uSkyLight * (1.0 - 0.45 * shade);
-          vec3 deep = uDeep, refr = refract(-V, N, 0.75);
+          vec3 deep = mix(uDeep, vec3(0.03, 0.0245, 0.0125), dm.a), refr = refract(-V, N, 0.75);
           vec3 sand = uBed; if (dm.b > 0.004 && depth < 24.0) { float g1 = texture2D(uPatch, vW.xz / 330.0).r, g2 = texture2D(uPatch, vW.zx / 96.0).r; sand = mix(uBed, uWeed * (0.6 + 0.8 * g2), smoothstep(0.2, 0.8, dm.b + (g1 - 0.5) * 0.7 + (g2 - 0.5) * 0.6)); }
-          vec3 att = exp(-uFade * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
+          vec3 att = exp(-fade * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
           float ca = texture2D(uRipB, vW.xz / 9.0 + slope * 0.08).x; sand *= 1.0 + 0.55 * ca * exp(-depth * 0.5) * (1.0 - uCover);
-          vec3 murk = mix(deep, uShoal, exp(-depth * 0.14));
+          vec3 murk = mix(deep, mix(uShoal, vec3(0.056, 0.044, 0.021), dm.a), exp(-depth * 0.14));
           vec3 body = mix(murk, sand, att) * down;
           float lift = clamp(vY / max(uHs, 0.15) + 0.25, 0.0, 1.5), away = pow(max(0.0, dot(normalize(-V.xz + 1e-4), normalize(uSunDir.xz + 1e-4))), 3.0) * (1.0 - V.y);
-          body += uGlow * down * lift * (0.35 + smoothstep(0.02, 0.3, length(slope)) * 0.9) * vAtt;
-          body += uGlow * vec3(1.5, 1.72, 1.67) * uSunCol * lit * away * lift * max(0.0, 0.25 + 2.0 * dot(slope, normalize(uSunDir.xz + 1e-4))) * (1.0 - uCover * 0.85) * 0.55 * vAtt;
+          body += glow * down * lift * (0.35 + smoothstep(0.02, 0.3, length(slope)) * 0.9) * vAtt;
+          body += glow * vec3(1.5, 1.72, 1.67) * uSunCol * lit * away * lift * max(0.0, 0.25 + 2.0 * dot(slope, normalize(uSunDir.xz + 1e-4))) * (1.0 - uCover * 0.85) * 0.55 * vAtt;
           vec3 c = body * (1.0 - F) + sky * F;
           // Sun glitter from the slopes that are too small to see.
           vec3 H = normalize(V + uSunDir); float hy = max(H.y, 0.05); vec2 hs = -H.xz / hy + vec2(0.0); vec2 ds = hs - (-N.xz / max(N.y, 0.05)); float s2 = 2.0 * max(var * 0.5, 0.00035);
@@ -283,7 +284,7 @@ export class Ocean {
 
   setMap(map: DepthMap) {
     const N = map.nx, n = N * map.nz, d = new Float32Array(n * 4); this.u.uMapK.value.set(1 / (N * map.texel), 1 / (map.nz * map.texel));
-    for (let i = 0; i < n; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); }
+    for (let i = 0; i < n; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); d[i * 4 + 3] = map.region === 'schlei' ? silt(((i % N) + 0.5) * map.texel - HALF_X, (((i / N) | 0) + 0.5) * map.texel - HALF_Z) : 0; }
     const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf, map.region === 'schlei' ? 1 : 0);
     // Half floats filter linearly on every WebGL2 device.
     const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);

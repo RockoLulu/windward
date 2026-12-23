@@ -19,6 +19,7 @@ import { Atmosphere } from './sky.ts';
 import { World } from './terrain.ts';
 import { Post } from './post.ts';
 import { quality as q, setGlow } from './assets.ts';
+import { AFLOAT } from '../sim/workboats.ts';
 import { Wake } from './wake.ts';
 import { Wildlife } from './wildlife.ts';
 
@@ -100,11 +101,12 @@ export class View {
       m.update(b, t, dt, d, env.now.rain, b === player || d < 60);
       if (d < 200) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90) this.spray.boat(b, dt); }
     }
+    for (const [i, w] of AFLOAT.entries()) this.wake.stern(`w${i}`, w.x, w.z, w.heading, w.spec.hull.loa, w.spec.hull.beam, w.sog, dt);
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
     this.ocean.update(this.renderer, env, this.focus); this.rain.update(env);
-    this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
+    this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
     this.course?.way.update(env, t, way, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;

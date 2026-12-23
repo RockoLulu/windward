@@ -3,6 +3,8 @@ import { clamp } from './math.ts';
 import { FERRIES } from './schlei-data.ts';
 import type { RegionId } from './world.ts';
 
+/** Anything that moves on the water, as far as bridges, ferries and other traffic care. */
+export interface Mover { x: number; z: number; vx: number; vz: number; readonly heading: number; readonly sog: number; readonly spec: { hull: { loa: number; beam: number } } }
 /** A road across the water. In its own frame `u` runs along the road and `v` along the channel, both from the middle of the opening. */
 export interface Bridge {
   name: string; x: number; z: number; /** Unit vector along the road. */ ux: number; uz: number;
@@ -24,7 +26,7 @@ export class Crossings {
   readonly bridges: Bridge[] = [bridge('Lindaunis bridge', -490.2, 155.7, 151, 11.25, 3.4, 3.8, [92, 22]), bridge('New Lindaunis bridge', -386.4, 83.1, 151, 21, 7, 6, [110, 60], true), bridge('Kappeln bridge', 6981.5, -8288, 80, 13.75, 12, 3.5, [112, 92])];
   readonly ferries: Ferry[] = [ferry('Missunde ferry', FERRIES.missunde, 14, 4.6), ferry('Arnis ferry', FERRIES.arnis, 10, 4)];
 
-  update(dt: number, boats: BoatSim[]) {
+  update(dt: number, boats: Mover[]) {
     for (const b of this.bridges) {
       if (b.gap) continue; let call = false, under = false;
       for (const s of boats) {
@@ -65,10 +67,7 @@ export class Crossings {
       if (b.spec.mast.height < q.low || b.capsized) continue; const free = Math.abs(u) < q.clear && (q.gap || q.open > 0.93), o = q.deck + 0.5 - Math.abs(v); if (free || o <= 0 || u > q.reach[0] || u < -q.reach[1]) continue;
       push(b, fx * Math.sign(v || 1), fz * Math.sign(v || 1), Math.min(o, 0.5), 0); hit = 'mast';
     }
-    for (const f of this.ferries) {
-      const px = f.ax + f.ux * f.s, pz = f.az + f.uz * f.s; if (Math.abs(b.x - px) > f.half + L || Math.abs(b.z - pz) > f.half + L) continue;
-      for (const e of [0.45, 0, -0.45]) { const x = b.x - b.R[0] * e * L - px, z = b.z - b.R[6] * e * L - pz, a = x * f.ux + z * f.uz, c = x * -f.uz + z * f.ux, oa = f.half + B * 0.45 - Math.abs(a), oc = f.beam + B * 0.45 - Math.abs(c); if (oa <= 0 || oc <= 0) continue; if (oa < oc) push(b, f.ux * Math.sign(a), f.uz * Math.sign(a), oa, e * L); else push(b, -f.uz * Math.sign(c), f.ux * Math.sign(c), oc, e * L); hit = 'ferry'; }
-    }
+    for (const f of this.ferries) if (shove(b, f.ax + f.ux * f.s, f.az + f.uz * f.s, f.ux, f.uz, f.half, f.beam)) hit = 'ferry';
     return hit;
   }
   /** Is a ferry under way across a boat's bows within `reach` metres? */
@@ -81,6 +80,12 @@ export class Crossings {
   }
 }
 export const local = (b: Bridge, x: number, z: number): [u: number, v: number] => { const dx = x - b.x, dz = z - b.z; return [dx * b.ux + dz * b.uz, dx * -b.uz + dz * b.ux]; };
+/** Keep a boat out of a floating box at (px, pz) that points along (ux, uz); true if it was touching. */
+export function shove(b: BoatSim, px: number, pz: number, ux: number, uz: number, half: number, beam: number): boolean {
+  const L = b.spec.hull.loa, B = b.spec.hull.beam; let hit = false; if (Math.abs(b.x - px) > half + L || Math.abs(b.z - pz) > half + L) return false;
+  for (const e of [0.45, 0, -0.45]) { const x = b.x - b.R[0] * e * L - px, z = b.z - b.R[6] * e * L - pz, a = x * ux + z * uz, c = x * -uz + z * ux, oa = half + B * 0.45 - Math.abs(a), oc = beam + B * 0.45 - Math.abs(c); if (oa <= 0 || oc <= 0) continue; if (oa < oc) push(b, ux * Math.sign(a), uz * Math.sign(a), oa, e * L); else push(b, -uz * Math.sign(c), ux * Math.sign(c), oc, e * L); hit = true; }
+  return hit;
+}
 /** Move a hull out by `o` metres along (nx, nz), take away the speed into the obstacle and swing it if hit off centre (`e` metres ahead of the middle). */
 function push(b: BoatSim, nx: number, nz: number, o: number, e: number) {
   b.x += nx * o; b.z += nz * o; const vn = b.vx * nx + b.vz * nz; if (vn >= 0) return; b.vx -= nx * vn * 1.15; b.vz -= nz * vn * 1.15; if (e) b.wy = clamp(b.wy + ((e / b.spec.hull.loa) * (b.R[6] * nx - b.R[0] * nz) * -vn) / b.spec.hull.loa * 3, -0.8, 0.8);

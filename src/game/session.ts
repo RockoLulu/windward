@@ -2,9 +2,10 @@ import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
 import { BOATS, BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
-import { CROSSINGS, openCrossings } from '../sim/crossings.ts';
+import { CROSSINGS, openCrossings, type Mover } from '../sim/crossings.ts';
 import { DEEPEST } from '../sim/schlei.ts';
-import { Passage } from '../sim/passage.ts';
+import { Passage, Track } from '../sim/passage.ts';
+import { LOCAL, WORKBOATS, Workboat, setAfloat } from '../sim/workboats.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
 import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
@@ -90,7 +91,7 @@ export class Session {
   coach = '';
   /** The way round the race course from here, for the chart and the race guide. */
   guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
-  private readonly skippers: Skipper[] = []; private readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly mid: { x: number; z: number };
+  private readonly skippers: Skipper[] = []; private readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly mid: { x: number; z: number };
   private readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race'] }>();
   private acc = 0; private sendClock = 0; private tick = 0; private lastCount = 99; private coachClock = 0; private seen = 0;
   private readonly toast: Toast; private readonly sound: Sound; private readonly profile: Profile;
@@ -104,7 +105,7 @@ export class Session {
 
   constructor(cfg: SessionConfig, view: View, sound: Sound, profile: Profile, toast: Toast) {
     this.cfg = cfg; this.view = view; this.sound = sound; this.profile = profile; this.toast = toast;
-    const region = cfg.env.region ?? 'sweden'; setRegion(region); openCrossings(region);
+    const region = cfg.env.region ?? 'sweden'; setRegion(region); openCrossings(region); setAfloat(this.afloat);
     if (map.region !== region) map = new DepthMap(mapWind = cfg.env.windFrom);
     else if (mapWind !== cfg.env.windFrom) map.computeShelter(mapWind = cfg.env.windFrom);
     this.env = new Env(cfg.env, map); this.buoys = cfg.mode === 'race' ? SEAMARKS.filter((m) => !m.roads) : SEAMARKS;
@@ -157,10 +158,11 @@ export class Session {
   }
   /** Yachts on passage up and down the channel, some way off to either side of the player. */
   private traffic(rnd: () => number) {
-    const line = ROUTES[0], ids: BoatId[] = ['comfortina39', 'j70', 'dragon', 'comfortina39', 'swan60']; ids.forEach((id, k) => {
-      const b = new BoatSim(`c${k}`, id), p = new Passage(b, line, 1, CROSSINGS); b.x = this.player.x; b.z = this.player.z; p.find(); const ahead = k % 2 ? 1 : -1, s = clamp(p.s + ahead * (330 + k * 260 + rnd() * 220), 80, p.length - 80); p.dir = rnd() < 0.75 ? -ahead as 1 | -1 : ahead as 1 | -1;
-      const [x, z, hx, hz] = p.point(s, 10); this.enter(b, noUpgrades(), ['#c8202c', '#e39a12', '#138a4b', '#1f5fbf', '#7a3fa8'][k], AI_NAMES[(k + 3) % 8], k + 4); this.spawn(b, x, z, vecBearing(hx, hz)); p.find(); this.cruisers.push(p);
+    const track = new Track(ROUTES[0]), ids: BoatId[] = ['comfortina39', 'j70', 'dragon'], [at] = track.find(this.player.x, this.player.z);
+    ids.forEach((id, k) => {
+      const b = new BoatSim(`c${k}`, id), ahead = k % 2 ? 1 : -1, s = clamp(at + ahead * (330 + k * 260 + rnd() * 220), 80, track.length - 80), dir = (rnd() < 0.75 ? -ahead : ahead) as 1 | -1, [x, z, hx, hz] = track.point(s, dir, 10); this.enter(b, noUpgrades(), ['#c8202c', '#e39a12', '#138a4b'][k], AI_NAMES[(k + 3) % 8], k + 4); this.spawn(b, x, z, vecBearing(hx, hz)); this.cruisers.push(new Passage(b, track, dir, CROSSINGS));
     });
+    for (const [k, kind] of (LOCAL[this.env.map.region] ?? []).entries()) { const ahead = k % 2 ? -1 : 1; this.afloat.push(new Workboat(kind, track, at + ahead * (240 + k * 330 + rnd() * 200), (rnd() < 0.7 ? -ahead : ahead) as 1 | -1, CROSSINGS, k + this.cfg.env.seed)); }
   }
   private entry(m: Member, i: StartInfo) { return { id: m.id, name: m.name, boat: i.boat ?? m.boat, up: i.oneDesign ? noUpgrades() : m.up, color: m.color }; }
   private aiUpgrades(c: SessionConfig): Upgrades { const u = noUpgrades(); if (c.skill === 'club') return u; for (const k of Object.keys(u) as (keyof Upgrades)[]) u[k] = Math.max(0, Math.round(c.upgrades[k] * (c.skill === 'olympic' ? 1 : 0.6))); return u; }
@@ -218,7 +220,10 @@ export class Session {
         this.race.update(env.t - this.race.cfg.countdown); this.race.contacts();
         for (const s of this.skippers) s.update(DT * 2);
       } else {
-        for (const c of this.cruisers) { c.update(DT * 2, this.boats); if (c instanceof Passage && Math.hypot(c.b.x - p.x, c.b.z - p.z) > 2600 && (c.b.x - p.x) * c.b.vx + (c.b.z - p.z) * c.b.vz > 0) c.turn(); }
+        // Whoever is out of sight comes back.
+        const all = this.movers, gone = (q: Mover) => Math.hypot(q.x - p.x, q.z - p.z) > 2600 && (q.x - p.x) * q.vx + (q.z - p.z) * q.vz > 0; all.length = 0; all.push(...this.boats, ...this.afloat);
+        for (const c of this.cruisers) if (c instanceof Passage) { c.update(DT * 2, all); if (gone(c.b)) c.turn(); } else c.update(DT * 2, this.boats);
+        for (const w of this.afloat) { w.update(DT * 2, all); if (gone(w)) w.turn(); }
         for (let i = 0; i < this.boats.length; i++) for (let j = i + 1; j < this.boats.length; j++) collide(this.boats[i], this.boats[j], !this.remote.has(this.boats[i].id), !this.remote.has(this.boats[j].id));
       }
       if (CROSSINGS) this.cross(DT * 2);
@@ -235,10 +240,10 @@ export class Session {
 
   /** Bridges and ferries: they work for whoever comes along, and are solid. */
   private cross(dt: number) {
-    const X = CROSSINGS!, p = this.player; X.update(dt, this.boats); this.hail -= dt;
+    const X = CROSSINGS!, p = this.player; X.update(dt, this.afloat.length ? this.movers : this.boats); this.hail -= dt;
     for (const b of this.boats) if (!this.remote.has(b.id) && (b === p || !this.cfg.info)) {
-      const hit = X.block(b); if (!hit || b !== p || this.t - this.knocked < 2.5) continue; this.knocked = this.t; this.sound.thump(0.7); this.view.jolt(0.3);
-      this.toast(hit === 'ferry' ? 'You ran into the ferry' : hit === 'pier' ? 'You hit a bridge pier' : 'Your mast is against the bridge. Back off and wait for green.', 'bad');
+      let hit: string = X.block(b); for (const w of this.afloat) if (w.block(b)) hit = WORKBOATS[w.kind].name; if (!hit || b !== p || this.t - this.knocked < 2.5) continue; this.knocked = this.t; this.sound.thump(0.7); this.view.jolt(0.3);
+      this.toast(hit === 'ferry' ? 'You ran into the ferry' : hit === 'pier' ? 'You hit a bridge pier' : hit !== 'mast' ? `You ran into ${hit}` : 'Your mast is against the bridge. Back off and wait for green.', 'bad');
     }
     if (this.hail > 0 || this.cfg.mode !== 'cruise') return; const q = X.ahead(p.x, p.z, p.vx, p.vz, 420); if (!q || p.spec.mast.height < q.b.low) return;
     if (q.b.state === 'warn' || q.b.state === 'rise') { this.hail = 30; this.toast(`${q.b.name} opens for you: wait for green, then keep to the middle`); } else if (q.b.state === 'open' && q.d < 200) { this.hail = 30; this.toast(`${q.b.name} is open: go through`, 'good'); }

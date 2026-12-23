@@ -8,7 +8,7 @@ import { School, type SwimmerKind } from './swimmers.ts';
 
 /** Playful pods ride the bow, shy ones only pass by. */
 const PODS: Record<RegionId, [SwimmerKind, number, number, boolean][]> = {
-  sweden: [['porpoise', 2, 3, false]], denmark: [['porpoise', 2, 4, false]], schlei: [['porpoise', 2, 3, false]], norway: [['whitebeak', 5, 8, true]],
+  sweden: [['porpoise', 2, 3, false]], denmark: [['porpoise', 2, 4, false]], schlei: [], norway: [['whitebeak', 5, 8, true]],
   caribbean: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], mediterranean: [['striped', 5, 8, true], ['common', 5, 8, true]],
 };
 interface WhaleKind { kind: SwimmerKind; odds: number; depth: number; v: number; /** Blowhole from the nose; height and width of the blow, forward lean. */ hole: number; blow: [number, number, number]; fluke: boolean; breach: number; breaths: [number, number]; gap: number }
@@ -62,7 +62,7 @@ export class Sealife {
 
   // ---------------------------------------------------------------- pods
   private startPod(near = false, orcas = false) {
-    const c = this.c, P = PODS[REGION.id], p = P[Math.floor(rnd(P.length))]; this.orcas = orcas; this.podKind = p;
+    const c = this.c, P = PODS[REGION.id], p = P[Math.floor(rnd(P.length))]; if (!p) return; this.orcas = orcas; this.podKind = p;
     const lo = orcas ? 3 : p[1], hi = orcas ? 5 : p[2], shy = orcas || !p[3], slow = c.speed < 2.06, ride = !shy && !slow && c.speed < 11, n = Math.round(rnd(lo - 0.4, hi + 0.4) * (c.race && !shy ? 0.6 : 1)), depth = orcas ? 13 : shy ? 4 : 5;
     for (let i = 0; i < 12; i++) {
       const side = Math.random() < 0.5 ? -1 : 1, r = near ? 30 : ride ? rnd(75, 125) : orcas ? rnd(65, 120) : shy ? rnd(28, 62) : rnd(28, 55), a = c.view + (ride && !near ? rnd(-0.9, 0.9) : rnd(-0.55, 0.55) * c.half), ahead = near ? 0 : 7, mx = c.p.x + c.p.vx * ahead + Math.sin(a) * r, mz = c.p.z + c.p.vz * ahead - Math.cos(a) * r;
