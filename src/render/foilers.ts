@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BoatSim, SailState } from '../sim/boat.ts';
 import type { FlightSpec } from '../sim/boats.ts';
 import { DEG, clamp, lerp, mulberry, smooth } from '../sim/math.ts';
-import { clothMaterial } from './boatModel.ts';
+import { clothMaterial, patch } from './boatModel.ts';
 import { quality } from './assets.ts';
 
 /** Parts shared by the boats that fly: carbon, wings, foil arms, deck-sweeping sails and what is seen of a foil under water. */
@@ -153,8 +153,8 @@ export class FoilSail {
     }
     this.geo.attributes.normal.needsUpdate = true;
   }
-  /** Point on the port skin; the grid is denser at the luff. */
-  point(u: number, v: number, out: THREE.Vector3) { const i = (Math.round(v * (this.nv - 1)) * this.nu + Math.round(Math.pow(u, 1 / 1.4) * (this.nu - 1))) * 3; return out.set(this.pos[i], this.pos[i + 1], this.pos[i + 2]); }
+  /** Point on one of the skins and the way out from it; the grid is denser at the luff. */
+  at(u: number, v: number, side: number, p: THREE.Vector3, n: THREE.Vector3) { patch(this.pos, this.nor, side < 0 ? 0 : this.nu * this.nv, this.nu, this.nv, Math.pow(u, 1 / 1.4), v, p, n); }
 }
 
 /** Free only what belongs to one boat; shared geometry and materials are marked. */

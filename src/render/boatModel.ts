@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { BoatSim, SailState } from '../sim/boat.ts';
 import { derive, type BoatSpec, type Upgrades } from '../sim/boats.ts';
-import { DEG, clamp, lerp, mulberry, smooth } from '../sim/math.ts';
+import { DEG, clamp, lerp, mulberry } from '../sim/math.ts';
 import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeometry, merge, sailTexture, tube, wheelAt, type Livery } from './boatParts.ts';
 import { Crew } from './crew.ts';
 import { BLACK, DYNEEMA, JIBSHEET, LINE, Ropes, SATIN, SHEET, hardwareMaterial, rope } from './hardware.ts';
 import { TEAK, gearOf, mastRadius, zonesOf, type Gear } from './rigging.ts';
 import { glowMaterial, loadTexture, quality } from './assets.ts';
+import { WindSigns, type Dressed } from './windSigns.ts';
 
 export const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
 
@@ -99,6 +100,14 @@ export class SailMesh {
     const i = (Math.round(v * (this.nv - 1)) * this.nu + Math.round(u * (this.nu - 1))) * 3;
     return out.set(this.pos[i], this.pos[i + 1], this.pos[i + 2]);
   }
+  /** Point on the cloth and the way out from it on one side, between the grid points too. */
+  at(u: number, v: number, side: number, p: THREE.Vector3, n: THREE.Vector3) { patch(this.pos, this.nor, 0, this.nu, this.nv, u, v, p, n); n.multiplyScalar(-side); }
+}
+/** Read a sail grid at a fraction of its width and height. */
+export function patch(P: Float32Array, N: Float32Array, start: number, nu: number, nv: number, u: number, v: number, p: THREE.Vector3, n: THREE.Vector3) {
+  const x = u * (nu - 1), y = v * (nv - 1), i = Math.min(nu - 2, Math.floor(x)), j = Math.min(nv - 2, Math.floor(y)), f = x - i, g = y - j, a = (start + j * nu + i) * 3, b = a + 3, c = a + nu * 3, d = c + 3, A = (1 - f) * (1 - g), B = f * (1 - g), C = (1 - f) * g, D = f * g;
+  p.set(P[a] * A + P[b] * B + P[c] * C + P[d] * D, P[a + 1] * A + P[b + 1] * B + P[c + 1] * C + P[d + 1] * D, P[a + 2] * A + P[b + 2] * B + P[c + 2] * C + P[d + 2] * D);
+  n.set(N[a] * A + N[b] * B + N[c] * C + N[d] * D, N[a + 1] * A + N[b + 1] * B + N[c + 1] * C + N[d + 1] * D, N[a + 2] * A + N[b + 2] * B + N[c + 2] * C + N[d + 2] * D).normalize();
 }
 
 const creaseMaps = new Map<string, THREE.Texture>();
@@ -150,8 +159,7 @@ export class BoatModel implements BoatView {
   private readonly wheels: THREE.Object3D[] = [];
   private readonly crew: Crew;
   private readonly gear: Gear; private readonly ropes: Ropes; private readonly fine: THREE.Object3D[] = []; private readonly c = new THREE.Vector3();
-  private readonly tales: { mesh: THREE.Mesh; sail: number; side: number }[] = [];
-  private readonly a = new THREE.Vector3(); private readonly b = new THREE.Vector3();
+  private readonly signs: WindSigns; private readonly a = new THREE.Vector3(); private readonly b = new THREE.Vector3();
   readonly livery: Livery; private tick = Math.floor(Math.random() * 3); private lag = Math.floor(Math.random() * 4);
 
   constructor(sim: BoatSim, up: Upgrades, l: Livery) {
@@ -221,16 +229,14 @@ export class BoatModel implements BoatView {
       add(merge([tube(V(L * 0.4, y - 0.02, 0.0), V(x1 + 0.08, y + 0.05, 0), 0.02 + L * 0.0025, 0.015 + L * 0.0016)]), carbon || L < 9 || s.id === 'swan60' ? dark : steel);
     }
 
-    const kinds = sim.sails.map((q) => q.kind);
+    const kinds = sim.sails.map((q) => q.kind), dressed: Dressed[] = [];
     kinds.forEach((k, i) => {
       const lv = k === 'kite' ? 0 : up.sails, sm = new SailMesh(k, sailTexture(k, lv, s, l), lv > 1);
       this.sails.push(sm); root.add(sm.mesh);
-      if (k !== 'kite') for (const side of [-1, 1]) for (const v of k === 'jib' || !s.jib ? [0.25, 0.5] : []) {
-        const g = new THREE.PlaneGeometry(0.09 + L * 0.02, 0.018 + L * 0.0014, 4, 1); g.translate((0.09 + L * 0.02) / 2, 0, 0);
-        const q = new THREE.Mesh(g, std({ color: side < 0 ? 0xd2262e : 0x138a4b, side: THREE.DoubleSide, roughness: 0.9 }));
-        q.userData.v = v; root.add(q); this.tales.push({ mesh: q, sail: i, side });
-      }
+      if (k === 'jib') dressed.push({ sail: i, cloth: sm, luff: [0.2, 0.42, 0.64], leech: [], thin: up.sails < 2, dark: up.sails > 1 });
+      if (k === 'main') dressed.push({ sail: i, cloth: sm, luff: s.jib ? [] : [0.3, 0.52], u: 0.3, leech: [0.34, 0.54, 0.74, 0.9], thin: up.sails < 2, dark: up.sails > 1 });
     });
+    this.signs = new WindSigns(root, L, V(s.main.xHead, top + (L > 6 ? 0.08 : 0), 0), dressed);
 
     // --- running rigging and deck gear
     const G = this.gear = gearOf(s, sh), rr = G.sheet.r, fixed = (g: THREE.BufferGeometry, p: THREE.Object3D) => { const q = new THREE.Mesh(g, hardwareMaterial()); q.castShadow = quality.high; q.receiveShadow = true; q.userData.shared = true; p.add(q); this.fine.push(q); };
@@ -320,11 +326,11 @@ export class BoatModel implements BoatView {
     // Cloth far away moves in slower steps.
     if (dist < 70 || this.tick++ % 3 === 0) b.sails.forEach((S, i) => this.sails[i].update(S, b, t, S.kind === 'kite' ? b.kiteUp : 1, b.aws));
     this.crew.pose(b, t, dt, dist, rain);
-    const near = detail && dist < (quality.high ? 90 : 32); for (const q of this.fine) q.visible = near; if (!near) { for (const q of this.tales) q.mesh.visible = false; return; }
+    const near = detail && dist < (quality.high ? 90 : 32); for (const q of this.fine) q.visible = near;
+    this.signs.update(b, t, dt, dist, detail && dist < 75); if (!near) return;
 
     // The lines ride along with the hull, so on boats further off they may lag a frame or two behind the boom.
     if (dist < 14 || this.lag++ % (dist < 30 ? 2 : 4) === 0) this.reeve(b, t);
-    this.stream(b, t);
   }
 
   /** Lead every moving line to where it belongs now. */
@@ -354,19 +360,6 @@ export class BoatModel implements BoatView {
     if (L < 9 && held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; rp.set('ext', A.set(s.rudder.x + Math.cos(b.rudder) * len, y, Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
     if (G.ratchet && held && tail) rp.set('tail', G.ratchet, tail.grip[b.hike >= 0 ? 1 : 0], 0.03); else rp.hide('tail');
     rp.flush();
-  }
-  /** Telltales: stream aft when flow is attached, lift and spin when it is not. */
-  private stream(b: BoatSim, t: number) {
-    const A = this.a, B = this.b;
-    for (const q of this.tales) {
-      q.mesh.visible = true; const S = b.sails[q.sail], sm = this.sails[q.sail], v = q.mesh.userData.v as number;
-      sm.point(0.33, v, A); sm.point(0.58, v, B);
-      const lee = q.side === Math.sign(S.beta || 1), al = Math.abs(S.alpha) / DEG;
-      const bad = lee ? smooth(24, 32, al) : 1 - smooth(8, 13, al);
-      const w = Math.sin(t * 21 + q.side) * (0.12 + bad * 0.9), ang = S.beta;
-      q.mesh.position.set(A.x + Math.sin(ang) * 0.03 * q.side, A.y, A.z + Math.cos(ang) * 0.03 * q.side);
-      q.mesh.rotation.set(0, Math.PI + Math.atan2(B.z - A.z, -(B.x - A.x)), bad * 1.25 * Math.sin(t * 9 + v * 9) + w * 0.4);
-    }
   }
   dispose() {
     this.crew.dispose();

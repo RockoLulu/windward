@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Upgrades } from '../sim/boats.ts';
 import type { Env } from '../sim/weather.ts';
-import { clamp, lerp, wrap } from '../sim/math.ts';
+import { clamp, lerp, smooth, wrap } from '../sim/math.ts';
 import { terrainHeight } from '../sim/world.ts';
 import type { Course } from '../sim/race.ts';
 import { BoatModel, type BoatView } from './boatModel.ts';
@@ -127,6 +127,8 @@ export class View {
       const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L * 1.55 + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp(0.24 + this.tilt, 0.02, 1.35);
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
+      // On an upright phone the instruments cover the top of the picture: look up enough to keep the masthead vane below them.
+      if (portrait > 1) { const far = r * Math.cos(p), up = Math.atan2(b.spec.mast.deckY + mast * 1.05 + L * 0.09 + b.foiling * (b.spec.flight?.ride ?? 0) - e.y, far) - Math.atan(0.38), y = e.y + (far + L * 0.35) * Math.tan(up); l.y += Math.max(0, y - l.y) * smooth(0.75, 0.95, this.zoom) * (1 - smooth(0.4, 0.7, p)); }
     } else if (this.mode === 'helm') {
       const R = b.R, S = b.spec, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;

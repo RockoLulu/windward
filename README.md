@@ -28,6 +28,8 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 
 The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
 
+Ribbons on the sails show the flow: all streaming aft is right, fluttering to windward means pull in or bear away, drooping to leeward means ease or head up. The vane at the masthead points into the apparent wind; close-hauled, its tail sits over one of the two tabs.
+
 Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er and J/70 you push a tiller, so the boat turns the other way; the Comfortina, Swan and AC75 have a wheel.
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.

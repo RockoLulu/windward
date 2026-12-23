@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
+import { tales } from '../src/sim/aero.ts';
 import { BOATS, BOAT_IDS, noUpgrades, type BoatId } from '../src/sim/boats.ts';
 import { DEG, KN, wrap } from '../src/sim/math.ts';
 import { steerTo } from '../src/sim/pilot.ts';
@@ -263,4 +264,15 @@ describe('environment', () => {
     const a = new Env({ ...cfg, weather: 'light' }, map), b = new Env({ ...cfg, weather: 'gale' }, map);
     expect(b.waves.hs).toBeGreaterThan(a.waves.hs * 5);
   });
+});
+
+describe('wool on the sails', () => {
+  const upwind = (id: BoatId, d: number) => {
+    const env = steady(11), twa = BOATS[id].upTwa + 2, b = boat(id, twa, 4); sail(b, env, 30, twa);
+    if (d) { b.c.autoTrim = false; b.c.sheet = Math.min(1, Math.max(0, b.sails[0].auto! + d)); sail(b, env, 6, twa); }
+    const S = b.sails[0]; return { ...tales((S.alpha / DEG) * Math.sign(S.beta), !!S.spec.stiff) };
+  };
+  it.each(BOAT_IDS)('%s: all of it streams when the trim is right', (id) => { const o = upwind(id, 0); expect(Math.max(o.windward, o.leeward, o.leech)).toBeLessThan(0.25); });
+  it.each(BOAT_IDS.filter((id) => id !== 'moth'))('%s: the windward side lifts when the sheet is out too far', (id) => { const o = upwind(id, 0.25); expect(o.windward).toBeGreaterThan(0.4); expect(o.leeward).toBeLessThan(0.2); });
+  it('the leeward side lets go when the sheet is in too far', () => { const o = upwind('laser', -0.18); expect(o.leeward).toBeGreaterThan(0.8); expect(o.windward).toBeLessThan(0.2); });
 });

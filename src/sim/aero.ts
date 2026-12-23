@@ -56,3 +56,15 @@ export function bestAlpha(awa: number, kite: boolean, sideCost: number, stiff = 
   }
   return clamp(best, 5 * DEG, Math.PI / 2);
 }
+
+export interface Tales { windward: number; leeward: number; leech: number }
+/**
+ * What the wool on a sail shows: 0 streams aft, 1 has lost the flow. `alpha` is the angle of attack in degrees, positive when
+ * the sail is filled from its proper side. Wool on the windward side lifts first when the sheet is out too far, on the leeward side when it is in too far.
+ */
+export function tales(alpha: number, stiff = false, o: Tales = { windward: 0, leeward: 0, leech: 0 }): Tales {
+  const lost = smooth(24, 31, alpha), aback = 1 - smooth(-14, -6, alpha);
+  o.windward = stiff ? 1 - smooth(1, 5, alpha) : 1 - smooth(5.5, 11, alpha);
+  o.leeward = Math.max(lost, aback); o.leech = Math.max(lost, 1 - smooth(1, 6, stiff ? alpha + 3 : alpha));
+  return o;
+}
