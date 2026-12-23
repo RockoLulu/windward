@@ -58,7 +58,7 @@ export function* measure(id: BoatId, up: Upgrades, tws: number[], hold = 40, tur
       const m = secs / DT; let x = 0, z = 0, g = 0, c = 0;
       for (let i = 0; i < m; i++) {
         if (i % 4 === 0) { env.setTime((t += DT * 4)); crew(b, s, DT * 4, kite); steerTo(b, wrap(-twa)); }
-        b.step(DT, env); b.events.length = 0; if (b.capsized) return { v: 0, a: 0, up: 0, ok: false, held: 0 }; if (Math.abs(b.x) > 800 || Math.abs(b.z) > 800) b.x = b.z = 0; g -= b.vz; if (Math.abs(wrap(b.twa - twa)) < 5 * DEG) { x += b.vx; z -= b.vz; c++; }
+        b.step(DT, env); b.events.length = 0; if (b.capsized) return { v: 0, a: 0, up: 0, ok: false, held: 0 }; if (Math.abs(b.x) > 800 || Math.abs(b.z) > 800) b.x = b.z = 0; g -= b.vz; if (Math.abs(wrap(b.twa - twa)) < 14 * DEG) { x += b.vx; z -= b.vz; c++; }
         if (++n % 1200 === 0) yield n;
       }
       return { v: Math.hypot(x, z) / Math.max(1, c), a: Math.atan2(Math.abs(x), z) / DEG, up: g / m, ok: true, held: c / m };
@@ -77,6 +77,8 @@ export function* measure(id: BoatId, up: Upgrades, tws: number[], hold = 40, tur
       if (to < 95 && got.length) for (let j = 0; j * STEP < got[0][0]; j++) col[j] = got[0][1] * ((j * STEP) / got[0][0]) ** 4;
     };
     yield* sweep(30, false); yield* sweep(180, false); if (b.spec.kite) yield* sweep(180, true);
+    // An angle she would not hold lies between its neighbours.
+    for (let j = 1, i = 0; j < ROWS; j++) if (col[j]) { for (let k = i + 1; i && k < j; k++) col[k] = col[i] + ((col[j] - col[i]) * (k - i)) / (j - i); i = j; }
     // Waves and gusts of luck: even out neighbouring angles. An angle that cannot be held is worth little.
     for (let j = 19; j < ROWS; j++) if (!col[j]) { col[j] = col[j - 1] * 0.7; kit[j] = kit[j - 1]; }
     out.v.push(col.map((v, j) => (j > 9 && j < ROWS - 1 ? (col[j - 1] + 2 * v + col[j + 1]) / 4 : v))); out.kite.push(kit);
@@ -110,6 +112,7 @@ export interface Table { v: number[][]; kite: string[]; tack: number[]; gybe: nu
 export const pack = (p: Polar): Omit<Table, 'ups'> => ({ v: p.v.map((c) => c.map((v) => Math.round(v * 100))), kite: p.kite.map((c) => c.map((k) => (k ? 'k' : '.')).join('')), tack: p.tack.map((t) => Math.round(t * 10) / 10), gybe: p.gybe.map((t) => Math.round(t * 10) / 10) });
 /** Table of a boat with the given upgrades. */
 export function unpack(t: Table, up: Upgrades): Polar {
-  const k = [0, 1, 2].map((q) => (Object.keys(up) as UpgradeId[]).reduce((f, u) => f * (1 + Math.max(0, (t.ups[u]?.[q] ?? 1) - 1) * (up[u] / 3)), 1));
+  // Surfing makes the running figures too uneven to read a few per cent from: what an upgrade does on a reach has to serve there.
+  const k = [0, 1, 1].map((q) => (Object.keys(up) as UpgradeId[]).reduce((f, u) => f * (1 + Math.max(0, (t.ups[u]?.[q] ?? 1) - 1) * (up[u] / 3)), 1));
   return { tws: WINDS, v: t.v.map((c) => c.map((v, j) => (v / 100) * k[sector(j)])), kite: t.kite.map((c) => [...c].map((q) => q === 'k')), tack: t.tack, gybe: t.gybe };
 }
