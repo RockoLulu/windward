@@ -48,6 +48,8 @@ export class Sound {
   wake() { const c = this.ctx as AudioContext | null; if (c && c.state !== 'running' && c.state !== 'closed' && !document.hidden) void c.resume().catch(() => {}); }
   /** The radio plays beside the sea, not through it. */
   get context() { return this.ctx as AudioContext | null; }
+  /** Where other sources join the mix. */
+  get out() { return this.ctx ? this.master : null; }
   /** Holds the sea and sails back while somebody speaks. */
   duck(on: boolean) { if (this.ctx) this.under.gain.setTargetAtTime(on ? 0.4 : 1, this.ctx.currentTime, on ? 0.06 : 0.3); }
   build(c: BaseAudioContext) {

@@ -11,15 +11,15 @@ export interface Built { b: Builder; lamps: Lamps }
 const WHITE = skin(0xdfe1df), GREY = skin(0x8b9194), DARK = skin(0x23282c), BLACK = skin(0x121416), ORANGE = skin(0xd9500f);
 type XZ = [number, number];
 /** The hull as a few numbers. Rows run from below the water to the rail, stations from stern to bow. */
-interface Lines { L: number; B: number; /** Rail amidships, and how much it rises at the ends. */ D: number; bow: number; stern: number; /** Overhang of the stem and of the counter. */ rake: number; counter: number; /** Share of the length over which the waterline and the deck close to the stem. */ enter: number; deck: number; /** Width of the transom at the deck. */ transom: number; /** Rail raised over the forecastle from this share of the length on. */ castle?: [from: number, up: number]; /** Both ends the same. */ twin?: true }
+interface Lines { L: number; B: number; /** Rail amidships, and how much it rises at the ends. */ D: number; bow: number; stern: number; /** Overhang of the stem and of the counter. */ rake: number; counter: number; /** Share of the length over which the waterline and the deck close to the stem. */ enter: number; deck: number; /** Width of the transom at the deck. */ transom: number; /** Rail raised over the forecastle from this share of the length on. */ castle?: [from: number, up: number]; /** Both ends the same. */ twin?: true; /** Small craft: a V-shaped bottom this deep instead of walls going down. */ vee?: number }
 
-class Hull {
+export class Hull {
   readonly l: Lines; constructor(l: Lines) { this.l = l; }
   top(u: number) { const l = this.l; return l.D + l.bow * smooth(0.62, 1, u) ** 1.4 + l.stern * smooth(0.25, 0, u) + (l.castle ? l.castle[1] * smooth(l.castle[0] - 0.012, l.castle[0] + 0.012, u) : 0); }
   x(u: number, y: number) { const l = this.l, h = clamp(y / this.top(1), 0, 1), xf = l.L / 2 - l.rake * (1 - h ** 0.85), xa = l.twin ? -xf : -l.L / 2 + l.counter * (1 - clamp(y / this.top(0), 0, 1)); return lerp(xa, xf, u); }
   half(u: number, y: number): number {
     const l = this.l; if (l.twin && u < 0.5) u = 1 - u; const h = clamp(y / this.top(u), 0, 1), e = lerp(l.enter, l.deck, h ** 0.7), t = clamp((1 - u) / e, 0, 1), f = 1 - (1 - t) ** lerp(1.7, 2.5, h);
-    const a = l.twin ? 1 : lerp(l.transom * smooth(-1.4, this.top(0) * 0.45, y), 1, Math.sin(clamp(u / 0.24, 0, 1) * Math.PI / 2)); return (l.B / 2) * f * a;
+    const a = l.twin ? 1 : lerp(l.transom * smooth(-1.4, this.top(0) * 0.45, y), 1, Math.sin(clamp(u / 0.24, 0, 1) * Math.PI / 2)); return (l.B / 2) * f * a * (l.vee && y < 0 ? clamp(1 + y / l.vee, 0, 1) ** 0.75 : 1);
   }
   /** Half breadth at a place along the ship. */
   at(x: number, y: number) { let u = clamp(x / this.l.L + 0.5, 0, 1); for (let i = 0; i < 4; i++) u = clamp(u + (x - this.x(u, y)) / this.l.L, 0, 1); return this.half(u, y); }
@@ -27,14 +27,14 @@ class Hull {
 }
 
 /** Tools of the yard: everything is measured with x ahead, y above the water, z to starboard. */
-class Yard {
+export class Yard {
   readonly b = new Builder(); readonly d: number; readonly rnd: () => number;
   constructor(detail: number, seed: number) { this.d = detail; this.rnd = mulberry(seed + 11); this.b.at(0, 0, 0); }
   hull(h: Hull, boot: number, under: number, side: Skin, band?: [y: number, h: number, c: Skin]) {
     const n = [14, 22, 34][this.d], us = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return h.l.twin ? 0.5 - 0.5 * Math.cos(t * Math.PI) : lerp(t, Math.sin((t * Math.PI) / 2), 0.62); });
     const sheet = (y0: (u: number) => number, y1: (u: number) => number, rows: number, k: Skin) => { for (const s of [-1, 1]) this.b.patch(us.map((u) => Array.from({ length: rows + 1 }, (_, j): P3 => { const y = lerp(y0(u), y1(u), j / rows); return [h.x(u, y), y, s * h.half(u, y)]; })), k, s > 0);
       if (!h.l.twin) for (let j = 0; j < rows; j++) { const a = lerp(y0(0), y1(0), j / rows), b = lerp(y0(0), y1(0), (j + 1) / rows); this.b.quad([h.x(0, a), a, -h.half(0, a)], [h.x(0, a), a, h.half(0, a)], [h.x(0, b), b, h.half(0, b)], [h.x(0, b), b, -h.half(0, b)], k); } };
-    sheet(() => -1.7, () => boot, 3, skin(under, STEEL)); if (band) { sheet(() => boot, () => band[0], this.d ? 3 : 1, side); sheet(() => band[0], () => band[0] + band[1], 1, band[2]); sheet(() => band[0] + band[1], (u) => h.top(u), this.d ? 4 : 2, side); } else sheet(() => boot, (u) => h.top(u), this.d ? 7 : 3, side);
+    sheet(() => -(h.l.vee ?? 1.7), () => boot, 3, skin(under, STEEL)); if (band) { sheet(() => boot, () => band[0], this.d ? 3 : 1, side); sheet(() => band[0], () => band[0] + band[1], 1, band[2]); sheet(() => band[0] + band[1], (u) => h.top(u), this.d ? 4 : 2, side); } else sheet(() => boot, (u) => h.top(u), this.d ? 7 : 3, side);
   }
   /** Deck between two places, at a height or so far below the rail. */
   deck(h: Hull, x0: number, x1: number, y: number | ((x: number) => number), k: Skin) { const n = Math.max(2, Math.round((x1 - x0) / (this.d ? 5 : 12))), Y = typeof y === 'number' ? () => y : y; for (let i = 0; i < n; i++) { const a = lerp(x0, x1, i / n), b = lerp(x0, x1, (i + 1) / n), p = h.at(a, Y(a)) - 0.05, q = h.at(b, Y(b)) - 0.05; this.b.quad([a, Y(a), -p], [b, Y(b), -q], [b, Y(b), q], [a, Y(a), p], k); } }

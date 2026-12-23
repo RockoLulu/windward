@@ -101,6 +101,9 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   }
   // Rivals stay small and flat; the player goes on top of everything.
   const p = s.player, col = (id: string) => s.view.models.get(id)?.livery.accent ?? '#555', px = X(p.x), py = Y(p.z);
+  // Ships to scale when that is large enough to see, small craft as dots.
+  for (const v of s.traffic?.ships ?? []) if (v.here && v.under < 0.6) shipMark(g, X(v.x), Y(v.z), Math.atan2(v.hx, -v.hz), Math.max(v.spec.loa * f.k, big ? 9 : 6), Math.max(v.spec.beam * f.k, big ? 3.6 : 2.6));
+  if (big) for (const q of s.sports?.parties ?? []) if (q.out) for (const r of q.riders) { g.fillStyle = INK; g.beginPath(); g.arc(X(r.x), Y(r.z), 1.8, 0, TAU); g.fill(); }
   for (const b of s.boats) if (b !== p) boatMark(g, X(b.x), Y(b.z), b.heading, big ? 7 : 5, col(b.id));
   const e = edge(px, py, w, hh, 15), r = big ? 12 : 9;
   if (e) awayMark(g, e.x, e.y, e.a, col(p.id)); else ownMark(g, px, py, p.heading, r, col(p.id));
@@ -126,6 +129,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);
 }
 type Px = (v: number) => number;
+function shipMark(g: CanvasRenderingContext2D, x: number, y: number, a: number, l: number, b: number) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -l / 2); g.quadraticCurveTo(b / 2, -l * 0.34, b / 2, -l * 0.15); g.lineTo(b / 2, l / 2); g.lineTo(-b / 2, l / 2); g.lineTo(-b / 2, -l * 0.15); g.quadraticCurveTo(-b / 2, -l * 0.34, 0, -l / 2); g.fillStyle = '#5a6672'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.stroke(); g.fill(); g.restore(); }
 /** Spot depths, on a grid of the world so they stay put while the chart moves. Below ten metres the tenths are set lower, as on paper. */
 function soundings(g: CanvasRenderingContext2D, w: number, hh: number, map: DepthMap, f: Frame, X: Px, Y: Px) {
   if (f.k < 0.13) return; let G = 100; while (G * f.k < 44) G *= 2; const fs = 12, x0 = Math.floor((f.x - w / 2 / f.k) / G), z0 = Math.floor((f.z - hh / 2 / f.k) / G);
