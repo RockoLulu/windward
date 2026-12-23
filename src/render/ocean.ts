@@ -72,7 +72,7 @@ const WATER: Record<RegionId, Water> = {
 function growth(m: DepthMap, i: number, j: number): number {
   const N = DepthMap.N, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26 ) return 0; const x = i * m.texel, z = j * m.texel;
   // Bare rock swept by the waves, bladderwrack below it, mud in the deeps.
-  if (m.region === 'sweden') return smooth(0.1, -0.45, vnoise(x / 95, z / 95, 46) + 0.5 * vnoise(x / 41, z / 41, 47)) * smooth(-0.9, -2, h) * 0.85;
+  if (m.region === 'sweden') return h < -12 ? 0 : smooth(0.1, -0.45, vnoise(x / 95, z / 95, 46) + 0.5 * vnoise(x / 41, z / 41, 47)) * smooth(-0.9, -2, h) * 0.85;
   if (m.region === 'norway') return 1;
   if (m.region === 'denmark') return smooth(-0.1, 0.7, 0.6 * vnoise(x / 190, z / 190, 41) + 0.5 * vnoise(x / 75, z / 75, 42)) * smooth(-1.6, -3, h) * 0.8;
   const at = (a: number, b: number) => m.depth[Math.min(N - 1, Math.max(0, j + b)) * N + Math.min(N - 1, Math.max(0, i + a))], bump = h - 0.25 * (at(-3, 0) + at(3, 0) + at(0, -3) + at(0, 3));
