@@ -325,7 +325,8 @@ export class BoatModel implements BoatView {
     this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
     const main = b.sails[0], bd = s.board;
     this.boom.rotation.y = main.beta;
-    this.rudder.rotation.y = -b.rudder;
+    // To turn to starboard the blade swings its trailing edge to starboard and the tiller goes to port.
+    this.rudder.rotation.y = b.rudder;
     this.board.position.y = bd.yTop + b.board * bd.travel * bd.span;
     for (const w of this.wheels) w.rotation.x = b.rudder * 3.2;
     // Cloth far away moves in slower steps.
@@ -362,7 +363,7 @@ export class BoatModel implements BoatView {
       if (at && Math.abs(b.hike) > 0.62 && !b.crewWet) rp.set(`trap${i}`, A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), at); else rp.hide(`trap${i}`);
     }
     const hs = this.crew.sailors[0], held = !!hs && !b.crewWet, tail = this.crew.sailors.at(-1);
-    if (L < 9 && held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; rp.set('ext', A.set(s.rudder.x + Math.cos(b.rudder) * len, y, Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
+    if (L < 9 && held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; rp.set('ext', A.set(s.rudder.x + Math.cos(b.rudder) * len, y, -Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
     if (G.ratchet && held && tail) rp.set('tail', G.ratchet, tail.grip[b.hike >= 0 ? 1 : 0], 0.03); else rp.hide('tail');
     rp.flush();
   }
