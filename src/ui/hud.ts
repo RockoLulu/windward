@@ -18,7 +18,7 @@ export class Hud {
   private readonly profile: Profile; private readonly act: HudActions;
   private readonly dial = h('canvas.dial', { 'aria-label': 'Wind dial' });
   private readonly mini = h('canvas.mini', { 'aria-label': 'Chart' });
-  private readonly speed = h('b'); private readonly cells: Record<string, HTMLElement> = {};
+  private readonly speed = h('b'); private readonly depth = h('b'); private readonly cells: Record<string, HTMLElement> = {};
   private readonly race = h('div.racebox'); private readonly clock = h('b.clock'); private readonly leg = h('span.leg'); private readonly order = h('ol.order');
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
   private readonly pad = h('div.tiller'); private readonly padLabel = h('span'); private readonly stick = h('i.stick'); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
@@ -56,7 +56,7 @@ export class Hud {
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     this.root.append(
       h('div.top', null,
-        h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, this.speed, h('span', null, 'kn')), h('div.cells', null, cell('hdg', 'Heading'), cell('wind', 'Wind'), cell('heel', 'Heel'), cell('vmg', 'VMG')))),
+        h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, this.speed, h('span', null, 'kn'), h('div.depth', { title: 'Water depth' }, h('span', null, 'Depth'), this.depth)), h('div.cells', null, cell('hdg', 'Heading'), cell('wind', 'Wind'), cell('heel', 'Heel'), cell('vmg', 'VMG')))),
         this.race,
         h('div.corner', null, this.mini, h('div.sys', null,
           h('button.tool', { type: 'button', 'aria-label': 'Change camera', title: 'Camera (C)', onclick: () => this.camera() }, icon('camera')),
@@ -163,6 +163,7 @@ export class Hud {
 
     put(this.speed, kn(Math.abs(p.stw))); put(this.cells.hdg, deg3(p.heading)); put(this.cells.wind, `${kn(p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
     put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, kn(p.vmg)); this.cells.heel.classList.toggle('hot', Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
+    const D = s.sounder; put(this.depth, `${D.depth < 9.95 ? D.depth.toFixed(1) : Math.round(D.depth)} m`); this.depth.className = ['', 'low', 'danger'][D.level];
     put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
     this.righting.hidden = !p.capsized || !!p.spec.flight?.arm;
     const r = s.race;

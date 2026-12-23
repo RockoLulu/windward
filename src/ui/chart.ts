@@ -1,13 +1,14 @@
 import type { Session } from '../game/session.ts';
-import { DepthMap, HARBOURS, ISLANDS, LIGHTHOUSES, TREASURES, WORLD_HALF } from '../sim/world.ts';
-import { TAU, clamp } from '../sim/math.ts';
+import { DepthMap, HARBOURS, ISLANDS, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF } from '../sim/world.ts';
+import type { Seamark } from '../sim/seamarks.ts';
+import { TAU, clamp, vnoise } from '../sim/math.ts';
 
 export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8';
 let raster: HTMLCanvasElement | null = null, rasterOf = '';
 const RES = 1024;
 
-/** Depths where the blue changes, and metres between height contours. A fjord and a sandbank need different ones. */
-const BANDS: Record<string, [number, number, number, number]> = { sweden: [3, 6, 12, 20], norway: [5, 20, 60, 100], denmark: [2, 5, 10, 20], caribbean: [3, 8, 25, 100], mediterranean: [5, 15, 40, 50] };
+/** Depth contours, the first three with a blue of their own, and metres between height contours. A fjord and a sandbank need different ones. */
+const BANDS: Record<string, [number, number, number, number, number]> = { sweden: [3, 6, 10, 20, 20], norway: [5, 10, 20, 50, 100], denmark: [3, 6, 10, 20, 20], caribbean: [3, 6, 10, 20, 100], mediterranean: [5, 10, 20, 50, 50] };
 
 /** Chart image in the style of a paper nautical chart: buff land with shaded heights, blue shoals, white deep water. */
 function chartImage(map: DepthMap): HTMLCanvasElement {
@@ -16,16 +17,16 @@ function chartImage(map: DepthMap): HTMLCanvasElement {
   const g = c.getContext('2d')!, im = g.createImageData(RES, RES), d = im.data, px = (WORLD_HALF * 2) / RES;
   const h = new Float32Array(RES * RES);
   for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) h[j * RES + i] = map.heightAt((i + 0.5) * px - WORLD_HALF, (j + 0.5) * px - WORLD_HALF);
-  const [A, B, C, step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 4 + Math.floor(v / step) : v > -A ? 3 : v > -B ? 2 : v > -C ? 1 : 0);
-  const col = [[247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [243, 230, 190]];
+  const [A, B, C, D, step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 6 + Math.floor(v / step) : v > -0.5 ? 5 : v > -A ? 4 : v > -B ? 3 : v > -C ? 2 : v > -D ? 1 : 0);
+  const col = [[247, 250, 249], [247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [164, 196, 160], [243, 230, 190]];
   for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
     const k = j * RES + i, b = band(h[k]), e = band(h[k + (i < RES - 1 ? 1 : 0)]), s = band(h[Math.min(RES * RES - 1, k + RES)]);
-    let [r, y, u] = col[Math.min(b, 4)];
-    if (b > 3) { // Light from the north-west, as on every printed map.
+    let [r, y, u] = col[Math.min(b, 6)];
+    if (b > 5) { // Light from the north-west, as on every printed map.
       const l = h[j * RES + Math.max(0, i - 1)], n = h[Math.max(0, j - 1) * RES + i], sh = clamp(1 + ((h[k] - l + h[k] - n) / px) * 0.16, 0.7, 1.05), t = Math.min(1, h[k] / 900);
       r = (r - 26 * t) * sh; y = (y - 42 * t) * sh; u = (u - 58 * t) * (sh * 0.9 + 0.1);
     }
-    if (b !== e || b !== s) { const coast = b > 3 !== e > 3 || b > 3 !== s > 3, m = coast ? 0.12 : b > 3 ? 0.86 : 0.72, [p, q, w] = b > 3 && !coast ? [120, 78, 30] : [20, 45, 66]; r = r * m + p * (1 - m); y = y * m + q * (1 - m); u = u * m + w * (1 - m); }
+    if (b !== e || b !== s) { const coast = b > 5 !== e > 5 || b > 5 !== s > 5, m = coast ? 0.12 : b > 5 ? 0.86 : 0.72, [p, q, w] = b > 5 && !coast ? [120, 78, 30] : [20, 45, 66]; r = r * m + p * (1 - m); y = y * m + q * (1 - m); u = u * m + w * (1 - m); }
     d[k * 4] = r; d[k * 4 + 1] = y; d[k * 4 + 2] = u; d[k * 4 + 3] = 255;
   }
   g.putImageData(im, 0, 0);
@@ -46,6 +47,8 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   const size = WORLD_HALF * 2 * f.k;
   g.imageSmoothingEnabled = true; g.drawImage(chartImage(s.env.map), X(-WORLD_HALF), Y(-WORLD_HALF), size, size);
   g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center';
+  if (big) soundings(g, w, hh, s.env.map, f, X, Y);
+  waterways(g, w, hh, f, big, X, Y, !!s.race);
   if (big) {
     g.strokeStyle = 'rgba(20,38,58,.13)'; g.lineWidth = 1; g.beginPath();
     for (let q = -5000; q <= 5000; q += 1000) { g.moveTo(X(q), Y(-WORLD_HALF)); g.lineTo(X(q), Y(WORLD_HALF)); g.moveTo(X(-WORLD_HALF), Y(q)); g.lineTo(X(WORLD_HALF), Y(q)); } g.stroke();
@@ -95,6 +98,34 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   };
   label('You', ox, oy, r + 6, 18, true);
   for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);
+}
+type Px = (v: number) => number;
+/** Spot depths, on a grid of the world so they stay put while the chart moves. Below ten metres the tenths are set lower, as on paper. */
+function soundings(g: CanvasRenderingContext2D, w: number, hh: number, map: DepthMap, f: Frame, X: Px, Y: Px) {
+  if (f.k < 0.13) return; let G = 100; while (G * f.k < 44) G *= 2; const fs = 12, x0 = Math.floor((f.x - w / 2 / f.k) / G), z0 = Math.floor((f.z - hh / 2 / f.k) / G);
+  g.fillStyle = 'rgba(20,38,58,.72)'; for (let j = z0; j * G < f.z + hh / 2 / f.k; j++) for (let i = x0; i * G < f.x + w / 2 / f.k; i++) {
+    const x = (i + 0.5 + 0.3 * vnoise(i * 0.63, j * 0.63, 5)) * G, z = (j + 0.5 + 0.3 * vnoise(i * 0.63, j * 0.63, 6)) * G; if (Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF) continue; const d = -map.heightAt(x, z); if (d < 0.3) continue;
+    g.font = `500 ${fs}px "Barlow Condensed", sans-serif`; if (d >= 10) { g.fillText(String(Math.floor(d)), X(x), Y(z) + 4); continue; }
+    const t = Math.floor(d * 10); g.textAlign = 'right'; g.fillText(String(Math.floor(t / 10)), X(x), Y(z) + 4); g.textAlign = 'left'; g.font = `500 ${fs * 0.72}px "Barlow Condensed", sans-serif`; g.fillText(String(t % 10), X(x) + 0.5, Y(z) + 6.5); g.textAlign = 'center';
+  }
+}
+const PAINT: Record<Seamark['kind'], string> = { red: '#d0202a', green: '#0c8a4a', safe: '#d0202a', north: '#e8b010', east: '#e8b010', south: '#e8b010', west: '#e8b010' };
+/** The waterways as recommended tracks, with their buoys: cans and cones up close, square and three-cornered dots on a small chart. */
+function waterways(g: CanvasRenderingContext2D, w: number, hh: number, f: Frame, big: boolean, X: Px, Y: Px, race: boolean) {
+  if (big) { g.strokeStyle = 'rgba(181,18,126,.5)'; g.lineWidth = 1; g.setLineDash([9, 5]); g.beginPath(); for (const l of ROUTES) l.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.stroke(); g.setLineDash([]); }
+  const R = big ? clamp(1.4 + f.k * 13, 2, 7.5) : 1.9, full = big && f.k > 0.14; g.strokeStyle = INK;
+  for (const m of SEAMARKS) {
+    const x = X(m.x), y = Y(m.z); if (m.roads && race || x < -9 || y < -9 || x > w + 9 || y > hh + 20) continue;
+    g.fillStyle = PAINT[m.kind]; g.lineWidth = full ? 1 : 0.6; const r = m.pillar ? R * 1.25 : R, side = m.kind === 'red' || m.kind === 'green';
+    if (!full) { g.beginPath(); if (!side) g.arc(x, y, r, 0, TAU); else if (m.can) g.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8); else { g.moveTo(x, y - r * 1.25); g.lineTo(x + r * 1.15, y + r * 0.85); g.lineTo(x - r * 1.15, y + r * 0.85); g.closePath(); } g.fill(); if (big) g.stroke(); continue; }
+    // The small ring is the position, the body leans off it.
+    g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, 1.7, 0, TAU); g.save(); g.fillStyle = '#fff'; g.fill(); g.stroke(); g.restore(); g.rotate(0.24); g.translate(0, -2); g.beginPath();
+    if (m.kind === 'safe') { g.arc(0, -r, r * 0.9, 0, TAU); g.fillStyle = '#fff'; g.fill(); g.stroke(); g.fillStyle = PAINT.safe; g.fillRect(-r * 0.3, -r * 1.8, r * 0.6, r * 1.65); g.beginPath(); g.arc(0, -r * 2.5, r * 0.4, 0, TAU); }
+    else if (side) { if (m.can) g.rect(-r * 0.7, -r * 1.7, r * 1.4, r * 1.7); else { g.moveTo(0, -r * 2); g.lineTo(r * 0.85, 0); g.lineTo(-r * 0.85, 0); g.closePath(); } }
+    else { g.rect(-r * 0.3, -r * 1.9, r * 0.6, r * 1.9); g.fill(); g.stroke(); g.fillStyle = INK; g.beginPath(); const c = (b: number, up: boolean) => { g.moveTo(-r * 0.5, b); g.lineTo(r * 0.5, b); g.lineTo(0, b + (up ? -r * 0.8 : r * 0.8)); g.closePath(); }, up = m.kind === 'north' || m.kind === 'east', lo = m.kind === 'north' || m.kind === 'west'; c(-r * (lo ? 2.1 : 2.9), lo); c(-r * (up ? 3.1 : 3.9), up); }
+    g.fill(); g.stroke(); g.restore();
+    if (f.k > 0.32 && m.no) { g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillStyle = INK; g.fillText(String(m.no), x, y + 13); }
+  }
 }
 /** Where a point off the chart meets its edge, and the direction to it; null for a point on the chart. */
 function edge(x: number, y: number, w: number, hh: number, pad: number, rim = 0) {
