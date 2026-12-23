@@ -1,25 +1,29 @@
 import { clamp, mulberry, vnoise } from '../sim/math.ts';
-import { HARBOURS, LIGHTHOUSES, WORLD_HALF, terrainHeight, type Harbour, type RegionId } from '../sim/world.ts';
+import { fairwayGap } from '../sim/seafloor.ts';
+import { HALF_X, HALF_Z, HARBOURS, LIGHTHOUSES, WORLD_HALF, terrainHeight, type Harbour, type RegionId } from '../sim/world.ts';
 import { BOARDS, BRICK, Builder, PAINT, PLASTER, SLATE, STONE, TILES, TURF, skin, type P3, type Skin } from './build.ts';
 import type { Planting } from './flora.ts';
 import * as H from './houses.ts';
 import type { Relief } from './relief.ts';
+import { furnishSchlei } from './schlei.ts';
+import { schleiLight } from './landmarks.ts';
 
 type Rnd = () => number;
 /** A plot: middle of the building, bearing of its front, floor height and how far the footing goes down. */
 interface Lot { x: number; z: number; ry: number; y: number; foot: number; row: number; k: number }
 export interface Lamp { x: number; y: number; z: number; r: number; h: number }
-export interface Spinner { kind: 'turbine' | 'mill'; x: number; y: number; z: number; ry: number }
+export interface Spinner { kind: 'turbine' | 'mill' | 'sails'; x: number; y: number; z: number; ry: number }
 /** Wind turbines standing in the sea, for charts and anyone who wants to steer clear. */
 export let OFFSHORE: { x: number; z: number }[] = [];
 
 const WOOD = 0x8a7c69, PILE = 0x5f574c;
 export class Settlement {
   /** One builder per harbour or square of countryside, so each can be skipped when out of view. */
-  readonly parts: Builder[] = []; readonly lamps: Lamp[] = []; readonly spinners: Spinner[] = [];
+  readonly parts: Builder[] = []; /** Yachts in their berths: x, z, turn, length. */ readonly berths: number[][] = []; readonly lamps: Lamp[] = []; readonly spinners: Spinner[] = [];
   private readonly squares = new Map<number, Builder>(); private readonly land: Relief; private readonly plants: Planting; private readonly high: boolean; private readonly region: RegionId;
   constructor(region: RegionId, land: Relief, plants: Planting, high: boolean) {
     this.region = region; this.land = land; this.plants = plants; this.high = high; OFFSHORE = [];
+    if (region === 'schlei') { for (const l of LIGHTHOUSES) this.beacon(l); furnishSchlei({ square: (x, z) => this.square(x, z), build: (...a) => this.build(...a), land, plants, high, lamps: this.lamps, spinners: this.spinners, berths: this.berths }); return; }
     HARBOURS.forEach((h, i) => { const b = new Builder(); this.parts.push(b); this.harbour(b, h, i, mulberry(1000 + i * 17 + region.length)); });
     for (const l of LIGHTHOUSES) this.lighthouse(l.x, l.z);
     this.countryside(mulberry(77 + region.length));
@@ -29,7 +33,7 @@ export class Settlement {
   private square(x: number, z: number) { const k = Math.floor(x / 1280) * 64 + Math.floor(z / 1280); let b = this.squares.get(k); if (!b) { b = new Builder(); this.squares.set(k, b); this.parts.push(b); } return b; }
   /** Level a floor on the ground under a footprint; null if too steep, wet or taken. */
   private seat(x: number, z: number, ry: number, w: number, d: number, drop: number, r = Math.hypot(w, d) * 0.45, low = 0.9): { y: number; foot: number } | null {
-    if (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF - 40 || !this.land.free(x, z, r)) return null; const c = Math.cos(ry), s = Math.sin(ry); let lo = 1e9, hi = -1e9, sum = 0;
+    if (Math.abs(x) > HALF_X - 40 || Math.abs(z) > HALF_Z - 40 || !this.land.free(x, z, r)) return null; const c = Math.cos(ry), s = Math.sin(ry); let lo = 1e9, hi = -1e9, sum = 0;
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) { const h = terrainHeight(x + (c * i * w + s * j * d) / 2, z + (-s * i * w + c * j * d) / 2); lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h / 5; }
     if (hi - lo > drop || lo < low) return null; const y = Math.max(sum, hi - 1.2) + 0.25; return { y, foot: y - lo + 0.7 };
   }
@@ -118,6 +122,11 @@ export class Settlement {
     const e = C[N]; b.at(e.x, 0, e.z, 0); b.lathe(0, -5, 0, [[7, 0], [4.4, 5.4], [2.6, 6.9], [0, 7]], k, 12); const c = skin(inward * (this.region === 'denmark' ? 1 : -1) > 0 ? 0x2e7a4c : 0xb0342a); b.lathe(0, 1.9, 0, [[0.75, 0], [0.55, 3.6], [0.8, 3.7], [0.8, 3.85], [0.42, 3.86], [0.42, 4.6], [0.6, 4.6], [0.05, 5.1]], c, 12); H.lamp(b, 0, 5.8, 0, 0.62); void h;
   }
 
+  /** On the Schlei: the green and white tower at the mouth, small harbour lights elsewhere. */
+  private beacon(l: { name: string; x: number; z: number }) {
+    const { x, z } = l, y = Math.max(0.9, terrainHeight(x, z)), b = this.square(x, z); this.land.take(x, z, 5); b.at(x, y, z, 0.6); if (l.name.startsWith('Schlei')) { this.lamps.push({ x, y: y + schleiLight(b), z, r: 0.75, h: 1.3 }); return; }
+    const c = skin(l.name.includes('south') ? 0xb0342a : 0x1f7a4c); b.lathe(0, -2, 0, [[0.9, 0], [0.7, 2.4], [0.5, 2.4], [0.42, 6.6], [0.8, 6.7], [0.8, 6.85], [0.4, 6.85], [0.4, 7.7], [0.55, 7.7], [0.05, 8.2]], c, 12); this.lamps.push({ x, y: y + 5.3, z, r: 0.42, h: 0.8 });
+  }
   private lighthouse(x: number, z: number) {
     const y = terrainHeight(x, z), b = this.square(x, z), white = skin(0xe8e5dc, PLASTER), red = skin(0xa3271f), { region } = this; this.land.take(x, z, 7); b.at(x, y, z, 0.6);
     const lantern = (T: number, R: number, k: Skin) => { b.lathe(0, T, 0, [[R * 0.7, 0], [R * 1.5, 0.35], [R * 1.5, 0.5], [R * 0.75, 0.5], [R * 0.75, 0.95]], k, 18); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; b.beam([Math.cos(a) * R * 0.78, T + 0.9, Math.sin(a) * R * 0.78], [Math.cos(a) * R * 0.78, T + 2.7, Math.sin(a) * R * 0.78], 0.07, k); b.beam([Math.cos(a) * R * 1.45, T + 0.5, Math.sin(a) * R * 1.45], [Math.cos(a) * R * 1.45, T + 1.5, Math.sin(a) * R * 1.45], 0.05, k); const e = a + 0.785; b.beam([Math.cos(a) * R * 1.45, T + 1.5, Math.sin(a) * R * 1.45], [Math.cos(e) * R * 1.45, T + 1.5, Math.sin(e) * R * 1.45], 0.05, k); } b.lathe(0, T + 2.7, 0, [[R * 0.98, 0], [R * 0.9, 0.25], [R * 0.35, 1.15], [0.12, 1.4], [0.1, 1.9], [0, 2]], k, 18); this.lamps.push({ x, y: y + T + 1.8, z, r: R * 0.6, h: 1.7 }); };
@@ -163,7 +172,7 @@ export class Settlement {
     // On land: a short row on open fields, well behind the shore.
     for (let i = 0, rows = 0; i < 500 && rows < 2; i++) { const x = (r() * 2 - 1) * 4600, z = (r() * 2 - 1) * 4600, a = r() * 3.14, p = [0, 1, 2, 3].map((k) => [x + Math.cos(a) * k * 170, z + Math.sin(a) * k * 170]); if (!p.every(([u, v]) => Math.abs(u) < 4900 && Math.abs(v) < 4900 && land.inland(u, v) > 230 && land.free(u, v, 45) && land.grad(u, v).every((g) => Math.abs(g) < 0.15) && HARBOURS.every((h) => Math.hypot(h.x - u, h.z - v) > 420))) continue; for (const [u, v] of p) { land.take(u, v, 14); put(u, v, terrainHeight(u, v), false); } rows++; }
     // At sea: one straight row, away from land, harbours and the racing area.
-    for (let i = 0; i < 700; i++) { const a = r() * 6.283, d = 2300 + r() * 1900, x = Math.cos(a) * d, z = Math.sin(a) * d, e = a + 1.57 + (r() - 0.5) * 0.6, p = [-2, -1, 0, 1, 2].map((k) => [x + Math.cos(e) * k * 330, z + Math.sin(e) * k * 330]); if (!p.every(([u, v]) => Math.hypot(u, v) > 2000 && Math.abs(u) < 4800 && Math.abs(v) < 4800 && terrainHeight(u, v) < -4.5 && [0, 1, 2, 3, 4, 5].every((q) => terrainHeight(u + Math.cos(q) * 260, v + Math.sin(q) * 260) < -1) && HARBOURS.every((h) => Math.hypot(h.x - u, h.z - v) > 800))) continue; for (const [u, v] of p) { put(u, v, 0, true); OFFSHORE.push({ x: u, z: v }); } break; }
+    for (let i = 0; i < 700; i++) { const a = r() * 6.283, d = 2300 + r() * 1900, x = Math.cos(a) * d, z = Math.sin(a) * d, e = a + 1.57 + (r() - 0.5) * 0.6, p = [-2, -1, 0, 1, 2].map((k) => [x + Math.cos(e) * k * 330, z + Math.sin(e) * k * 330]); if (!p.every(([u, v]) => Math.hypot(u, v) > 2000 && Math.abs(u) < 4800 && Math.abs(v) < 4800 && fairwayGap(this.region, u, v) > 90 && terrainHeight(u, v) < -4.5 && [0, 1, 2, 3, 4, 5].every((q) => terrainHeight(u + Math.cos(q) * 260, v + Math.sin(q) * 260) < -1) && HARBOURS.every((h) => Math.hypot(h.x - u, h.z - v) > 800))) continue; for (const [u, v] of p) { put(u, v, 0, true); OFFSHORE.push({ x: u, z: v }); } break; }
   }
   /** Blades of a turbine, pointing along +z. */
   static rotor(b: Builder) { const w = skin(0xeceeed); b.at(0, 0, 0); b.lathe(0, 0, 0, [[0.001, -1.2], [1, -0.7], [1.3, 0.3], [1.3, 1.4]], w, 12); const R = 33, sec = (t: number): P3[] => { const c = t < 0.08 ? 0.8 : 2.5 * (1 - t) + 0.45, th = t < 0.08 ? 0.8 : 0.36 * (1 - t) + 0.05, tw = 0.35 * (1 - t); return [[-c * 0.32, th * 0.4], [0, th * 0.55], [c * 0.68, 0.02], [0, -th * 0.4], [-c * 0.32, th * 0.4]].map(([x, z]) => [x * Math.cos(tw) - z * Math.sin(tw), t * R + 0.8, x * Math.sin(tw) + z * Math.cos(tw)] as P3); }; for (let i = 0; i < 3; i++) { const a = (i / 3) * 6.283, turn = (p: P3): P3 => [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a), p[2]], ts = [0, 0.07, 0.16, 0.3, 0.5, 0.72, 0.9, 1]; b.patch(ts.map((t) => sec(t).map(turn)), w, true); } }

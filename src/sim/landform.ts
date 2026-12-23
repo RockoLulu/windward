@@ -23,6 +23,7 @@ export class Grid {
   /** Square root of the area that drains through the cell, metres. */
   flow: Float32Array;
   constructor(n: number, half: number, rows = n, open = false) { this.n = n; this.half = half; this.cell = (half * 2) / n; this.rows = rows; this.halfZ = (rows * this.cell) / 2; this.open = open; this.h = new Float32Array(n * rows); this.flow = new Float32Array(0); }
+  fill(v: number) { this.h.fill(v); return this; }
   pos(i: number) { return (i + 0.5) * this.cell - this.half; }
   posZ(j: number) { return (j + 0.5) * this.cell - this.halfZ; }
   each(f: (x: number, z: number, i: number) => number) { const { n, h, rows } = this; for (let j = 0, i = 0; j < rows; j++) { const z = this.posZ(j); for (let k = 0; k < n; k++, i++) h[i] = f(this.pos(k), z, i); } return this; }
@@ -110,7 +111,7 @@ export function erode(g: Grid, k: number, steps: number, keep: number, lift: num
 }
 
 /** Signed distance to the shoreline h = 0, metres, positive inland. */
-export function shoreDistance(g: Grid): Float32Array {
+export function shoreDistance(g: Pick<Grid, 'n' | 'h' | 'cell'>): Float32Array {
   const { n, h, cell } = g, d = new Float32Array(n * n).fill(1e9);
   for (let y = 0; y < n - 1; y++) for (let x = 0; x < n - 1; x++) { const i = y * n + x; for (const r of [i + 1, i + n]) if (h[i] > 0 !== h[r] > 0) { const t = h[i] / (h[i] - h[r]); d[i] = Math.min(d[i], t * cell); d[r] = Math.min(d[r], (1 - t) * cell); } }
   const a = cell * 0.96, b = cell * 1.36;

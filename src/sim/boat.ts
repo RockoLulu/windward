@@ -40,7 +40,7 @@ export interface SailState {
   /** 0 full .. 1 flogging. */
   luff: number;
 }
-export type SimEvent = 'gybe' | 'tack' | 'capsize' | 'righted' | 'ground' | 'slam' | 'broach';
+export type SimEvent = 'gybe' | 'tack' | 'capsize' | 'righted' | 'ground' | 'slam' | 'broach' | 'knock';
 
 const NS = 4;
 const GX = [-0.46, -0.24, 0, 0.24, 0.46];

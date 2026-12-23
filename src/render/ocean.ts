@@ -65,13 +65,18 @@ const WATER: Record<RegionId, Water> = {
   sweden: { fade: [0.62, 0.16, 0.19], deep: [0.0035, 0.0165, 0.0215], shoal: [0.012, 0.068, 0.062], bed: [0.42, 0.36, 0.25], weed: [0.1, 0.1, 0.05], glow: [0.004, 0.036, 0.03], depth: 32, surf: [1, 1.5] },
   norway: { fade: [0.66, 0.27, 0.28], deep: [0.0022, 0.0098, 0.0125], shoal: [0.0045, 0.028, 0.026], bed: [0.17, 0.16, 0.13], weed: [0.06, 0.055, 0.025], glow: [0.003, 0.026, 0.024], depth: 90, surf: [0.35, 0.8] },
   denmark: { fade: [0.44, 0.165, 0.175], deep: [0.005, 0.0195, 0.026], shoal: [0.02, 0.06, 0.063], bed: [0.46, 0.4, 0.29], weed: [0.055, 0.07, 0.03], glow: [0.006, 0.034, 0.031], depth: 16, surf: [0.62, 0.45] },
+  // Brackish and full of plankton: a hand's depth of green, then brown.
+  schlei: { fade: [0.95, 0.5, 0.72], deep: [0.0085, 0.0215, 0.0215], shoal: [0.026, 0.051, 0.04], bed: [0.36, 0.32, 0.22], weed: [0.055, 0.07, 0.03], glow: [0.008, 0.032, 0.025], depth: 14, surf: [0.5, 0.35] },
   caribbean: { fade: [0.36, 0.052, 0.034], deep: [0.0016, 0.0165, 0.0455], shoal: [0.008, 0.105, 0.135], bed: [0.74, 0.7, 0.58], weed: [0.17, 0.125, 0.06], glow: [0.003, 0.05, 0.062], depth: 45, surf: [1, 0.95] },
   mediterranean: { fade: [0.4, 0.075, 0.046], deep: [0.0016, 0.0105, 0.0365], shoal: [0.004, 0.05, 0.085], bed: [0.6, 0.55, 0.43], weed: [0.05, 0.062, 0.035], glow: [0.003, 0.034, 0.05], depth: 60, surf: [0.7, 0.9] },
 };
 /** Reefs, weed and rock on the bed, 0..1 for every cell of the depth map. */
 function growth(m: DepthMap, i: number, j: number): number {
-  const N = m.nx, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26 || m.region === 'sweden') return 0; const x = i * m.texel, z = j * m.texel;
+  const N = m.nx, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26) return 0; const x = i * m.texel, z = j * m.texel;
+  // Bare rock swept by the waves, bladderwrack below it, mud in the deeps.
+  if (m.region === 'sweden') return smooth(0.1, -0.45, vnoise(x / 95, z / 95, 46) + 0.5 * vnoise(x / 41, z / 41, 47)) * smooth(-0.9, -2, h) * 0.85;
   if (m.region === 'norway') return 1;
+  if (m.region === 'schlei') return smooth(0, 0.6, 0.6 * vnoise(x / 130, z / 130, 41) + 0.5 * vnoise(x / 55, z / 55, 42)) * smooth(-0.5, -1.3, h) * 0.85;
   if (m.region === 'denmark') return smooth(-0.1, 0.7, 0.6 * vnoise(x / 190, z / 190, 41) + 0.5 * vnoise(x / 75, z / 75, 42)) * smooth(-1.6, -3, h) * 0.8;
   const at = (a: number, b: number) => m.depth[Math.min(m.nz - 1, Math.max(0, j + b)) * N + Math.min(N - 1, Math.max(0, i + a))], bump = h - 0.25 * (at(-3, 0) + at(3, 0) + at(0, -3) + at(0, 3));
   if (m.region === 'caribbean') return h > -13 ? Math.max(smooth(0.35, 1.2, bump) * smooth(-0.5, -1.0, h - 0.4), 0.75 * smooth(0.25, 0.6, vnoise(x / 260, z / 260, 43)) * smooth(-2.2, -3.6, h)) : 0.35;
@@ -141,7 +146,7 @@ export class Ocean {
       uRipA: { value: this.ripples.rt[0].texture }, uRipB: { value: this.ripples.rt[1].texture }, uFoam: { value: foamTexture(renderer, high ? 1024 : 512) },
       uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFar: { value: this.far.rt.texture }, uFarM: { value: this.far.m }, uFarOn: { value: 0 },
       uPatch: { value: patchTexture() }, uFade: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Vector3() }, uShoal: { value: new THREE.Vector3() }, uBed: { value: new THREE.Vector3() }, uWeed: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() }, uSeabed: { value: 32 }, uSurf: { value: new THREE.Vector2(1, 1.5) },
-      uDepth: { value: null as THREE.DataTexture | null },
+      uDepth: { value: null as THREE.DataTexture | null }, uMapK: { value: new THREE.Vector2(1, 1) },
       uWake: { value: wake.rt.texture }, uWakeO: { value: wake.origin }, uWakeS: { value: wake.size },
       uDrift: { value: new THREE.Vector2() }, uDrift2: { value: new THREE.Vector2() },
       uWind: { value: 6 }, uGust: { value: 0.2 }, uRain: { value: 0 }, uWindDir: { value: new THREE.Vector2(0, 1) }, uHs: { value: 0.5 },
@@ -151,7 +156,7 @@ export class Ocean {
       stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp, uniforms: this.u, defines: high ? { HIGH: 1, FINE: '280.0' } : { FINE: '0.0' },
       vertexShader: /* glsl */ `
         attribute float cell;
-        uniform vec2 uOrigin; uniform sampler2D uDepth;
+        uniform vec2 uOrigin, uMapK; uniform sampler2D uDepth;
         varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
         void main(){

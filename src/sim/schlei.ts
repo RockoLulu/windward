@@ -1,5 +1,7 @@
 import { Grid, clamp, fbm, lerp, smooth, vnoise } from './landform.ts';
-import { PACKED } from './schlei-data.ts';
+import { mulberry } from './math.ts';
+import { MARKS, PACKED } from './schlei-data.ts';
+import type { Fairway, Seamark } from './seamarks.ts';
 
 /**
  * The Schlei from Schleswig to the Baltic at its true size, 1 m to 1 m. Outline, fairway, woods, places and piers come from map data
@@ -91,5 +93,37 @@ export function schleiGrid(): Grid {
   rampart(g); g.flow = flow; return g;
 }
 /** The half circle around Haithabu, open to the noor, eight metres high in places; the gate is in the south-west. */
-export const HAITHABU = { x: -16880, z: 10460, r: 262 };
-function rampart(g: Grid) { const { x: cx, z: cz, r } = HAITHABU; g.each((x, z, i) => { const dx = x - cx, dz = z - cz, d = Math.sqrt(dx * dx + dz * dz); if (d > r + 90 || dx > 60 || g.h[i] < 0.3) return g.h[i]; const e = Math.abs(d - r); return Math.max(g.h[i], (4 + 7.5 * smooth(60, -80, dx)) * smooth(34, 5, e)); }); }
+export const HAITHABU = { x: -16985, z: 10450, r: 248 };
+function rampart(g: Grid) { const { x: cx, z: cz, r } = HAITHABU; g.each((x, z, i) => { const dx = x - cx, dz = z - cz, d = Math.sqrt(dx * dx + dz * dz); if (d > r + 90 || dx > 170 || g.h[i] < 0.3) return g.h[i]; const e = Math.abs(d - r); return Math.max(g.h[i], (5.5 + 6 * smooth(60, -80, dx)) * smooth(34, 5, e)); }); }
+
+/** Where races are sailed and boats are shown: small boats on the Grosse Breite, everything that draws more or flies in the open sea off the mouth. */
+export const ARENAS = { broad: { x: -9560, z: 8480 }, sea: { x: 16150, z: -8850 } };
+export const arenaOf = (draught: number, flies: boolean) => (draught < 1.65 && !flies ? ARENAS.broad : ARENAS.sea);
+
+/** Quays: a spot on land and the bearing to walk until the water begins. */
+export const QUAYS: [name: string, x: number, z: number, dir: number][] = [['Schleswig', -16700, 8150, 175], ['Louisenlund', -9095, 10230, 5], ['Missunde', -7105, 6935, 325], ['Lindaunis', -420, -60, 185], ['Arnis', 6880, -5130, 60], ['Kappeln', 6880, -8640, 95], ['Maasholm', 10520, -10760, 170], ['Schleimünde', 13300, -9790, 235]];
+const TOWERS: [name: string, x: number, z: number][] = [['Schleimünde lighthouse', 13473, -9622], ['Olpenitz north mole', 13899, -8303], ['Olpenitz south mole', 13836, -8214], ['Maasholm mole', 10607, -10597], ['Kappeln bridge light', 6955, -8340]];
+/** Names for the chart: land, and stretches of water. */
+export const NAMES: [string, number, number, number][] = [['Schleswig', -17100, 7300, 700], ['Gottorf', -18470, 8142, 120], ['Holm', -16300, 8060, 140], ['Haithabu', -17050, 10350, 220], ['Fahrdorf', -14900, 9250, 400], ['Reesholm', -12750, 7650, 300], ['Stexwig', -12100, 8750, 300], ['Borgwedel', -10500, 9400, 300], ['Louisenlund', -9110, 10330, 300], ['Fleckeby', -8550, 11500, 400], ['Missunde', -6900, 7050, 250], ['Brodersby', -7700, 5650, 400], ['Ulsnis', -5190, 1730, 400], ['Lindaunis', -350, -500, 300], ['Rieseby', -760, 4850, 400], ['Sieseby', 2180, -1000, 200], ['Arnis', 6790, -5010, 200], ['Kappeln', 6600, -8800, 500], ['Maasholm', 10583, -11055, 250], ['Olpenitz', 13260, -8560, 400], ['Schleimünde', 13330, -9900, 100], ['Schönhagen', 12700, -5450, 300], ['Damp', 12600, 150, 300], ['Angeln', -4200, -6200, 1500], ['Schwansen', 6500, 3200, 1500]];
+export const WATERS: [string, number, number][] = [['Kleine Breite', -14400, 7600], ['Grosse Breite', -9560, 8900], ['Haddebyer Noor', -16300, 10180], ['Missunder Enge', -7300, 6350], ['Gunnebyer Breite', -2700, 1650], ['Lindauer Noor', -950, -230], ['Sieseby', 2300, -1650], ['Schleibreite', 4700, -3900], ['Kappelner Hafen', 7050, -8900], ['Maasholmer Breite', 9200, -10200], ['Wormshöfter Noor', 10000, -11900], ['Kieler Bucht', 16700, -2500]];
+
+export interface Place { name: string; x: number; z: number; dir: number }
+/** Everything of the region that has a place: quays, lights, barrels, buoys, fairway. */
+export function places(height: (x: number, z: number) => number, first: number): [Place[], { name: string; x: number; z: number }[], { id: number; x: number; z: number; value: number }[], Seamark[], Fairway['pts'][]] {
+  const quays = QUAYS.map(([name, x, z, deg]) => { const dir = (deg * Math.PI) / 180, ux = Math.sin(dir), uz = -Math.cos(dir); for (let i = 0; i < 160 && height(x, z) > 0.5; i++) { x += ux * 2; z += uz * 2; } return { name, x, z, dir }; });
+  const marks: Seamark[] = MARKS.map(([x, z, k, no, light], i) => { const post = k[0] === '|', kind = (post ? k.slice(1) : k) as Seamark['kind']; return { x, z, kind, can: kind === 'red', no: Number(no.replace(/\D/g, '')) || 0, label: no, pillar: kind === 'safe', post, light, roads: false, phase: (i * 0.73) % 3, dx: 0, dz: 0 }; });
+  const way = schleiMap().way, line: Fairway['pts'] = way.map(([x, z]) => [x, z, 27, 5.1]), rnd = mulberry(4711 + first), barrels: { id: number; x: number; z: number; value: number }[] = [];
+  // Barrels drift all the way up: eighteen in the Schlei, six in the open sea.
+  for (let i = 0; barrels.length < 24; i++) { const out = barrels.length >= 18, p = way[Math.min(way.length - 1, 4 + Math.floor(((barrels.length + rnd()) / 18) * (way.length - 5)))], a = rnd() * 6.2832, d = 60 + rnd() * 700, x = out ? 14300 + rnd() * 4300 : p[0] + Math.cos(a) * d, z = out ? -11800 + rnd() * 20000 : p[1] + Math.sin(a) * d; if (height(x, z) > (out ? -7 : -2.1) || height(x + 25, z) > -1.6 || height(x - 25, z) > -1.6 || height(x, z + 25) > -1.6 || height(x, z - 25) > -1.6) continue; barrels.push({ id: first + barrels.length, x: Math.round(x), z: Math.round(z), value: 100 + 25 * Math.floor(rnd() * 9) }); }
+  return [quays, TOWERS.map(([name, x, z]) => ({ name, x, z })), barrels, marks, [line]];
+}
+
+/** Stone moles too narrow for the raster: x, z, x, z, metres above the water. */
+let moles: number[][] | null = null; let moleAt: Uint8Array | null = null; const B = 160, BX = (HALF_X * 2) / B, BZ = (HALF_Z * 2) / B;
+/** Top of a mole at a point, or far below where there is none. */
+export function moleHeight(x: number, z: number): number {
+  if (!moles) { moles = []; moleAt = new Uint8Array(BX * BZ); for (const p of schleiMap().piers) if ((p.kind & 3) > 0) for (let i = 1; i < p.l.length; i++) { const [a, b] = [p.l[i - 1], p.l[i]], w = p.kind > 3 ? 0.6 : (p.kind & 3) === 1 ? 2.4 : 0.8, top = (p.kind & 3) === 1 ? 1.9 : 0.7; moles.push([a[0], a[1], b[0], b[1], w, top]); const L = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2); for (let s = 0; s <= L + 20; s += 20) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) { const k = Math.min(1, s / (L || 1)), i0 = Math.floor((a[0] + (b[0] - a[0]) * k + u * 14 + HALF_X) / B), j0 = Math.floor((a[1] + (b[1] - a[1]) * k + v * 14 + HALF_Z) / B); if (i0 >= 0 && j0 >= 0 && i0 < BX && j0 < BZ) moleAt[j0 * BX + i0] = 1; } } }
+  const i = Math.floor((x + HALF_X) / B), j = Math.floor((z + HALF_Z) / B); if (i < 0 || j < 0 || i >= BX || j >= BZ || !moleAt![j * BX + i]) return -99; let h = -99;
+  for (const m of moles) { const px = x - m[0], pz = z - m[1]; if (px > 900 || px < -900 || pz > 900 || pz < -900) continue; const ex = m[2] - m[0], ez = m[3] - m[1], t = clamp((px * ex + pz * ez) / (ex * ex + ez * ez || 1), 0, 1), dx = px - ex * t, dz = pz - ez * t, d = Math.sqrt(dx * dx + dz * dz) - m[4]; if (d < 9) h = Math.max(h, d <= 0 ? m[5] : m[5] - d * 0.75); }
+  return h;
+}

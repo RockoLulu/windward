@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DOTS, type Grid, type Sample } from '../sim/landform.ts';
 import { clamp, smooth } from '../sim/math.ts';
+import { ground } from '../sim/schlei.ts';
 import type { RegionId } from '../sim/world.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { GroundMaterials } from './ground.ts';
@@ -28,7 +29,7 @@ const TILE_VERT = /* glsl */ `
   if (ty < 0.0) ty -= min(6.0, td * 0.002) * min(1.0, -ty); vWp = vec3(wp.x, ty, wp.y);`;
 
 /** Rough colours for the picture in the water: rock, low cover, woods, top; metres where woods end and the top begins. */
-const FAR: Record<RegionId, [number, number, number, number, number, number]> = { sweden: [0x555555, 0x555555, 0x555555, 0x555555, 9e3, 9e3], norway: [0x5d6064, 0x55603a, 0x26331f, 0xdfe4ea, 360, 700], denmark: [0xb9ad92, 0x6f7a3c, 0x6f7a3c, 0x6f7a3c, 9e3, 9e3], caribbean: [0x4c443b, 0x3c5a20, 0x2c4a18, 0x2c4a18, 9e3, 9e3], mediterranean: [0xa39a8a, 0x84784f, 0x55573a, 0x84784f, 400, 9e3] };
+const FAR: Record<RegionId, [number, number, number, number, number, number]> = { sweden: [0x555555, 0x555555, 0x555555, 0x555555, 9e3, 9e3], norway: [0x5d6064, 0x55603a, 0x26331f, 0xdfe4ea, 360, 700], denmark: [0xb9ad92, 0x6f7a3c, 0x6f7a3c, 0x6f7a3c, 9e3, 9e3], schlei: [0x6f7a3c, 0x6c7a3a, 0x6c7a3a, 0x6c7a3a, 9e3, 9e3], caribbean: [0x4c443b, 0x3c5a20, 0x2c4a18, 0x2c4a18, 9e3, 9e3], mediterranean: [0xa39a8a, 0x84784f, 0x55573a, 0x84784f, 400, 9e3] };
 
 let dotsTex: THREE.DataTexture | null = null;
 const LEVELS = 8, LEAF = 128;
@@ -40,7 +41,7 @@ export class Land {
   readonly mirror = new THREE.Scene();
   private readonly geo = new THREE.InstancedBufferGeometry(); private readonly tiles: THREE.InstancedBufferAttribute; private readonly max: Float32Array[] = []; private readonly min: Float32Array[] = []; private readonly cols: number; private readonly rows: number;
   private readonly range: number[]; private readonly u; private readonly macro: THREE.WebGLRenderTarget; private readonly soft: THREE.WebGLRenderTarget; private readonly shade: THREE.WebGLRenderTarget; private readonly shadeMat: THREE.ShaderMaterial; private readonly quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera();
-  private readonly lit = new THREE.Vector3(9, 9, 9); private readonly tex: THREE.DataTexture; private readonly frustum = new THREE.Frustum(); private readonly box = new THREE.Box3(); private readonly m4 = new THREE.Matrix4(); private count = 0; private focusSun = 1; private clock = 0; private readonly grid: Grid; private readonly atm: Atmosphere;
+  private readonly mask: THREE.DataTexture | null = null; private readonly lit = new THREE.Vector3(9, 9, 9); private readonly tex: THREE.DataTexture; private readonly frustum = new THREE.Frustum(); private readonly box = new THREE.Box3(); private readonly m4 = new THREE.Matrix4(); private count = 0; private focusSun = 1; private clock = 0; private readonly grid: Grid; private readonly atm: Atmosphere;
 
   constructor(grid: Grid, rough: number, region: RegionId, high: boolean, r: THREE.WebGLRenderer, atm: Atmosphere, mats: GroundMaterials) {
     this.grid = grid; this.atm = atm; const n = grid.n, m = grid.rows, M = high ? 32 : 18, wide = n > m; this.cols = wide ? 3 : 1; this.rows = wide ? 2 : 1;
@@ -75,7 +76,9 @@ export class Land {
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const a = j * (M + 1) + i, b = a + 1, e = a + M + 1, f = e + 1; if ((i + j) % 2) idx.push(a, e, b, b, e, f); else idx.push(a, f, b, a, e, f); }
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); this.geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); this.geo.setIndex(idx);
     this.tiles = new THREE.InstancedBufferAttribute(new Float32Array(1400 * 4), 4); this.tiles.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute('aTile', this.tiles); this.geo.instanceCount = 0;
-    this.u = { ...base, uM: { value: M }, uEye: { value: new THREE.Vector3() }, uMacro: { value: this.macro.texture } };
+    // Which cells are wood, town, marsh and sand, where a map says so.
+    if (ground.length === n * m && region === 'schlei') { const k = new Uint8Array(n * m * 4); for (let i = 0; i < n * m; i++) if (ground[i]) k[i * 4 + ground[i] - 1] = 255; this.mask = new THREE.DataTexture(k, n, m); this.mask.magFilter = THREE.LinearFilter; this.mask.minFilter = THREE.LinearMipmapLinearFilter; this.mask.generateMipmaps = true; this.mask.needsUpdate = true; }
+    this.u = { ...base, uMask: { value: this.mask }, uM: { value: M }, uEye: { value: new THREE.Vector3() }, uMacro: { value: this.macro.texture } };
     this.mesh = new THREE.Mesh(this.geo, mats.land(this.u, TILE_GLSL, TILE_VERT)); this.mesh.frustumCulled = false; this.mesh.receiveShadow = high; this.mesh.matrixAutoUpdate = false;
     const F = FAR[region], col = (k: number) => { const q = new THREE.Color(F[k]); return `vec3(${q.r.toFixed(4)}, ${q.g.toFixed(4)}, ${q.b.toFixed(4)})`; };
     const far = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ uniforms: { ...this.u, ...atm.u }, vertexShader: `varying vec3 vWp; ${TILE_GLSL} void main(){ ${TILE_VERT} gl_Position = projectionMatrix * viewMatrix * vec4(vWp, 1.0); }`, fragmentShader: `varying vec3 vWp; uniform sampler2D uMacro, uShade; uniform vec3 uLandH, uSunCol, uSunDir, uSkyLight; uniform float uCover; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}

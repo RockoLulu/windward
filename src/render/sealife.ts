@@ -8,14 +8,14 @@ import { School, type SwimmerKind } from './swimmers.ts';
 
 /** Playful pods ride the bow, shy ones only pass by. */
 const PODS: Record<RegionId, [SwimmerKind, number, number, boolean][]> = {
-  sweden: [['porpoise', 2, 3, false]], denmark: [['porpoise', 2, 4, false]], norway: [['whitebeak', 5, 8, true]],
+  sweden: [['porpoise', 2, 3, false]], denmark: [['porpoise', 2, 4, false]], schlei: [['porpoise', 2, 3, false]], norway: [['whitebeak', 5, 8, true]],
   caribbean: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], mediterranean: [['striped', 5, 8, true], ['common', 5, 8, true]],
 };
 interface WhaleKind { kind: SwimmerKind; odds: number; depth: number; v: number; /** Blowhole from the nose; height and width of the blow, forward lean. */ hole: number; blow: [number, number, number]; fluke: boolean; breach: number; breaths: [number, number]; gap: number }
 const HUMP: WhaleKind = { kind: 'humpback', odds: 1, depth: 15, v: 2.1, hole: 0.17, blow: [3.4, 1.5, 0], fluke: true, breach: 0.5, breaths: [3, 5], gap: 9 };
 const MINKE: WhaleKind = { kind: 'minke', odds: 1, depth: 13, v: 2.9, hole: 0.15, blow: [1.5, 0.4, 0], fluke: false, breach: 0.12, breaths: [3, 5], gap: 7 };
 const WHALES: Record<RegionId, WhaleKind[]> = {
-  sweden: [], denmark: [{ ...MINKE, odds: 0.45 }],
+  sweden: [], schlei: [], denmark: [{ ...MINKE, odds: 0.45 }],
   norway: [{ ...HUMP, odds: 0.45 }, { ...MINKE, odds: 0.25 }, { kind: 'orca', odds: 0.3, depth: 14, v: 3, hole: 0.1, blow: [1.6, 0.5, 0], fluke: false, breach: 0, breaths: [0, 0], gap: 0 }],
   caribbean: [HUMP], mediterranean: [{ ...HUMP, kind: 'fin', odds: 0.55, v: 3, hole: 0.17, blow: [5.2, 1.3, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', odds: 0.45, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }],
 };

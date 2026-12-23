@@ -34,7 +34,7 @@ function air(d: THREE.Vector3, sun: THREE.Vector3, haze: number): RGB {
 }
 
 /** How far the air of a region carries the eye, and how much of the fair-weather cloud it gets. Thick weather is the same everywhere. */
-const AIR: Record<RegionId, [clear: number, cloud: number]> = { sweden: [1, 1], norway: [1.7, 1.05], denmark: [1.15, 1.1], caribbean: [1.5, 0.95], mediterranean: [1.45, 0.4] };
+const AIR: Record<RegionId, [clear: number, cloud: number]> = { sweden: [1, 1], norway: [1.7, 1.05], denmark: [1.15, 1.1], schlei: [1.1, 1.1], caribbean: [1.5, 0.95], mediterranean: [1.45, 0.4] };
 
 /** Uniforms shared by sky and water, plus the matching three.js lights and fog. */
 export class Atmosphere {

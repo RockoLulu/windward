@@ -22,6 +22,7 @@ const CAST: Record<RegionId, [BirdKind, number, Habit][]> = {
   denmark: [['herring', 6, 'roam'], ['blackhead', 6, 'roam'], ['blackhead', 5, 'port'], ['tern', 4, 'dive'], ['cormorant', 6, 'line'], ['cormorant', 4, 'perch'], ['herring', 3, 'perch'], ['drake', 4, 'raft'], ['duck', 3, 'raft'], ['swan', 3, 'raft'], ['blackhead', 4, 'raft']],
   norway: [['herring', 7, 'roam'], ['herring', 5, 'port'], ['tern', 3, 'dive'], ['puffin', 7, 'line'], ['cormorant', 4, 'line'], ['eagle', 2, 'soar'], ['puffin', 5, 'raft'], ['drake', 3, 'raft'], ['cormorant', 4, 'perch'], ['herring', 3, 'perch']],
   caribbean: [['royaltern', 4, 'roam'], ['pelican', 5, 'line'], ['pelican', 3, 'dive'], ['frigate', 4, 'soar'], ['royaltern', 3, 'dive'], ['pelican', 3, 'raft'], ['pelican', 3, 'port'], ['flyingfish', 9, 'fish']],
+  schlei: [['blackhead', 7, 'roam'], ['herring', 5, 'roam'], ['blackhead', 5, 'port'], ['tern', 4, 'dive'], ['cormorant', 6, 'line'], ['cormorant', 5, 'perch'], ['herring', 3, 'perch'], ['eagle', 1, 'soar'], ['swan', 5, 'raft'], ['swan', 2, 'raft'], ['drake', 4, 'raft'], ['duck', 3, 'raft'], ['blackhead', 4, 'raft']],
   mediterranean: [['yellowleg', 7, 'roam'], ['yellowleg', 5, 'port'], ['shearwater', 7, 'skim'], ['tern', 3, 'dive'], ['yellowleg', 4, 'raft'], ['yellowleg', 4, 'perch'], ['cormorant', 3, 'perch']],
 };
 
