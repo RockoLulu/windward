@@ -1,7 +1,9 @@
 import { REGIONS, REGION_IDS, type RegionId } from '../sim/world.ts';
+import { cleanUnits, noUnits, type Units } from '../ui/units.ts';
 import { BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 
 export interface Settings {
+  units: Units;
   autoTrim: boolean; autoHike: boolean; trimHints: boolean;
   /** `simple`: push towards where you want to go. `real`: you move the tiller, which turns the boat the other way, or the wheel. */
   steering: 'simple' | 'real';
@@ -25,7 +27,7 @@ const fresh = (): Profile => ({
   name: '', color: COLORS[1], credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
   found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0,
-  settings: { autoTrim: false, autoHike: true, trimHints: true, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2 },
+  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2 },
 });
 
 export function loadProfile(): Profile {
@@ -35,6 +37,7 @@ export function loadProfile(): Profile {
     if (raw) {
       Object.assign(p, raw, { settings: { ...p.settings, ...raw.settings }, upgrades: { ...p.upgrades, ...raw.upgrades } });
       for (const b of BOAT_IDS) p.upgrades[b] = cleanUpgrades(p.upgrades[b]);
+      p.settings.units = cleanUnits(p.settings.units);
       if (!BOAT_IDS.includes(p.boat)) p.boat = 'laser';
       if (!REGION_IDS.includes(p.region)) p.region = 'sweden';
     }

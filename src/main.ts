@@ -28,10 +28,10 @@ export class App {
   constructor() {
     this.view = new View(document.getElementById('sea') as HTMLCanvasElement, this.profile.settings.quality);
     this.view.atm.onThunder = (d: number) => this.sound.thunder(d);
-    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart() });
+    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart(), save: () => this.save() });
     this.menus = new Menus(this);
     this.radio = new Radio(this.profile, this.sound, { distance: (id) => this.session.apart(id), save: () => this.save(), shown: (on) => this.hud.root.classList.toggle('vhf', on) });
-    this.hud.root.append(this.dock);
+    this.hud.notices.prepend(this.dock);
     document.getElementById('ui')!.append(this.hud.root, this.menus.root, this.radio.root);
     this.sound.setEnabled(this.profile.settings.sound);
     this.gestures(); this.showBoat();
@@ -130,13 +130,13 @@ export class App {
   // ------------------------------------------------------------ looking around
   private gestures() {
     const el = this.view.renderer.domElement, v = this.view, pts = new Map<number, [number, number]>(); let span = 0;
-    el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); span = 0; });
+    el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); span = 0; v.held = true; });
     el.addEventListener('pointermove', (e) => {
       const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); v.idle = 0;
-      if (pts.size === 1) { v.yaw += dx * 0.006; v.tilt = clamp(v.tilt + dy * 0.004, -0.6, 1.1); }
+      if (pts.size === 1) { v.yaw += dx * 0.006; v.tilt = v.showroom ? clamp(v.tilt + dy * 0.004, -0.6, 1.1) : clamp(v.tilt - dy * 0.006, -1.6, 1.1); }
       else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (span) v.zoom = clamp((v.zoom * span) / d, 0.4, 4); span = d; }
     });
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId); span = 0; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); span = 0; v.held = pts.size > 0; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     el.addEventListener('wheel', (e) => { e.preventDefault(); v.zoom = clamp(v.zoom * Math.exp(e.deltaY * 0.001), 0.4, 4); }, { passive: false });
     for (const t of ['pointerup', 'keydown', 'touchend']) addEventListener(t, () => this.sound.unlock());
     for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (!(e.target as HTMLElement).closest?.('input, textarea')) e.preventDefault(); });
