@@ -311,6 +311,8 @@ export class BoatModel implements BoatView {
       const g = merge(sp); g.rotateY(Math.PI / 2); add(g, M.steel, w);
       w.position.set(wx0, wy, z); this.root.add(w); this.wheels.push(w);
       add(box(0.16, wy - (y(S(wx0)) - 0.5), 0.2, wx0 + 0.12, (wy + y(S(wx0)) - 0.5) / 2, z), M.white);
+      // Handheld VHF in its holder on the pedestal, screen outboard.
+      if (z >= 0) { const X = wx0 + 0.1, Y = wy - 0.18, Q = z + 0.122; this.fine.push(add(merge([box(0.062, 0.12, 0.04, X, Y, Q), box(0.078, 0.05, 0.05, X, Y - 0.055, Q), tube(V(X - 0.018, Y + 0.06, Q), V(X - 0.018, Y + 0.19, Q), 0.008, 0.005, 6), tube(V(X + 0.016, Y + 0.06, Q), V(X + 0.016, Y + 0.078, Q), 0.008, 0.008, 8)]), M.dark), add(box(0.044, 0.034, 0.003, X, Y + 0.03, Q + 0.021), std({ color: 0xc4cfa9, roughness: 0.3 }))); }
     }
   }
 
