@@ -72,6 +72,17 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   } else {
     const c = s.race.course, t = s.me && s.me.finish === null ? s.race.target(s.me) : null;
     g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(c.pin.x), Y(c.pin.z)); g.lineTo(X(c.boat.x), Y(c.boat.z)); g.stroke(); g.setLineDash([]);
+    if (s.guide) { // Solid to the mark, dashed on to the one after.
+      const draw = (q: { x: number; z: number }[]) => { g.beginPath(); q.forEach((o, i) => (i ? g.lineTo(X(o.x), Y(o.z)) : g.moveTo(X(o.x), Y(o.z)))); g.stroke(); }, { path, bend } = s.guide;
+      g.strokeStyle = MAGENTA; g.lineWidth = big ? 2.5 : 1.6; draw(path.slice(0, bend + 1)); g.globalAlpha = 0.6; g.setLineDash([3, 4]); draw(path.slice(bend)); g.setLineDash([]); g.globalAlpha = 1;
+    }
+    if (s.guide) { // Solid to the mark, dashed on to the one after, with arrowheads for the direction.
+      const { path, bend } = s.guide, draw = (q: { x: number; z: number }[]) => { g.beginPath(); q.forEach((o, i) => (i ? g.lineTo(X(o.x), Y(o.z)) : g.moveTo(X(o.x), Y(o.z)))); g.stroke(); };
+      const heads = (q: { x: number; z: number }[]) => q.forEach((o, i) => { const n = q[i + 1]; if (!n) return; const L = Math.hypot(n.x - o.x, n.z - o.z) * f.k; if (L < 46) return; g.save(); g.translate((X(o.x) + X(n.x)) / 2, (Y(o.z) + Y(n.z)) / 2); g.rotate(Math.atan2(n.x - o.x, o.z - n.z)); g.beginPath(); g.moveTo(0, -7); g.lineTo(5.5, 5); g.lineTo(-5.5, 5); g.fill(); g.restore(); });
+      g.strokeStyle = g.fillStyle = MAGENTA; g.lineWidth = big ? 3 : 1.6; draw(path.slice(0, bend + 1)); if (big) heads(path.slice(0, bend + 1));
+      g.globalAlpha = 0.55; g.lineWidth = big ? 2.2 : 1.2; g.setLineDash(big ? [7, 6] : [3, 4]); draw(path.slice(bend)); g.setLineDash([]); if (big) heads(path.slice(bend)); g.globalAlpha = 1;
+      if (big) for (const o of s.guide.corners) { g.fillStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(o.x), Y(o.z), 5, 0, TAU); g.fill(); g.stroke(); }
+    }
     for (const m of [c.pin, c.boat, ...c.marks]) { g.fillStyle = m === c.boat ? INK : '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(X(m.x), Y(m.z), 3.2, 0, TAU); g.fill(); g.stroke(); }
     if (t) { g.strokeStyle = MAGENTA; g.lineWidth = 2; g.beginPath(); g.arc(X(t.x), Y(t.z), 8, 0, TAU); g.stroke(); }
     // The mark to sail to, or before the start the first one, may be off the chart: point at it from the edge.
@@ -94,6 +105,11 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     g.textAlign = 'left'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.strokeText(text, q[0], q[1] + th); g.fillStyle = INK; g.fillText(text, q[0], q[1] + th);
   };
   label('You', ox, oy, r + 6, 18, true);
+  if (s.race) {
+    const c = s.race.course; for (const m of c.marks) label(m.name, X(m.x), Y(m.z), 12, 16, true);
+    label(s.me?.started ? 'Finish' : 'Start', X((c.pin.x + c.boat.x) / 2), Y((c.pin.z + c.boat.z) / 2), 12, 16, true);
+    for (const o of s.guide?.corners ?? []) label(o.kind === 'tack' ? 'Tack' : 'Gybe', X(o.x), Y(o.z), 10, 15, false);
+  }
   for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);
 }
 /** Where a point off the chart meets its edge, and the direction to it; null for a point on the chart. */

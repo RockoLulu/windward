@@ -26,6 +26,8 @@ export class Hud {
   private readonly trim = h('div.trim'); private readonly trimWord = h('b'); private readonly best = h('i.best'); private readonly now = h('i.now');
   /** Way to the waypoint: an arrow in perspective, and a pin where the point itself is in view. */
   private readonly navArrow = arrow3d(); private readonly navDist = h('b'); private readonly navHow = h('small'); private readonly nav = h('div.nav', { hidden: true }, this.navArrow, this.navDist, this.navHow);
+  /** The buoy to round next, seen through sails and waves, with the way to turn round it. */
+  private readonly markText = h('b'); private readonly mark = h('div.mark', { hidden: true }, turnIcon(), this.markText);
   private readonly pin = h('div.pin', { hidden: true }); private readonly proj = new Vector3();
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
@@ -54,7 +56,8 @@ export class Hud {
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
-    this.root.append(
+    // The mark first, so that instruments cover it.
+    this.root.append(this.mark,
       h('div.top', null,
         h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, this.speed, h('span', null, 'kn')), h('div.cells', null, cell('hdg', 'Heading'), cell('wind', 'Wind'), cell('heel', 'Heel'), cell('vmg', 'VMG')))),
         this.race,
@@ -169,7 +172,7 @@ export class Hud {
     if (r && s.me) {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
-      put(this.leg, s.me.finish !== null ? 'Finished' : s.me.penalty > 0 ? `Penalty: spin ${Math.ceil(s.me.penalty / DEG)}°` : t < 0 ? `Start line ${Math.round(d)} m` : !s.me.started ? 'Cross the line' : `${tg.name} ${Math.round(d)} m`); this.leg.classList.toggle('hot', s.me.penalty > 0);
+      put(this.leg, s.me.finish !== null ? 'Finished' : s.me.penalty > 0 ? `Penalty: ${Math.ceil(360 - Math.abs(s.me.spin) / DEG)}° to turn` : t < 0 ? `Start line ${Math.round(d)} m` : !s.me.started ? 'Cross the line' : `${tg.name} ${Math.round(d)} m`); this.leg.classList.toggle('hot', s.me.penalty > 0);
       const rk = r.ranking().slice(0, 6), key2 = rk.map((q) => q.id + (q.finish ?? '')).join();
       if (this.order.dataset.k !== key2) { this.order.dataset.k = key2; this.order.replaceChildren(...rk.map((q) => h('li', { className: q === s.me ? 'me' : '' }, h('i', { style: `background:${s.view.models.get(q.id)?.livery.accent}` }), q.name))); }
     }
@@ -184,16 +187,22 @@ export class Hud {
     f.x += (to.x - f.x) * 0.3; f.z += (to.z - f.z) * 0.3; f.k *= (to.k / f.k) ** 0.3; return f;
   }
 
-  /** Runs after the frame is drawn, so the pin sits exactly on its spot in the picture. */
+  /** Hold a label over a spot in the picture, hidden while that is out of view. */
+  private stick3d(el: HTMLElement, x: number, y: number, z: number) {
+    const q = this.proj.set(x, y, z).project(this.s!.view.camera), on = q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1; el.hidden = !on;
+    if (on) el.style.transform = `translate(${((q.x + 1) * innerWidth) / 2}px, ${((1 - q.y) * innerHeight) / 2}px)`;
+  }
+  /** Runs after the frame is drawn, so pins sit exactly on their spot in the picture. */
   guide() {
-    const s = this.s, w = s?.waypoint; this.nav.hidden = this.pin.hidden = !w; if (!s || !w) return;
+    const s = this.s, w = s?.waypoint, m = s?.race && s.me!.started && s.me!.finish === null ? s.race.course.marks[s.race.course.legs[s.me!.leg]] : undefined;
+    this.mark.hidden = !m; if (m) { this.stick3d(this.mark, m.x, 2.6, m.z); this.mark.classList.toggle('port', s!.race!.course.side > 0); put(this.markText, `${Math.round(Math.hypot(m.x - s!.player.x, m.z - s!.player.z) / 10) * 10} m`); }
+    this.nav.hidden = this.pin.hidden = !w; if (!s || !w) return;
     const p = s.player, cam = s.view.camera, dx = w.x - p.x, dz = w.z - p.z, d = Math.hypot(dx, dz), brg = vecBearing(dx, dz), e = cam.matrixWorld.elements;
     this.navArrow.style.transform = `rotateX(52deg) rotateZ(${(wrap(brg - Math.atan2(-e[8], e[10])) / DEG).toFixed(1)}deg)`;
     const speed = p.sog * Math.cos(wrap(p.course - brg)), min = d / Math.max(0.1, speed) / 60, upwind = Math.abs(wrap(p.wind.from - brg)) < (p.spec.upTwa - 4) * DEG;
     put(this.navDist, d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1852).toFixed(1)} nm`);
     put(this.navHow, upwind ? 'upwind: tack' : speed > 0.4 && min < 100 ? `${Math.max(1, Math.round(min))} min` : `${deg3(brg)}`);
-    const q = this.proj.set(w.x, 1.5, w.z).project(cam), on = q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1; this.pin.hidden = !on;
-    if (on) this.pin.style.transform = `translate(${((q.x + 1) * innerWidth) / 2}px, ${((1 - q.y) * innerHeight) / 2}px)`;
+    this.stick3d(this.pin, w.x, 1.5, w.z);
   }
 
   /** Boat-up wind dial: true and apparent wind, sail angles, close-hauled and running sectors, bearing to mark. */
@@ -223,6 +232,11 @@ export class Hud {
   }
 }
 
+/** Arrow bending clockwise round a mark; mirrored in CSS for marks left to port. */
+function turnIcon() {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'), c = document.createElementNS(NS, 'circle'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', 'M5 20V12a7 7 0 0 1 14 0v5M15 14l4 4.500 4-4.500'); c.setAttribute('cx', '12'); c.setAttribute('cy', '13'); c.setAttribute('r', '2.4'); s.append(p, c); return s;
+}
 function arrow3d() {
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '-50 -50 100 100'); s.setAttribute('aria-hidden', 'true');
   // The lower copy gives the arrow thickness once it is tilted.
