@@ -31,7 +31,7 @@ vec2 washFoam(vec2 p) {
     float side = b.z * 0.5 * (1.0 - pow(1.0 - clamp(X / (c.x * 0.36), 0.0, 1.0), 1.7)), skin = smoothstep(0.6 + b.z * 0.05, 0.0, abs(Y - side)) * smoothstep(-1.5, 1.0, X) * step(aft, 0.0);
     // The bow wave stands off the hull and falls over once.
     float ride = Y - side - 0.2 * X - 0.3, bow = smoothstep(0.35 + b.z * 0.06 + 0.03 * X, 0.0, abs(ride)) * exp(-X / (6.0 + b.z * 1.6)) * smoothstep(-0.5, 1.5, X);
-    o = max(o, vec2(c.y * max(max(body * (0.95 * exp(-T / (c.z * 11.0)) + 0.2 * exp(-T / (c.z * 45.0))), skin * 0.55), bow * 1.15), body * exp(-T / (c.z * 70.0)) * 0.9));
+    o = max(o, vec2(c.y * max(max(body * (0.62 * exp(-T / (c.z * 7.0)) + 0.16 * exp(-T / (c.z * 30.0))), skin * 0.55), bow * 1.15), body * exp(-T / (c.z * 70.0)) * 0.9));
   }
   return o;
 }`;

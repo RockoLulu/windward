@@ -14,14 +14,15 @@ export class Wash {
   n = 0;
   /** Bow x, z and heading as a unit vector. */
   readonly a = new Float32Array(WASHES * 4);
-  /** g / v², wave height, beam, bend of the track (1/m, positive to starboard). */
+  /** g / v², strength, beam, bend of the track (1/m, positive to starboard). */
   readonly b = new Float32Array(WASHES * 4);
   /** Length, foam, speed. */
   readonly c = new Float32Array(WASHES * 4);
   clear() { this.n = 0; }
   add(x: number, z: number, hx: number, hz: number, v: number, amp: number, beam: number, bend: number, loa: number, foam: number) {
     if (this.n >= WASHES) return; const i = this.n++ * 4, A = this.a, B = this.b, C = this.c;
-    A[i] = x + hx * loa * 0.5; A[i + 1] = z + hz * loa * 0.5; A[i + 2] = hx; A[i + 3] = hz; B[i] = G / Math.max(1, v * v); B[i + 1] = amp; B[i + 2] = beam; B[i + 3] = bend; C[i] = loa; C[i + 1] = foam; C[i + 2] = v;
+    A[i] = x + hx * loa * 0.5; A[i + 1] = z + hz * loa * 0.5; A[i + 2] = hx; A[i + 3] = hz; B[i] = G / Math.max(1, v * v); // the highest crest, near the hull, then stands `amp` high
+    B[i + 1] = amp * 1.6; B[i + 2] = beam; B[i + 3] = bend; C[i] = loa; C[i + 1] = foam; C[i + 2] = v;
   }
   /** Height the ships add to the sea at a place. */
   height(x: number, z: number): number {

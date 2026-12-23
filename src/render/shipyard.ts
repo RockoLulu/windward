@@ -57,7 +57,7 @@ export class Yard {
   /** Guard rails along points; the wires are drawn in the shader. */
   rail(p: P3[], h = 1.05, k = WHITE.c) { if (this.d < 1) return; let u = 0; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], L = Math.hypot(b[0] - a[0], b[2] - a[2]); this.b.quad(a, b, [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]], skin(k, RAIL), null, [[u, 0], [u + L, 0], [u + L, 1], [u, 1]]); u += L; } }
   /** Rail along the edge of the deck. */
-  edge(h: Hull, x0: number, x1: number, y: (x: number) => number, inset = 0.15, k?: number) { for (const s of [-1, 1]) { const n = Math.max(2, Math.round((x1 - x0) / 6)); this.rail(Array.from({ length: n + 1 }, (_, i): P3 => { const x = lerp(x0, x1, i / n); return [x, y(x), s * Math.max(0.02, h.at(x, y(x)) - inset)]; }), 1.05, k); } }
+  edge(h: Hull, x0: number, x1: number, y: (x: number) => number, inset = 0.15, high = 1.05) { for (const s of [-1, 1]) { const n = Math.max(2, Math.round((x1 - x0) / 6)); this.rail(Array.from({ length: n + 1 }, (_, i): P3 => { const x = lerp(x0, x1, i / n); return [x, y(x), s * Math.max(0.02, h.at(x, y(x)) - inset)]; }), high); } }
   /** Rail round a roof. */
   round(x0: number, x1: number, hw: number, y: number, nose = 0, aft = true) { const p = this.plan(x0, x1, hw, nose).map(([x, z]): P3 => [x, y, z]); this.rail(aft ? [...p, p[0]] : p); }
   beam(a: P3, b: P3, w: number, k: Skin, h = w) { this.b.beam(a, b, w, k, h); }
@@ -81,8 +81,10 @@ export class Yard {
     if (this.d > 1) { for (const s of [-1, 1]) { this.pole(q[0], q[1], s * w, h * 0.42, 0.025, k, 4); this.pole(r[0], r[1], s * 1.4 * w, h * 0.3, 0.02, k, 4); } }
   }
   dome(x: number, y: number, z: number, r: number) { this.pole(x, y, z, r * 0.7, r * 0.35, WHITE); this.b.lathe(x, y + r * 0.6, z, Array.from({ length: 6 }, (_, i): [number, number] => { const a = (i / 5) * Math.PI * 0.5; return [r * Math.cos(a), (i ? r * 0.35 : 0) + r * Math.sin(a) * 0.9]; }), WHITE, this.d > 1 ? 14 : 8); }
-  buoy(x: number, y: number, z: number, along = true) { if (this.d > 1) { const n = 10, r = 0.36; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, b = ((i + 1) / n) * 6.283, p = (q: number, R: number): P3 => (along ? [x + Math.cos(q) * R, y + Math.sin(q) * R, z] : [x, y + Math.sin(q) * R, z + Math.cos(q) * R]); this.b.quad(p(a, r), p(b, r), p(b, r * 0.6), p(a, r * 0.6), i % 5 === 0 ? WHITE : ORANGE); } } }
-  anchor(h: Hull, x: number, y: number) { if (this.d) for (const s of [-1, 1]) { const z = s * (h.at(x, y) + 0.1); this.box(x, y - 0.7, z, 0.35, 1.7, 0.3, DARK); this.box(x, y - 1, z, 1.7, 0.45, 0.35, DARK); } }
+/** Flat ring facing abeam: lifebuoys and tyres. */
+  ring(x: number, y: number, z: number, r: number, hole: number, k: Skin, other = k) { const n = 10, p = (a: number, R: number): P3 => [x + Math.cos(a) * R, y + Math.sin(a) * R, z]; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832; this.b.quad(p(a, r), p(b, r), p(b, hole), p(a, hole), i % 5 === 0 ? other : k); } }
+  buoy(x: number, y: number, z: number) { if (this.d > 1) this.ring(x, y, z, 0.36, 0.21, ORANGE, WHITE); }
+  anchor(h: Hull, x: number, y: number) { if (!this.d) return; const k = clamp(h.l.L / 110, 0.32, 1); for (const s of [-1, 1]) { const z = s * (h.at(x, y) + 0.1 * k); this.box(x, y - 0.7 * k, z, 0.35 * k, 1.7 * k, 0.3 * k, DARK); this.box(x, y - k, z, 1.7 * k, 0.45 * k, 0.35 * k, DARK); } }
   /** Fenders, bollards and winches: the clutter of a working foredeck. */
   gear(h: Hull, x: number, y: number, k = GREY) { if (this.d < 2) return; const w = h.at(x, y); for (const s of [-1, 1]) { this.box(x, y, s * w * 0.42, 1.8, 1.1, 1.2, k); this.b.lathe(x - 0.2, y + 0.5, s * w * 0.42 - 1.1, [[0.5, 0], [0.5, 0.9]], DARK, 9); for (const q of [-3, 2.4]) for (const e of [0, 0.7]) this.pole(x + q + e, y, s * Math.max(0.6, h.at(x + q, y) - 0.8), 0.65, 0.16, DARK); } }
 }
@@ -183,7 +185,7 @@ function work(y: Yard, look: number): Lamps {
   if (fish) { for (const s of [-1, 1]) y.beam([-4.6, D, s * 1.5], [-4.2, D + 2.7, s * 1.2], 0.12, skin(0xc09a2a)); y.beam([-4.2, D + 2.7, -1.2], [-4.2, D + 2.7, 1.2], 0.12, skin(0xc09a2a)); y.b.lathe(-2.7, D + 0.2, -0.75, [[0.5, 0], [0.62, 0.15], [0.62, 1.1], [0.5, 1.25]], skin(0x2f5c4a), 10); if (y.d) { for (let i = 0; i < 5; i++) y.box(-3.6 - (i % 3) * 0.75, D + Math.floor(i / 3) * 0.32, 0.95, 0.68, 0.3, 0.45, skin([0x2a5d8c, 0xb9582a, 0x9aa0a0][i % 3])); for (let i = 0; i < 4; i++) y.b.lathe(-5.4 + i * 0.3, D + 0.18, -1.1 + (i % 2) * 0.4, [[0, -0.18], [0.18, 0], [0, 0.18]], skin(0xd07020), 7); } }
   else { y.tier({ x0: -4.6, x1: -0.4, hw: 1.2, y: D, h: 1.05, roof: [0.1, 0.06, skin(0xb9bcb4, DECK)], glass: [0.35, 0.4, 1.1, 0.25] }); y.rail([[-0.3, D + 1.1, -1.2], [-4.5, D + 1.1, -1.2], [-4.5, D + 1.1, 1.2], [-0.3, D + 1.1, 1.2]], 0.8); }
   // Old tyres as fenders.
-  if (y.d) for (const s of [-1, 1]) for (const x of fish ? [-4.4, -1.6, 1.2] : [-3, 0.5]) { const z = s * (h.at(x, 0.8) + 0.08); y.b.quad([x - 0.3, 0.45, z], [x + 0.3, 0.45, z], [x + 0.3, 1.05, z], [x - 0.3, 1.05, z], BLACK); } y.edge(h, 2.6, 6.2, (x) => h.railAt(x), 0.08);
+  if (y.d) for (const s of [-1, 1]) for (const x of fish ? [-4.4, -1.6, 1.2] : [-3, 0.5]) { y.ring(x, 0.72, s * (h.at(x, 0.8) + 0.07), 0.33, 0.16, BLACK); } y.edge(h, 2.2, 6.5, (x) => h.railAt(x), 0.08, 0.5);
   return lamps([wx - 1, D + 5, 0], null, [wx + 0.2, D + 2.6, 1.4], [-6.6, 1.3, 0], [[-3.4, D + 2.6, 0]]);
 }
 

@@ -34,7 +34,7 @@ export function shipMaterial(atm: Atmosphere): { material: THREE.MeshStandardMat
         else if (k == ${STEEL}) { // plates, fouled at the waterline, rust weeping down from the scuppers
           float y = vOb.y, x = vOb.x, seam = max(smoothstep(0.05 + fwidth(x), 0.01, abs(fract(x / 8.0) - 0.5) * 8.0), smoothstep(0.04 + fwidth(y), 0.01, abs(fract(y / 2.4 + 0.3) - 0.5) * 2.4)) * smoothstep(0.35, 0.05, fwidth(x));
           float run = vn(vec2(x * 1.7, y * 0.12 + 3.0)) * 0.6 + vn(vec2(x * 5.5, y * 0.3)) * 0.4, hole = hb(vec2(floor(x / 6.0), 5.0)), sc = smoothstep(0.55, 0.0, abs(fract(x / 6.0) - 0.3 - 0.4 * hole) * 6.0) * step(0.45, hole) * (0.5 + 0.5 * vn(vec2(x * 9.0, y * 0.7)));
-          c *= (0.9 + 0.16 * dust) * (1.0 - 0.12 * seam); c = mix(c, vec3(0.20, 0.085, 0.035), clamp(smoothstep(0.62, 0.86, run) * 0.4 + sc * 0.55 * smoothstep(0.3, 0.9, run + 0.25), 0.0, 0.8));
+          c *= (0.9 + 0.16 * dust) * (1.0 - 0.12 * seam); c = mix(c, vec3(0.20, 0.085, 0.035), clamp(smoothstep(0.7, 0.9, run) * 0.28 + sc * 0.32 * smoothstep(0.3, 0.9, run + 0.25), 0.0, 0.8));
           c = mix(c, vec3(0.05, 0.055, 0.03), 0.8 * smoothstep(0.55, 0.0, y + (run - 0.5) * 0.7)); c = mix(c, c * 0.8 + 0.05, 0.4 * smoothstep(1.6, 0.4, y)); R = mix(0.42, 0.8, dust); if (y < 0.35) R = 0.25; }
         else if (k == ${GEL}) { c *= 0.96 + 0.05 * dust; R = 0.14; c = mix(c, c * 0.72, 0.5 * smoothstep(0.35, 0.05, vOb.y)); }
         else if (k == ${DECK}) { c *= 0.72 + 0.5 * vn(vOb.xz * 0.9); c = mix(c, vec3(0.15, 0.07, 0.035), 0.4 * smoothstep(0.6, 0.85, dust)); R = 0.85; }
@@ -76,7 +76,7 @@ export class Fleet {
   readonly root = new THREE.Group(); readonly traffic: Traffic; private readonly high: boolean; private readonly paint; private readonly shapes = new Map<string, { geo: THREE.BufferGeometry; lamps: Lamps }>();
   private readonly hulls: { s: Ship; mesh: THREE.Mesh; lamps: Lamps | null; key: string; heave: number; pitch: number; roll: number }[] = []; private readonly lights: Lights; private readonly p = new THREE.Vector3(); private readonly empty = new THREE.BufferGeometry(); private readonly extra: THREE.Mesh[] = [];
   /** Metres from the camera to the nearest side of a ship. */
-  nearest = 1e9; private made = false;
+  nearest = 1e9; /** Milliseconds this frame has already given to building. */ private spent = 0;
   constructor(t: Traffic, atm: Atmosphere, high: boolean) {
     this.traffic = t; this.high = high; this.paint = shipMaterial(atm); this.lights = new Lights(t.ships.length * 8, atm); this.root.add(this.lights.points);
     for (const s of t.ships) { const mesh = new THREE.Mesh(this.empty, this.paint.material); mesh.visible = false; mesh.rotation.order = 'YZX'; this.root.add(mesh); this.hulls.push({ s, mesh, lamps: null, key: '', heave: 0, pitch: 0, roll: 0 }); if (s.anchor) { const c = this.chain(s); mesh.add(c); } }
@@ -84,9 +84,9 @@ export class Fleet {
   }
   /** Cable down to the anchor and the black ball that says so. */
   private chain(s: Ship) { const b = new Builder(), L = s.spec.loa, k = skin(0x3a3d3f); b.at(0, 0, 0); b.beam([L * 0.475, 2.9, 0], [L * 0.475 + 6, -2, 0], 0.12, k); b.beam([L * 0.4, 3, 0], [L * 0.4, 8.5, 0], 0.05, k); b.lathe(L * 0.4, 7.4, 0, Array.from({ length: 7 }, (_, i): [number, number] => [0.45 * Math.sin((i / 6) * Math.PI), -0.45 * Math.cos((i / 6) * Math.PI)]), skin(0x0c0d0e), 12); const m = b.mesh(this.paint.material)!; this.extra.push(m); return m; }
-  private shape(s: Ship, lod: number) { const k = `${s.kind}${s.look}${lod}`; let q = this.shapes.get(k); if (!q) { if (this.made) return null; this.made = true; const { b, lamps } = build(s.kind, s.look, lod), m = b.mesh(this.paint.material)!; m.geometry.computeBoundingSphere(); this.shapes.set(k, q = { geo: m.geometry, lamps }); } return q; }
+  private shape(s: Ship, lod: number) { const k = `${s.kind}${s.look}${lod}`; let q = this.shapes.get(k); if (!q) { const t = performance.now(); if (this.spent > 5) return null; const { b, lamps } = build(s.kind, s.look, lod), m = b.mesh(this.paint.material)!; m.geometry.computeBoundingSphere(); this.shapes.set(k, q = { geo: m.geometry, lamps }); this.spent += performance.now() - t; } return q; }
   update(env: Env, t: number, dt: number, cam: THREE.Vector3, day: number, glow: number, spray: Spray) {
-    const night = clamp(1 - day * 1.6, 0, 1) + smooth(5000, 2500, env.now.vis) * 0.5; this.paint.glow.value = night * 0.75 * glow; this.lights.begin(night * 1.9 * glow); this.made = false; this.nearest = 1e9;
+    const night = clamp(1 - day * 1.6, 0, 1) + smooth(5000, 2500, env.now.vis) * 0.5; this.paint.glow.value = night * 0.75 * glow; this.lights.begin(night * 1.9 * glow); this.spent = 0; this.nearest = 1e9;
     for (const h of this.hulls) {
       const s = h.s, m = h.mesh, L = s.spec.loa, B = s.spec.beam, dx = s.x - cam.x, dz = s.z - cam.z, d = Math.sqrt(dx * dx + dz * dz); if (!s.here || s.under > 0.98 || d > env.now.vis * 1.25 + 500) { m.visible = false; continue; }
       const along = clamp(-(dx * s.hx + dz * s.hz), -L / 2, L / 2), off = Math.hypot(dx + s.hx * along, dz + s.hz * along) - B / 2; this.nearest = Math.min(this.nearest, off); const K = this.high ? 2 : 1, near = 45 + L * 0.6, lod = off < near * K ? 2 : off < near * 5 * K ? 1 : 0;

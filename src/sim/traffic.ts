@@ -63,7 +63,7 @@ function track(pts: [number, number, number][], loa: number): { x: Float32Array;
   }
   raw.push(pts[pts.length - 1]);
   const even = (p: [number, number, number][]) => { const o: [number, number, number][] = [p[0]]; let left = STEP; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2); let at = left; while (at <= l) { const t = at / l; o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); at += STEP; } left = at - l; } return o; };
-  const mid = even(raw), off = mid.map((p) => Math.min(0.34 * p[2], 60)), W = 12, soft = off.map((_, i) => { let s = 0, n = 0; for (let k = -W; k <= W; k++) if (off[i + k] !== undefined) { s += off[i + k]; n++; } return s / n; });
+  const mid = even(raw), off = mid.map((p) => Math.min(clamp(0.4 - loa / 900, 0.2, 0.34) * p[2], 60)), W = 12, soft = off.map((_, i) => { let s = 0, n = 0; for (let k = -W; k <= W; k++) if (off[i + k] !== undefined) { s += off[i + k]; n++; } return s / n; });
   const side = even(mid.map((p, i): [number, number, number] => { const a = mid[Math.max(0, i - 1)], b = mid[Math.min(mid.length - 1, i + 1)], l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), o = Math.min(soft[i], off[i] + 3); return [p[0] - ((b[1] - a[1]) / l) * o, p[1] + ((b[0] - a[0]) / l) * o, p[2]]; }));
   return { x: Float32Array.from(side, (p) => p[0]), z: Float32Array.from(side, (p) => p[1]), half: Float32Array.from(side, (p) => p[2]) };
 }
