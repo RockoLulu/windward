@@ -70,7 +70,7 @@ export class Session {
   speed = 1;
   waypoint: { x: number; z: number } | null = null;
   coach = '';
-  /** The way round the race course from here, for the chart. */
+  /** The way round the race course from here, for the chart and the race guide. */
   guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
   private readonly skippers: Skipper[] = []; private readonly cruisers: Cruiser[] = [];
   private readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race'] }>();
@@ -159,7 +159,7 @@ export class Session {
     this.messages(); this.advise(dt);
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
     this.navigate(dt);
-    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null);
+    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.profile.settings.guide ? this.guide : null);
     const cam = this.view.camera, e = cam.matrixWorld.elements; Object.assign(this.sound.ear, { x: cam.position.x, z: cam.position.z, az: Math.atan2(-e[8], e[10]) });
     this.sound.update(this.player, this.env, this.env.t); this.nature();
   }

@@ -56,15 +56,18 @@ export function around(p: Pt, m: Mark, q: Pt, r: number, turn: number, whole = t
 /** Room a boat needs to turn round a mark without touching it. */
 export const turnRoom = (s: BoatSpec) => Math.max(7, s.hull.loa * (s.flight ? 2.2 : 1.15));
 
+/** Stretch of the line that is clear of both ends, as fractions of its length from the pin. */
+const gap = (c: Course, s: BoatSpec) => { const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), w = s.hull.loa * 0.6; return [Math.min(0.35, (5 + w) / L), 1 - Math.min(0.35, (8 + w) / L)]; };
 /** Point on the line for a boat at `p`: straight ahead where possible, clear of both ends. `over` metres beyond it, seen in the direction `up`. */
-function crossing(c: Course, p: Pt, over: number): Pt {
-  const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), f = clamp(((p.x - c.pin.x) * c.rx + (p.z - c.pin.z) * c.rz) / L, 0.2, 0.8) * L;
+function crossing(c: Course, s: BoatSpec, p: Pt, over: number): Pt {
+  const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), f = clamp(((p.x - c.pin.x) * c.rx + (p.z - c.pin.z) * c.rz) / L, ...gap(c, s) as [number, number]) * L;
   return { x: c.pin.x + c.rx * f + c.ux * over, z: c.pin.z + c.rz * f + c.uz * over };
 }
 
-/** Bend straight stretches around things that lie on them. */
+/** Move corners away from things they lie too close to, and bend straight stretches around things that lie on them. */
 function dodge(path: Pt[], things: (Pt & { r: number })[]): Pt[] {
   const out = [path[0]];
+  for (const o of path.slice(1, -1)) for (const m of things) { const d = Math.hypot(o.x - m.x, o.z - m.z), k = (m.r * 1.1) / (d || 1); if (d < m.r) { o.x = m.x + (o.x - m.x) * k; o.z = m.z + (o.z - m.z) * k; } }
   for (let i = 1; i < path.length; i++) {
     const p = path[i - 1], q = path[i], dx = q.x - p.x, dz = q.z - p.z, L = Math.hypot(dx, dz) || 1, on: { f: number; o: Pt }[] = [];
     for (const m of things) {
@@ -80,28 +83,41 @@ function dodge(path: Pt[], things: (Pt & { r: number })[]): Pt[] {
 
 /** The way ahead for one racer. `wind` is the direction the wind comes from as the crew has seen it lately. */
 export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(wind - me.boat.heading)) || 1): Guide {
-  const c = race.course, b = me.boat, s = b.spec, r = turnRoom(s), turn = -c.side, side = c.side > 0 ? 'port' : 'starboard', axis = c.windFrom, room = Math.max(60, c.leg * 0.32);
+  const c = race.course, b = me.boat, s = b.spec, r = turnRoom(s), turn = -c.side, side = c.side > 0 ? 'port' : 'starboard', axis = c.windFrom, room = Math.max(60, c.leg * 0.32), low = Math.max(s.hull.loa * 2.5, 18) + c.runup * 0.6;
   const home = { ...race.target({ ...me, started: true, leg: c.legs.length }) }, stop = (i: number): Pt & { name: string } => (i < c.legs.length ? c.marks[c.legs[i]] : home);
   const start: Pt = { x: b.x, z: b.z }; let path: Pt[] = [start], corners = new Set<Pt>();
   const beat = (p: Pt, q: Pt, t: number) => { const w = boards(p, q, s, wind, t, axis, room); for (const o of w) corners.add(o); return w; };
   const tackAt = (p: Pt, q: Pt) => Math.sign(wrap(wind - vecBearing(q.x - p.x, q.z - p.z))) || 1;
+  /** Sail from the end of the path over the line. A way that would pass outside its ends or close to them goes to a point first from where one straight board leads through. */
+  const across = (over: number, t: number) => {
+    const p = path[path.length - 1], q = crossing(c, s, p, over), way = [p, ...beat(p, q, t), q], [lo, hi] = gap(c, s);
+    const meets = way.some((o, i) => { if (!i) return false; const a = race.line(way[i - 1].x, way[i - 1].z), b = race.line(o.x, o.z); if (a.up * b.up > 0) return false; const f = a.f + (b.f - a.f) * (a.up / (a.up - b.up || 1)); return f > lo * 0.9 && f < 1 - (1 - hi) * 0.9; });
+    if (meets) { path.push(...way.slice(1)); return; }
+    const x = crossing(c, s, p, 0), up = over > 0, a = (up ? s.upTwa + 4 : s.flight ? s.downTwa - 4 : 180) * DEG; let best: Pt[] = [], least = Infinity;
+    for (const k of [1, -1]) {
+      const [dx, dz] = bearingVec(wind - k * a), n = Math.max(0.3, Math.abs(dx * c.ux + dz * c.uz)), w = { x: x.x - dx * low / n, z: x.z - dz * low / n }, side = race.line(w.x, w.z).f, len = Math.hypot(w.x - p.x, w.z - p.z) + low / n + (side < -0.5 || side > 1.5 ? low : 0);
+      if (len < least) { least = len; best = [w, { x: x.x + dx * Math.abs(over) / n, z: x.z + dz * Math.abs(over) / n }]; }
+    }
+    path.push(...beat(p, best[0], t), ...best);
+  };
   /** Sail from the end of the path to mark `i`, round it and point at the one after. */
   const leg = (i: number, t: number) => {
     const m = c.marks[c.legs[i]], p = path[path.length - 1];
-    if (i >= c.legs.length) { const above = race.line(p.x, p.z).up > 0, q = crossing(c, p, above ? -s.hull.loa : s.hull.loa); path.push(...beat(p, q, t), q); return; }
+    if (i >= c.legs.length) { const above = race.line(p.x, p.z).up > 0; across(above ? -s.hull.loa : s.hull.loa, t); return; }
     const n = stop(i + 1), exit = boards(m, n, s, wind, -t, axis, room)[0] ?? n;
     // Where the turn begins depends on the last board, and the boards on where the turn begins.
     let way: Pt[] = [], arc: Pt[] = []; for (let k = 0; k < 3; k++) { arc = around(way[way.length - 1] ?? p, m, exit, r, turn); way = boards(p, arc[0], s, wind, t, axis, room); }
+    arc = around(way[way.length - 1] ?? p, m, exit, r, turn);
     for (const o of way) corners.add(o); path.push(...way, ...arc);
   };
   let bend: number, mark: Guide['mark'], next: Guide['next'], leave: Guide['leave'], then: Guide['then'];
   if (!me.started) {
-    const up = race.line(b.x, b.z).up, low = Math.max(s.hull.loa * 2.5, 18) + c.runup * 0.6;
-    // Too early above the line: first back below it.
-    if (up > -s.hull.loa * 0.5) { const q = crossing(c, start, -low); path.push(...beat(start, q, tack), q); }
-    const p = path[path.length - 1], q = crossing(c, p, s.hull.loa); path.push(...beat(p, q, path.length > 1 ? tackAt(p, q) : tack), q);
+    const [hx, hz] = bearingVec(b.heading), up = race.line(b.x + hx * s.hull.loa * 0.5, b.z + hz * s.hull.loa * 0.5).up;
+    // The bow is over the line without a start: first back below it.
+    if (up > 0) { const q = crossing(c, s, start, -low); path.push(...beat(start, q, tack), q); }
+    const p = path[path.length - 1]; across(s.hull.loa, path.length > 1 ? tackAt(p, crossing(c, s, p, s.hull.loa)) : tack);
     bend = path.length - 1; mark = { ...race.target(me) }; next = stop(0); leave = null; then = side;
-    leg(0, path.length > 2 ? tackAt(p, q) : tack);
+    { const n = path.length, o = path[n - 2]; leg(0, tackAt(o, path[n - 1])); }
   } else {
     const i = Math.min(me.leg, c.legs.length), was = i ? c.marks[c.legs[i - 1]] : null;
     // Still beside the last mark: finish the turn around it instead of cutting across.
@@ -110,7 +126,7 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
       if (f > 0 && Math.hypot(b.x + (q.x - b.x) * f - was.x, b.z + (q.z - b.z) * f - was.z) < 0.8 * r) path.push(...around(start, was, q, r, turn, false));
     }
     leg(i, tack); bend = path.length - 1; mark = stop(i); next = i < c.legs.length ? stop(i + 1) : null; leave = next && side; then = i + 1 < c.legs.length ? side : null;
-    if (next) { const p = path[path.length - 1], q = i + 1 < c.legs.length ? next : crossing(c, p, 0); path.push(...beat(p, q, tackAt(p, q)), q); }
+    if (next) { const p = path[path.length - 1], q = i + 1 < c.legs.length ? next : crossing(c, s, p, 0); path.push(...beat(p, q, tackAt(p, q)), q); }
   }
   const end = path[bend], w = s.hull.loa * 0.6; path = dodge(path, [{ ...c.pin, r: 4 + w }, { ...c.boat, r: 7 + w }, ...c.marks.map((m) => ({ ...m, r: 3 + w }))]); bend = path.indexOf(end);
   // Points on a curve come too quickly to steer by one at a time.
@@ -122,8 +138,8 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
 
 const far = (d: number) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1852).toFixed(1)} nautical miles`), low = (s: string) => s.toLowerCase();
 /** The way ahead in words. */
-export function describe(g: Guide, from: Pt): string {
+export function describe(g: Guide, from: Pt, owes = false): string {
   const to = `the ${low(g.mark.name)}, ${far(Math.hypot(g.mark.x - from.x, g.mark.z - from.z))} away`, turns = g.corners.length;
   const how = g.now ? ` ${g.turn === 'tack' ? 'Tack' : 'Gybe'} now.` : turns ? ` ${g.corners[0].kind === 'tack' ? 'Tack' : 'Gybe'} in ${far(g.dist)}.` : '';
-  return `Next is ${to}.${g.leave ? ` Leave it to ${g.leave}.` : ''}${how}${g.next ? ` Then the ${low(g.next.name)}.` : ''}`;
+  return `${owes ? 'You owe a penalty: sail one full circle first. ' : ''}Next is ${to}.${g.leave ? ` Leave it to ${g.leave}.` : ''}${how}${g.next ? ` Then the ${low(g.next.name)}.` : ''}`;
 }

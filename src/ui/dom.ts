@@ -28,6 +28,7 @@ const P: Record<string, string> = {
   camera: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7',
   menu: 'M4 7h16M4 12h16M4 17h16',
   right: 'M4 14a8 8 0 0 1 14-5M18 4v5h-5M5 19h14',
+  guide: 'M6 21v-5a4 4 0 0 1 4-4h4a4 4 0 0 0 4-4V4M14 7l4-4 4 4M5 5h4v4H5z',
   fast: 'M4 6l7 6-7 6zM12 6l7 6-7 6z',
   hike: 'M4 18l16-4M8 15l-3-6M5 9a2 2 0 1 0-.1 0',
   close: 'M6 6l12 12M18 6L6 18', back: 'M14 5l-7 7 7 7',

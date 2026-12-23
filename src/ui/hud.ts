@@ -3,13 +3,14 @@ import type { Session } from '../game/session.ts';
 import type { Profile } from '../game/profile.ts';
 import { CAMS } from '../render/view.ts';
 import { fmtTime, kn } from '../sim/race.ts';
+import type { Guide, Pt } from '../sim/route.ts';
 import { DEG, TAU, clamp, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { h, icon, put } from './dom.ts';
 
 const deg3 = (r: number) => String(Math.round(((r / DEG) % 360 + 360) % 360) % 360).padStart(3, '0') + '°';
 
-export interface HudActions { menu(): void; chart(): void }
+export interface HudActions { menu(): void; chart(): void; save(): void }
 
 /** Instruments, touch controls and keyboard for the boat being sailed. */
 export class Hud {
@@ -26,8 +27,10 @@ export class Hud {
   private readonly trim = h('div.trim'); private readonly trimWord = h('b'); private readonly best = h('i.best'); private readonly now = h('i.now');
   /** Way to the waypoint: an arrow in perspective, and a pin where the point itself is in view. */
   private readonly navArrow = arrow3d(); private readonly navDist = h('b'); private readonly navHow = h('small'); private readonly nav = h('div.nav', { hidden: true }, this.navArrow, this.navDist, this.navHow);
-  /** The buoy to round next, seen through sails and waves, with the way to turn round it. */
-  private readonly markText = h('b'); private readonly mark = h('div.mark', { hidden: true }, turnIcon(), this.markText);
+  /** The buoy to round next, seen through sails and waves, with the way to turn round it. The race guide adds the one after. */
+  private readonly marks = [0, 1].map((i) => { const t = h('b'); return { e: h(`div.mark${i ? '.then' : ''}`, { hidden: true }, turnIcon(), t), t, wide: 0, low: false }; });
+  /** Instruments and texts that a pin has to keep clear of, measured now and then. */
+  private walls: DOMRect[] = [];
   private readonly pin = h('div.pin', { hidden: true }); private readonly proj = new Vector3();
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
@@ -52,12 +55,13 @@ export class Hud {
       b('reef', 'Reef', 'reef', () => { c().reef = (Math.round(c().reef) + 1) % (this.s!.player.spec.reefs + 1); }),
       b('hike', 'Auto hike', 'hike', () => { this.setHike(!c().autoHike); }),
       b('motor', 'Engine', 'motor', () => this.cycleMotor()),
+      b('guide', 'Guide', 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
       b('fast', 'Speed up', 'fast', () => { this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }));
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
-    // The mark first, so that instruments cover it.
-    this.root.append(this.mark,
+    // Marks first, so that instruments cover them.
+    this.root.append(...this.marks.map((m) => m.e),
       h('div.top', null,
         h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, this.speed, h('span', null, 'kn')), h('div.cells', null, cell('hdg', 'Heading'), cell('wind', 'Wind'), cell('heel', 'Heel'), cell('vmg', 'VMG')))),
         this.race,
@@ -79,7 +83,7 @@ export class Hud {
     if (!s) return;
     const p = s.player, sp = p.spec;
     this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
-    this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race;
+    this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = this.btn.guide.hidden = !s.race; this.root.classList.toggle('racing', !!s.race);
     (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
     this.pad.setAttribute('aria-label', helm === 'tiller' ? 'Tiller: push it left to turn right, and right to turn left' : helm === 'wheel' ? 'Wheel: drag left or right to steer' : 'Drag left or right to steer');
@@ -98,7 +102,7 @@ export class Hud {
   private setHike(auto: boolean) { const p = this.s!.player; p.c.autoHike = auto; if (!auto) this.weight = clamp((p.hike * (Math.sign(p.twa) || 1) + 0.4) / 1.4, 0, 1); }
   private refresh() {
     const s = this.s; if (!s) return; const c = s.player.c, on = (k: string, v: boolean, label?: string) => { this.btn[k].setAttribute('aria-pressed', String(v)); if (label) put(this.btn[k].lastChild as HTMLElement, label); };
-    on('auto', c.autoTrim); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? `Reef ${c.reef}` : 'Reef'); on('hike', c.autoHike);
+    on('auto', c.autoTrim); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? `Reef ${c.reef}` : 'Reef'); on('hike', c.autoHike); on('guide', this.profile.settings.guide);
     const m = s.player.spec.hull.loa < 6 ? 'Paddle' : 'Engine'; on('motor', c.motor !== 0, c.motor > 0 ? 'Ahead' : c.motor < 0 ? 'Astern' : m); on('fast', s.speed > 1, s.speed > 1 ? `${s.speed}× speed` : 'Speed up');
     this.hike.root.hidden = c.autoHike; this.root.classList.toggle('three', !c.autoHike && !this.board.root.hidden);
   }
@@ -123,7 +127,7 @@ export class Hud {
       else if (k === 't') { c.autoTrim = !c.autoTrim; if (!c.autoTrim) c.sheet = s.player.sails[0].pos; }
       else if (k === 'x') c.flat = c.flat > 0.5 ? 0 : 1;
       else if (k === 'v') c.reef = (Math.round(c.reef) + 1) % (s.player.spec.reefs + 1);
-      else if (k === 'c') this.camera(); else if (k === 'h') this.toggleHold(); else if (k === 'm') this.act.chart();
+      else if (k === 'c') this.camera(); else if (k === 'h') this.toggleHold(); else if (k === 'm') this.act.chart(); else if (k === 'l' && s.race) this.btn.guide.click();
       else if (k === 'n' && !s.race) this.cycleMotor(); else if (k === ' ') c.righting = true;
       this.refresh();
     });
@@ -169,6 +173,7 @@ export class Hud {
     put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
     this.righting.hidden = !p.capsized || !!p.spec.flight?.arm;
     const r = s.race;
+    if (r) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.inst, .mini, .sys')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
     if (r && s.me) {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
@@ -187,22 +192,56 @@ export class Hud {
     f.x += (to.x - f.x) * 0.3; f.z += (to.z - f.z) * 0.3; f.k *= (to.k / f.k) ** 0.3; return f;
   }
 
-  /** Hold a label over a spot in the picture, hidden while that is out of view. */
-  private stick3d(el: HTMLElement, x: number, y: number, z: number) {
-    const q = this.proj.set(x, y, z).project(this.s!.view.camera), on = q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1; el.hidden = !on;
-    if (on) el.style.transform = `translate(${((q.x + 1) * innerWidth) / 2}px, ${((1 - q.y) * innerHeight) / 2}px)`;
+  /** Where a spot in the picture lies on the screen; null while it is out of view. */
+  private onScreen(x: number, y: number, z: number): [number, number] | null {
+    const q = this.proj.set(x, y, z).project(this.s!.view.camera); return q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1 ? [((q.x + 1) * innerWidth) / 2, ((1 - q.y) * innerHeight) / 2] : null;
+  }
+  private stick3d(el: HTMLElement, at: [number, number] | null) { el.hidden = !at; if (at) el.style.transform = `translate(${at[0]}px, ${at[1]}px)`; }
+  /** Turn the big arrow towards a point; gives its bearing. */
+  private point(w: Pt) {
+    const p = this.s!.player, e = this.s!.view.camera.matrixWorld.elements, brg = vecBearing(w.x - p.x, w.z - p.z);
+    this.navArrow.style.transform = `rotateX(52deg) rotateZ(${(wrap(brg - Math.atan2(-e[8], e[10])) / DEG).toFixed(1)}deg)`; return brg;
   }
   /** Runs after the frame is drawn, so pins sit exactly on their spot in the picture. */
   guide() {
-    const s = this.s, w = s?.waypoint, m = s?.race && s.me!.started && s.me!.finish === null ? s.race.course.marks[s.race.course.legs[s.me!.leg]] : undefined;
-    this.mark.hidden = !m; if (m) { this.stick3d(this.mark, m.x, 2.6, m.z); this.mark.classList.toggle('port', s!.race!.course.side > 0); put(this.markText, `${Math.round(Math.hypot(m.x - s!.player.x, m.z - s!.player.z) / 10) * 10} m`); }
-    this.nav.hidden = this.pin.hidden = !w; if (!s || !w) return;
-    const p = s.player, cam = s.view.camera, dx = w.x - p.x, dz = w.z - p.z, d = Math.hypot(dx, dz), brg = vecBearing(dx, dz), e = cam.matrixWorld.elements;
-    this.navArrow.style.transform = `rotateX(52deg) rotateZ(${(wrap(brg - Math.atan2(-e[8], e[10])) / DEG).toFixed(1)}deg)`;
+    const s = this.s, w = s?.waypoint, g = s?.guide ?? null, full = !!g && this.profile.settings.guide; this.nav.hidden = !w && !full; if (!w) this.pin.hidden = true;
+    if (!g) for (const m of this.marks) m.e.hidden = true;
+    if (!s) return; if (g) { this.course(s, g, full); return; } if (!w) return;
+    const p = s.player, d = Math.hypot(w.x - p.x, w.z - p.z), brg = this.point(w);
     const speed = p.sog * Math.cos(wrap(p.course - brg)), min = d / Math.max(0.1, speed) / 60, upwind = Math.abs(wrap(p.wind.from - brg)) < (p.spec.upTwa - 4) * DEG;
-    put(this.navDist, d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1852).toFixed(1)} nm`);
+    this.navArrow.style.visibility = ''; put(this.navDist, metres(d));
     put(this.navHow, upwind ? 'upwind: tack' : speed > 0.4 && min < 100 ? `${Math.max(1, Math.round(min))} min` : `${deg3(brg)}`);
-    this.stick3d(this.pin, w.x, 1.5, w.z);
+    this.stick3d(this.pin, this.onScreen(w.x, 1.5, w.z));
+  }
+  /** Pin on the next mark; with the race guide on also the big arrow, what to do next, and a pin on the mark after. */
+  private course(s: Session, g: Guide, full: boolean) {
+    const p = s.player, d = Math.hypot(g.mark.x - p.x, g.mark.z - p.z), owes = s.me!.penalty > 0;
+    if (full) {
+      const line = Math.abs(s.race!.line(p.x, p.z).up), verb = g.turn === 'tack' ? 'Tack' : 'Gybe';
+      this.point(g.aim); this.navArrow.style.visibility = owes ? 'hidden' : '';
+      put(this.navDist, owes ? 'Turn a circle' : g.now ? `${verb} now` : g.turn ? `${verb} in ${metres(g.dist)}` : metres(g.leave ? d : line));
+      put(this.navHow, owes ? 'penalty' : g.leave ? `${d < p.spec.hull.loa * 6 ? 'round it, ' : ''}leave to ${g.leave}` : this.early(s, g, line) || g.mark.name.toLowerCase());
+    }
+    const a = g.leave ? this.hang(0, g.mark, g.leave, full ? g.mark.name : metres(d), null) : null; if (!a) this.marks[0].e.hidden = true;
+    if (!full || !g.next || !this.hang(1, g.next, g.then, `Then: ${g.next.name.toLowerCase()}`, a)) this.marks[1].e.hidden = true;
+  }
+  /** At the start: does the boat get to the line too soon at this speed? */
+  private early(s: Session, g: Guide, line: number) {
+    if (s.me!.started) return ''; if (s.me!.ocs) return 'over early: go back';
+    const wait = -s.raceT - g.path.slice(1, g.bend + 1).reduce((d, q, i) => d + Math.hypot(q.x - g.path[i].x, q.z - g.path[i].z), 0) / Math.max(1.2, s.player.stw);
+    return s.raceT < 0 && wait > 4 && line < 400 ? `${Math.round(wait)} s early` : '';
+  }
+  /** Hang a pin over a mark, or under it where something is in the way above. Gives the place it takes, null for none. */
+  private hang(i: number, m: Pt, side: Guide['leave'], text: string, other: DOMRect | null) {
+    const q = this.marks[i], at = this.onScreen(m.x, 2.6, m.z); if (!at) return null;
+    if (q.t.textContent !== text) { put(q.t, text); if (!q.e.hidden) q.wide = q.t.offsetWidth; }
+    q.e.classList.toggle('port', side === 'port'); q.e.classList.toggle('line', !side);
+    const w = Math.max(44, q.wide || 90) + 8, tall = side ? 72 : 32, box = (low: boolean) => new DOMRect(at[0] - w / 2, low ? at[1] + 4 : at[1] - tall, w, tall);
+    const hit = (b: DOMRect) => [...this.walls, ...(other ? [other] : [])].find((o) => b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top);
+    let low = hit(box(q.low)) ? !q.low : q.low, b = box(low), o: DOMRect | undefined;
+    // An instrument lies over the mark itself: hang the pin below that, still in the direction of the mark.
+    for (let k = 0; k < 4 && (o = hit(b)); k++) { low = true; if (i || k > 2 || o.bottom - at[1] > innerHeight * 0.3) return null; at[1] = o.bottom - 2; b = box(true); }
+    q.low = low; q.e.classList.toggle('low', low); this.stick3d(q.e, at); return b;
   }
 
   /** Boat-up wind dial: true and apparent wind, sail angles, close-hauled and running sectors, bearing to mark. */
@@ -232,6 +271,7 @@ export class Hud {
   }
 }
 
+const metres = (d: number) => (d < 60 ? `${Math.max(5, Math.round(d / 5) * 5)} m` : d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1852).toFixed(1)} nm`);
 /** Arrow bending clockwise round a mark; mirrored in CSS for marks left to port. */
 function turnIcon() {
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'), c = document.createElementNS(NS, 'circle'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');

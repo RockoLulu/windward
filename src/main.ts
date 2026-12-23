@@ -26,7 +26,7 @@ export class App {
   constructor() {
     this.view = new View(document.getElementById('sea') as HTMLCanvasElement, this.profile.settings.quality);
     this.view.atm.onThunder = (d: number) => this.sound.thunder(d);
-    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart() });
+    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart(), save: () => this.save() });
     this.menus = new Menus(this);
     this.hud.root.append(this.dock);
     document.getElementById('ui')!.append(this.hud.root, this.menus.root);
@@ -58,7 +58,7 @@ export class App {
     s.onHarbour = (n) => { this.harbour = n; this.dock.hidden = !n || !!this.room; this.dock.textContent = `Go alongside at ${n}`; this.save(); };
     s.onFinish = () => {
       this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1) this.profile.wins++; this.save();
-      setTimeout(() => { if (this.session === s && !this.menus.page) this.menus.results(); }, 1800);
+      setTimeout(() => { if (this.session === s && (!this.menus.page || this.menus.page === 'chart')) this.menus.results(); }, 1800);
     };
     if (location.protocol === 'https:') navigator.wakeLock?.request('screen').catch(() => {});
   }

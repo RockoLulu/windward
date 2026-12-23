@@ -8,6 +8,7 @@ import { V, box, merge, tube } from './boatParts.ts';
 import { piercings } from './foilers.ts';
 import type { Atmosphere } from './sky.ts';
 import type { Course } from '../sim/race.ts';
+import type { Guide } from '../sim/route.ts';
 
 /** Rain streaks in a box that wraps around the camera. */
 export class Rain {
@@ -104,8 +105,37 @@ export class Spray {
   }
 }
 
+/** Race guide: arrows floating over the water along the way round the course; paler past the current mark. */
+class Way {
+  readonly mesh: THREE.InstancedMesh; private readonly N = 48; private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly e = new THREE.Euler(0, 0, 0, 'YXZ'); private readonly s = V(1, 1, 1); private readonly at = V(0, 0, 0); private readonly c = new THREE.Color();
+  constructor() {
+    const g = new THREE.Shape(); g.moveTo(0, 1); g.lineTo(0.95, -0.25); g.lineTo(0.95, -0.85); g.lineTo(0, 0.3); g.lineTo(-0.95, -0.85); g.lineTo(-0.95, -0.25);
+    this.mesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(g).rotateX(-Math.PI / 2), glowMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide, fog: false }), this.N);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 14; this.mesh.visible = false;
+  }
+  update(env: Env, t: number, g: Guide | null, b: BoatSim, eye: THREE.Vector3) {
+    this.mesh.visible = !!g; if (!g) return;
+    const loa = b.spec.hull.loa, unit = clamp(loa * 0.11, 0.6, 1.5), P = g.path; let n = 0, k = 1, from = 0, L = 0, total = 0;
+    for (let i = 1; i < P.length; i++) total += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z);
+    L = Math.hypot(P[1].x - P[0].x, P[1].z - P[0].z);
+    for (let d = loa * 0.75, first = true; d < total && n < this.N;) {
+      while (k < P.length - 1 && from + L < d) { from += L; k++; L = Math.hypot(P[k].x - P[k - 1].x, P[k].z - P[k - 1].z); }
+      const p = P[k - 1], o = P[k], l = Math.max(1e-6, L), ux = (o.x - p.x) / l, uz = (o.z - p.z) / l, x = p.x + ux * (d - from), z = p.z + uz * (d - from), ex = x - eye.x, ez = z - eye.z, away = Math.hypot(ex, ez) || 1;
+      // Grown with the distance and tipped up, they stay readable from a low eye; around a mark they stay small enough to show the curve.
+      const s = unit * clamp(away / (loa * 5), 1, 6), along = Math.abs(ux * ex + uz * ez) / away, gap = s * 5 / Math.max(0.05, 1 - along + along * Math.min(1, Math.max(2, eye.y) * 3 / away));
+      // Straight ahead, where they would hide each other, they stand further apart. The whole row flows forward by one gap.
+      if (first) { first = false; d += ((t * 0.5) % 1) * gap; continue; }
+      const y = env.waves.height(x, z, env.map.shelterAt(x, z), 3) + 0.25 + s * 0.45;
+      this.e.set(0.42, Math.atan2(-ux, -uz), 0); this.q.setFromEuler(this.e); this.m.compose(this.at.set(x, y, z), this.q, this.s.setScalar(s * Math.min(1, (total - d) / (4 * s) + 0.3))); this.mesh.setMatrixAt(n, this.m);
+      this.mesh.setColorAt(n++, this.c.setHex(k <= g.bend ? 0xe02a9a : 0xf4c9e2)); d += gap;
+    }
+    this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
 /** Race marks, committee boat, start line. */
 export class CourseProps {
+  readonly way = new Way();
   readonly root = new THREE.Group();
   private readonly floats: { o: THREE.Object3D; x: number; z: number; k: number }[] = [];
   /** Ring on the water around the next mark, and a post of light over it that shows from far off. */
@@ -133,7 +163,7 @@ export class CourseProps {
     this.arrow = new THREE.Mesh(ag, glowMaterial({ color: 0xd6248f, transparent: true, opacity: 0.9, fog: false })); this.arrow.renderOrder = 25; this.root.add(this.arrow);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2), glowMaterial({ color: 0xff3fae, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.ring.renderOrder = 14;
     const bg = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0), fade = new Float32Array(bg.attributes.position.count * 4); for (let i = 0; i < bg.attributes.position.count; i++) fade.set([1, 1, 1, bg.attributes.position.getY(i) > 0.5 ? 0 : 1], i * 4);
-    bg.setAttribute('color', new THREE.BufferAttribute(fade, 4)); this.beam = new THREE.Mesh(bg, glowMaterial({ color: 0xff3fae, vertexColors: true, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.beam.renderOrder = 14; this.root.add(this.ring, this.beam);
+    bg.setAttribute('color', new THREE.BufferAttribute(fade, 4)); this.beam = new THREE.Mesh(bg, glowMaterial({ color: 0xff3fae, vertexColors: true, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.beam.renderOrder = 14; this.root.add(this.ring, this.beam, this.way.mesh);
   }
   update(env: Env, t: number, target: { x: number; z: number }, showLine: boolean, camDist: number) {
     for (const f of this.floats) {
@@ -142,9 +172,9 @@ export class CourseProps {
     }
     this.line.visible = showLine;
     const s = clamp(camDist / 90, 0.8, 9), mark = !showLine, hw = env.waves.height(target.x, target.z, env.map.shelterAt(target.x, target.z), 4);
-    this.arrow.visible = !mark; this.ring.visible = this.beam.visible = mark;
+    this.arrow.visible = !mark && camDist > 30; this.ring.visible = this.beam.visible = mark;
     if (mark) { const w = Math.max(3, s * 2.4) * (1 + 0.12 * Math.sin(t * 3)), b = 0.5 * Math.max(1, s); this.ring.scale.set(w, 1, w); this.ring.position.set(target.x, hw + 0.35, target.z); this.beam.scale.set(b, 9 + 9 * s, b); this.beam.position.set(target.x, hw, target.z); }
     this.arrow.scale.setScalar(s); this.arrow.position.set(target.x, 4 + 3 * s + Math.sin(t * 2.4) * 0.6 * s, target.z); this.arrow.rotation.y = t;
   }
-  dispose() { this.root.removeFromParent(); this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); }); }
+  dispose() { this.way.mesh.dispose(); this.root.removeFromParent(); this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); }); }
 }

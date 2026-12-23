@@ -5,6 +5,7 @@ import type { Env } from '../sim/weather.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/math.ts';
 import { terrainHeight } from '../sim/world.ts';
 import type { Course } from '../sim/race.ts';
+import type { Guide } from '../sim/route.ts';
 import { BoatModel, type BoatView } from './boatModel.ts';
 import { sailorEye, trench } from './crew.ts';
 import { CupModel } from './cup.ts';
@@ -82,7 +83,7 @@ export class View {
   jolt(k: number) { this.shake = Math.min(1, this.shake + k); }
 
   /** Draw a frame. `alpha` extrapolates poses between physics steps. */
-  draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean) {
+  draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean, way: Guide | null = null) {
     const L = player.spec.hull.loa;
     // First of all, because a new size wipes the canvas.
     this.adapt();
@@ -104,6 +105,7 @@ export class View {
     this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
+    this.course?.way.update(env, t, way, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     this.ocean.reflect(this.renderer, this.scene, this.camera, player.waterY, near);
     if (this.post) this.post.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
