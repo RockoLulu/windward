@@ -251,7 +251,7 @@ describe('sails', () => {
 });
 
 describe('Dragon', () => {
-  const pace = (twa: number, kite: boolean) => { const env = steady(12), b = boat('dragon', twa); b.c.kite = kite; let v = 0; sail(b, env, 50, twa, (t) => { if (t > 30) v += b.stw * DT / 20; }); return { b, v: v * KN }; };
+  const pace = (twa: number, kite: boolean) => { const env = steady(12), b = boat('dragon', twa); b.c.kite = kite; let v = 0; sail(b, env, 50, twa, (t) => { if (t > 30) v += b.stw * DT / 20; }); return { b, env, v: v * KN }; };
   it('points high and keeps to her hull speed', () => {
     const up = pace(42, false), across = pace(90, false);
     expect(up.v).toBeGreaterThan(4.6); expect(up.v).toBeLessThan(6); expect(across.v).toBeLessThan(7); expect(Math.abs(up.b.leeway)).toBeLessThan(6 * DEG);
@@ -261,7 +261,7 @@ describe('Dragon', () => {
     expect(v).toBeGreaterThan(bare.v * 1.12); expect(Math.sign(b.pole)).toBe(-Math.sign(b.sails[2].beta)); expect(Math.abs(b.pole)).toBeGreaterThan(50 * DEG);
   });
   it('shows the same pole to the others in a room', () => {
-    const { b } = pace(165, true), env = steady(12), far = new BoatSim('far', 'dragon'); for (let i = 0; i < 400; i++) far.mirror(b.pack(), 0, 1 / 60, env);
+    const { b, env } = pace(165, true), far = new BoatSim('far', 'dragon'); for (let i = 0; i < 400; i++) far.mirror(b.pack(), 0, 1 / 60, env);
     expect(Math.abs(far.pole - b.pole)).toBeLessThan(6 * DEG);
   });
 });
