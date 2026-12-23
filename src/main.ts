@@ -5,6 +5,7 @@ import { Sound } from './game/audio.ts';
 import { COLORS, loadProfile, saveProfile, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
 import { HOME } from './net/air.ts';
+import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
 import { BOATS, noUpgrades } from './sim/boats.ts';
@@ -28,10 +29,10 @@ export class App {
   constructor() {
     this.view = new View(document.getElementById('sea') as HTMLCanvasElement, this.profile.settings.quality);
     this.view.atm.onThunder = (d: number) => this.sound.thunder(d);
-    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart() });
+    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart(), save: () => this.save() });
     this.menus = new Menus(this);
     this.radio = new Radio(this.profile, this.sound, { distance: (id) => this.session.apart(id), save: () => this.save(), shown: (on) => this.hud.root.classList.toggle('vhf', on) });
-    this.hud.root.append(this.dock);
+    this.hud.notices.prepend(this.dock);
     document.getElementById('ui')!.append(this.hud.root, this.menus.root, this.radio.root);
     this.sound.setEnabled(this.profile.settings.sound);
     this.gestures(); this.showBoat();
@@ -43,7 +44,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { saveProfile(this.profile); }
-  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.radio.apply(); if (this.sailing) { this.session.player.c.autoTrim = s.autoTrim; this.session.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.radio.apply(); if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop);
@@ -101,7 +102,7 @@ export class App {
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
   async openRoom(code: string | null, cancel?: AbortSignal) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), code === null, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0 }, cancel);
+    const p = this.profile, room = await Room.open(code ?? newCode(), code === null, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel);
     this.room = room; this.radio.attach(room);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); };
     room.onStart = (i) => this.netStart(i);
@@ -115,14 +116,14 @@ export class App {
   hostStart() {
     // Give everyone a different colour.
     const used = new Set<string>(), paint = (c: string) => { const k = used.has(c) ? COLORS.find((q) => !used.has(q)) ?? c : c; used.add(k); return k; };
-    const R = this.room!, r = R.rules, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10);
-    R.start({ mode: r.mode, oneDesign: r.oneDesign, boat: r.boat, at: R.now() + 1200, entries: R.members.map((m) => ({ ...m, color: paint(m.color) })),
+    const R = this.room!, r = R.rules, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10), ships = r.mode === 'cruise' ? shipsOf(R.members) : undefined;
+    R.start({ mode: r.mode, oneDesign: r.oneDesign, boat: r.boat, at: R.now() + 1200, ships, entries: R.members.filter((m) => !ships || ships.some((s) => s.id === m.id)).map((m) => ({ ...m, color: paint(m.color) })),
       env: { seed, region: r.region, weather: r.mode === 'race' && r.weather === 'dynamic' ? 'fair' : r.weather, windFrom: (seed % 360) * DEG, hour: 14, dayRate: r.mode === 'cruise' ? 1 / 240 : 0 },
       race: r.mode === 'race' ? { course: r.course, laps: r.laps, length: 1, countdown: big ? 90 : 60, match: R.members.length === 2, entries: R.members.length } : null });
   }
   private netStart(i: StartInfo) {
-    const p = this.profile, boat = i.boat ?? this.room!.me.boat; this.view.mode = 'chase'; this.room!.patience = 15000;
-    this.begin({ mode: i.mode, env: i.env, race: i.race ?? undefined, boat, upgrades: i.oneDesign ? noUpgrades() : { ...p.upgrades[boat] }, room: this.room!, info: i });
+    const p = this.profile, me = this.room!.me, id = i.ships ? shipOf(i.ships, me.id)?.id ?? me.id : me.id, her = id === me.id ? undefined : i.entries.find((m) => m.id === id), boat = i.boat ?? (her ?? me).boat; this.view.mode = 'chase'; this.room!.patience = 15000;
+    this.begin({ mode: i.mode, env: i.env, race: i.race ?? undefined, boat, upgrades: i.oneDesign ? noUpgrades() : { ...(her?.up ?? p.upgrades[boat]) }, room: this.room!, info: i });
   }
   private toLobby() { if (!this.room) return; this.room.patience = 90000; this.room.setMe({ ready: false }); this.showBoat(); this.menus.lobby(); }
   leaveRoom() { this.radio.attach(null); this.room?.close(); this.room = null; this.showBoat(); this.menus.main(); }
@@ -130,13 +131,13 @@ export class App {
   // ------------------------------------------------------------ looking around
   private gestures() {
     const el = this.view.renderer.domElement, v = this.view, pts = new Map<number, [number, number]>(); let span = 0;
-    el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); span = 0; });
+    el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); span = 0; v.held = true; });
     el.addEventListener('pointermove', (e) => {
       const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); v.idle = 0;
-      if (pts.size === 1) { v.yaw += dx * 0.006; v.tilt = clamp(v.tilt + dy * 0.004, -0.6, 1.1); }
+      if (pts.size === 1) { v.yaw += dx * 0.006; v.tilt = v.showroom ? clamp(v.tilt + dy * 0.004, -0.6, 1.1) : clamp(v.tilt - dy * 0.006, -1.6, 1.1); }
       else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (span) v.zoom = clamp((v.zoom * span) / d, 0.4, 4); span = d; }
     });
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId); span = 0; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); span = 0; v.held = pts.size > 0; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     el.addEventListener('wheel', (e) => { e.preventDefault(); v.zoom = clamp(v.zoom * Math.exp(e.deltaY * 0.001), 0.4, 4); }, { passive: false });
     for (const t of ['pointerup', 'keydown', 'touchend']) addEventListener(t, () => this.sound.unlock());
     for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (!(e.target as HTMLElement).closest?.('input, textarea')) e.preventDefault(); });

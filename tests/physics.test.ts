@@ -55,7 +55,7 @@ describe('hydrostatics', () => {
     expect(Math.abs(on.b.y - on.b.cg0y)).toBeLessThan(0.15);
     expect(settle(false).worst).toBeGreaterThan(45 * DEG);
   });
-  it.each(['j70', 'comfortina39', 'swan60'] as BoatId[])('%s rights itself from a knockdown', (id) => {
+  it.each(['j70', 'dragon', 'comfortina39', 'swan60'] as BoatId[])('%s rights itself from a knockdown', (id) => {
     const env = steady(3), b = boat(id, 90, 0);
     b.c.autoTrim = false; b.c.sheet = 1; b.c.autoHike = false;
     const a = Math.PI / 2, h = 95 * DEG / 2;
@@ -222,7 +222,7 @@ describe('sails', () => {
     expect(good.stw).toBeGreaterThan(eased.stw * 1.2);
     expect(good.stw).toBeGreaterThan(tight.stw * 1.2);
   });
-  it.each([['laser', 5], ['skiff49', 4], ['j70', 7], ['comfortina39', 7], ['swan60', 8]] as [BoatId, number][])('a hard helm tacks a %s within %d s, a slow boat takes longer', (id, most) => {
+  it.each([['laser', 5], ['skiff49', 4], ['j70', 7], ['dragon', 7], ['comfortina39', 7], ['swan60', 8]] as [BoatId, number][])('a hard helm tacks a %s within %d s, a slow boat takes longer', (id, most) => {
     const tack = (from: number) => {
       const env = steady(12), b = boat(id, 48, 3); b.c.autoTrim = b.c.autoHike = true; sail(b, env, 30, b.spec.upTwa + 2);
       b.vx *= from; b.vz *= from; let done = 99; sail(b, env, 15, null, (t) => { b.c.steer = 1; if (done === 99 && b.twa < -30 * DEG) done = t; }); return done;
@@ -247,6 +247,22 @@ describe('sails', () => {
     env.setTime(0);
     sail(c, env, 60, 45, (t) => { if (t > 25) vc += c.vmg; });
     expect(vc).toBeGreaterThan(va * 1.05);
+  });
+});
+
+describe('Dragon', () => {
+  const pace = (twa: number, kite: boolean) => { const env = steady(12), b = boat('dragon', twa); b.c.kite = kite; let v = 0; sail(b, env, 50, twa, (t) => { if (t > 30) v += b.stw * DT / 20; }); return { b, env, v: v * KN }; };
+  it('points high and keeps to her hull speed', () => {
+    const up = pace(42, false), across = pace(90, false);
+    expect(up.v).toBeGreaterThan(4.6); expect(up.v).toBeLessThan(6); expect(across.v).toBeLessThan(7); expect(Math.abs(up.b.leeway)).toBeLessThan(6 * DEG);
+  });
+  it('carries her spinnaker deep, pole to windward', () => {
+    const bare = pace(165, false), { b, v } = pace(165, true);
+    expect(v).toBeGreaterThan(bare.v * 1.12); expect(Math.sign(b.pole)).toBe(-Math.sign(b.sails[2].beta)); expect(Math.abs(b.pole)).toBeGreaterThan(50 * DEG);
+  });
+  it('shows the same pole to the others in a room', () => {
+    const { b, env } = pace(165, true), far = new BoatSim('far', 'dragon'); for (let i = 0; i < 400; i++) far.mirror(b.pack(), 0, 1 / 60, env);
+    expect(Math.abs(far.pole - b.pole)).toBeLessThan(6 * DEG);
   });
 });
 

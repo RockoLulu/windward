@@ -102,7 +102,7 @@ function pair(id: BoatId, o: { delay?: number; loss?: number; twa?: number; wind
 }
 
 describe('two devices, one boat', () => {
-  it.each(['skiff49', 'j70', 'comfortina39', 'swan60'] as const)('%s: both screens show the same boat with 120 ms of delay and every fifth message lost', (id) => {
+  it.each(['skiff49', 'dragon', 'j70', 'comfortina39', 'swan60', 'ac75'] as const)('%s: both screens show the same boat with 120 ms of delay and every fifth message lost', (id) => {
     const p = pair(id, { delay: 120, loss: 0.2 }); let worst = 0, jump = 0, last = [p.B.x, p.B.z]; p.helms[0].hold = p.A.heading;
     p.run(25, (t) => { if (t > 3) { worst = Math.max(worst, p.gap()); jump = Math.max(jump, Math.abs(Math.hypot(p.B.x - last[0], p.B.z - last[1]) - Math.hypot(p.B.vx, p.B.vz) * DT)); } last = [p.B.x, p.B.z]; if (Math.abs(t - 8) < DT) p.helms[0].hold = wrap(p.A.heading + 0.5); });
     expect(worst).toBeLessThan(0.6); expect(jump).toBeLessThan(0.12); expect(Math.abs(wrap(p.A.heading - p.B.heading))).toBeLessThan(3 * DEG); expect(p.B.stw).toBeGreaterThan(1);
@@ -129,7 +129,7 @@ describe('two devices, one boat', () => {
     expect(p.b.owner).toBe(true); expect(p.b.mates.map((m) => m.id)).toEqual(['bo']); expect(jump).toBeLessThan(0.02); expect(Math.hypot(p.B.x - at[0], p.B.z - at[1])).toBeGreaterThan(v * 4); expect(p.helms[1].hold).not.toBeNull(); expect(p.b.may('sheet')).toBe(true); p.b.take('helm'); p.run(3); expect(p.b.station?.id).toBe('helm');
   });
   it('two at the wheels steer together', () => {
-    const p = pair('swan60'); p.run(1); p.b.take('helmS'); p.run(1); p.helms[0].steer = 0.4; p.helms[1].steer = 0.3; p.run(0.5); expect(p.A.c.steer).toBeCloseTo(0.7, 1); p.helms[1].steer = -0.4; p.run(0.5); expect(p.A.c.steer).toBeCloseTo(0, 1);
+    const p = pair('swan60'); p.run(3); p.b.take(p.a.station!.id === 'helmS' ? 'helmP' : 'helmS'); p.run(1); p.helms[0].steer = 0.4; p.helms[1].steer = 0.3; p.run(0.5); expect(p.A.c.steer).toBeCloseTo(0.7, 1); p.helms[1].steer = -0.4; p.run(0.5); expect(p.A.c.steer).toBeCloseTo(0, 1);
   });
   it('walks to a free station by standing there', () => {
     const p = pair('comfortina39'); p.run(1); p.b.push = [0, 1]; p.run(0.2); p.b.push = [0, 0]; p.run(1); expect(p.b.station).toBeNull(); p.b.walker.go(-3.35, 0.86, 0); p.run(6); expect(p.b.station?.id).toBe('cockpit'); expect(Math.hypot(p.a.mate('bo')!.x - p.b.me.x, p.a.mate('bo')!.z - p.b.me.z)).toBeLessThan(0.1);
@@ -137,9 +137,14 @@ describe('two devices, one boat', () => {
 });
 
 describe('weight', () => {
-  const settle2 = (id: BoatId, hands: { x: number; y: number; z: number }[]) => { const env = steady(9), b = boat(id, 60); b.c.autoHike = false; b.c.hike = 0; b.hands = hands; for (let i = 0; i < 40 / DT; i++) { if (i % 4 === 0) { env.setTime(i * DT); env.meanFrom = 0; } steerTo(b, wrap(b.wind.from - 60 * DEG)); b.step(DT, env); b.x = b.z = 0; } return { heel: Math.abs(b.heel) / DEG, pitch: Math.asin(b.R[3]) / DEG }; };
+  /** Mean heel to leeward and bow-down trim, degrees, with one person standing somewhere. */
+  const stand = (id: BoatId, hands: { x: number; y: number; z: number }[]) => { const env = steady(9), b = boat(id, 60); let heel = 0, trim = 0, n = 0; b.c.autoHike = false; b.hands = hands; for (let i = 0; i < 40 / DT; i++) { if (i % 4 === 0) { env.setTime(i * DT); env.meanFrom = 0; } steerTo(b, wrap(b.wind.from - 60 * DEG)); b.step(DT, env); b.x = b.z = 0; if (i > 25 / DT) { heel -= b.heel / DEG; trim -= Math.asin(b.R[3]) / DEG; n++; } } return { heel: heel / n, trim: trim / n }; };
   it('a person on the rail or at the bow matters on a small boat and hardly on a big one', () => {
-    const y = 1, eff = (id: BoatId) => { const s = BOATS[id], mid = settle2(id, [{ x: 0, y, z: 0 }]), rail = settle2(id, [{ x: 0, y, z: s.hull.beam * 0.45 }]), bow = settle2(id, [{ x: s.hull.loa * 0.42, y, z: 0 }]); return { heel: mid.heel - rail.heel, trim: mid.pitch - bow.pitch }; };
-    const j = eff('j70'), c = eff('comfortina39'), s = eff('swan60'); expect(j.heel).toBeGreaterThan(1); expect(j.heel).toBeGreaterThan(c.heel * 2); expect(c.heel).toBeGreaterThan(0); expect(c.heel).toBeGreaterThan(s.heel); expect(j.trim).toBeGreaterThan(0.4); expect(j.trim).toBeGreaterThan(c.trim); expect(s.trim).toBeGreaterThan(0); expect(s.trim).toBeLessThan(0.2);
+    const y = 1, eff = (id: BoatId) => { const s = BOATS[id], mid = stand(id, [{ x: 0, y, z: 0 }]); return { heel: stand(id, [{ x: 0, y, z: -s.hull.beam * 0.45 }]).heel - stand(id, [{ x: 0, y, z: s.hull.beam * 0.45 }]).heel, trim: stand(id, [{ x: s.hull.loa * 0.42, y, z: 0 }]).trim - mid.trim }; };
+    const d = eff('dragon'), c = eff('comfortina39'), s = eff('swan60'); expect(d.heel).toBeGreaterThan(3); expect(d.heel).toBeGreaterThan(c.heel * 2.5); expect(c.heel).toBeGreaterThan(s.heel * 1.5); expect(s.heel).toBeGreaterThan(0.1); expect(d.trim).toBeGreaterThan(0.6); expect(d.trim).toBeGreaterThan(c.trim * 3); expect(c.trim).toBeGreaterThan(s.trim); expect(s.trim).toBeGreaterThan(0);
+  }, 60000);
+  it('with nobody but her own crew a boat sails exactly as before', () => {
+    // One player standing in for a sailor who sits where the crew sits is the same boat, but for rounding.
+    const a = stand('comfortina39', []), b = stand('comfortina39', [{ x: BOATS.comfortina39.crew.x, y: BOATS.comfortina39.crew.y, z: 0 }]); expect(Math.abs(b.heel - a.heel)).toBeLessThan(0.1); expect(Math.abs(b.trim - a.trim)).toBeLessThan(0.1);
   }, 60000);
 });

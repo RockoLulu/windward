@@ -1,5 +1,6 @@
 import type { App } from '../main.ts';
 import { COLORS } from '../game/profile.ts';
+import { places } from '../game/stations.ts';
 import { cleanCode, MAX_PLAYERS } from '../net/room.ts';
 import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
 import { fmtTime } from '../sim/race.ts';
@@ -73,7 +74,7 @@ export class Menus {
     this.show('boats', 'Boats', back, [
       h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, BOATS[id].name))),
       h('p.blurb', null, h('b', null, s.kind + '. '), s.blurb),
-      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : fact('Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
+      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : fact(s.kite?.pole ? 'Spinnaker' : 'Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
       h('h2', null, 'Upgrades'),
       h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
         const U = UPGRADES[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
@@ -141,8 +142,9 @@ export class Menus {
     const waiting = R.members.filter((m) => !m.ready && m.id !== R.members[0]?.id).length;
     this.show('lobby', `Room ${R.code}`, () => this.app.leaveRoom(), [
       h('fieldset', null, h('legend', null, 'Invite'), h('div.join', null, out, share), local && h('p.note', null, location.hostname === 'localhost' || location.hostname.startsWith('127.') ? 'This link only works on this computer. Open the game on its network or public address to invite others.' : 'This link only works for people on the same Wi-Fi.')),
-      h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.name + (m.id === R.me.id ? ' (you)' : '')), h('span', null, BOATS[r.boat ?? m.boat].name), h('em', null, i === 0 ? 'Host' : m.ready ? 'Ready' : 'Not ready')))),
-      !r.boat ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
+      h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.name + (m.id === R.me.id ? ' (you)' : '')), h('span', null, r.mode === 'cruise' && m.with ? `with ${R.members.find((q) => q.id === m.with)?.name ?? ''}` : BOATS[r.boat ?? m.boat].name), h('em', null, i === 0 ? 'Host' : m.ready ? 'Ready' : 'Not ready')))),
+      r.mode === 'cruise' && r.share ? this.aboard() : null,
+      !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
       this.pick('Mode', [['race', 'Race'], ['cruise', 'Sail together']], r.mode, set('mode'), !R.host),
       this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), r.region, set('region'), !R.host),
       this.pick<BoatId | null>('Class', [[null, 'Any boat'], ...BOAT_IDS.map((id) => [id, BOATS[id].name] as [BoatId, string])], r.boat, set('boat'), !R.host),
@@ -151,6 +153,15 @@ export class Menus {
       r.mode === 'race' ? this.pick('Laps', [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
       this.pick<W>('Weather', r.mode === 'cruise' ? [['dynamic', 'Changing'], ...WEATHERS] : WEATHERS, r.weather, set('weather'), !R.host)],
       [R.host ? h('button.primary', { type: 'button', disabled: R.members.length < 2, onclick: () => this.app.hostStart() }, R.members.length < 2 ? 'Waiting for a friend' : waiting ? `Start (${waiting} not ready)` : 'Start') : h('button.primary', { type: 'button', 'aria-pressed': String(R.me.ready), onclick: () => { R.setMe({ ready: !R.me.ready }); this.lobby(); } }, R.me.ready ? 'Ready. Waiting for the host' : 'I am ready')]);
+  }
+
+  /** Own boat, or a place on somebody else's. */
+  private aboard() {
+    const R = this.app.room!, r = R.rules, crew = (id: string) => R.members.filter((m) => m.with === id), mine = crew(R.me.id), set = (id: string | undefined) => () => { R.setMe({ with: id }); this.lobby(); };
+    const row = (id: string | undefined, name: string, note: string, off = false) => h('button', { type: 'button', disabled: off, 'aria-pressed': String(R.me.with === id), onclick: set(id) }, h('b', null, name), h('small', null, note));
+    return h('fieldset', null, h('legend', null, 'Sail on'), h('div.seg.aboard', null, row(undefined, 'Own boat', mine.length ? `with ${mine.map((m) => m.name).join(', ')}` : BOATS[r.boat ?? R.me.boat].name),
+      ...R.members.filter((m) => m.id !== R.me.id && m.share && !m.with).map((m) => { const s = BOATS[r.boat ?? m.boat], n = places(s) - 1 - crew(m.id).filter((q) => q.id !== R.me.id).length; return row(m.id, `With ${m.name}`, `${s.name}, ${n > 0 ? `${n} ${n > 1 ? 'places' : 'place'} free` : places(s) < 2 ? 'room for one' : 'full'}`, n < 1); })),
+      mine.length ? h('p.note', null, 'If you sail with somebody else, your crew get boats of their own.') : null);
   }
 
   pause() {
@@ -186,7 +197,7 @@ export class Menus {
       this.toggle('Automatic sail trim', 'The crew handles the sheets', S.autoTrim, (v) => set('autoTrim', v)),
       this.toggle('Automatic hiking', 'The crew moves to keep the boat flat', S.autoHike, (v) => set('autoHike', v)),
       this.pick('Steering', [['simple', 'Simple'], ['real', 'Real rudder']], S.steering, (v) => { set('steering', v); this.settings(back); }),
-      h('p.note', null, S.steering === 'real' ? 'Laser, Moth, 49er and J/70: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan and AC75: you turn the wheel.' : 'The boat turns the way you push.'),
+      h('p.note', null, S.steering === 'real' ? 'Laser, Moth, 49er, J/70 and Dragon: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan and AC75: you turn the wheel.' : 'The boat turns the way you push.'),
       this.toggle('Helm stays put', 'The helm does not centre when you let go', S.holdHelm, (v) => set('holdHelm', v)),
       this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
       this.toggle('VHF radio', 'Talk to friends in a room: hold the key and speak', S.radio, (v) => set('radio', v)),
@@ -213,6 +224,7 @@ export class Menus {
     this.show('help', 'How to sail', back, [
       h('p', null, this.app.profile.settings.steering === 'real' ? 'You steer with the real rudder. A tiller works backwards: push it away from the side you want to turn to. A wheel turns the way you want to go.' : 'The boat turns the way you push the steering pad. For a real tiller or wheel, choose Real rudder in Settings.'),
       h('p', null, 'The dial is your boat seen from above. The magenta arrow is the true wind; the shaded wedge is where no boat can sail. To go upwind, sail along one edge of the wedge, then tack through it to the other.'),
+      h('p', null, 'Tap speed, wind, heading or a distance to change its unit.'),
       h('p', null, 'Pull the sheet in until the sail stops flapping, then stop. Bear away: ease. Head up: pull in. The scale near the top of the screen shows your sheet as a black line and the best position as a coloured band: keep the line inside the band.'),
       h('p', null, 'The ribbons on the sails show the wind. When all of them stream aft, the trim is right. If the ones on the windward side flutter, pull in or bear away. If the ones on the leeward side drop, ease or head up. The arrow at the masthead points to where the wind comes from as you feel it on board.'),
       h('p', null, 'When a gust heels the boat, ease the sheet or steer towards the wind. In a dinghy, too much heel means a swim: ease the sheet, put the board down and hold the righting button.'),
@@ -220,7 +232,9 @@ export class Menus {
       h('p', null, 'The Moth and the AC75 fly on foils. Sail across the wind with the sheet in the band until the hull lifts, then head up or bear away in wide, smooth turns. The foils hold their own height. If she drops, go back across the wind and build speed again.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
       h('p', null, 'In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.'),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around and pinch to zoom.')]);
+      h('p', null, 'Exploring on a keelboat, you can leave the helm: tap On board and choose a place, or Walk about. Your crew holds the course. Push the stick the way you want to go, drag to look around, and stop at a free place to take it.'),
+      h('p', null, 'With friends, choose Sail together in the lobby, then Own boat or a place on somebody else’s. One steers, one has the sheets, and with three the headsail gets its own hand; on the biggest boats two can steer. Ask for a place that is taken and its holder hands it over with one tap: you change places. Whatever nobody holds, the skipper works, or the crew. If the skipper leaves the room, the boat passes to somebody on board.'),
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('B', 'hold to talk on the radio'), dt('P', 'places on board, then a number'), dt('L', 'leave your place and walk'), dt('Arrows', 'walk, when not at the helm'), dt('Y / U', 'hand over your place / keep it'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
   }
 
   chart() {

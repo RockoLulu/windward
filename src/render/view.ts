@@ -9,6 +9,7 @@ import { BoatModel, type BoatView } from './boatModel.ts';
 import { sailorEye, trench } from './crew.ts';
 import { CupModel } from './cup.ts';
 import { MothModel } from './moth.ts';
+import { DragonModel } from './dragon.ts';
 import { ghosts } from './foilers.ts';
 import type { Livery } from './boatParts.ts';
 import type { Mate } from '../game/company.ts';
@@ -35,7 +36,8 @@ export class View {
   course: CourseProps | null = null;
   mode: CamMode = 'chase';
   /** User orbit on top of the camera mode. */
-  yaw = 0; tilt = 0; zoom = 1;
+  /** Where the player looks, radians off the usual view; the picture follows the finger. `held`: a finger is down. */
+  yaw = 0; tilt = 0; zoom = 1; held = false;
   /** Showroom orbit for menus. */
   showroom = false;
   /** Screen edges covered by panels, px. */
@@ -81,7 +83,7 @@ export class View {
     if (this.world.region !== env.map.region) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
     this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.wildlife.reset(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
@@ -119,8 +121,8 @@ export class View {
 
   private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {
     const L = b.spec.hull.loa, mast = b.spec.mast.height, e = this.eye, l = this.look;
-    this.idle += dt;
-    if (!this.showroom && this.mode !== 'bird' && this.idle > 4 && !(this.self?.roams && (this.mode === 'deck' || this.mode === 'helm'))) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
+    this.idle = this.held ? 0 : this.idle + dt;
+    if (!this.showroom && this.mode !== 'bird' && this.idle > 5 && !(this.self?.roams && (this.mode === 'deck' || this.mode === 'helm'))) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * 5);
     const hx = -b.heading; // screen yaw follows the bow, lagging so tacks read clearly
     this.azimuth = this.snap ? hx : this.azimuth + wrap(hx - this.azimuth) * (1 - Math.exp(-dt * (this.mode === 'helm' || this.mode === 'deck' ? 8 : 1.5)));
@@ -137,6 +139,8 @@ export class View {
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
       // On an upright phone the instruments cover the top of the picture: look up enough to keep the masthead vane below them.
       if (portrait > 1) { const far = r * Math.cos(p), up = Math.atan2(b.spec.mast.deckY + mast * 1.05 + L * 0.09 + b.foiling * (b.spec.flight?.ride ?? 0) - e.y, far) - Math.atan(0.38), y = e.y + (far + L * 0.35) * Math.tan(up); l.y += Math.max(0, y - l.y) * smooth(0.75, 0.95, this.zoom) * (1 - smooth(0.4, 0.7, p)); }
+      // Once the camera is down at the water, pulling further turns it up along the mast.
+      const up = -0.22 - this.tilt; if (up > 0) { const h = Math.hypot(l.x - e.x, l.z - e.z); l.y = e.y + h * Math.tan(Math.min(Math.atan2(l.y - e.y, h) + up, 1.25)); }
     } else if (this.self && (this.mode === 'helm' || this.mode === 'deck')) {
       // From the head of somebody on deck, or from just behind it.
       const me = this.self, R = b.R, o = this.head, own = this.mode === 'helm', f = this.models.get(b.id)?.people?.eye(me.id, own, o); if (!f) o.set(me.x, me.y + 1.62, me.z);
@@ -153,7 +157,7 @@ export class View {
       } else if (S.flight) { const e = sailorEye(b); x = e[0] - (portrait > 1 ? 0.6 : 0); y = e[1] - b.cg0y; z = e[2]; }
       e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
       if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
-      const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + (wing ? -2.4 : 0.6) - this.tilt * 18, e.z + fz * 20);
+      const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + 20 * Math.tan(clamp(Math.atan((wing ? -2.4 : 0.6) / 20) - this.tilt, -1.2, 1.45)), e.z + fz * 20);
     } else {
       const r = (L * 5 + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
       // At foiling speed the next minute of racing lies far ahead: slide the picture that way.

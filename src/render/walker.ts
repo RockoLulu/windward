@@ -133,7 +133,8 @@ export class Cast {
   holding(job: string) { const m = this.mates.find((q) => q.at?.job === job && q.gait === 2); return m ? this.bodies.get(m.id) ?? -1 : -1; }
 
   private spot(r: number, b: BoatSim): [number, number] {
-    const s = b.spec, L = s.hull.loa, sg = b.hike < 0 || (!b.hike && b.twa < 0) ? -1 : 1; if (!r) { const h = stationsOf(s.id).filter((q) => q.job === 'helm'), q = h.find((k) => Math.sign(k.z) === sg) ?? h[0]; return [q.x, q.lee ? -q.lee * sg * q.z : q.z]; }
+    const s = b.spec, own = stationsOf(s.id).find((q) => q.stance === 'role' && q.n === r); if (own) return [own.x, own.z * (b.twa < 0 ? -1 : 1)];
+    const L = s.hull.loa, sg = b.hike < 0 || (!b.hike && b.twa < 0) ? -1 : 1; if (!r) { const h = stationsOf(s.id).filter((q) => q.job === 'helm'), q = h.find((k) => Math.sign(k.z) === sg) ?? h[0]; return [q.x, q.lee ? -q.lee * sg * q.z : q.z]; }
     const x = L < 9 ? s.crew.x - 1.1 + r * 0.66 : L < 15 ? -2.0 - 0.72 * (r - 1) * (r === 3 ? 0.55 : 1) : s.crew.x + (r - this.n / 2) * 0.66, half = b.d.shape.half(clamp(x / L + 0.5, 0.05, 0.92)); return [x, sg * (L > 9 && L < 15 ? half * 0.47 * (r === 3 ? -1 : 1) : L < 9 ? half * 0.8 : half - 0.5)];
   }
   /** Who does what changes only when somebody comes, goes or takes another station. */

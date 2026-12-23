@@ -3,6 +3,7 @@ import { derive, type BoatId, type BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
 import { wheelAt } from '../render/boatParts.ts';
 import { TRENCH, trench } from '../render/crew.ts';
+import { linesOf, opening } from '../render/dragonParts.ts';
 import { deckAt, mastRadius, zonesOf } from '../render/rigging.ts';
 
 /** Where feet can go on each class. Everything in body axes: x forward, z to starboard. */
@@ -29,6 +30,8 @@ export function deckOf(s: BoatSpec): Deck {
   if (L > 9 && !cup) { const w = wheelAt(s, (q) => sh.sheer(q)); for (const z of w.z ? [-w.z, w.z] : [0]) blocks.push([w.x - 0.1, w.x + 0.22, z - w.r, z + w.r]); if (w.z) floor = (x, z) => (Math.abs(x - w.x) < 0.75 && Math.abs(Math.abs(z) - w.z) < 0.6 ? w.floor : top(x, z)); }
   if (s.id === 'comfortina39') blocks.push([-2.31, -0.86, -0.98, 0.98]);
   if (s.id === 'swan60') blocks.push([-3.5, -3.2, -0.3, 0.3]);
+  // Floorboards in the well, the cuddy top forward of it.
+  if (s.id === 'dragon') { const D = linesOf(sh); floor = (x, z) => (Math.abs(z) < opening(x) ? (x < -0.12 ? 0.12 : D.deck(x, 0) + 0.2) : D.deck(x, z)); }
   // On the racing foiler the foot of the main sweeps the deck: people cross behind it.
   const x0 = trench(s, 0).x - 0.75, x1 = trench(s, 3).x + 0.9;
   if (cup) floor = (x, z) => { const a = Math.abs(z) / sh.half(S(x)); return sh.sheer(S(x)) - (x > x0 && x < x1 && a > TRENCH.w0 && a < TRENCH.w1 ? TRENCH.floor : 0); };

@@ -43,7 +43,7 @@ export class Company {
   readonly body = { autoHike: true, hike: 0 };
   say: (text: string) => void = () => {}; name: (id: string) => string = (id) => id;
   readonly walker: Walker; readonly follow = new Follower();
-  private readonly helm: Helm; private wind = 1; private turned = 0; private t = 0; private near = 0; private shun = ''; private lastHold: number | null; private quiet = 0; private had = false; private manual: boolean; private asked = ''; private deck: DeckState | null = null; private count = 0;
+  private readonly helm: Helm; private wind = 1; private turned = 0; private t = 0; private near = 0; private shun = ''; private strolled = false; private lastHold: number | null; private quiet = 0; private had = false; private manual: boolean; private asked = ''; private deck: DeckState | null = null; private count = 0;
   private readonly out: { w: [number, string]; y: [number, string, number]; h: [number, number | null] } = { w: [0, ''], y: [0, '', 0], h: [0, null] };
 
   constructor(b: BoatSim, helm: Helm, me: string, ship: Pick<Ship, 'owner' | 'crew'>, t: number) {
@@ -72,7 +72,7 @@ export class Company {
     if (this.owner) { const r = this.watch.want(this.me.id, station, this.t); if (r === 'asked') this.say(`Asked ${this.name(this.watch.holder(station)!.id)}`); }
     else { const h = station ? this.watch.holder(station) : undefined; if (h && h.id !== this.me.id && h.on) this.say(`Asked ${this.name(h.id)}`); }
   }
-  leave() { this.shun = this.me.at?.id ?? ''; this.take(''); }
+  leave() { this.shun = this.me.at?.id ?? ''; this.strolled = false; this.walker.stop(); this.take(''); }
   answer(from: string, yes: boolean) { this.out.y = [this.out.y[0] + 1, from, yes ? 1 : 0]; if (this.owner) this.watch.answer(this.me.id, from, yes); else this.watch.asks = this.watch.asks.filter((a) => a.from !== from || a.to !== this.me.id); }
 
   // ------------------------------------------------------------ network
@@ -142,11 +142,11 @@ export class Company {
       m.x = clamp(m.x + this.push[0] * dt * 0.8, s.x - 0.45, s.x + 0.45); if (this.push[1]) { if (this.body.autoHike) { this.body.autoHike = false; this.body.hike = m.hike; } this.body.hike = clamp(this.body.hike + this.push[1] * dt * 1.6, -1, 1); }
       m.gait = 2; return;
     }
-    if (s && pushing && s.job !== 'helm' && !this.waiting) this.leave();
+    if (s && pushing && s.job !== 'helm' && !this.waiting) this.leave(); if (pushing) this.strolled = true;
     if (s && !pushing) { const p = this.spot(s); if (Math.hypot(p[0] - w.x, p[1] - w.z) > 0.05 && !w.busy) w.go(p[0], p[1], p[2]); }
     w.step(dt, this.push[0], this.push[1]); m.x = w.x; m.z = w.z; m.yaw = w.yaw; m.v = w.v; m.gait = w.v > 0.05 || w.busy ? 1 : s ? 2 : 0;
     // Stopping at a free station is taking it.
-    if (!s) { const q = this.close(); if (q?.id !== this.shun && !this.closeTo(this.shun)) this.shun = ''; this.near = q && q.id !== this.shun && !w.busy && w.v < 0.1 && !pushing && !this.watch.holder(q.id) && this.asked !== q.id ? this.near + dt : 0; if (q && this.near > 0.45) { this.near = 0; this.take(q.id); } }
+    if (!s) { const q = this.close(); if (q?.id !== this.shun && !this.closeTo(this.shun)) this.shun = ''; this.near = q && this.strolled && q.id !== this.shun && !w.busy && w.v < 0.1 && !pushing && !this.watch.holder(q.id) && this.asked !== q.id ? this.near + dt : 0; if (q && this.near > 0.45) { this.near = 0; this.take(q.id); } }
     // With nobody else steering, the helmsman goes to the windward wheel after a tack.
     if (s?.job === 'helm' && !w.busy && Math.sign(s.z) === -this.wind && this.watch.who('steer').length === 1 && !this.waiting) { const o = this.watch.stations.find((q) => q.job === 'helm' && Math.sign(q.z) === this.wind); if (o && !this.watch.holder(o.id) && this.asked !== o.id) this.take(o.id); }
   }
