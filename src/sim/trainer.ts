@@ -3,7 +3,7 @@ import type { From, Run, Stop, Why } from './fastest.ts';
 import { DEG, KN, bearingVec, clamp, vecBearing, wrap } from './math.ts';
 import type { Race, Racer } from './race.ts';
 import { plan, turnRoom, type Guide, type Pt } from './route.ts';
-import { bestAngle, speedAt, type Polar } from './tank.ts';
+import { GYBE, bestAngle, speedAt, type Polar } from './tank.ts';
 
 /** What the trainer has to say right now. The way itself has the form of the race guide, so chart and marks show it the same way. */
 export interface Lesson {
@@ -35,7 +35,13 @@ export class Trainer {
   /** Game time of the gun. */
   get gun() { return this.race.cfg.countdown; }
   get gate() { return this.me.started ? this.me.leg + 1 : 0; }
-  accept(run: Run) { this.run = run; this.seg = 1; this.off = 0; }
+  /** Take over a new way. Reasons already given stay as they are, or the words would change with every look at the wind. */
+  accept(run: Run) {
+    const w = run.way, old = this.run?.way ?? []; if (this.said && this.said.gate === w[0].gate && this.said.a * w[0].a > 0) w[0].why = this.said.why;
+    for (const o of w) if (o.turn) o.why = old.find((q) => q.turn === o.turn && q.gate === o.gate && Math.hypot(q.x - o.x, q.z - o.z) < this.race.course.leg * 0.12)?.why ?? o.why;
+    this.run = run; this.seg = 1; this.off = 0;
+  }
+  private said: Stop | null = null;
   /** The boat as the search wants it. */
   from(t: number, tack: number): From { const b = this.me.boat; return { x: b.x, z: b.z, t, heading: b.heading, tack, gate: this.gate, way: clamp(b.stw / (this.polar ? speedAt(this.polar, 60 * DEG, b.wind.speed) * 0.7 : 1), 0, 1) }; }
   get turning() { return this.to !== 0; }
@@ -57,7 +63,7 @@ export class Trainer {
     if (this.gate > 0) this.passed[this.gate - 1] ??= t;
     if (this.to && this.held) {
       this.slip = 0;
-      this.since += dt; if (this.since > 14 || (this.since > 4 && b.stw < 0.5) || (tack === this.to && Math.abs(b.twa) > s.upTwa * 0.75 * DEG)) this.to = 0;
+      this.since += dt; if (this.since > 14 || (this.since > 4 && b.stw < 0.5) || (tack === this.to && Math.abs(b.twa) > s.upTwa * 0.75 * DEG && (this.held.angle < GYBE || this.since > 5))) this.to = 0;
       else { const [x, z] = bearingVec(b.wind.from - this.to * this.held.angle), d = Math.max(10, s.hull.loa * 2); this.held.guide = { ...this.held.guide, aim: { x: b.x + x * d, z: b.z + z * d } }; return this.held; }
     }
     const start = t < this.gun && this.gate === 0, run = start ? this.perfect : this.run; if (!run || !P) return null;
@@ -75,7 +81,7 @@ export class Trainer {
       if (aim !== way[i]) path.push(aim); const from = path.length; path.push(...way.slice(i));
       const c = race.course, side = c.side > 0 ? 'port' as const : 'starboard' as const, stop = (n: number) => (n < c.legs.length ? c.marks[c.legs[n]] : race.target({ ...me, started: true, leg: c.legs.length })), n = me.started ? me.leg : -1, bend = way.findIndex((o) => o.gate > this.gate), end = n >= c.legs.length;
       const turn = way.findIndex((o, j) => j >= k && !!o.turn), near = turn >= 0 && turn < bend ? way.slice(k, turn).reduce((a, o, j) => ({ d: a.d + Math.hypot(way[k + j + 1].x - o.x, way[k + j + 1].z - o.z), t: 0 }), { d: L * (1 - f), t: 0 }).d : -1;
-      const want = Math.sign(way[i > k ? i - 1 : k - 1].a) || 1, wrong = want !== tack && Math.abs(way[k - 1].a) < 168 * DEG && !(near >= 0 && near > ahead / (close ? 1 : 3)), kind = near >= 0 ? way[turn].turn! : Math.abs(way[k - 1].a) + Math.abs(b.twa) < Math.PI ? 'tack' as const : 'gybe' as const, now = wrong || (near >= 0 && near < Math.abs(b.stw) * 1.2 + s.hull.loa * 0.3);
+      const want = Math.sign(way[i > k ? i - 1 : k - 1].a) || 1, wrong = want !== tack && Math.abs(way[k - 1].a) < 168 * DEG && !(near >= 0 && near > ahead / (close ? 1 : 3)), kind = near >= 0 ? way[turn].turn! : Math.abs(way[k - 1].a) + Math.abs(b.twa) < Math.PI ? 'tack' as const : 'gybe' as const, now = wrong || (near >= 0 && near < Math.abs(b.stw) * (1.6 + s.hull.loa * 0.03) + s.hull.loa * 0.3);
       g = { path, bend: Math.max(1, from + bend - i), aim, dist: near >= 0 ? near : Math.hypot(aim.x - b.x, aim.z - b.z), mark: n < 0 ? race.target(me) : stop(n), next: end ? null : stop(n + 1), leave: n < 0 || end ? null : side, then: n + 1 < c.legs.length ? side : null, turn: near >= 0 || wrong ? kind : null, now, corners: way.slice(k, bend < 0 ? undefined : bend).flatMap((o) => (o.turn ? [{ x: o.x, z: o.z, kind: o.turn }] : [])) };
       const far = at.d > Math.max(s.hull.loa * 2.5, race.course.leg * 0.035) || wrong; this.off = far ? this.off + dt : Math.max(0, this.off - dt * 2);
     }
@@ -92,8 +98,8 @@ export class Trainer {
     if (irons || angle !== a || slip) { h = -slip + (angle === a ? h : b.wind.from - (irons ? Math.sign(b.twa) || 1 : side) * angle); const [x, z] = bearingVec(h), d = Math.max(ahead, 10); g.aim = { x: b.x + x * d, z: b.z + z * d }; }
     if (!start && this.perfect) { const now = run.end + late - this.perfect.end; this.lost = this.lost === null ? now : this.lost + (now - this.lost) * Math.min(1, dt / 1.5); }
     const next = start ? undefined : way.slice(here).find((o) => o.turn && o.gate === this.gate), board = start ? way[0] : [...way.slice(0, here)].reverse().find((o) => o.why), soon = g.turn && (g.now || g.dist < Math.max(1.5, Math.abs(b.stw)) * 14);
-    if (irons) g.now = false; if (g.now && !start && g.turn) { this.to = side; this.since = 0; if (g.turn === 'tack') angle = Math.max(U, Math.min(angle, 70 * DEG)); }
-    return this.held = { guide: g, lost: start ? null : this.lost, speed: speedAt(P, angle, w), angle: Math.abs(wrap(b.wind.from - vecBearing(g.aim.x - b.x, g.aim.z - b.z))), why: irons ? 'fall off to get going again' : drop ? 'across the wind to lift off' : start ? '' : soon ? (next?.why ? TURN[next.why] : 'back to the best way') : board?.why && board.gate === this.gate ? STAY[board.why] ?? '' : '' };
+    if (irons) g.now = false; if (g.now && !start && g.turn) { this.to = side; this.since = 0; angle = g.turn === 'tack' ? Math.max(U, Math.min(angle, 70 * DEG)) : Math.max(angle, GYBE); }
+    this.said = board ?? null; return this.held = { guide: g, lost: start ? null : this.lost, speed: speedAt(P, angle, w), angle: Math.abs(wrap(b.wind.from - vecBearing(g.aim.x - b.x, g.aim.z - b.z))), why: irons ? 'fall off to get going again' : drop ? 'across the wind to lift off' : start ? '' : soon ? (next?.why ? TURN[next.why] : 'back to the best way') : board?.why && board.gate === this.gate ? STAY[board.why] ?? '' : '' };
   }
 
   /** Perfect and sailed time of every leg completed. */

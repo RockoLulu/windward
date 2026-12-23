@@ -69,6 +69,8 @@ export class Router {
   }
   /** A second turn before the boat has her speed back costs extra, and one without speed may end in irons. */
   private again(a: number, b: number, since: number) { return a * b < 0 ? Math.max(0, 1 - since / this.rest) * this.rest * 0.6 : 0; }
+  /** Turning right beside a mark or an end of the line is asking for trouble. */
+  private tight(p: Pt) { return this.discs.some((o) => dist(o, p) < Math.max(this.room * 2.2, o.r + this.room)) ? 6 : 0; }
   /** Time lost in the turn between two angles off the wind. */
   private turn(a: number, b: number, w: number) {
     if (a * b > 0) return Math.abs(a - b) * this.spin * 0.25;
@@ -101,10 +103,10 @@ export class Router {
       for (const s of [1, -1]) for (const q of [U, U + 5 * DEG, U + 12 * DEG, 1.05, 1.31, 1.57, 1.83, 2.09, 2.36, W - 9 * DEG, W, W + 9 * DEG]) hs.push(wf - s * q);
       hs.push(vecBearing(a.x - n.x, a.z - n.z)); if (!m) hs.push(c.windFrom + (this.up(n) > 0 ? Math.PI : 0));
       if (m && near < this.room * 5) { const b = vecBearing(m.x - n.x, m.z - n.z), k = Math.asin(clamp((this.room * 1.03) / near, 0, 1)); for (const e of [0, 0.25, 0.5]) hs.push(b + c.side * (k + e)); }
-      const d = Math.min(D, near < this.room * 3 ? Math.max(this.room * 0.7, 3) : D);
+      const tight = this.tight(n), d = Math.min(D, near < this.room * 3 ? Math.max(this.room * 0.7, 3) : D);
       for (const h of hs) {
         const twa = wrap(wf - h), v = this.s.at(twa, ws); if (v < 0.25) continue; const tack = Math.sign(twa) || 1, x = n.x + Math.sin(h) * d, z = n.z - Math.cos(h) * d, ix = ((x - x0) / cell) | 0, iz = ((z - z0) / cell) | 0; if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue;
-        const t = n.t + d / v + (n.h === null ? 0 : this.turn(n.a, twa, ws) + this.again(n.a, twa, n.t - n.since) + (near < this.room * 2.2 && n.a * twa < 0 ? 5 : 0)), q: Node = { x, z, t, gate, h, a: twa, tack, by: n, f: 0, since: n.h !== null && n.a * twa < 0 ? t : n.since, key: (iz * nx + ix) * 2 + (tack > 0 ? 1 : 0) };
+        const t = n.t + d / v + (n.h === null ? 0 : this.turn(n.a, twa, ws) + this.again(n.a, twa, n.t - n.since) + (n.a * twa < 0 ? tight : 0)), q: Node = { x, z, t, gate, h, a: twa, tack, by: n, f: 0, since: n.h !== null && n.a * twa < 0 ? t : n.since, key: (iz * nx + ix) * 2 + (tack > 0 ? 1 : 0) };
         if (this.passes(gate, n, q)) { q.gate = gate + 1; q.key = -1; q.f = t; if (this.clear(n, q)) heap.push(q); continue; }
         q.f = t + this.guess(q, this.aim(gate, q)); if (q.f >= best[q.key] - 1e-3 || !this.clear(n, q)) continue; best[q.key] = q.f; heap.push(q);
       }
@@ -126,12 +128,17 @@ export class Router {
     for (let i = k; i < Math.min(k + 3, w.length); i++) { if (dist(here, w[i]) < this.step * 0.5 && i < w.length - 1 && w[i].gate === from.gate) continue; if (this.fits(here, w[i])) return this.tighten([here, ...w.slice(i).map((q) => ({ x: q.x, z: q.z, t: q.t, gate: q.gate, a: 0 }))], from); } return null;
   }
 
+  /** The way from here on: the old one as long as nothing clearly faster turns up, so that it does not jump about. */
+  renew(from: From, old: Run | null, full: boolean): Run | null {
+    const same = old && this.resume(old, from); if (same && !full) return same; const fresh = this.search([from]); return same && (!fresh || fresh.end > same.end - Math.max(1.5, (same.end - from.t) * 0.01)) ? same : fresh;
+  }
+
   private fits(p: Stop, q: Stop) { return (q.gate === p.gate || (q.gate === p.gate + 1 && this.passes(p.gate, p, q))) && this.clear(p, q); }
   /** Fill in the times along a way and return the last one. */
   private time(way: Stop[], start: From | null) { let a = this.before(way[0], start); for (let i = 1; i < way.length; i++) { const p = way[i - 1], q = way[i], s = this.sail(p, q, p.t); q.t = s.t + (a === null ? 0 : this.turn(a, s.a, s.w)); a = s.b; } return way[way.length - 1].t; }
   private before(p: Stop, start: From | null) { if (!start) return null; const a = wrap(this.wind(p.x, p.z, p.t).from - start.heading); return Math.abs(a) < 0.5 ? start.tack * 0.8 : a; }
   /** Time at the end of the piece b-c(-d) when coming from a at `t`, with the turns at its ends. */
-  private piece(prev: number | null, pts: Stop[], t: number, next: Stop | undefined) { let a = prev; for (let i = 1; i < pts.length; i++) { const s = this.sail(pts[i - 1], pts[i], t); t = s.t + (a === null ? 0 : this.turn(a, s.a, s.w)); a = s.b; } if (next) { const e = pts[pts.length - 1], w = this.wind(e.x, e.z, t); t += this.turn(a!, wrap(w.from - vecBearing(next.x - e.x, next.z - e.z)), w.speed); } return t; }
+  private piece(prev: number | null, pts: Stop[], t: number, next: Stop | undefined) { let a = prev; for (let i = 1; i < pts.length; i++) { const s = this.sail(pts[i - 1], pts[i], t); t = s.t + (a === null ? 0 : this.turn(a, s.a, s.w) + (a * s.a < 0 ? this.tight(pts[i - 1]) : 0)); a = s.b; } if (next) { const e = pts[pts.length - 1], w = this.wind(e.x, e.z, t); t += this.turn(a!, wrap(w.from - vecBearing(next.x - e.x, next.z - e.z)), w.speed); } return t; }
   private tighten(way: Stop[], start: From | null): Run {
     this.time(way, start); const first = this.before(way[0], start), angle = (i: number) => { if (!i) return first; const p = way[i - 1], q = way[i]; return wrap(this.wind(q.x, q.z, q.t).from - vecBearing(q.x - p.x, q.z - p.z)); };
     for (const k of [0.6, 0.35, 0.2, 0.1, 0.05]) {

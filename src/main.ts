@@ -60,7 +60,7 @@ export class App {
     s.onReward = (n, why) => { this.profile.credits += n; this.save(); this.hud.toast(`${why}: ${n} credits`, 'good'); };
     s.onHarbour = (n) => { this.harbour = n; this.dock.hidden = !n || !!this.room; this.dock.textContent = `Go alongside at ${n}`; this.save(); };
     s.onFinish = () => {
-      this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1) this.profile.wins++; this.save();
+      this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1 && !s.tutor) this.profile.wins++; this.save();
       setTimeout(() => { if (this.session === s && (!this.menus.page || this.menus.page === 'chart')) this.menus.results(); }, 1800);
     };
     if (location.protocol === 'https:') navigator.wakeLock?.request('screen').catch(() => {});
@@ -79,8 +79,8 @@ export class App {
   }
 
   startRace(r: RaceSetup) {
-    const p = this.profile, n = r.format === 'match' ? 2 : 6, seed = rand(); this.view.mode = 'chase';
-    this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: n - 1, skill: r.skill, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: n === 2, entries: n } });
+    const p = this.profile, alone = r.trainer && r.alone, n = r.format === 'match' || alone ? 2 : 6, seed = rand(); this.view.mode = 'chase';
+    this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: alone ? 0 : n - 1, skill: r.skill, trainer: r.trainer, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: r.format === 'match', entries: n } });
   }
   startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string }) {
     const p = this.profile, seed = rand(); this.view.mode = 'chase';

@@ -6,6 +6,8 @@ import { Env, WEATHER } from './weather.ts';
 import type { DepthMap } from './world.ts';
 
 const STEP = 5, ROWS = 180 / STEP + 1, DT = 1 / 120;
+/** A gybe starts with the wind nearly dead aft; heading up straight away would throw the boat on her side. */
+export const GYBE = 162 * DEG;
 /** Speeds a boat reaches in the wind and waves of one race, and the time she loses in a turn through the wind. */
 export interface Polar {
   /** Wind strengths of the columns, m/s. */
@@ -80,7 +82,7 @@ export function* measure(id: BoatId, up: Upgrades, tws: number[], hold = 40, tur
     out.v.push(col.map((v, j) => (j > 9 && j < ROWS - 1 ? (col[j - 1] + 2 * v + col[j + 1]) / 4 : v))); out.kite.push(kit);
     if (turns) for (const windward of [true, false]) {
       const one: Polar = { ...out, tws: [w, w + 1], v: [out.v[out.v.length - 1], col], kite: [kit, kit] }, best = bestAngle(one, windward, w), a = held.reduce((p, q) => (Math.abs(q[0] - best / DEG) < Math.abs(p[0] - best / DEG) ? q : p), [0, best / DEG])[1] * DEG, k = !windward && kiteAt(one, best, w), T = fly ? 45 : 30, side = windward ? 1 : -1; yield* reach(); yield* run(15, a, k);
-      const steady = (yield* run(T * 2, a, k)).up * side; let g = 0, d = 1, m = 0; for (let i = 0; i < turns; i++) { d = -d; const r = yield* run(T, d * a, k); if (!r.ok) { yield* reach(); yield* run(15, d * a, k); } g += r.up * side * T; m++; }
+      const steady = (yield* run(T * 2, a, k)).up * side; let g = 0, d = 1, m = 0; for (let i = 0; i < turns; i++) { d = -d; let r = null; if (!windward) { r = yield* run(5, d * Math.max(a, GYBE), k); g += r.up * side * 5; } const L = windward ? T : T - 5; if (!r || r.ok) r = yield* run(L, d * a, k); if (!r.ok) { yield* reach(); yield* run(15, d * a, k); } g += r.up * side * L; m++; }
       (windward ? out.tack : out.gybe).push(steady > 0.05 ? clamp(T - g / m / steady, 1, T) : T);
     }
   }

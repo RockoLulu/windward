@@ -8,13 +8,16 @@ import { HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HA
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
 import { describe } from '../sim/route.ts';
+import type { Split } from '../sim/trainer.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
 import { h, icon, put } from './dom.ts';
 import { show } from './units.ts';
 import { gameDetails, issueUrl, type FeedbackKind } from './feedback.ts';
 
 type W = WeatherId | 'dynamic';
-export interface RaceSetup { format: 'match' | 'fleet'; course: 'wl' | 'tri'; laps: number; weather: WeatherId; skill: Skill }
+export interface RaceSetup { format: 'match' | 'fleet'; course: 'wl' | 'tri'; laps: number; weather: WeatherId; skill: Skill;
+  /** Show the fastest way; `alone` then leaves the opponents at home. */
+  trainer: boolean; alone: boolean }
 const WEATHERS: [WeatherId, string][] = (Object.keys(WEATHER) as WeatherId[]).map((k) => [k, WEATHER[k].name]);
 const cr = (n: number) => `${n.toLocaleString('en')} cr`;
 
@@ -24,7 +27,7 @@ export class Menus {
   private readonly panel = h('section.panel');
   private readonly app: App;
   page = '';
-  race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club' };
+  race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club', trainer: false, alone: false };
   cruise: { weather: W; hour: number; from: string } = { weather: 'dynamic', hour: 14, from: '' };
   /** Unsent feedback survives leaving the page. */
   private readonly draft: { kind: FeedbackKind; text: string; details: boolean } = { kind: 'Problem', text: '', details: true };
@@ -100,7 +103,8 @@ export class Menus {
       this.pick('Course', [['wl', 'Windward / leeward'], ['tri', 'Triangle']], r.course, set('course')),
       this.pick('Laps', [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps')),
       this.pick('Weather', WEATHERS, r.weather, set('weather')),
-      this.pick('Opponents', [['club', 'Club'], ['national', 'National'], ['olympic', 'Olympic']], r.skill, set('skill')),
+      this.toggle('Trainer', 'A yellow line shows the fastest way through the wind of this race, and you see how much time you lose. No prize money.', r.trainer, set('trainer')),
+      this.pick<Skill | 'none'>('Opponents', [...(r.trainer ? [['none', 'None'] as ['none', string]] : []), ['club', 'Club'], ['national', 'National'], ['olympic', 'Olympic']], r.trainer && r.alone ? 'none' : r.skill, (v) => { r.alone = v === 'none'; if (v !== 'none') r.skill = v; me(); }),
       h('p.note', null, r.format === 'match' ? 'Leave marks to starboard. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.' : 'Leave marks to port. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.')],
       [this.go('Go to the start', () => this.app.startRace(r))]);
   }
@@ -176,9 +180,15 @@ export class Menus {
     const s = this.app.session, net = !!s.cfg.room, list = h('ol.results'), place = s.place, reward = this.app.lastReward;
     const fill = () => { const r = s.results(), t0 = r[0]?.time ?? null; list.replaceChildren(...r.map((q) => h('li', { className: q.me ? 'me' : '' }, h('b', null, q.name), h('span', null, q.time === null ? 'racing' : q.time === t0 ? fmtTime(q.time) : `+${fmtTime(q.time - (t0 ?? 0))}`)))); };
     const title = place === 1 ? 'You won' : `${place}${['th', 'st', 'nd', 'rd'][place % 10 > 3 || (place > 10 && place < 14) ? 0 : place % 10]} place`;
-    this.show('results', title, () => this.app.resume(), [list, h('p.note', null, `${cr(reward)} prize money added.`)],
+    this.show('results', s.tutor && s.results().length < 2 ? 'Finished' : title, () => this.app.resume(), s.tutor ? [s.results().length > 1 && list, this.splits(s.tutor.trainer.splits()), h('p.note', null, 'The perfect run crosses the line at full speed with the gun and has no other boats in its way. Races with the trainer pay no prize money.')] : [list, h('p.note', null, `${cr(reward)} prize money added.`)],
       net ? [this.app.room?.host ? this.go('Back to the lobby', () => this.app.quit()) : h('p.note', null, 'The host will open the lobby for the next race.')] : [this.go('Race again', () => this.app.again()), this.go('Done', () => this.app.quit(), 'plain')]);
     fill(); this.timer = window.setInterval(fill, 700);
+  }
+
+  /** Where the time went: every leg against the perfect run. */
+  private splits(l: Split[]) {
+    if (!l.length) return h('p.note', null, 'The trainer could not work out a perfect run for this race.'); const s = (n: number) => Math.round(n), row = (name: string, took: number, best: number) => h('tr', null, h('th', null, name), h('td', null, fmtTime(took)), h('td', null, fmtTime(best)), h('td', null, `${s(took - best) < 0 ? '−' : '+'}${Math.abs(s(took - best))} s`));
+    return h('table.splits', null, h('thead', null, h('tr', null, h('th', null, 'Time to'), h('th', null, 'You'), h('th', null, 'Perfect'), h('th', null, 'Lost'))), h('tbody', null, ...l.map((q) => row(q.name, q.took, q.best)), row('Whole race', l.reduce((a, q) => a + q.took, 0), l.reduce((a, q) => a + q.best, 0))));
   }
 
   settings(back: () => void) {
@@ -224,6 +234,7 @@ export class Menus {
       h('p', null, `Watch the depth in the instruments: it turns yellow when the water under your keel or board gets thin, and red just before you touch. Keep to the waterways between the buoys. Coming in from sea, leave ${REGION.id === 'caribbean' ? 'green cans to port (left) and red cones to starboard (right)' : 'red cans to port (left) and green cones to starboard (right)'}, and the other way round going out. ${REGION.id === 'caribbean' ? 'In Europe the colours are swapped.' : 'In the Caribbean the colours are swapped.'}`),
       h('p', null, 'The Moth and the AC75 fly on foils. Sail across the wind with the sheet in the band until the hull lifts, then head up or bear away in wide, smooth turns. The foils hold their own height. If she drops, go back across the wind and build speed again.'),
       h('p', null, 'In a race, tap the chart in the corner to see the way round the course: where to tack or gybe, which side to leave each mark on, and which mark comes after. On the water the next mark stands in a magenta light, with an arrow that shows which way to turn round it. The Guide button draws the whole way on the water, with a big arrow for where to steer and a call before each tack or gybe.'),
+      h('p', null, 'Switch on the Trainer when you set up a race to see the fastest way this boat could sail from here to the finish. It knows every shift and gust still to come, and what land does to the wind. Follow the yellow line. Under the big arrow you read where to tack or gybe and why; below the clock stand your speed and your angle to the wind next to the best ones, and the seconds lost against a perfect run. After the finish you see where the time went. Other boats are not part of the reckoning: give way when you have to. You can also sail with no opponents at all.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
       h('p', null, 'In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.'),
       kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart, with the way round the race course'), dt('L', 'race guide on the water'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
@@ -233,7 +244,7 @@ export class Menus {
     const s = this.app.session, cv = h('canvas.bigchart', { 'aria-label': 'Chart. Tap to set a waypoint.' });
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
-    const say = h('p.note', { role: 'status' }), tell = () => put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) : ''); tell();
+    const say = h('p.note', { role: 'status' }), tell = () => put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) + (s.tutor?.lesson ? ' The yellow line is the fastest way from here.' : '') : ''); tell();
     this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
