@@ -2,7 +2,8 @@ import '@fontsource/barlow/400.css'; import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/500.css'; import '@fontsource/barlow-condensed/600.css'; import '@fontsource/barlow-condensed/700.css';
 import './style.css';
 import { Sound } from './game/audio.ts';
-import { COLORS, loadProfile, saveProfile, type Profile } from './game/profile.ts';
+import { Awake } from './game/awake.ts';
+import { COLORS, Profiles, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
 import { HOME } from './net/air.ts';
 import { shipOf, shipsOf } from './net/crewlink.ts';
@@ -16,13 +17,24 @@ import { Menus, type RaceSetup } from './ui/menus.ts';
 import { Radio } from './ui/radio.ts';
 import { h } from './ui/dom.ts';
 
+export interface SavedRoom { code: string; host: boolean }
+const ROOM_KEY = 'windward.room.v1', ROOM_AGE = 3 * 3600e3;
+function savedRoom(): SavedRoom | null {
+  try { const r = JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null'); return r && cleanCode(r.code) === r.code && r.code.length === 5 && Date.now() - r.at < ROOM_AGE ? { code: r.code, host: !!r.host } : null; } catch { return null; }
+}
+const keepRoom = (r: SavedRoom | null) => { try { if (r) sessionStorage.setItem(ROOM_KEY, JSON.stringify({ ...r, at: Date.now() })); else sessionStorage.removeItem(ROOM_KEY); } catch { /* blocked storage: no reopening */ } };
 const rand = () => Math.floor(Math.random() * 1e6);
 
 export class App {
-  readonly profile: Profile = loadProfile();
+  readonly profiles = new Profiles();
+  /** The one profile object everything holds on to; switching profiles rewrites it in place. */
+  readonly profile: Profile = this.profiles.live;
+  readonly awake = new Awake(); readonly quality0 = this.profile.settings.quality;
   readonly sound = new Sound();
   readonly view: View; readonly hud: Hud; readonly menus: Menus; readonly radio: Radio;
   session!: Session; room: Room | null = null; lastReward = 0;
+  /** A room of this tab that a reload or a lost host left behind, to open or join again. */
+  saved: SavedRoom | null = null;
   private last = performance.now(); private harbour = '';
   private readonly dock = h('button.dock', { type: 'button', hidden: true, onclick: () => this.enterHarbour() });
 
@@ -34,7 +46,7 @@ export class App {
     this.radio = new Radio(this.profile, this.sound, { distance: (id) => this.session.apart(id), save: () => this.save(), shown: (on) => this.hud.root.classList.toggle('vhf', on) });
     this.hud.notices.prepend(this.dock);
     document.getElementById('ui')!.append(this.hud.root, this.menus.root, this.radio.root);
-    this.sound.setEnabled(this.profile.settings.sound);
+    this.sound.setEnabled(this.profile.settings.sound); this.awake.onChange = () => this.menus.awakeChanged(); this.saved = savedRoom();
     this.gestures(); this.showBoat();
     const join = cleanCode(new URLSearchParams(location.search).get('join') ?? '');
     if (join) this.menus.friends('', join); else this.menus.main();
@@ -43,8 +55,10 @@ export class App {
     requestAnimationFrame(this.loop);
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
-  save() { saveProfile(this.profile); }
-  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.radio.apply(); if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  save() { this.profiles.save(); }
+  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+
+  keepAwake() { this.awake.set(this.sailing && this.profile.settings.keepAwake); }
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop);
@@ -55,7 +69,7 @@ export class App {
   private begin(cfg: SessionConfig) {
     this.session?.dispose();
     this.session = new Session(cfg, this.view, this.sound, this.profile, (t, k) => this.hud.toast(t, k));
-    const s = this.session; this.harbour = ''; this.dock.hidden = true;
+    const s = this.session; this.harbour = ''; this.dock.hidden = true; this.keepAwake();
     if (cfg.mode === 'show') { this.hud.attach(null); return; }
     this.hud.attach(s); this.menus.hide();
     s.onReward = (n, why) => { this.profile.credits += n; this.save(); this.hud.toast(`${why}: ${n} credits`, 'good'); };
@@ -64,7 +78,6 @@ export class App {
       this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1) this.profile.wins++; this.save();
       setTimeout(() => { if (this.session === s && (!this.menus.page || this.menus.page === 'chart')) this.menus.results(); }, 1800);
     };
-    if (location.protocol === 'https:') navigator.wakeLock?.request('screen').catch(() => {});
   }
   /** Boat sailing behind the menus. In a harbour or lobby this also previews changes. */
   showBoat() {
@@ -101,14 +114,20 @@ export class App {
 
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
-  async openRoom(code: string | null, cancel?: AbortSignal) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), code === null, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel);
+  async openRoom(code: string | null, cancel?: AbortSignal, host = code === null) {
+    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel);
     this.room = room; this.radio.attach(room);
-    room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); };
+    this.saved = { code: room.code, host: room.host }; keepRoom(this.saved);
+    room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); };
     room.onStart = (i) => this.netStart(i);
     room.onLobby = () => this.toLobby();
     room.onLeave = (id, name) => { if (this.session.cfg.room) { this.session.drop(id); this.hud.toast(`${name} left`); } };
-    room.onClosed = (why) => { this.radio.attach(null); this.room = null; this.showBoat(); this.menus.friends(why); };
+    room.onClosed = (why) => {
+      // A host that was only reloaded may come back, so a guest keeps the code unless the host said it was over.
+      this.radio.attach(null); this.room = null; if (room.ended || room.host) this.forgetRoom();
+      const page = this.menus.page; this.menus.notice = why;
+      if (page === 'main') this.menus.main(); else if (['boats', 'settings', 'help', 'feedback', 'profiles'].includes(page)) return; else { this.showBoat(); this.menus.friends(why); }
+    };
     if (room.host) room.rules.region = p.region;
     history.replaceState(null, '', location.pathname);
     this.menus.lobby();
@@ -125,8 +144,18 @@ export class App {
     const p = this.profile, me = this.room!.me, id = i.ships ? shipOf(i.ships, me.id)?.id ?? me.id : me.id, her = id === me.id ? undefined : i.entries.find((m) => m.id === id), boat = i.boat ?? (her ?? me).boat; this.view.mode = 'chase'; this.room!.patience = 15000;
     this.begin({ mode: i.mode, env: i.env, race: i.race ?? undefined, boat, upgrades: i.oneDesign ? noUpgrades() : { ...(her?.up ?? p.upgrades[boat]) }, room: this.room!, info: i });
   }
-  private toLobby() { if (!this.room) return; this.room.patience = 90000; this.room.setMe({ ready: false }); this.showBoat(); this.menus.lobby(); }
-  leaveRoom() { this.radio.attach(null); this.room?.close(); this.room = null; this.showBoat(); this.menus.main(); }
+  /** Back from a race. Somebody who was away in the menus stays where they are. */
+  private toLobby() {
+    if (!this.room) return; this.room.patience = 90000; this.room.setMe({ ready: false });
+    if (this.menus.page === 'lobby' || this.sailing) { this.showBoat(); this.menus.lobby(); } else if (this.menus.page === 'main') this.menus.main();
+  }
+  leaveRoom() { this.radio.attach(null); this.room?.close(true); this.room = null; this.forgetRoom(); this.showBoat(); this.menus.main(); }
+  forgetRoom() { this.saved = null; keepRoom(null); }
+  /** Settings and the like are fine in a room; a profile, a solo race or exploring are not. */
+  switchProfile(id: string) {
+    if (this.room) return;
+    this.profiles.select(id); this.applySettings(); this.showBoat();
+  }
 
   // ------------------------------------------------------------ looking around
   private gestures() {
