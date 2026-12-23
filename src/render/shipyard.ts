@@ -107,7 +107,7 @@ function feeder(y: Yard, look: number): Lamps {
     if (y.d || i === 0 || i === 1 || i === bays.length - 1 || q > 2) { B.quad([b, y0, z1], [b, y0, z0], [b, y1, z0], [b, y1, z1], skin(k, DOOR), y.d ? dim : null); B.quad([a, y0, z0], [a, y0, z1], [a, y1, z1], [a, y1, z0], skin(k, BOX), y.d ? dim : null); }
   } }
     // Lashing bridge behind each bay.
-    if (y.d && i) { const X = x + bay / 2 + 0.38; for (let r = 0; r <= 9; r += y.d > 1 ? 1.5 : 3) y.beam([X, main, (r - 4.5) * wide * 0.98], [X, base + tall * 1.9, (r - 4.5) * wide * 0.98], 0.22, skin(0x7a4a38)); for (const v of [0, tall, tall * 1.9]) y.beam([X, base + v, -10.9], [X, base + v, 10.9], 0.3, skin(0x7a4a38), 0.18); } });
+    const X = x + bay / 2 + 0.38, hw = Math.min(11, h.at(X, h.railAt(X)) - 0.5); if (y.d && i && hw > 8) { const m = y.d > 1 ? 6 : 3; for (let r = 0; r <= m; r++) y.beam([X, main, (r / m - 0.5) * 2 * hw], [X, base + tall * 1.9, (r / m - 0.5) * 2 * hw], 0.22, skin(0x7a4a38)); for (const v of [0, tall, tall * 1.9]) y.beam([X, base + v, -hw], [X, base + v, hw], 0.3, skin(0x7a4a38), 0.18); } });
   // House aft of the holds: seven storeys, bridge wings out to the ship's side.
   const X0 = -58, X1 = -45.5; for (let i = 0; i < 6; i++) y.tier({ x0: X0 + (i ? 1 : 0), x1: X1, hw: i ? 8.6 : 10.6, y: main + i * 2.75, h: 2.75, roof: [0.25, 0.12, skin(0x6f7a70, DECK), 1.6], glass: [1.1, 0.85, 2.3, 0.3] });
   const br = main + 6 * 2.75; y.tier({ x0: X0 + 4, x1: X1 + 0.5, hw: 9.2, y: br, h: 2.9, rake: -0.5, roof: [0.5, 0.2, skin(0x9aa09c, DECK)], glass: [1, 1.35, 1.35, 0.1] }); y.box(X1 - 2.5, br - 0.1, 0, 3, 0.25, 23.2, WHITE); for (const s of [-1, 1]) { y.box(X1 - 2.5, br + 0.1, s * 10.4, 3, 1.15, 2.4, WHITE); } y.round(X0 + 4, X1 + 0.6, 9.4, br + 3.1); y.mast(X1 - 4.5, br + 3.1, 8.5, 1.5); y.dome(X1 - 8, br + 3.1, 5, 0.9);
@@ -136,8 +136,8 @@ function liner(y: Yard, look: number, big: boolean): Lamps {
   const T = D - 0.6 + floors * fh + 0.16, bx = x1 - floors * 2.6 - (big ? 1 : 0); y.tier({ x0: bx - 13, x1: bx + 1.5, hw: S - 1.2, y: T, h: 2.9, nose: S * 0.55, rake: -0.4, roof: [0.4, 0.2, skin(0x9aa39e, DECK)], glass: [1, 1.35, 1.5, 0.09] }); y.box(bx - 5.5, T - 0.05, 0, 3.2, 0.25, B + 1.4, WHITE); for (const s of [-1, 1]) y.box(bx - 5.5, T + 0.1, s * (S - 0.2), 3.2, 1.25, 1.9, WHITE);
   y.round(bx - 13, bx + 1, S - 1.3, T + 3.1, S * 0.5); y.mast(bx - 8, T + 3.1, big ? 11 : 9.5, 1.6); y.dome(bx - 11.5, T + 3.1, 4, 1.1); y.dome(bx - 11.5, T + 3.1, -4, 1.1);
   y.tier({ x0: x0 + 18, x1: bx - 24, hw: S * 0.55, y: T, h: 2.7, roof: [0.4, 0.14, skin(0x6a7a72, DECK)], glass: [0.9, 1.2, 1.8, 0.15] }); y.funnel(x0 + (big ? 30 : 20), T, big ? 11 : 8, big ? 7.5 : 5, big ? 13 : 9.5, WHITE, skin(stripe), 0.22);
-  if (big) { y.box(-L / 2 - 0.05, 1.4, -5.4, 0.5, 5.4, 6.2, skin(0x9aa0a2), DARK); y.box(-L / 2 - 0.05, 1.4, 5.4, 0.5, 5.4, 6.2, skin(0x9aa0a2), DARK); } y.gear(h, L / 2 - 15, h.railAt(L / 2 - 15) - 1.1); y.anchor(h, L / 2 - 12, D - 2.6); y.edge(h, -L / 2 + 0.4, x0, (x) => h.railAt(x) - 0.1);
-  return lamps([L / 2 - 13, T + (big ? 1 : 2), 0], [bx - 8.6, T + (big ? 13 : 11.6), 0], [bx - 5.5, T + 0.7, S + 0.9], [-L / 2, D - 1, 0], [[x0 - 1, D + 4, 0], [bx - 24, T + 5, 0]]);
+  if (big) { y.box(-L / 2 - 0.05, 1.4, -5.4, 0.5, 5.4, 6.2, skin(0x9aa0a2), DARK); y.box(-L / 2 - 0.05, 1.4, 5.4, 0.5, 5.4, 6.2, skin(0x9aa0a2), DARK); } const fd = h.railAt(L / 2 - 13) - 1.1, tall = T + (big ? 2 : 3) - fd; y.mast(L / 2 - 13, fd, tall, 0.7); y.gear(h, L / 2 - 15, h.railAt(L / 2 - 15) - 1.1); y.anchor(h, L / 2 - 12, D - 2.6); y.edge(h, -L / 2 + 0.4, x0, (x) => h.railAt(x) - 0.1);
+  return lamps([L / 2 - 13 - 0.055 * tall, fd + tall * 0.93, 0], [bx - 8.6, T + (big ? 13 : 11.6), 0], [bx - 5.5, T + 0.7, S + 0.9], [-L / 2, D - 1, 0], [[x0 - 1, D + 4, 0], [bx - 24, T + 5, 0]]);
 }
 
 function island(y: Yard, look: number): Lamps {

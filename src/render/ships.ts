@@ -29,7 +29,7 @@ export function shipMaterial(atm: Atmosphere): { material: THREE.MeshStandardMat
           c = mix(g, c, bar); R = mix(0.06, 0.5, bar); }
         else if (k == ${BOX} || k == ${DOOR}) {
           float per = k == ${BOX} ? 0.28 : 0.6, a = vT.x / per, w = smoothstep(0.55, 0.15, fwidth(a)), v = vT.y; tilt = clamp(cos(a * 6.2831853) * 2.2, -1.0, 1.0) * 0.55 * w * (abs(G.y) > 0.5 ? 0.35 : 1.0); c *= 1.0 + 0.1 * sin(a * 6.2831853) * w;
-          c *= 0.78 + 0.4 * dust; float wear = smoothstep(0.62, 0.82, vn(vT * vec2(1.6, 0.7) + vCl.r * 50.0) * 0.65 + 0.4 * vn(vT * vec2(9.0, 2.4))); c = mix(c, vec3(0.15, 0.062, 0.028), wear * 0.55); R = mix(0.5, 0.9, wear);
+          c *= 0.78 + 0.4 * dust; float wear = smoothstep(0.7, 0.88, vn(vT * vec2(1.6, 0.7) + vCl.r * 50.0) * 0.65 + 0.4 * vn(vT * vec2(9.0, 2.4))); c = mix(c, vec3(0.15, 0.062, 0.028), wear * 0.45); R = mix(0.5, 0.9, wear);
           if (vSh.x < 8.0) c *= 0.42; }
         else if (k == ${STEEL}) { // plates, fouled at the waterline, rust weeping down from the scuppers
           float y = vOb.y, x = vOb.x, seam = max(smoothstep(0.05 + fwidth(x), 0.01, abs(fract(x / 8.0) - 0.5) * 8.0), smoothstep(0.04 + fwidth(y), 0.01, abs(fract(y / 2.4 + 0.3) - 0.5) * 2.4)) * smoothstep(0.35, 0.05, fwidth(x));

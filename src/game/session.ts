@@ -230,7 +230,7 @@ export class Session {
 
   /** Ships move on, warn whoever is in their way, take his wind and run him down. */
   private commerce(T: Traffic) {
-    const env = this.env, p = this.player; T.update(env.t, env.meanFrom, p.x, p.z, this.boats); T.shadows(env, p.x, p.z); this.sports!.update(env, 2 * DT, this.boats);
+    const env = this.env, p = this.player; T.update(env.t, env.meanFrom, p.x, p.z, this.boats); T.shadows(env, p.x, p.z); this.sports!.update(env, 2 * DT, this.boats); this.sports!.wakes(T.wash, p.x, p.z);
     for (const b of this.boats) { if (this.remote.has(b.id) || b !== p && this.cfg.info) continue; const hit = T.strike(b); if (hit > 0.5 && b === p && this.t - this.struck > 4) { this.struck = this.t; this.sound.thump(Math.min(1, 0.4 + hit * 0.15)); this.view.jolt(Math.min(1, 0.2 + hit * 0.12)); this.toast('You were hit by a ship', 'bad'); } }
   }
 

@@ -1,5 +1,6 @@
 import type { BoatSim } from './boat.ts';
 import { DEG, clamp, mulberry, smooth } from './math.ts';
+import type { Wash } from './wash.ts';
 import type { Env, Weather } from './weather.ts';
 import { REGION, type RegionId } from './world.ts';
 
@@ -111,4 +112,6 @@ export class Watersports {
   readonly parties: Party[];
   constructor(seed: number, waters = WATERS[REGION.id] ?? []) { this.parties = waters.map((w, i) => new Party(w, seed * 31 + i * 977 + 5)); }
   update(env: Env, dt: number, boats: readonly BoatSim[]) { for (const p of this.parties) p.update(env, dt, boats); }
+  /** Wakes of those too far from (x, z) for the foam that is drawn around the player's boat; ships have the first call. */
+  wakes(w: Wash, x: number, z: number) { for (const p of this.parties) if (p.out) for (const r of p.riders) { const d2 = (r.x - x) ** 2 + (r.z - z) ** 2; if (d2 < 80 * 80 || d2 > 700 * 700) continue; const [l, b] = SIZE[r.kind]; w.add(r.x, r.z, r.hx, r.hz, r.v, r.kind === 'ski' ? 0.09 : 0.03, b * 1.6, Math.tan(r.lean) * 9.81 / (r.v * r.v + 9), l * 2, 0.9 * smooth(80, 95, Math.sqrt(d2))); } }
 }

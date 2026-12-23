@@ -11,7 +11,7 @@ import { DECK, GEL, Hull, TEAK, Yard } from './shipyard.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 import type { Wake } from './wake.ts';
 
-const WHITE = skin(0xe9ebe9, GEL), BLACK = skin(0x15171a), GREY = skin(0x8d9396), HANDLE: P3 = [0.5, 1.02, 0], PYLON: P3 = [0.35, 1.75, 0];
+const WHITE = skin(0xe9ebe9, GEL), BLACK = skin(0x15171a), GREY = skin(0x8d9396), HANDLE: P3 = [0.1, 1.1, 0], PYLON: P3 = [0.35, 1.75, 0];
 
 /** Open runabout with a tow pylon. */
 function runabout(y: Yard, look: number) {
@@ -58,7 +58,7 @@ async function figure(name: Parameters<typeof kit>[0], s: Stance, lod: number): 
 const up = (x: number, z: number): P3 => [x, Math.sqrt(1 - x * x - z * z), z];
 /** How each of them holds on. Feet are ankles. */
 const STANCE: Record<'skier' | 'surf' | 'jet' | 'driver' | 'mate', Stance> = {
-  skier: { hip: [-0.42, 0.66, 0], fwd: [1, 0.05, 0], hips: up(-0.1, 0), chest: up(-0.3, 0), look: [1, 0.05, 0], feet: [[0, 0.12, -0.14], [0.04, 0.12, 0.14]], knee: [1, 0.35, 0], hands: [[0.44, 1.02, -0.09], [0.44, 1.02, 0.09]] },
+  skier: { hip: [-0.42, 0.66, 0], fwd: [1, 0.05, 0], hips: up(-0.1, 0), chest: up(-0.3, 0), look: [1, 0.05, 0], feet: [[0, 0.12, -0.14], [0.04, 0.12, 0.14]], knee: [1, 0.35, 0], hands: [[0.02, 1.1, -0.09], [0.02, 1.1, 0.09]] },
   surf: { hip: [-0.62, 0.74, -0.72], fwd: [0.35, 0, 1], hips: up(-0.08, -0.36), chest: up(-0.1, -0.42), look: [1, 0.02, 0.25], feet: [[-0.86, 0.24, -0.17], [-0.42, 0.24, -0.17]], knee: [0.25, 0.3, 1], hands: [[-0.74, 1.4, -0.36], [-0.3, 1.45, -0.3]] },
   jet: { hip: [-0.5, 0.9, 0], fwd: [1, 0, 0], hips: up(0.16, 0), chest: up(0.34, 0), look: [1, 0.02, 0], feet: [[-0.12, 0.46, -0.4], [-0.12, 0.46, 0.4]], knee: [1, 0.5, 0], hands: [[0.24, 1.07, -0.33], [0.24, 1.07, 0.33]] },
   driver: { hip: [0.05, 0.68, 0.5], fwd: [1, 0, 0], hips: up(-0.06, 0), chest: up(0.02, 0), look: [1, 0.02, 0], feet: [[0.62, 0.3, 0.4], [0.62, 0.3, 0.6]], knee: [0.5, 1, 0], hands: [[0.6, 0.93, 0.38], [0.6, 0.93, 0.62]] },
@@ -93,7 +93,7 @@ export class Beach {
     for (const p of this.sports.parties) for (const r of p.riders) {
       const q = this.props[i++], g = q.root, dx = r.x - cam.x, dz = r.z - cam.z, d = Math.sqrt(dx * dx + dz * dz); if (!p.out || d > 2600) { g.visible = false; continue; } g.visible = true; this.nearest = Math.min(this.nearest, d); q.crew.visible = d < (this.high ? 700 : 350); const L = SIZE[r.kind][0];
       const a = env.map.shelterAt(r.x, r.z), cut = r.kind === 'ski' ? 1 : 2, h0 = env.waves.height(r.x - r.hx * L * 0.6, r.z - r.hz * L * 0.6, a, cut) + (env.wash?.height(r.x, r.z) ?? 0), h1 = env.waves.height(r.x + r.hx * L * 0.7, r.z + r.hz * L * 0.7, a, cut) + (env.wash?.height(r.x, r.z) ?? 0), f = 1 - Math.exp(-dt * 9);
-      const plane = clamp(r.v / 7, 0, 1), chop = 0.03 * Math.sin(t * 9 + r.phase) * plane, trim = (r.kind === 'ski' ? 0.055 : r.kind === 'jet' ? 0.07 : 0.03) * plane, lift = (r.kind === 'ski' ? 0.14 : r.kind === 'jet' ? 0.12 : 0.02) * plane;
+      const plane = clamp(r.v / 7, 0, 1), chop = 0.03 * Math.sin(t * 9 + r.phase) * plane, trim = (r.kind === 'ski' ? 0.055 : r.kind === 'jet' ? 0.07 : 0.03) * plane, lift = (r.kind === 'ski' ? 0.07 : 0.06) * plane;
       q.heave += ((h0 + h1) / 2 + lift + chop * 0.6 - q.heave) * f; q.pitch += ((h1 - h0) / (L * 1.3) * 0.6 + trim + chop * 0.4 - q.pitch) * f; let side = 1, roll = r.lean * (r.kind === 'skier' ? 1.15 : r.kind === 'ski' ? 0.75 : 0.9);
       if (r.kind === 'surf') { const w = wrap(env.meanFrom - Math.atan2(r.hx, -r.hz)); side = w < 0 ? 1 : -1; roll = clamp(r.lean * 0.5, -0.3, 0.3) - side * 0.05; g.scale.z = side; roll *= side; } q.roll += (roll - q.roll) * f;
       g.position.set(r.x, q.heave, r.z); g.rotation.set(q.roll * side, Math.atan2(-r.hz, r.hx), q.pitch);

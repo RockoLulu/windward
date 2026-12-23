@@ -102,7 +102,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   // Rivals stay small and flat; the player goes on top of everything.
   const p = s.player, col = (id: string) => s.view.models.get(id)?.livery.accent ?? '#555', px = X(p.x), py = Y(p.z);
   // Ships to scale when that is large enough to see, small craft as dots.
-  for (const v of s.traffic?.ships ?? []) if (v.here && v.under < 0.6) shipMark(g, X(v.x), Y(v.z), Math.atan2(v.hx, -v.hz), Math.max(v.spec.loa * f.k, big ? 9 : 6), Math.max(v.spec.beam * f.k, big ? 3.6 : 2.6));
+  for (const v of s.traffic?.ships ?? []) if (v.here && v.under < 0.6) shipMark(g, X(v.x), Y(v.z), Math.atan2(v.hx, -v.hz), Math.max(v.spec.loa * f.k, big ? 13 : 7), Math.max(v.spec.beam * f.k, big ? 5 : 3));
   if (big) for (const q of s.sports?.parties ?? []) if (q.out) for (const r of q.riders) { g.fillStyle = INK; g.beginPath(); g.arc(X(r.x), Y(r.z), 1.8, 0, TAU); g.fill(); }
   for (const b of s.boats) if (b !== p) boatMark(g, X(b.x), Y(b.z), b.heading, big ? 7 : 5, col(b.id));
   const e = edge(px, py, w, hh, 15), r = big ? 12 : 9;
