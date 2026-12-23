@@ -85,7 +85,7 @@ export class MothModel implements BoatView {
   update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean) {
     const R = b.R, cg = b.cg0y, s = this.s, M = b.sails[0], AA = this.a, BB = this.b, sh = this.sh, L = s.hull.loa;
     this.root.position.set(b.x - R[1] * cg, b.y - R[4] * cg, b.z - R[7] * cg); this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
-    this.boom.rotation.y = M.beta; this.rudder.rotation.y = -b.rudder; this.sail.update(M, b, t); this.crew.pose(b, t, dt, dist, rain); this.lid.visible = b.foiling < 0.5;
+    this.boom.rotation.y = M.beta; this.rudder.rotation.y = b.rudder; this.sail.update(M, b, t); this.crew.pose(b, t, dt, dist, rain); this.lid.visible = b.foiling < 0.5;
     // The wand trails with its tip on the water, or hangs back when there is none within reach.
     const w = this.wandAt, y = w.y - cg, h = b.y + R[3] * w.x + R[4] * y - b.waterY; this.wand.rotation.z = -Math.acos(clamp(h / this.wandLen, 0.12, 0.985)) + 0.02 * Math.sin(t * 19);
     for (const q of this.wet) q.visible = detail && dist < 40;
@@ -94,7 +94,7 @@ export class MothModel implements BoatView {
     rp.set('vang', at(0.24, AA), BB.set(s.mast.x - 0.03, s.mast.deckY + 0.04, 0)); rp.set('cun', at(0.02, AA), BB.set(s.mast.x - 0.06, s.mast.deckY + 0.04, 0.035));
     for (let i = 0; i < 3; i++) { at(0.86, AA); AA.y -= 0.07; AA.z += (i - 1) * 0.012; rp.set(`sheet${i}`, AA, BB.set(clamp(s.mast.x - bm.foot * 0.86, -L * 0.45, 0), sh.sheer(0.16) + 0.05, (i - 1) * 0.012)); }
     const S = this.crew.sailors[0], held = !!S && !b.crewWet;
-    if (held) { const a = b.rudder, r = 0.95; rp.set('ext', AA.set(s.rudder.x + Math.cos(a) * r, 0.54, Math.sin(a) * r), S.grip[b.hike >= 0 ? 0 : 1]); rp.set('tail', AA.set(-0.35, sh.sheer(0.4) + 0.08, 0), S.grip[b.hike >= 0 ? 1 : 0], 0.03); } else { rp.hide('ext'); rp.hide('tail'); }
+    if (held) { const a = b.rudder, r = 0.95; rp.set('ext', AA.set(s.rudder.x + Math.cos(a) * r, 0.54, -Math.sin(a) * r), S.grip[b.hike >= 0 ? 0 : 1]); rp.set('tail', AA.set(-0.35, sh.sheer(0.4) + 0.08, 0), S.grip[b.hike >= 0 ? 1 : 0], 0.03); } else { rp.hide('ext'); rp.hide('tail'); }
     rp.flush();
   }
   dispose() {
