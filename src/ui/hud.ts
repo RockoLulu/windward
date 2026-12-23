@@ -77,6 +77,7 @@ export class Hud {
     const p = s.player, sp = p.spec;
     this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
     this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race;
+    const kite = sp.kite?.pole ? 'Spinnaker' : 'Gennaker'; (this.btn.kite.lastChild as HTMLElement).textContent = kite; this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
     (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
     this.pad.setAttribute('aria-label', helm === 'tiller' ? 'Tiller: push it left to turn right, and right to turn left' : helm === 'wheel' ? 'Wheel: drag left or right to steer' : 'Drag left or right to steer');
