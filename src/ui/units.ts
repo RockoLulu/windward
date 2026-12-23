@@ -9,7 +9,7 @@ const one = (f: number) => (v: number) => (v * f).toFixed(1), KMH: Unit = ['km/h
 /** Upper limits of the Beaufort steps, m/s. */
 const FORCE = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7], POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const beaufort = (v: number) => { const i = FORCE.findIndex((q) => v < q); return String(i < 0 ? 12 : i); };
-const tens = (v: number) => String(Math.round(v / 10) * 10);
+const tens = (v: number) => String(v < 60 ? Math.max(5, Math.round(v / 5) * 5) : Math.round(v / 10) * 10);
 
 /** All take SI units: m/s, metres, radians. */
 export const UNITS: Record<keyof Units, Unit[]> = {

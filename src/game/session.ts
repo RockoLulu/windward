@@ -4,6 +4,7 @@ import { BOATS, BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
+import { plan, type Guide } from '../sim/route.ts';
 import { Env, type EnvConfig } from '../sim/weather.ts';
 import { DepthMap, HARBOURS, LIGHTHOUSES, TREASURES, setRegion, terrainHeight } from '../sim/world.ts';
 import type { BoatState, Member, Room, StartInfo } from '../net/room.ts';
@@ -71,6 +72,8 @@ export class Session {
   speed = 1;
   waypoint: { x: number; z: number } | null = null;
   coach = '';
+  /** The way round the race course from here, for the chart and the race guide. */
+  guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
   private readonly skippers: Skipper[] = []; private readonly cruisers: Cruiser[] = [];
   private readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race'] }>();
   private acc = 0; private sendClock = 0; private tick = 0; private lastCount = 99; private coachClock = 0; private seen = 0;
@@ -157,9 +160,20 @@ export class Session {
     for (const b of this.boats) this.effects(b);
     this.messages(); this.advise(dt);
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
-    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null);
+    this.navigate(dt);
+    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.profile.settings.guide ? this.guide : null);
     const cam = this.view.camera, e = cam.matrixWorld.elements; Object.assign(this.sound.ear, { x: cam.position.x, z: cam.position.z, az: Math.atan2(-e[8], e[10]) });
     this.sound.update(this.player, this.env, this.env.t); this.nature();
+  }
+
+  private navigate(dt: number) {
+    if (!this.race || !this.me || this.me.finish !== null) { this.guide = null; return; }
+    const p = this.player, from = Number.isNaN(this.windFrom) ? p.wind.from : this.windFrom;
+    // Plan on the wind of the last quarter minute: a way that jumps with every gust cannot be followed.
+    this.windFrom = from + wrap(p.wind.from - from) * Math.min(1, dt / 12);
+    if (Math.abs(p.twa) > p.spec.upTwa * 0.6 * DEG && Math.abs(p.twa) < 170 * DEG) this.board = Math.sign(p.twa);
+    if ((this.planClock -= dt) > 0 && this.guide) return;
+    this.planClock = 0.2; this.guide = plan(this.race, this.me, this.windFrom, this.board);
   }
 
   private fixed() {

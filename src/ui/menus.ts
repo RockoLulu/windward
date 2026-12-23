@@ -7,8 +7,10 @@ import { WEATHER, type WeatherId } from '../sim/weather.ts';
 import { HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
+import { describe } from '../sim/route.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
 import { h, icon, put } from './dom.ts';
+import { show } from './units.ts';
 import { gameDetails, issueUrl, type FeedbackKind } from './feedback.ts';
 
 type W = WeatherId | 'dynamic';
@@ -183,6 +185,7 @@ export class Menus {
     const S = this.app.profile.settings, set = <K extends keyof typeof S>(k: K, v: (typeof S)[K]) => { S[k] = v; this.app.save(); this.app.applySettings(); };
     this.show('settings', 'Settings', back, [
       this.toggle('Trim hints', 'Shows the target sheet position and advice', S.trimHints, (v) => set('trimHints', v)),
+      this.toggle('Race guide', 'Arrows on the water show the way round the marks', S.guide, (v) => set('guide', v)),
       this.toggle('Automatic sail trim', 'The crew handles the sheets', S.autoTrim, (v) => set('autoTrim', v)),
       this.toggle('Automatic hiking', 'The crew moves to keep the boat flat', S.autoHike, (v) => set('autoHike', v)),
       this.pick('Steering', [['simple', 'Simple'], ['real', 'Real rudder']], S.steering, (v) => { set('steering', v); this.settings(back); }),
@@ -219,16 +222,18 @@ export class Menus {
       h('p', null, 'When a gust heels the boat, ease the sheet or steer towards the wind. In a dinghy, too much heel means a swim: ease the sheet, put the board down and hold the righting button.'),
       h('p', null, 'The board or keel stops the boat sliding sideways. Keep it down upwind. In dinghies raise it when running to cut drag, but bring it down before you gybe or head up. The J/70 is less stiff with its keel up.'),
       h('p', null, 'The Moth and the AC75 fly on foils. Sail across the wind with the sheet in the band until the hull lifts, then head up or bear away in wide, smooth turns. The foils hold their own height. If she drops, go back across the wind and build speed again.'),
+      h('p', null, 'In a race, tap the chart in the corner to see the way round the course: where to tack or gybe, which side to leave each mark on, and which mark comes after. On the water the next mark stands in a magenta light, with an arrow that shows which way to turn round it. The Guide button draws the whole way on the water, with a big arrow for where to steer and a call before each tack or gybe.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
       h('p', null, 'In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.'),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart, with the way round the race course'), dt('L', 'race guide on the water'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
   }
 
   chart() {
     const s = this.app.session, cv = h('canvas.bigchart', { 'aria-label': 'Chart. Tap to set a waypoint.' });
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
-    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear], true);
+    const say = h('p.note', { role: 'status' }), tell = () => put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) : ''); tell();
+    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course; Object.assign(f, frameOf([p, c.pin, c.boat, ...c.marks], w0, h0, 44)); }
@@ -242,7 +247,7 @@ export class Menus {
     const up = (e: PointerEvent) => { if (!pts.delete(e.pointerId)) return; if (moved < 8 && !s.race && e.type === 'pointerup') { const [w, hh] = size(); s.waypoint = { x: f.x + (e.offsetX - w / 2) / f.k, z: f.z + (e.offsetY - hh / 2) / f.k }; } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
-    const draw = () => { const [w, hh] = size(); if (w) drawChart(fit(cv, w, hh), w, hh, s, f, true, this.app.profile.found); };
+    const draw = () => { tell(); const [w, hh] = size(); if (w) drawChart(fit(cv, w, hh), w, hh, s, f, true, this.app.profile.found); };
     draw(); this.timer = window.setInterval(draw, 50);
   }
 }

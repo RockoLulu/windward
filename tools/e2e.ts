@@ -50,6 +50,12 @@ try {
   await a.mouse.click(rail.x + 20, rail.y + 8); ok('sheet slider eases', (await ev<number>(a, 'app.session.player.c.sheet')) > 0.9);
   const br = (await a.locator('.slider[aria-label=Board]').locator('.rail').boundingBox())!;
   await a.mouse.click(br.x + 20, br.y + 8); await skip(a, 3); ok('daggerboard lifts', (await ev<number>(a, 'app.session.player.board')) > 0.9);
+  // The race guide is an option, and the chart shows the way without it.
+  const arrows = 'app.view.course.way.mesh', saved = () => ev<boolean>(a, `JSON.parse(localStorage['windward.profile.v1']).settings.guide`); ok('race guide is off at first', !(await ev<boolean>(a, `app.profile.settings.guide || ${arrows}.visible`)) && !(await a.locator('.nav').isVisible()));
+  await click(a, 'Guide'); ok('race guide shows arrows and what to do', (await soon(a, `${arrows}.visible && ${arrows}.count > 5`)) && /\d+ m|now/.test(await a.locator('.nav').innerText()) && (await saved()), (await a.locator('.nav').innerText()).replace(/\n/g, ', '));
+  await a.keyboard.press('l'); ok('race guide switches off', (await soon(a, `!${arrows}.visible && document.querySelector('.nav').hidden`)) && !(await saved()));
+  await a.locator('.mini').click(); ok('chart shows the way round the course', (await a.locator('.bigchart').isVisible()) && /^Next is the start line.*Then the windward mark\.$/.test(await a.locator('.menu.chart .note').innerText()) && (await ev<boolean>(a, 'app.session.guide.path.length > 4')), await a.locator('.menu.chart .note').innerText());
+  await a.keyboard.press('Escape');
   // Let an AI sail the player's boat round the course.
   const done = await ev<{ place: number; t: number | null }>(a, `(async () => { const s = app.session, { Skipper } = await import('/src/sim/ai.ts'); s.me.ai = true; const k = new Skipper(s.me, s.race, 'olympic', 5); s.player.c.board = 0; s.skippers.push(k);
     const f = Object.getOwnPropertyDescriptor(s, 'steer'); Object.defineProperty(s, 'steer', { get: () => s.player.c.steer, set() {}, configurable: true });
@@ -96,6 +102,7 @@ try {
   const [x, y] = await Promise.all([st(host), st(guest)]), dt = y.t - x.t - (y.now - x.now) / 1000;
   ok('clocks agree', Math.abs(dt) < 0.25, `${(dt * 1000).toFixed(0)} ms`);
   for (const id of Object.keys(x.b)) { const d = Math.hypot(x.b[id][0] - y.b[id][0], x.b[id][1] - y.b[id][1]); ok(`both see ${id === x.me ? 'host' : 'guest'} boat in the same place`, d < 4, `${d.toFixed(2)} m apart`); }
+  const t0 = await ev<number>(guest, 'app.session.t'); await guest.locator('.mini').click(); ok('the chart does not stop a race with friends', (await guest.locator('.bigchart').isVisible()) && (await soon(guest, `app.session.t > ${t0} + 1.5`))); await guest.keyboard.press('Escape');
   await host.screenshot({ path: 'shots/e2e-host.png' }); await guest.screenshot({ path: 'shots/e2e-guest.png' });
   await ev(host, 'app.quit()'); await guest.waitForSelector('.menu.lobby', { timeout: 5000 }); ok('host brings everyone back to the lobby', true);
   await ev(guest, 'app.room.patience = 4000'); await host.context().close(); await guest.waitForSelector('.menu.friends', { timeout: 30000 }); ok('guest is told when the host leaves', (await guest.locator('.err').innerText()).length > 5);

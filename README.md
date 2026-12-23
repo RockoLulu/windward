@@ -24,6 +24,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Engine or paddle (exploring) | button | N |
 | Right a capsized dinghy | hold the button | hold Space |
 | Camera, chart, menu | buttons | C, M, Esc |
+| Race guide on the water | button | L |
 | Talk on the radio (rooms with friends) | hold the key on the handset | hold B |
 | Look around, zoom | drag, pinch | drag, wheel |
 
@@ -36,6 +37,8 @@ Steering comes in two kinds, also in Settings. *Simple* turns the boat the way y
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
+
+In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
 
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
@@ -100,7 +103,7 @@ tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics, land and chart tests
+npm test           # physics, land, race route, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run test:radio # voice between three players, with a fake microphone
 npm run build

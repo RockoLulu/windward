@@ -72,6 +72,13 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   } else {
     const c = s.race.course, t = s.me && s.me.finish === null ? s.race.target(s.me) : null;
     g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(c.pin.x), Y(c.pin.z)); g.lineTo(X(c.boat.x), Y(c.boat.z)); g.stroke(); g.setLineDash([]);
+    if (s.guide) { // Solid to the mark, dashed on to the one after, with arrowheads for the direction.
+      const { path, bend } = s.guide, draw = (q: { x: number; z: number }[]) => { g.beginPath(); q.forEach((o, i) => (i ? g.lineTo(X(o.x), Y(o.z)) : g.moveTo(X(o.x), Y(o.z)))); g.stroke(); };
+      const heads = (q: { x: number; z: number }[]) => q.forEach((o, i) => { const n = q[i + 1]; if (!n) return; const L = Math.hypot(n.x - o.x, n.z - o.z) * f.k; if (L < 46) return; g.save(); g.translate((X(o.x) + X(n.x)) / 2, (Y(o.z) + Y(n.z)) / 2); g.rotate(Math.atan2(n.x - o.x, o.z - n.z)); g.beginPath(); g.moveTo(0, -7); g.lineTo(5.5, 5); g.lineTo(-5.5, 5); g.fill(); g.restore(); });
+      g.strokeStyle = g.fillStyle = MAGENTA; g.lineWidth = big ? 3 : 1.6; draw(path.slice(0, bend + 1)); if (big) heads(path.slice(0, bend + 1));
+      g.globalAlpha = 0.55; g.lineWidth = big ? 2.2 : 1.2; g.setLineDash(big ? [7, 6] : [3, 4]); draw(path.slice(bend)); g.setLineDash([]); if (big) heads(path.slice(bend)); g.globalAlpha = 1;
+      if (big) for (const o of s.guide.corners) { g.fillStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(o.x), Y(o.z), 5, 0, TAU); g.fill(); g.stroke(); }
+    }
     for (const m of [c.pin, c.boat, ...c.marks]) { g.fillStyle = m === c.boat ? INK : '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(X(m.x), Y(m.z), 3.2, 0, TAU); g.fill(); g.stroke(); }
     if (t) { g.strokeStyle = MAGENTA; g.lineWidth = 2; g.beginPath(); g.arc(X(t.x), Y(t.z), 8, 0, TAU); g.stroke(); }
     // The mark to sail to, or before the start the first one, may be off the chart: point at it from the edge.
@@ -86,14 +93,21 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   // Names go where they cover neither the player nor each other; in a tight bunch some are left out.
   const ox = e?.x ?? px, oy = e?.y ?? py, box = (x: number, y: number, q: number) => [x - q, y - q, 2 * q, 2 * q];
   const taken = [box(ox, oy, r + 3), box(ox + Math.sin(p.heading) * r * 1.6, oy - Math.cos(p.heading) * r * 1.6, 7), ...s.boats.filter((b) => b !== p).map((b) => box(X(b.x), Y(b.z), 5)), ...(s.race ? [s.race.course.pin, s.race.course.boat, ...s.race.course.marks] : HARBOURS).map((m) => box(X(m.x), Y(m.z), 6)), ...(s.race ? [] : HARBOURS.map((m) => [X(m.x) - 40, Y(m.z) + 6, 80, 15]))];
-  const label = (text: string, x: number, y: number, gap: number, size: number, must: boolean) => {
-    g.font = `${must ? 700 : 600} ${size}px "Barlow Condensed", sans-serif`; const tw = g.measureText(text).width, th = size * 0.8;
-    const at = [[x + gap, y - th / 2], [x - gap - tw, y - th / 2], [x - tw / 2, y - gap - th], [x - tw / 2, y + gap]].filter(([a, b]) => a > 2 && b > 2 && a + tw < w - 2 && b + th < hh - 2);
+  const label = (text: string, x: number, y: number, gap: number, size: number, must: boolean, sub = '') => {
+    const font = (small = false) => { g.font = `${must && !small ? 700 : 600} ${small ? size - 2 : size}px "Barlow Condensed", sans-serif`; };
+    font(true); const sw = sub ? g.measureText(sub).width : 0; font(); const tw = Math.max(sw, g.measureText(text).width), one = size * 0.8, th = one + (sub ? size * 0.95 : 0);
+    const at = (must ? [gap, gap * 2.4, gap * 4] : [gap]).flatMap((d) => [[x + d, y - th / 2], [x - d - tw, y - th / 2], [x - tw / 2, y - d - th], [x - tw / 2, y + d]]).filter(([a, b]) => a > 2 && b > 2 && a + tw < w - 2 && b + th < hh - 2);
     const q = at.find(([a, b]) => !taken.some(([i, j, u, v]) => a < i + u && a + tw > i && b < j + v && b + th > j)) ?? (must ? at[0] : undefined); if (!q) return;
     taken.push([q[0] - 2, q[1] - 2, tw + 4, th + 4]);
-    g.textAlign = 'left'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.strokeText(text, q[0], q[1] + th); g.fillStyle = INK; g.fillText(text, q[0], q[1] + th);
+    g.textAlign = 'left'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.strokeText(text, q[0], q[1] + one); g.fillStyle = INK; g.fillText(text, q[0], q[1] + one);
+    if (sub) { font(true); g.strokeText(sub, q[0], q[1] + th); g.fillStyle = MAGENTA; g.fillText(sub, q[0], q[1] + th); }
   };
   label('You', ox, oy, r + 6, 18, true);
+  if (s.race) {
+    const c = s.race.course; for (const m of c.marks) label(m.name, X(m.x), Y(m.z), 12, 16, true, c.legs.slice(s.me?.leg ?? 0).some((i) => c.marks[i] === m) ? `leave to ${c.side > 0 ? 'port' : 'starboard'}` : '');
+    label(s.me?.started ? 'Finish' : 'Start', X((c.pin.x + c.boat.x) / 2), Y((c.pin.z + c.boat.z) / 2), 12, 16, true);
+    for (const o of s.guide?.corners ?? []) label(o.kind === 'tack' ? 'Tack' : 'Gybe', X(o.x), Y(o.z), 10, 15, false);
+  }
   for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);
 }
 /** Where a point off the chart meets its edge, and the direction to it; null for a point on the chart. */
