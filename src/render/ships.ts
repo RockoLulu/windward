@@ -74,12 +74,12 @@ const size = new THREE.Vector2(), CLEAR = new THREE.Color(0xfff3d6), WARM = new 
 /** The ships of a region, drawn. Shapes are shared by ships of the same kind and look and built when first needed. */
 export class Fleet {
   readonly root = new THREE.Group(); readonly traffic: Traffic; private readonly high: boolean; private readonly paint; private readonly shapes = new Map<string, { geo: THREE.BufferGeometry; lamps: Lamps }>();
-  private readonly hulls: { s: Ship; mesh: THREE.Mesh; lamps: Lamps | null; key: string; heave: number; pitch: number; roll: number }[] = []; private readonly lights: Lights; private readonly p = new THREE.Vector3(); private readonly empty = new THREE.BufferGeometry(); private readonly extra: THREE.Mesh[] = [];
+  private readonly hulls: { s: Ship; mesh: THREE.Mesh; lamps: Lamps | null; key: number; heave: number; pitch: number; roll: number }[] = []; private readonly lights: Lights; private readonly p = new THREE.Vector3(); private readonly empty = new THREE.BufferGeometry(); private readonly extra: THREE.Mesh[] = [];
   /** Metres from the camera to the nearest side of a ship. */
   nearest = 1e9; /** Milliseconds this frame has already given to building. */ private spent = 0;
   constructor(t: Traffic, atm: Atmosphere, high: boolean) {
     this.traffic = t; this.high = high; this.paint = shipMaterial(atm); this.lights = new Lights(t.ships.length * 8, atm); this.root.add(this.lights.points);
-    for (const s of t.ships) { const mesh = new THREE.Mesh(this.empty, this.paint.material); mesh.visible = false; mesh.rotation.order = 'YZX'; this.root.add(mesh); this.hulls.push({ s, mesh, lamps: null, key: '', heave: 0, pitch: 0, roll: 0 }); if (s.anchor) { const c = this.chain(s); mesh.add(c); } }
+    for (const s of t.ships) { const mesh = new THREE.Mesh(this.empty, this.paint.material); mesh.visible = false; mesh.rotation.order = 'YZX'; this.root.add(mesh); this.hulls.push({ s, mesh, lamps: null, key: -1, heave: 0, pitch: 0, roll: 0 }); if (s.anchor) { const c = this.chain(s); mesh.add(c); } }
     for (const l of t.landings) { const m = pier(l.len, l.beam).mesh(this.paint.material)!; m.position.set(l.x, 0, l.z); m.rotation.y = Math.atan2(-l.uz, l.ux); m.castShadow = m.receiveShadow = high; this.extra.push(m); this.root.add(m); }
   }
   /** Cable down to the anchor and the black ball that says so. */
@@ -90,7 +90,7 @@ export class Fleet {
     for (const h of this.hulls) {
       const s = h.s, m = h.mesh, L = s.spec.loa, B = s.spec.beam, dx = s.x - cam.x, dz = s.z - cam.z, d = Math.sqrt(dx * dx + dz * dz); if (!s.here || s.under > 0.98 || d > env.now.vis * 1.25 + 500) { m.visible = false; continue; }
       const along = clamp(-(dx * s.hx + dz * s.hz), -L / 2, L / 2), off = Math.hypot(dx + s.hx * along, dz + s.hz * along) - B / 2; this.nearest = Math.min(this.nearest, off); const K = this.high ? 2 : 1, near = 45 + L * 0.6, lod = off < near * K ? 2 : off < near * 5 * K ? 1 : 0;
-      const key = `${s.look}${lod}`; if (key !== h.key) { const q = this.shape(s, lod); if (q) { m.geometry = q.geo; h.lamps = q.lamps; h.key = key; } } if (!h.lamps) { m.visible = false; continue; }
+      const key = s.look * 3 + lod; if (key !== h.key) { const q = this.shape(s, lod); if (q) { m.geometry = q.geo; h.lamps = q.lamps; h.key = key; } } if (!h.lamps) { m.visible = false; continue; }
       m.visible = true; m.castShadow = this.high && off < 120; m.receiveShadow = this.high && off < 60;
       // A long hull lies across several waves at once and hardly moves; a short one goes with them.
       if (d < 1600) { const a = env.map.shelterAt(s.x, s.z), cut = 9 / L, q = L * 0.32, bow = env.waves.height(s.x + s.hx * q, s.z + s.hz * q, a, cut), aft = env.waves.height(s.x - s.hx * q, s.z - s.hz * q, a, cut), r = B * 0.3, port = L < 100 ? env.waves.height(s.x + s.hz * r, s.z - s.hx * r, a, cut) - env.waves.height(s.x - s.hz * r, s.z + s.hx * r, a, cut) : 0, f = 1 - Math.exp(-dt * 2.4); h.heave += ((bow + aft) / 2 - h.heave) * f; h.pitch += ((bow - aft) / (2 * q) - h.pitch) * f; h.roll += ((port / (2 * r)) * 0.8 + Math.sin(t * 0.55 + L) * 0.004 - h.roll) * f; }
