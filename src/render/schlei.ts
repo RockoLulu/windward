@@ -49,13 +49,13 @@ export function furnishSchlei(q: Site) {
   mark('maasholm', (b, f, w, d) => { gabled(b, { w, d, h: 4.2, rise: 4, wall: RED, roof: REDTILE, trim: 0xe6e3da, foot: f }); b.box(-w / 2, -f, 0, 3, 9.5 + f, 3, RED); L.spire(b, -w / 2, 9.5, 0, 2.4, 4.5, SLATES, 4); });
   mark('nicolaiKappeln', (b, f) => L.nicolai(b, f)); mark('schifferkirche', (b, f) => L.schifferkirche(b, f));
   const mill = (n: string, big: boolean) => { const [x, z] = PLACES[n], deg = big ? 25 : 40; let hub: P3 = [0, 0, 0]; const y = put(x, z, deg, 11, 11, (b, f) => { hub = big ? L.amanda(b, f) : L.smock(b, f); }), ry = Math.PI / 2 - (deg * Math.PI) / 180; q.spinners.push({ kind: 'sails', x: x + Math.sin(ry) * hub[2], y: y + hub[1], z: z + Math.cos(ry) * hub[2], ry }); }; mill('amanda', true); for (const n of ['lindauMuehle', 'anna', 'nicola', 'grumby']) mill(n, false);
-  mark('silo', (b, f) => L.silo(b, f, 0.85)); put(7010, -8790, 98, 26, 14, (b, f) => L.silo(b, f, 1)); put(6985, -8655, 100, 30, 13, (b, f) => L.warehouse(b, 30, 13, 4, f, r));
+  mark('silo', (b, f) => L.silo(b, f, 0.85)); put(7010, -8790, 98, 26, 14, (b, f) => L.silo(b, f, 1)); put(6934, -8662, 100, 30, 13, (b, f) => L.warehouse(b, 30, 13, 4, f, r));
   mark('bienebek', (b, f, w, d) => L.manor(b, w, d, 2, WHITE, REDTILE, f, r), 180); mark('stubbe', (b, f, w, d) => L.manor(b, w, d, 2, RED, SLATES, f, r)); mark('karlsburg', (b, f, w, d) => L.manor(b, w, d + 3, 2, WHITE, SLATES, f, r)); mark('schoenhagen', (b, f, w, d) => L.manor(b, w, d, 3, WHITE, SLATES, f, r)); put(-9110, 10340, 98, 62, 14, (b, f) => L.manor(b, 62, 14, 2, WHITE, SLATES, f, r), 9);
   mark('pamir', (b, f, w) => L.resort(b, w, 15, 4, f, r)); mark('passat', (b, f, w) => L.resort(b, w, 15, 4, f, r)); for (const [x, z, a, w, d, n] of BLOCKS) if (w < 90) put(x, z, a, Math.max(w, d), Math.min(w, d), (b, f) => L.flats(b, Math.max(w, d), Math.min(w, d), n, f, [0xc9c3b6, 0xb9a898, 0xd6d2c8][Math.floor(r() * 3)]));
   // Haithabu: seven houses down to the noor, and the landing stage.
   for (let i = 0; i < 7; i++) { const x = HAITHABU.x - 20 + (i % 3) * 20 - (i > 4 ? 14 : 0), z = HAITHABU.z - 22 + Math.floor(i / 3) * 20 + (i % 3) * 3; put(x, z, 78 + (i % 3) * 9, 13, 5, (b, f) => L.longhouse(b, f, 9 + (i % 4) * 2.4, 4.4 + (i % 3) * 0.5, i % 2 === 0)); }
 
-  piers(q, r); olpenitz(put, r);
+  quays(q); piers(q, r); olpenitz(put, r);
   // Pilot island: the pilots' house, a restaurant and sheds among a few wind-bent trees.
   put(13345, -9905, 20, 15, 7, (b, f) => L.pilotHouse(b, f, r)); put(13310, -9935, 100, 11, 7, (b, f) => daneHouse(b, r, f, { w: 11, thatch: false, frame: false })); for (let i = 0; i < 14; i++) tree('thorn', 13330 + (r() - 0.5) * 110, -9930 + (r() - 0.5) * 90, 3 + r() * 3);
 
@@ -66,7 +66,7 @@ export function furnishSchlei(q: Site) {
   for (const h of m.houses) {
     if (!land.visible(h.x, h.z)) continue; const d = land.inland(h.x, h.z), old = OLD.some((k) => near(h.x, h.z, k)), thatch = REED.some((k) => near(h.x, h.z, k)) ? r() < 0.8 : r() < 0.05, fine = d < (high ? 170 : 60), w = old ? 7.5 + r() * 2.5 : 9 + r() * 5, dp = old ? 6.6 : 7.6 + r() * 1.6, b = q.square(h.x, h.z);
     q.build(b, { x: h.x + (r() - 0.5) * 2, z: h.z + (r() - 0.5) * 2, ry: Math.PI / 2 - h.a + (r() < 0.5 ? Math.PI : 0) }, w, dp, 4, (f) => (fine ? daneHouse(b, r, f, { w, thatch, frame: thatch ? r() > 0.7 : r() > 0.94 }) : plain(b, r, f, w, dp, old, thatch, d < (high ? 1400 : 700))), 1.05);
-    if (r() < (high ? 0.4 : 0.2) && d < 900) { const a = r() * 6.28, x = h.x + Math.cos(a) * 11, z = h.z + Math.sin(a) * 11; if (land.free(x, z, 1.5)) tree(r() < 0.55 ? 'thorn' : 'beech', x, z, r() < 0.55 ? 2.5 + r() * 2 : 7 + r() * 6); }
+    if (r() < (high ? 0.8 : 0.45) && d < 1100) { const a = r() * 6.28, x = h.x + Math.cos(a) * 11, z = h.z + Math.sin(a) * 11; if (land.free(x, z, 1.5)) { const big = r() < 0.62; tree(big ? 'beech' : 'thorn', x, z, big ? 7 + r() * 7 : 2.5 + r() * 2); } }
   }
   // Farmsteads of Angeln and Schwansen: four thatched or tiled wings, and the big barns.
   for (const [x, z] of m.farms) { if (!land.visible(x, z) || land.inland(x, z) > 2400) continue; const a = r() * 6.28, b = q.square(x, z), d = land.inland(x, z); if (d < 700) { q.build(b, { x, z, ry: a }, 34, 34, 6, (f) => daneFarm(b, r, f), 1.4); for (let i = 0; i < 5; i++) { const t = r() * 6.28; tree('beech', x + Math.cos(t) * 28, z + Math.sin(t) * 28, 11 + r() * 7); } } else for (const [u, v, w, dp] of [[0, 13, 26, 11], [0, -14, 20, 9], [19, 0, 12, 22]]) { const c = Math.cos(a), s = Math.sin(a); q.build(b, { x: x + c * u + s * v, z: z - s * u + c * v, ry: a }, w, dp, 6, (f) => plain(b, r, f, w, dp, true, r() < 0.3, false), 1.4); } }
@@ -80,6 +80,22 @@ function olpenitz(put: (x: number, z: number, deg: number, w: number, d: number,
 }
 
 /** Landing stages, harbour moles and the yachts that lie at them. */
+/** Town waterfronts: a wall of sheet piling with a paved promenade behind it, along the surveyed shore. */
+const FRONTS: [x0: number, x1: number, z0: number, z1: number, east: number][] = [[6870, 7110, -8900, -8095, -1], [-16790, -16480, 8100, 8290, 0], [10520, 10850, -10880, -10770, 0], [6955, 7060, -5330, -4960, 0]];
+function quays(q: Site) {
+  const wall = skin(0x6f6a62, STONE), cap = skin(0xb9b4a8, STONE), pave = skin(0xa59a8c, STONE), post = skin(0x2f3334);
+  for (const ring of schleiMap().water) { let turn = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; turn += a[0] * b[1] - b[0] * a[1]; } const s = turn > 0 ? 1 : -1;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], c = ring[(i + 1) % ring.length], mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2, S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (S < 1 || S > 400 || !FRONTS.some((f) => mx > f[0] && mx < f[1] && mz > f[2] && mz < f[3] && (!f[4] || mx < 6985 + Math.max(0, -8550 - mz) * 0.42))) continue;
+      // Unit vector along the shore and the one towards the water.
+      const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * s, nz = ux * s, Y = 1.55, n = Math.max(1, Math.round(S / 12)), b = q.square(mx, mz), p = (t: number, o: number, y: number): P3 => [a[0] + ux * t + nx * o, y, a[1] + uz * t + nz * o]; b.at(0, 0, 0);
+      const quad = (u: P3, v: P3, w: P3, z: P3, k: typeof wall) => (s > 0 ? b.quad(v, u, z, w, k) : b.quad(u, v, w, z, k)), back = (t: number) => { const o = p(t, -13, 0); return Math.max(Y, terrainHeight(o[0], o[2]) + 0.12); };
+      quad(p(-1, 6, -2.5), p(S + 1, 6, -2.5), p(S + 1, 6, Y), p(-1, 6, Y), wall); quad(p(-1, 6, Y), p(S + 1, 6, Y), p(S + 1, 5.3, Y + 0.02), p(-1, 5.3, Y + 0.02), cap);
+      for (let k = 0; k < n; k++) { const t0 = (k * (S + 2)) / n - 1, t1 = ((k + 1) * (S + 2)) / n - 1; quad(p(t0, 5.3, Y + 0.02), p(t1, 5.3, Y + 0.02), p(t1, -4, Y + 0.02), p(t0, -4, Y + 0.02), pave); quad(p(t0, -4, Y + 0.02), p(t1, -4, Y + 0.02), p(t1, -13, back(t1)), p(t0, -13, back(t0)), pave); const o = p((t0 + t1) / 2, 4.9, Y); b.post(o[0], Y, o[2], 0.5, 0.17, post); if (k % 2) { const l = p(t0, 3, Y); lampPost(b, l[0], Y, l[2], 3.6, 0x33393b); } }
+      for (let t = 0; t < S; t += 5) { const o = p(t, 0, 0); q.land.take(o[0], o[2], 7); }
+    }
+  }
+}
 function piers(q: Site, r: Rnd) {
   const m = schleiMap(), taken = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(x / 8) * 8192 + Math.floor(z / 8), hit = (x: number, z: number, R: number) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = taken.get(key(x + i * 8, z + j * 8)); if (t) for (let k = 0; k < t.length; k += 2) if ((t[k] - x) ** 2 + (t[k + 1] - z) ** 2 < R * R) return true; } return false; }, add = (x: number, z: number) => { const k = key(x, z), t = taken.get(k); if (t) t.push(x, z); else taken.set(k, [x, z]); };
   const deck = skin(0x9a8f7d, BOARDS), pile = skin(0x5f574c), rim = skin(0x746b5c), way = m.way.filter(([x]) => x > -17000);
@@ -129,7 +145,7 @@ export function growSchlei(put: (p: Plant, x: number, z: number, s: number, o?: 
   for (const c of land.coast) {
     if (seaside(c.x, c.z)) { // Beach grass and wild roses on the open coast.
       for (let i = 0; i < (high ? 6 : 3); i++) { const a = 12 + r() * r() * 60, b = (r() - 0.5) * 44, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b, h = terrainHeight(x, z); if (h > 0.9 && h < 12) put(r() < 0.8 ? 'dunes' : 'roses', x, z, 0.75 + r() * 0.5); } continue; }
-    const g = groundAt(c.x - c.ux * 25, c.z - c.uz * 25), wet = g === 3 || (g !== 2 && vnoise(c.x * 0.0042, c.z * 0.0042, 67) > (g === 4 ? 0.3 : -0.12)); if (!land.free(c.x, c.z, 9)) continue;
+    const g = groundAt(c.x - c.ux * 25, c.z - c.uz * 25), wet = g === 3 || (g !== 2 && vnoise(c.x * 0.0042, c.z * 0.0042, 67) > (g === 4 ? 0.3 : -0.25)); if (!land.free(c.x, c.z, 9)) continue;
     if (wet) for (let i = 0; i < (high ? 11 : 6); i++) { const a = r() * (g === 3 ? 30 : 13) - 4, b = (r() - 0.5) * 42, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b, h = terrainHeight(x, z); if (h > -0.55 && h < 1.2) put('reeds', x, z, 0.8 + r() * 0.35); }
     else for (let i = 0; i < 2; i++) { const a = 14 + r() * 16, b = (r() - 0.5) * 42, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b; if (terrainHeight(x, z) > 1 && r() < 0.6) { const k = r(); put(k < 0.7 ? 'thorn' : 'beech', x, z, k < 0.7 ? 2.4 + r() * 2.4 : 8 + r() * 6); } }
   }

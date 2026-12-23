@@ -66,7 +66,7 @@ const WATER: Record<RegionId, Water> = {
   norway: { fade: [0.66, 0.27, 0.28], deep: [0.0022, 0.0098, 0.0125], shoal: [0.0045, 0.028, 0.026], bed: [0.17, 0.16, 0.13], weed: [0.06, 0.055, 0.025], glow: [0.003, 0.026, 0.024], depth: 90, surf: [0.35, 0.8] },
   denmark: { fade: [0.44, 0.165, 0.175], deep: [0.005, 0.0195, 0.026], shoal: [0.02, 0.06, 0.063], bed: [0.46, 0.4, 0.29], weed: [0.055, 0.07, 0.03], glow: [0.006, 0.034, 0.031], depth: 16, surf: [0.62, 0.45] },
   // Brackish and full of plankton: a hand's depth of green, then brown.
-  schlei: { fade: [0.95, 0.5, 0.72], deep: [0.0085, 0.0215, 0.0215], shoal: [0.026, 0.051, 0.04], bed: [0.36, 0.32, 0.22], weed: [0.055, 0.07, 0.03], glow: [0.008, 0.032, 0.025], depth: 14, surf: [0.5, 0.35] },
+  schlei: { fade: [1.15, 0.78, 1.1], deep: [0.0085, 0.0215, 0.0215], shoal: [0.032, 0.045, 0.029], bed: [0.3, 0.27, 0.18], weed: [0.055, 0.07, 0.03], glow: [0.01, 0.029, 0.02], depth: 14, surf: [0.5, 0.35] },
   caribbean: { fade: [0.36, 0.052, 0.034], deep: [0.0016, 0.0165, 0.0455], shoal: [0.008, 0.105, 0.135], bed: [0.74, 0.7, 0.58], weed: [0.17, 0.125, 0.06], glow: [0.003, 0.05, 0.062], depth: 45, surf: [1, 0.95] },
   mediterranean: { fade: [0.4, 0.075, 0.046], deep: [0.0016, 0.0105, 0.0365], shoal: [0.004, 0.05, 0.085], bed: [0.6, 0.55, 0.43], weed: [0.05, 0.062, 0.035], glow: [0.003, 0.034, 0.05], depth: 60, surf: [0.7, 0.9] },
 };
@@ -145,7 +145,7 @@ export class Ocean {
       uOrigin: { value: new THREE.Vector2() },
       uRipA: { value: this.ripples.rt[0].texture }, uRipB: { value: this.ripples.rt[1].texture }, uFoam: { value: foamTexture(renderer, high ? 1024 : 512) },
       uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFar: { value: this.far.rt.texture }, uFarM: { value: this.far.m }, uFarOn: { value: 0 },
-      uPatch: { value: patchTexture() }, uFade: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Vector3() }, uShoal: { value: new THREE.Vector3() }, uBed: { value: new THREE.Vector3() }, uWeed: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() }, uSeabed: { value: 32 }, uSurf: { value: new THREE.Vector2(1, 1.5) },
+      uPatch: { value: patchTexture() }, uFade: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Vector3() }, uShoal: { value: new THREE.Vector3() }, uBed: { value: new THREE.Vector3() }, uWeed: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() }, uSeabed: { value: 32 }, uSurf: { value: new THREE.Vector3(1, 1.5) },
       uDepth: { value: null as THREE.DataTexture | null }, uMapK: { value: new THREE.Vector2(1, 1) },
       uWake: { value: wake.rt.texture }, uWakeO: { value: wake.origin }, uWakeS: { value: wake.size },
       uDrift: { value: new THREE.Vector2() }, uDrift2: { value: new THREE.Vector2() },
@@ -173,7 +173,7 @@ export class Ocean {
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform float uReflY, uFarOn, uSeabed; uniform vec2 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec3 uShadeK;
+        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform float uReflY, uFarOn, uSeabed; uniform vec3 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec3 uShadeK;
         uniform sampler2D uRipA, uRipB, uFoam, uDepth, uWake, uNoise, uRefl, uFar, uShade, uPatch;
         varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
@@ -263,7 +263,7 @@ export class Ocean {
           vec2 al = vec2(dot(vW.xz, uWindDir) / 60.0, dot(vW.xz, vec2(-uWindDir.y, uWindDir.x)) / 9.0);
           float streak = caps * caps * caps * smoothstep(0.45, 0.8, texture2D(uFoam, al).b) * 0.38;
           float surf = smoothstep(uSurf.y, 0.05, depth + sin(uTime * 0.8 + depth * 3.0 + f3.b * 6.0) * 0.3);
-          float want = max(max(crest, trail), max(streak, max(surf * 0.95 * uSurf.x, wk.r * 1.15)));
+          float want = max(max(crest, trail), max(streak, max(surf * 0.95 * uSurf.x * mix(1.0, smoothstep(0.3, 0.7, vAtt), uSurf.z), wk.r * 1.15)));
           float foam = smoothstep(1.0 - want, 1.0 - want + 0.24, order * 0.92 + 0.04) * smoothstep(0.02, 0.16, want);
           foam = mix(foam, want * want * 0.85, smoothstep(0.6, 2.4, foot));
           vec3 fN = normalize(N + vec3(f1.g - 0.5, 0.0, f2.g - 0.5) * 0.5);
@@ -284,7 +284,7 @@ export class Ocean {
   setMap(map: DepthMap) {
     const N = map.nx, n = N * map.nz, d = new Float32Array(n * 4); this.u.uMapK.value.set(1 / (N * map.texel), 1 / (map.nz * map.texel));
     for (let i = 0; i < n; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); }
-    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf);
+    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf, map.region === 'schlei' ? 1 : 0);
     // Half floats filter linearly on every WebGL2 device.
     const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
     const t = new THREE.DataTexture(h, N, map.nz, THREE.RGBAFormat, THREE.HalfFloatType);

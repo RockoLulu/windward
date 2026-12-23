@@ -3,6 +3,7 @@ import { BoatSim } from '../sim/boat.ts';
 import { BOATS, BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { CROSSINGS, openCrossings } from '../sim/crossings.ts';
+import { DEEPEST } from '../sim/schlei.ts';
 import { Passage } from '../sim/passage.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
@@ -149,6 +150,7 @@ export class Session {
       }
       for (const t of TREASURES) view.world.treasures.get(t.id)!.visible = !profile.found.includes(t.id);
     }
+    if (region === 'schlei' && cfg.mode === 'cruise' && this.player.draft > DEEPEST) toast('She draws too much for the Schlei and starts off its mouth');
     if (cfg.mode === 'show') { this.player.c.autoTrim = this.player.c.autoHike = true; this.hold = this.player.heading; }
     if (cfg.room) cfg.room.onStates = (l) => { for (const b of l) if (b.id !== myId && this.boats.some((q) => q.id === b.id)) { const old = this.remote.get(b.id); if (!old || b.t >= old.t) this.remote.set(b.id, { s: b.s, t: b.t, race: b.race }); } };
     view.cut();

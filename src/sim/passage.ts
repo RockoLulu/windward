@@ -25,9 +25,9 @@ export class Passage {
     const b = this.b, L = b.spec.hull.loa; this.clock -= dt;
     if (this.clock <= 0) {
       this.clock = 0.4; this.find(true); if (this.dir > 0 ? this.s > this.length - 60 : this.s < 60) this.turn();
-      const gate = this.gates?.ahead(b.x, b.z, ...(this.point(this.s).slice(2) as [number, number]), 320), look = 28 + L * 1.6 + b.sog * 5; let off = gate && gate.d < 170 ? 3.2 : 11;
+      const gate = this.gates?.ahead(b.x, b.z, ...(this.point(this.s).slice(2) as [number, number]), 320), look = 28 + L * 1.6 + b.sog * 5; let off = gate && gate.d < 170 ? 1.5 : 11;
       this.slow = false; for (const o of others) { if (o === b) continue; const dx = o.x - b.x, dz = o.z - b.z, s = Math.sin(b.course), c = -Math.cos(b.course), a = dx * s + dz * c, q = dz * s - dx * c; if (a > 0 && a < 45 + L + b.sog * 6 && Math.abs(q) < 8 + L * 0.4) { if (Math.cos(o.heading - b.heading) < 0.3) off += 6; else if (o.sog < b.sog + 0.3) this.slow = true; } }
-      this.halt = !!gate && gate.b.open < 0.95 && gate.d < gate.b.deck + 14 + L + b.sog * b.sog * 2.4;
+      const stop = 14 + L + b.sog * b.sog * 2.4; this.halt = (!!gate && gate.b.open < 0.95 && gate.d < gate.b.deck + stop) || !!this.gates?.ferryAhead(b.x, b.z, Math.sin(b.heading), -Math.cos(b.heading), stop + 10);
       const [x, z] = this.point(this.s + this.dir * look, off); this.want = vecBearing(x - b.x, z - b.z);
     }
     const c = b.c, rel = Math.abs(wrap(b.wind.from - this.want)), kn = b.spec.motorKn / 1.944, sails = !this.halt && rel > (b.spec.upTwa + 9) * DEG; c.kite = false; c.reef = b.tws > 9 && b.spec.reefs ? 1 : 0;

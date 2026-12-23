@@ -12,7 +12,8 @@ describe('sweden', () => {
   });
 });
 
-describe.each(REGION_IDS)('%s', (id) => {
+// The Schlei is real, 38 km wide and shallow: schlei.test.ts has limits of its own for it.
+describe.each(REGION_IDS.filter((r) => r !== 'schlei'))('%s', (id) => {
   it('leaves the racing area open and deep', () => {
     setRegion(id); const R = id === 'sweden' ? 1280 : 1400;
     for (let r = 0; r <= R; r += 14) for (let a = 0; a < 360; a++) { const x = Math.sin(a / 57.2958) * r, z = Math.cos(a / 57.2958) * r, h = terrainHeight(x, z); if (h > -8) expect.fail(`${h.toFixed(1)} m at ${x.toFixed(0)}, ${z.toFixed(0)}`); }

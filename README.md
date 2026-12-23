@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60 or AC75 in match races, fleet races, races against friends, or on a cruise. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -43,6 +43,8 @@ In a race the next buoy stands in a magenta light, and the chart shows the way r
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
 The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbean real shallows lie around the waterways. The instruments show the depth, yellow when the water under the keel or board gets thin and red just before it touches; the chart has depth contours, soundings when zoomed in, and the buoys. Coming in from sea, leave red cans to port and green cones to starboard; in the Caribbean the colours are the other way round, as they are in the real world. The buoys flash red and green at night.
+
+The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. Small boats race on the Grosse Breite, keelboats with deep keels and foilers off the mouth.
 
 Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
 
@@ -105,7 +107,7 @@ tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics, land, race route, radio and unit tests
+npm test           # physics, land, waterways, the Schlei, race route, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run test:radio # voice between three players, with a fake microphone
 npm run build
@@ -114,5 +116,7 @@ npm run build
 Waterways are plain data in `src/sim/seafloor.ts`: centreline points with half width and depth, from sea to harbour. Dredging, buoys, their lights and the chart follow from that.
 
 Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage, roofs, walls and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
+
+The Schlei's outline, channel, buoys, bridges, piers, woods, streets and building positions come from map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `src/sim/schlei-data.ts`, made from it by `tools/bake/schlei.ts`, is a derived database available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). Hills and depths there are modelled on published figures. The game is not for navigation.
 
 Windward is not affiliated with or endorsed by the makers of the boats it depicts.

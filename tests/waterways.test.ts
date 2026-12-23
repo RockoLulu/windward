@@ -17,7 +17,8 @@ function reachable(d: number) {
 }
 const along = (l: (typeof ROUTES)[0], step: number, f: (x: number, z: number, half: number, hx: number, hz: number) => void) => { for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), hx = (b[0] - a[0]) / d, hz = (b[1] - a[1]) / d; for (let q = 0; q <= d; q += step) f(a[0] + hx * q, a[1] + hz * q, a[2] + (b[2] - a[2]) * (q / d), hx, hz); } };
 
-describe.each(REGION_IDS)('waterways of %s', (id) => {
+// The Schlei is real, 38 km wide and shallow: schlei.test.ts has limits of its own for it.
+describe.each(REGION_IDS.filter((r) => r !== 'schlei'))('waterways of %s', (id) => {
   it('lead every harbour to open water for a ship drawing 5.2 metres', () => {
     setRegion(id); const at = reachable(5.7);
     for (const h of HARBOURS) for (let i = 0; i < 6; i++) { const { x, z } = berth(h, i); expect(terrainHeight(x, z), `${h.name}, boat ${i}`).toBeLessThan(-5.7); expect(at(x, z), h.name).toBe(true); }

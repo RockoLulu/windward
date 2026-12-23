@@ -71,7 +71,7 @@ const COVER: Record<RegionId, string> = {
     // Fields: warped blocks cut in strips, each with its own crop, tramlines and hedges between them.
     ${FIELDS}
     float hedge = smoothstep(4.5, 2.5, edge + 1.5 * pc) * step(0.28, fract(fr * 7.7)) * smoothstep(150.0, 230.0, shore);
-    vec3 crop = fs < 0.3 ? vec3(0.86, 1.0, 0.62) : fs < 0.52 ? vec3(1.75, 1.32, 0.62) : fs < 0.66 ? vec3(1.3, 1.25, 0.6) : fs < 0.76 ? vec3(1.05, 0.7, 0.46) : fs < 0.9 ? vec3(0.62, 0.85, 0.5) : vec3(2.2, 1.95, 0.3);
+    vec3 crop = fs < 0.3 ? vec3(0.86, 1.0, 0.62) : fs < 0.52 ? vec3(1.5, 1.28, 0.7) : fs < 0.66 ? vec3(1.3, 1.25, 0.6) : fs < 0.76 ? vec3(1.05, 0.7, 0.46) : fs < 0.9 ? vec3(0.62, 0.85, 0.5) : vec3(2.2, 1.95, 0.3);
     float tram = smoothstep(0.7, 0.2, abs(mod(ff.x * (fr > 0.5 ? 107.0 : 215.0), 21.0) - 10.5)) * smoothstep(900.0, 150.0, dd);
     if (cliff > 0.0) { if (chalk > 0.0) { rockLayer(1.0, 24.0, c, T, rough, hgt); float band = texture(uPatch, vec2((vWp.x + vWp.z) / 2400.0, (y + (vWp.x + vWp.z) * 0.03) / 34.0)).r; c = mix(vec3(dot(c, vec3(0.33))), c, 0.35) * vec3(1.0, 0.99, 0.94); c *= mix(0.74, 1.0, smoothstep(0.34, 0.42, band)); c *= 0.76; c = mix(c, c * vec3(0.62, 0.62, 0.42), smoothstep(0.1, 0.5, pb + 0.6 * pc) * 0.55); T *= 0.6; }
       vec3 c1 = c, T1 = T; float r1 = rough; if (chalk < 1.0) { rockLayer(0.0, 9.0, c, T, rough, hgt); c = mix(c, c1, chalk); T = mix(T, T1, chalk); rough = mix(rough, r1, chalk); } }
@@ -85,12 +85,12 @@ const COVER: Record<RegionId, string> = {
   schlei: `
     // What grows where is read from the map: woods, streets and gardens, marsh, sand.
     vec2 mk = vWp.xz + 9.0 * vec2(pc, texture(uPatch, vWp.zx / 150.0).r * 2.0 - 1.0); vec4 K = texture2D(uMask, (mk + uLandH.xy) / (2.0 * uLandH.xy)); float shore = wet * 620.0, cliff = smoothstep(0.5, 0.75, sl + 0.1 * pc);
-    float rim = smoothstep(20.0, 9.0, shore + 7.0 * pb + 3.0 * pc), beach = max(smoothstep(0.4, 0.6, K.a) , rim * step(0.25, fract(sin(floor(vWp.x / 190.0) * 7.1 + floor(vWp.z / 170.0) * 3.3) * 51.7)) * (1.0 - K.b)) * smoothstep(3.2, 1.6, y) * (1.0 - cliff), marsh = smoothstep(0.35, 0.65, K.b + 0.15 * pc) * (1.0 - beach);
+    float rim = smoothstep(13.0, 6.0, shore + 6.0 * pb + 3.0 * pc), beach = max(smoothstep(0.4, 0.6, K.a) , rim * step(0.55, fract(sin(floor(vWp.x / 190.0) * 7.1 + floor(vWp.z / 170.0) * 3.3) * 51.7)) * (1.0 - K.b) * (1.0 - K.g)) * smoothstep(3.2, 1.6, y) * (1.0 - cliff), marsh = smoothstep(0.35, 0.65, K.b + 0.15 * pc) * (1.0 - beach);
     ${FIELDS}
     float hedge = smoothstep(4.2, 2.2, edge + 1.3 * pc) * step(0.22, fract(fr * 7.7)) * smoothstep(25.0, 45.0, shore) * (1.0 - marsh) * (1.0 - smoothstep(0.2, 0.5, K.r + K.g));
     vec3 crop = fs < 0.34 ? vec3(0.82, 1.0, 0.6) : fs < 0.52 ? vec3(1.75, 1.32, 0.62) : fs < 0.62 ? vec3(1.3, 1.25, 0.6) : fs < 0.68 ? vec3(1.05, 0.7, 0.46) : fs < 0.82 ? vec3(0.62, 0.85, 0.5) : vec3(2.35, 2.05, 0.24);
     float tram = smoothstep(0.7, 0.2, abs(mod(ff.x * (fr > 0.5 ? 107.0 : 215.0), 21.0) - 10.5)) * smoothstep(900.0, 150.0, dd), town = smoothstep(0.3, 0.6, K.g), mead = max(max(town, marsh), smoothstep(45.0, 25.0, shore + 12.0 * pb));
-    flat2((1.0 - mead) * step(0.34, fs) * step(fs, 0.52) > 0.5 || (1.0 - mead) * step(0.62, fs) * step(fs, 0.68) > 0.5 ? 4.0 : 3.0, far, c, T, rough); c *= mix(crop * (1.0 - 0.28 * tram), mix(mix(vec3(0.95, 1.05, 0.72), vec3(0.86, 0.94, 0.68), town), vec3(1.25, 1.12, 0.6) * (0.9 + 0.2 * pd), marsh), mead); T *= 0.7;
+    flat2((1.0 - mead) * step(0.34, fs) * step(fs, 0.52) > 0.5 || (1.0 - mead) * step(0.62, fs) * step(fs, 0.68) > 0.5 ? 4.0 : 3.0, far, c, T, rough); c *= mix(crop * (1.0 - 0.28 * tram), mix(mix(vec3(0.95, 1.05, 0.72), vec3(0.86, 0.94, 0.68), town), vec3(1.02, 1.0, 0.6) * (0.9 + 0.2 * pd), marsh), mead); T *= 0.7;
     if (cliff > 0.0) { vec3 c2, T2; float r2, h2; rockLayer(0.0, 9.0, c2, T2, r2, h2); c = mix(c, c2 * vec3(1.12, 1.0, 0.8), cliff); T = mix(T, T2, cliff); rough = mix(rough, r2, cliff); }
     if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
     woods(max(smoothstep(0.35, 0.6, K.r) * (1.0 - beach), hedge * (1.0 - cliff)), vec3(0.95, 1.05, 0.85), c, T, rough, ao);

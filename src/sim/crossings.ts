@@ -40,7 +40,12 @@ export class Crossings {
       else { if (under) { next('rise'); continue; } b.open = Math.max(0, b.open - dt / RISE); if (b.open === 0) next('shut'); }
     }
     for (const f of this.ferries) {
-      if (f.wait > 0) { f.wait -= dt; f.v = 0; if (f.wait <= 0) f.patience = 0; continue; }
+      if (f.wait > 0) {
+        f.wait -= dt; f.v = 0; if (f.wait > 0) continue;
+        // It leaves the ramp when nobody will be on the line before it is across, or after two minutes of waiting for that.
+        const busy = boats.some((b) => { const dx = b.x - f.ax, dz = b.z - f.az, c = dz * f.ux - dx * f.uz, a = dx * f.ux + dz * f.uz, vc = b.vz * f.ux - b.vx * f.uz, va = b.vx * f.ux + b.vz * f.uz, t = -c / (vc || 1e-6), at = a + va * t; return (t > -4 && t < 75 && at > -20 && at < f.run + 20) || (Math.abs(c) < 30 && a > 0 && a < f.run); });
+        if (busy && f.patience < 120) { f.wait = 2; f.patience += 2; } else f.patience = 0; continue;
+      }
       // Yachts have the right of way over a ferry on its cable only in this game; it stops short of them.
       let give = false; const px = f.ax + f.ux * f.s, pz = f.az + f.uz * f.s;
       for (const b of boats) { const dx = b.x + b.vx * 5 - px, dz = b.z + b.vz * 5 - pz, a = (dx * f.ux + dz * f.uz) * f.dir, c = Math.abs(dx * f.uz - dz * f.ux), ex = b.x - px, ez = b.z - pz, e = (ex * f.ux + ez * f.uz) * f.dir, g = Math.abs(ex * f.uz - ez * f.ux), r = f.half + b.spec.hull.loa * 0.6; if ((a > -r && a < r + 28 && c < 16 + b.spec.hull.loa) || (e > -r && e < r + 22 && g < 12 + b.spec.hull.loa)) give = true; }
@@ -66,6 +71,8 @@ export class Crossings {
     }
     return hit;
   }
+  /** Is a ferry under way across a boat's bows within `reach` metres? */
+  ferryAhead(x: number, z: number, hx: number, hz: number, reach: number): boolean { return this.ferries.some((f) => { if (f.wait > 0) return false; const px = f.ax + f.ux * f.s - x, pz = f.az + f.uz * f.s - z, a = px * hx + pz * hz, c = Math.abs(px * hz - pz * hx); return a > 0 && a < reach + f.beam && c < f.half + 16; }); }
   /** The next bridge that would stop a boat here on its way along (hx, hz), and how far off it is. */
   ahead(x: number, z: number, hx: number, hz: number, reach: number): { b: Bridge; d: number } | null {
     let best: { b: Bridge; d: number } | null = null;
