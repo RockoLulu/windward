@@ -6,7 +6,7 @@ import { piercings } from './foilers.ts';
 const MAX = 900, LIFE = 22, SHADE = 8;
 /**
  * Foam and disturbed water, splatted into a small top-down texture around the player
- * that the ocean shader reads. R = foam, G = calm/churn, B = shade under a hull in the air.
+ * that the ocean shader reads. Kept by rest position: foam swings with the water it lies on. R = foam, G = calm/churn, B = shade under a hull in the air.
  */
 export class Wake {
   readonly rt: THREE.WebGLRenderTarget;
@@ -53,19 +53,19 @@ export class Wake {
     if (fly > 0.85) return;
     const step = Math.max(0.35, L * 0.075) * (1 + fly);
     let a = (this.acc.get(b.id) ?? 0) + v * dt;
-    const fx = b.R[0], fz = b.R[6], fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
+    const X = b.x + b.shX, Z = b.z + b.shZ, fx = b.R[0], fz = b.R[6], fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
     const e = smooth(0.12, 0.7, fr) * (1 - fly);
     while (a > step) {
       a -= step;
       const j = () => (Math.random() - 0.5) * B * 0.3;
       // Turbulent track from the transom, or from where a long counter leaves the water.
       const aft = b.spec.hull.grow ? b.spec.hull.lwl * 0.57 : L * 0.5;
-      this.emit(b.x - fx * aft + j(), b.z - fz * aft + j(), 0, 0, B * (0.3 + 0.2 * e), 0.22 + 0.5 * e, LIFE * (0.28 + 0.4 * e), 0.05 * B + 0.04);
+      this.emit(X - fx * aft + j(), Z - fz * aft + j(), 0, 0, B * (0.3 + 0.2 * e), 0.22 + 0.5 * e, LIFE * (0.28 + 0.4 * e), 0.05 * B + 0.04);
       // Diverging bow wave on each side.
       for (const s of [-1, 1]) {
         const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, Math.abs(b.heel)) : 0.85;
         const w = 0.24 * v * (1 - 0.35 * smooth(0.5, 1.2, fr));
-        this.emit(b.x + fx * L * 0.3 - fz * s * B * 0.3, b.z + fz * L * 0.3 + fx * s * B * 0.3, -fz * s * w, fx * s * w, 0.1 * B + 0.12, clamp(0.08 + 0.52 * e, 0, 0.7) * lee, 1.4 + 2.2 * e, 0.16);
+        this.emit(X + fx * L * 0.3 - fz * s * B * 0.3, Z + fz * L * 0.3 + fx * s * B * 0.3, -fz * s * w, fx * s * w, 0.1 * B + 0.12, clamp(0.08 + 0.52 * e, 0, 0.7) * lee, 1.4 + 2.2 * e, 0.16);
       }
     }
     this.acc.set(b.id, a);
@@ -75,7 +75,8 @@ export class Wake {
     const key = `${b.id}f`, step = Math.max(0.8, v * 0.13); let a = (this.acc.get(key) ?? 0) + v * dt;
     if (a > step && fly > 0.15 && v > 2) {
       const n = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / n, dz = b.vz / n, ang = Math.atan2(dz, dx), fast = smooth(3, 12, v);
-      piercings(b, (x, z, depth, size) => {
+      piercings(b, (px, pz, depth, size) => {
+        const x = px + b.shX, z = pz + b.shZ;
         const len = a * 0.75, w = 0.2 + size * 0.42, shallow = 1 - smooth(0.4, 1.6, depth);
         this.emit(x - dx * len, z - dz * len, 0, 0, w, (0.2 + 0.4 * Math.min(1, size * 1.6) + 0.12 * fast + 0.1 * shallow) * fly, 2.4 + 2.4 * fast, 0.07 + size * 0.12, len, ang);
         // Two faint shoulders spread out behind.
@@ -90,7 +91,7 @@ export class Wake {
   shade(b: BoatSim, sun: THREE.Vector3, light: number) {
     if (!b.spec.flight || b.foiling < 0.05 || this.shades.length >= SHADE) return;
     const h = Math.max(0, b.y - b.cg0y - b.waterY), k = h / Math.max(0.25, sun.y), H = b.spec.hull;
-    this.shades.push({ x: b.x - sun.x * k, z: b.z - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
+    this.shades.push({ x: b.x + b.shX - sun.x * k, z: b.z + b.shZ - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
   }
   /** Track of a motor vessel without a hull model. */
   stern(id: string, x: number, z: number, h: number, L: number, B: number, v: number, dt: number) {
