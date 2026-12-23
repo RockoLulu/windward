@@ -30,14 +30,17 @@ export interface Course {
   side: 1 | -1;
   leg: number;
   zone: number;
+  /** Room foilers get below the line to take off in. */
+  runup: number;
 }
 
 export function buildCourse(spec: BoatSpec, cfg: RaceConfig, windFrom: number, cx = 0, cz = 0): Course {
   const [ux, uz] = bearingVec(windFrom), rx = -uz, rz = ux;
   const loa = spec.hull.loa;
-  const vmg = (0.36 * Math.sqrt(9.81 * spec.hull.lwl) * (spec.id === 'skiff49' ? 1.35 : 1)) * 0.72;
-  const D = clamp(vmg * 125 * cfg.length, 200, 1500);
-  const L = Math.max(40, loa * 1.35 * (cfg.entries + 2));
+  const vmg = (0.36 * Math.sqrt(9.81 * spec.hull.lwl) * (spec.pace ?? 1)) * 0.72;
+  // Foilers cover the longest course that still fits the clear water in the middle of the archipelago.
+  const D = clamp(vmg * 125 * cfg.length, 200, spec.flight ? 2050 : 1500);
+  const L = spec.flight ? Math.max(70, loa * 1.8 * (cfg.entries + 2)) : Math.max(40, loa * 1.35 * (cfg.entries + 2));
   const at = (up: number, right: number) => ({ x: cx + ux * up + rx * right, z: cz + uz * up + rz * right });
   const s = -D * 0.45;
   // The gate mark sits just above the line so finishing boats stay clear of it.
@@ -56,7 +59,7 @@ export function buildCourse(spec: BoatSpec, cfg: RaceConfig, windFrom: number, c
     legs.push(0);
     if (cfg.course === 'tri' && i === 0) legs.push(2);
   }
-  return { windFrom, ux, uz, rx, rz, pin: at(s, -L / 2), boat: at(s, L / 2), marks, legs, side, leg: D, zone: loa * 3 };
+  return { windFrom, ux, uz, rx, rz, pin: at(s, -L / 2), boat: at(s, L / 2), marks, legs, side, leg: D, zone: loa * 3, runup: spec.flight ? loa * (spec.flight.arm ? 13 : 30) : 0 };
 }
 
 export interface Racer {
@@ -140,9 +143,16 @@ export class Race {
   /** Starting slots below the line, reaching parallel to it. */
   slot(i: number, loa: number) {
     const c = this.course, n = this.cfg.entries;
-    const right = (i - (n - 1) / 2) * Math.max(loa * 2.4, 14), down = Math.max(loa * 5, 45) + (i % 2) * loa * 2;
+    const right = (i - (n - 1) / 2) * Math.max(loa * (c.runup ? 3 : 2.4), 14), down = Math.max(loa * 5, 45) + (i % 2) * loa * 2;
+    // Foilers all set off the same way, to turn and come back at the line at speed.
+    if (c.runup) return { ...this.at(c.runup + (i % 2) * loa * 3, right - c.runup * 0.5), heading: c.windFrom + Math.PI / 2 };
     const mx = (c.pin.x + c.boat.x) / 2, mz = (c.pin.z + c.boat.z) / 2;
     return { x: mx + c.rx * right - c.ux * down, z: mz + c.rz * right - c.uz * down, heading: c.windFrom - Math.PI / 2 * (i % 2 ? -1 : 1) };
+  }
+
+  private at(down: number, right: number) {
+    const c = this.course;
+    return { x: (c.pin.x + c.boat.x) / 2 + c.rx * right - c.ux * down, z: (c.pin.z + c.boat.z) / 2 + c.rz * right - c.uz * down };
   }
 
   private say(to: string, text: string, kind: RaceMsg['kind'] = 'info') { this.msgs.push({ to, text, kind }); }
