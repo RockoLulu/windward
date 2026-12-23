@@ -409,7 +409,7 @@ export class BoatSim {
     for (let i = 0; i < WAVES; i++) if (A[i] > 1e-4) h += A[i] * Math.cos(w.kx[i] * (x + this.shX) + w.kz[i] * (z + this.shZ) + w.phase[i]);
     return h * att;
   }
-  private readonly ampCut = new Float64Array(WAVES); private shX = 0; private shZ = 0;
+  private readonly ampCut = new Float64Array(WAVES); /** Shift from here to the rest position of the water. */ shX = 0; shZ = 0;
 
   /** Lift/drag of one spanwise slice; returns immersed fraction. Flow includes wave orbital motion. */
   /** Blades as light as a Moth's answer faster than the time step can follow, so their lift is given its natural lag. */

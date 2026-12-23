@@ -84,7 +84,7 @@ Dimensions follow published figures where available and are estimated elsewhere.
 ## Graphics
 
 - **Sky**: single scattering through air, haze and ozone, with ray-marched clouds, drawn into a panorama a few columns per frame. Water, haze and boats all take their light from it.
-- **Water**: the waves the hull feels, plus animated ripples whose steepness follows the local gust. Waves too small to see become roughness, so glitter and reflections stay right at any distance.
+- **Water**: the waves the hull feels, plus short crossing waves and ripples whose steepness follows the local gust. The steepest crests break; two maps around the boat (`src/render/seamap.ts`) keep the foam on the water where it was made, so it stays behind and fades while the wave runs on. Waves too small to see become roughness, so glitter and reflections stay right at any distance.
 - **Land**: each region is grown from its own recipe of rivers, moraines, volcanoes or limestone, then covered with photo ground, woods and villages. The chart is drawn from the same heights the keel touches.
 - **Boats**: working rigs, with sheets and halyards led through blocks, clutches and winches.
 - **Wildlife**: flocks, pods and whales that keep to the depths they like and give way to boats.
