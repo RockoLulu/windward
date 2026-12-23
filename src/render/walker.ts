@@ -72,6 +72,8 @@ class Gait {
   winch(S: Sailor, b: BoatSim, d: Deck, m: Mate, dt: number, t: number, seed: number, at: THREE.Vector3, handle: THREE.Object3D | null, work: number) {
     const w = S.want; this.act += (clamp(work * 9, 0, 1) - this.act) * Math.min(1, dt * 5); this.crank += dt * 7.5 * this.act; const r = 0.21, reach = Math.hypot(at.x - m.x, at.z - m.z);
     this.stand(S, b, d, { x: m.x, z: m.z, yaw: m.yaw, v: 0 }, dt, t, seed, clamp((1.02 - (at.y - this.ground)) * 0.9, 0, 0.42), clamp((reach - 0.42) * 0.95, 0.12, 0.85), false);
+    // A winch out of arm's length: one foot up on the seat and the weight over it.
+    const over = clamp(reach - 0.5, 0, 0.42); if (over > 0.08) { const fx = m.x + this.F.x * (over + 0.12), fz = m.z + this.F.z * (over + 0.12); w.foot[0].set(fx, d.floor(fx, fz) + S.ankle, fz); w.knee[0].copy(this.F).addScaledVector(this.up, 0.5).addScaledVector(this.L, 0.15); w.hip.addScaledVector(this.F, over).addScaledVector(this.up, -0.5 * over * over); }
     const a = this.crank + 0.7, hx = at.x + Math.cos(a) * r, hz = at.z + Math.sin(a) * r; w.fixed[0] = w.fixed[1] = true; w.hand[0].set(hx, at.y + 0.1, hz).addScaledVector(this.L, 0.035); w.hand[1].set(hx, at.y + 0.08, hz).addScaledVector(this.L, -0.045);
     // Between turns one hand keeps hold of the tail.
     if (this.act < 0.25) w.hand[1].set(at.x, at.y + 0.06, at.z).addScaledVector(this.F, -0.24).addScaledVector(this.L, -0.12);
@@ -156,12 +158,12 @@ export class Cast {
   /** Before the bodies are posed. */
   update(b: BoatSim, dt: number) {
     this.deal(b); const jib = b.sails.find((s) => s.kind === (b.kiteUp > 0.5 ? 'kite' : 'jib')), now = [b.sails[0].pos, (jib?.pos ?? 0) + b.kiteUp, b.reef * 0.6 + b.board];
-    if (dt > 0) now.forEach((v, i) => { const r = Math.max(0, Math.abs(v - this.was[i]) / dt - 0.02); this.work[i] += (Math.min(r, 1) - this.work[i]) * Math.min(1, dt * 6); this.was[i] = v; }); for (const q of this.handles) q.visible = false;
+    if (dt > 0) now.forEach((v, i) => { const r = Math.max(0, Math.abs(v - this.was[i]) / dt - 0.02); this.work[i] += (Math.min(r, 1) - this.work[i]) * Math.min(1, dt * 6); this.was[i] = v; }); this.handles.forEach((q) => { q.visible = false; });
   }
   /** Role of a body, or null if it is dealt with here. */
   role(j: number): number | null { const m = this.mate(j); return m ? (m.at?.stance === 'role' && (m.gait === 2 || this.deck.dinghy) ? m.at.n! : null) : this.walks[j] ? null : this.roles[j] ?? null; }
-  /** How far out somebody on a light boat hangs, if that is up to them. */
-  hike(j: number) { return this.deck.dinghy ? this.mate(j)?.hike : undefined; }
+  /** How far out somebody on a light boat hangs, if that is up to them. On a keelboat they sit up on the side deck, where their weight is counted. */
+  hike(j: number) { const m = this.mate(j); return this.deck.dinghy || !m ? m?.hike : (Math.sign(m.z) || 1) * 0.6; }
   /** Poses a body that has no role. False if there is nobody for it. */
   pose(j: number, S: Sailor, b: BoatSim, t: number, dt: number, root: THREE.Object3D): boolean {
     const G = this.gaits[j] ??= new Gait(), d = this.deck, w = this.walks[j], m = this.mate(j), seed = j * 2.1;

@@ -49,7 +49,7 @@ export class View {
   readonly high: boolean;
   private ratio: number; private readonly maxRatio: number;
   private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly focus = new THREE.Vector3();
-  private readonly head = new THREE.Vector3(); private readonly ride = new THREE.Vector3();
+  private readonly head = new THREE.Vector3(); private readonly ride = new THREE.Vector3(); private over = 0;
   private readonly glimmer = new THREE.Color();
   private readonly last = new THREE.Vector2(); private side = 1;
   private azimuth = 0; private snap = true; private slow = 0; private before = 0; private stuck = 0; private frames = 0; private shake = 0;
@@ -146,9 +146,11 @@ export class View {
       const me = this.self, R = b.R, o = this.head, own = this.mode === 'helm', f = this.models.get(b.id)?.people?.eye(me.id, own, o); if (!f) o.set(me.x, me.y + 1.62, me.z);
       if (this.snap || this.ride.distanceToSquared(o) > 4) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * (own ? 22 : 9)));
       const { x, y: h, z } = this.ride, y = h - b.cg0y; e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
-      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), p = clamp((own ? 0.02 : 0.2) + this.tilt, -0.5, 1.2);
+      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), rel = -a - b.heading, r = 2.7 * this.zoom * Math.min(portrait, 1.15);
+      // Look over the heads of others on deck.
+      this.over += ((!own && this.models.get(b.id)?.people?.blocked(me.id, -Math.cos(rel), -Math.sin(rel), r) ? 0.36 : 0) - this.over) * (this.snap ? 1 : 1 - Math.exp(-dt * 3)); const p = clamp((own ? 0.02 : 0.2 + this.over) + this.tilt, -0.5, 1.2);
       if (own) l.set(e.x + fx * 20 * Math.cos(p), e.y - 20 * Math.sin(p), e.z + fz * 20 * Math.cos(p));
-      else { const r = 2.7 * this.zoom * portrait, s = 0.38 * this.zoom; l.set(e.x + fx * 6 - fz * s, e.y - 0.12 - 6 * Math.tan(p) * 0.6, e.z + fz * 6 + fx * s); e.set(e.x - fx * r * Math.cos(p) - fz * s, e.y + 0.1 + r * Math.sin(p), e.z - fz * r * Math.cos(p) + fx * s); }
+      else { const s = 0.38 * this.zoom; l.set(e.x + fx * 6 - fz * s, e.y - 0.12 - 6 * Math.tan(p) * 0.6, e.z + fz * 6 + fx * s); e.set(e.x - fx * r * Math.cos(p) - fz * s, e.y + 0.1 + r * Math.sin(p), e.z - fz * r * Math.cos(p) + fx * s); }
     } else if (this.mode === 'helm') {
       const R = b.R, S = b.spec, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;

@@ -221,7 +221,7 @@ export class Session {
   /** Leaves the wheel of a boat sailed alone. */
   roam() { if (this.company || !this.walkable) return; const id = this.cfg.room?.me.id ?? 'me'; this.muster({ owner: id, crew: [id] }); this.company!.leave(); }
   private muster(ship: { owner: string; crew: string[] }) {
-    const c = this.company = new Company(this.player, this, this.cfg.room?.me.id ?? 'me', ship, this.env.t); c.say = (s) => this.toast(s); c.name = (id) => this.person(id);
+    const c = this.company = new Company(this.player, this, this.cfg.room?.me.id ?? 'me', ship, this.env.t); c.say = (s) => this.toast(s);
     if (!c.alone) { const at = c.station; if (at) this.toast(c.watch.job(c.me.id) === 'helm' ? `You steer. ${c.mates.filter((m) => m !== c.me && m.at?.job !== 'free').map((m) => `${this.person(m.id)}: ${m.at?.name.toLowerCase() ?? 'on deck'}`).join(', ')}.` : `You have the ${at.name.toLowerCase()}. ${this.person(c.watch.who('steer')[0] ?? ship.owner)} steers.`); }
   }
   person(id: string) { return this.cfg.room?.members.find((m) => m.id === id)?.name ?? 'Somebody'; }

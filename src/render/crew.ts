@@ -190,6 +190,8 @@ export class Crew {
   hangs(i: number, hike: number) { const j = this.cast?.playing(i) ?? -1; return Math.abs((j >= 0 ? this.cast!.hike(j) : undefined) ?? hike) > 0.62; }
   /** Eyes of a player, in body axes, with the head's own turn. While `through` is set the head itself is not drawn. */
   eye(id: string, through: boolean, out: THREE.Vector3): boolean { const S = this.sailors[this.cast?.body(id) ?? -1]; if (!S) return false; S.headless = through; if (S.at[0].lengthSq() < 1e-6) return false; S.eye(out); return true; }
+  /** Is anybody in the way of a camera `r` metres from this player, in direction (x, z)? */
+  blocked(id: string, x: number, z: number, r: number) { const j = this.cast?.body(id) ?? -1, o = this.sailors[j]?.at[0]; return !!o && this.sailors.some((S, i) => { if (i === j || !S.group.visible) return false; const dx = S.at[0].x - o.x, dz = S.at[0].z - o.z, d = dx * x + dz * z; return d > 0.35 && d < r + 0.5 && Math.abs(dx * z - dz * x) < 0.6; }); }
   private material(k: Kit, hair: boolean) {
     const m = new THREE.MeshStandardMaterial({ map: k.maps.albedo, normalMap: k.maps.normal, roughnessMap: k.maps.orm, aoMap: k.maps.orm, roughness: 1, ...(hair ? { alphaTest: 0.42, side: THREE.DoubleSide } : {}) });
     m.onBeforeCompile = (s) => {

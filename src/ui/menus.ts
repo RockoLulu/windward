@@ -160,7 +160,7 @@ export class Menus {
     const R = this.app.room!, r = R.rules, crew = (id: string) => R.members.filter((m) => m.with === id), mine = crew(R.me.id), set = (id: string | undefined) => () => { R.setMe({ with: id }); this.lobby(); };
     const row = (id: string | undefined, name: string, note: string, off = false) => h('button', { type: 'button', disabled: off, 'aria-pressed': String(R.me.with === id), onclick: set(id) }, h('b', null, name), h('small', null, note));
     return h('fieldset', null, h('legend', null, 'Sail on'), h('div.seg.aboard', null, row(undefined, 'Own boat', mine.length ? `with ${mine.map((m) => m.name).join(', ')}` : BOATS[r.boat ?? R.me.boat].name),
-      ...R.members.filter((m) => m.id !== R.me.id && m.share && !m.with).map((m) => { const s = BOATS[r.boat ?? m.boat], n = places(s) - 1 - crew(m.id).filter((q) => q.id !== R.me.id).length; return row(m.id, `With ${m.name}`, `${s.name}, ${n > 0 ? `${n} ${n > 1 ? 'places' : 'place'} free` : places(s) < 2 ? 'room for one' : 'full'}`, n < 1); })),
+      ...R.members.filter((m) => m.id !== R.me.id && m.share && !m.with).map((m) => { const s = BOATS[r.boat ?? m.boat], n = places(s) - 1 - crew(m.id).length, on = R.me.with === m.id; return row(m.id, `With ${m.name}`, `${s.name}, ${n > 0 ? `${n} ${n > 1 ? 'places' : 'place'} free` : places(s) < 2 ? 'room for one' : 'full'}`, n < 1 && !on); })),
       mine.length ? h('p.note', null, 'If you sail with somebody else, your crew get boats of their own.') : null);
   }
 

@@ -25,6 +25,8 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Right a capsized dinghy | hold the button | hold Space |
 | Camera, chart, menu | buttons | C, M, Esc |
 | Talk on the radio (rooms with friends) | hold the key on the handset | hold B |
+| Places on board, leave the helm | *On board* button | P then a number, L |
+| Walk, when not at the helm | stick, bottom left | arrow keys |
 | Look around, zoom | drag, pinch | drag, wheel |
 
 The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
@@ -51,13 +53,19 @@ Players connect directly to each other over WebRTC. Finding each other uses the 
 VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
 ```
 
+### Sharing a boat
+
+When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan and the AC75 two can steer. What nobody holds, the skipper works, or the crew.
+
+Everybody's weight counts where they stand, a lot on a skiff and little on a maxi. If the skipper leaves, somebody on board takes over; if the host leaves, the room closes. Sailing alone on a keelboat you can also leave the helm and walk about while the autopilot holds the course.
+
 ### VHF radio
 
 In a room, in the lobby as well as on the water, everyone has a handheld VHF. Hold its key and speak; let go to listen. As on a real channel, one person talks at a time and the first to press has it. Tap the display to switch between channels 6, 8, 72 and 77, to set the volume, or to send a short call such as *Starboard!* without speaking. The hiss grows with the distance between the boats. *Settings* turns the radio off altogether.
 
 The browser asks for the microphone when you first press the key. Voice goes from player to player over WebRTC, only within the room and only while the key is down; nothing is recorded, and leaving the room switches the microphone off. Without a microphone you still hear the others. Browsers allow microphones only on `https` pages and on `localhost`.
 
-Each device simulates its own boat and reports its position, so this is for friends, not for ranked play.
+Each boat is simulated on one device, her skipper's, which reports her position, so this is for friends, not for ranked play.
 
 ## How the physics works
 
@@ -103,6 +111,7 @@ tools        polars, AI race runs, screenshots, browser test
 npm test           # physics, land and chart tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run test:radio # voice between three players, with a fake microphone
+npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run build
 ```
 

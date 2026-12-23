@@ -41,7 +41,7 @@ export class Company {
   push: [number, number] = [0, 0];
   /** This player's own weight on light boats, worked by the same slider as the crew's. */
   readonly body = { autoHike: true, hike: 0 };
-  say: (text: string) => void = () => {}; name: (id: string) => string = (id) => id;
+  say: (text: string) => void = () => {};
   readonly walker: Walker; readonly follow = new Follower();
   private readonly helm: Helm; private wind = 1; private turned = 0; private t = 0; private near = 0; private shun = ''; private strolled = false; private lastHold: number | null; private quiet = 0; private had = false; private manual: boolean; private asked = ''; private deck: DeckState | null = null; private count = 0;
   private readonly out: { w: [number, string]; y: [number, string, number]; h: [number, number | null] } = { w: [0, ''], y: [0, '', 0], h: [0, null] };
@@ -69,8 +69,7 @@ export class Company {
   get waiting() { return this.watch.asks.find((a) => a.from === this.me.id) ?? null; }
   take(station: string) {
     this.out.w = [this.out.w[0] + 1, station]; this.asked = station; if (station) this.shun = '';
-    if (this.owner) { const r = this.watch.want(this.me.id, station, this.t); if (r === 'asked') this.say(`Asked ${this.name(this.watch.holder(station)!.id)}`); }
-    else { const h = station ? this.watch.holder(station) : undefined; if (h && h.id !== this.me.id && h.on) this.say(`Asked ${this.name(h.id)}`); }
+    if (this.owner) this.watch.want(this.me.id, station, this.t);
   }
   leave() { this.shun = this.me.at?.id ?? ''; this.strolled = false; this.walker.stop(); this.take(''); }
   answer(from: string, yes: boolean) { this.out.y = [this.out.y[0] + 1, from, yes ? 1 : 0]; if (this.owner) this.watch.answer(this.me.id, from, yes); else this.watch.asks = this.watch.asks.filter((a) => a.from !== from || a.to !== this.me.id); }
