@@ -36,7 +36,7 @@ const STATIONS: Record<BoatId, Station[]> = {
     rail('rail1', 'Rail, forward', 0.4, 2.2), rail('rail2', 'Rail, middle', -0.6, 2.2), rail('rail3', 'Rail, aft', -1.6, 2.2), free('cockpit', 'Cockpit seat', 'sit', -4.05, 1.32, { lee: 1 }), free('hatch', 'Companionway', 'stand', -2.92, 0, { at: [-2.58, 0], up: 0.05 }), free('mast', 'Mast', 'stand', 1.95, 0.62, { lee: -1 }), free('bow', 'Bow', 'stand', 7.7, 0.25, { lee: -1 })],
   dragon: [
     { id: 'helm', job: 'helm', name: 'Helm', stance: 'role', n: 0, x: -1.93, z: 0.75, lee: -1 }, { id: 'main', job: 'main', name: 'Mainsheet', stance: 'role', n: 1, x: -0.98, z: 0.8, lee: -1 }, { id: 'head', job: 'head', name: 'Genoa and spinnaker', stance: 'role', n: 2, x: -0.4, z: 0.8, lee: -1 },
-    free('mast', 'Mast', 'stand', 0.75, 0.5, { lee: -1 }), free('bow', 'Bow', 'stand', 2.5, 0.2, { lee: -1 })],
+    free('mast', 'Mast', 'stand', 1.25, 0.42, { lee: -1 }), free('bow', 'Bow', 'stand', 2.5, 0.2, { lee: -1 })],
   ac75: [
     { id: 'helmS', job: 'helm', name: 'Starboard helm', stance: 'trench', n: 0, x: -5.33, z: 1.6 }, { id: 'helmP', job: 'helm', name: 'Port helm', stance: 'trench', n: 4, x: -5.33, z: -1.6 }, { id: 'main', job: 'main', name: 'Mainsail', stance: 'trench', n: 1, x: -3.91, z: 1.64 }, { id: 'head', job: 'head', name: 'Jib', stance: 'trench', n: 5, x: -3.91, z: -1.64 },
     free('grindS', 'Grinder, starboard', 'trench', -2.49, 1.63, { n: 2 }), free('grindP', 'Grinder, port', 'trench', -2.49, -1.63, { n: 6 })],

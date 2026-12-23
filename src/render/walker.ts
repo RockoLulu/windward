@@ -57,7 +57,7 @@ class Gait {
   private hold(S: Sailor, b: BoatSim, m: { x: number; z: number; yaw: number }, fl: number) {
     const s = b.spec, L = s.hull.loa, w = S.want, st = clamp(m.x / L + 0.5, 0.02, 0.98), half = b.d.shape.half(st) * 0.96, sg = Math.sign(m.z) || 1;
     const grab = (x: number, y: number, z: number) => { const left = (x - m.x) * Math.sin(m.yaw) - (z - m.z) * Math.cos(m.yaw), i = left > 0 ? 0 : 1; w.fixed[i] = true; w.hand[i].set(x, y, z); };
-    if (Math.hypot(m.x - s.mast.x, m.z) < 0.85) { const a = Math.atan2(m.z, m.x - s.mast.x), r = 0.05 + L * 0.0055; grab(s.mast.x + Math.cos(a) * r, fl + 1.32, Math.sin(a) * r); return; }
+    if (Math.hypot(m.x - s.mast.x, m.z) < 0.85) { const a = Math.atan2(m.z, m.x - s.mast.x), r = 0.05 + L * 0.0055; grab(s.mast.x + Math.cos(a) * r, fl + lerp(1.32, 0.85, this.low), Math.sin(a) * r); return; }
     if (L > 9 && !s.flight && half - Math.abs(m.z) < 0.72) grab(m.x + 0.14 * Math.cos(m.yaw), b.d.shape.sheer(st) + 0.63, sg * (half - 0.01));
   }
 

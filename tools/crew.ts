@@ -38,7 +38,9 @@ const jump = (l: Log) => l.slice(1).reduce((m, q, i) => { const p = l[i], dt = q
 const post = (p: Page) => ev<string>(p, 'app.session.company?.station?.id ?? ""');
 const id = (p: Page) => ev<string>(p, 'app.room.me.id');
 const agree = async (name: string, l: Page[], lim = 0.5) => { for (const p of l) await ev(p, 'app.log.length = 0'); await l[0].waitForTimeout(4000); const g = await logs(l); g.slice(1).forEach((q, i) => { const r = apart(g[0], q); ok(`${name}: screens 1 and ${i + 2} agree`, r.n > 20 && r.d < lim && r.h < 3, `mean ${r.mean.toFixed(2)} m, 95 % within ${r.d.toFixed(2)} m and ${r.h.toFixed(1)}°, worst ${r.worst.toFixed(2)} m, ${r.n} pictures`); }); };
-const room = async (pages: Page[], mode: () => Promise<void>, who: [Page, string][]) => { await mode(); for (const [p, w] of who) { await p.locator('.aboard button', { hasText: w }).click(); await p.waitForTimeout(400); } for (const p of pages.slice(1)) await click(p, 'I am ready').catch(() => {}); };
+/** Chooses a boat in the lobby. The list is drawn anew when somebody else changes something, so a tap can miss. */
+const pick = async (p: Page, text: string) => { for (let i = 0; i < 8; i++) { const q = p.locator('.aboard button', { hasText: text }); await q.click({ timeout: 8000 }).catch(() => {}); await p.waitForTimeout(1800); if (await q.getAttribute('aria-pressed') === 'true') return; } throw new Error(`cannot choose ${text}`); };
+const room = async (pages: Page[], mode: () => Promise<void>, who: [Page, string][]) => { await mode(); for (const [p, w] of who) await pick(p, w); for (const p of pages.slice(1)) await click(p, 'I am ready').catch(() => {}); };
 const go = async (pages: Page[]) => { await pages[0].locator('.panel .primary', { hasText: /^Start/ }).click(); for (const p of pages) await p.waitForFunction('app.sailing && app.session.t > 1.5', null, { timeout: 25000 }); for (const p of pages) await log(p); };
 
 try {
@@ -83,10 +85,10 @@ try {
   const g1 = await logs(all, 1500); ok('no jumps on any screen', g1.every((l) => jump(l) < 0.6), g1.map((l) => `${jump(l).toFixed(2)} m`).join(', '));
 
   // A maxi of Bo's with everybody on board. Bo is not the host, so the boat must outlive him.
-  await ev(a, 'app.quit()'); for (const p of all) await p.waitForSelector('.menu.lobby'); await b.locator('.aboard button', { hasText: 'Own boat' }).click(); await b.waitForTimeout(500);
-  await room(all, async () => { await a.getByRole('button', { name: 'Swan 60' }).last().click(); await a.waitForTimeout(400); await a.locator('.aboard button', { hasText: 'With Bo' }).click(); await a.waitForTimeout(400); }, [[c, 'With Bo']]);
+  await ev(a, 'app.quit()'); for (const p of all) await p.waitForSelector('.menu.lobby'); await pick(b, 'Own boat');
+  await room(all, async () => { await a.getByRole('button', { name: 'Swan 60' }).last().click(); await a.waitForTimeout(400); await pick(a, 'With Bo'); }, [[c, 'With Bo']]);
   await go(all); await a.waitForTimeout(5000); ok('the host sails as crew', await ev(a, `app.session.player.id === '${B}' && !app.session.company.owner && app.session.company.mates.length === 3`), (await Promise.all(all.map(post))).join()); await agree('Swan 60', [b, a, c]);
-  await click(a, 'Places on board'); await a.locator('.posts button', { hasText: 'Starboard wheel' }).click(); await a.waitForTimeout(4000);
+  await click(a, 'Places on board'); await a.locator('.posts button', { hasText: 'wheel' }).filter({ hasText: 'Free' }).click(); await a.waitForTimeout(4000);
   const two = await ev<string[]>(b, `app.session.company.watch.who('steer')`); ok('two at the wheels', two.length === 2 && two.includes(A), (await Promise.all(all.map(post))).join()); await ev(a, 'app.hud.keys.add("d")'); ok('the second wheel turns her too', await soon(b, `app.session.company.mate('${A}').u > 0.3 && app.session.player.c.steer > 0.25`)); await shot(b, 's60-bo-phone'); await shot(a, 's60-ann'); await shot(c, 's60-cy'); await ev(a, 'app.hud.keys.delete("d")'); await a.waitForTimeout(1500);
   // His device sleeps and wakes, then he leaves for good.
   await ev(b, '(() => { app.room.hub.sendOld = app.room.hub.send; app.room.hub.send = () => {}; })()'); ok('sleeping skipper: somebody on board takes over', await soon(a, `app.room.ships[0].owner !== '${B}'`, 20000), await ev(a, 'app.session.person(app.room.ships[0].owner)'));

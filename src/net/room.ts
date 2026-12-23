@@ -71,7 +71,7 @@ export class Room {
   private readonly peer: Peer;
   private readonly conns = new Map<string, DataConnection>();
   private hub: DataConnection | null = null;
-  private offset = 0; private bestRtt = 1e9; private pinger = 0; private dead = false;
+  private offset = 0; private bestRtt = 1e9; private pinger = 0; private asking = 0; private dead = false;
   /** When each connection was last heard from; closed tabs do not always say goodbye. */
   private readonly heard = new Map<string, number>(); private beat = performance.now();
   /** Silence tolerated, ms. Long in the lobby, where phones switch apps to share the link. */
@@ -206,7 +206,7 @@ export class Room {
       const o = m.b + rtt / 2 - n;
       // A clock that has jumped (a device slept) beats an old low-latency sample.
       if (rtt < this.bestRtt * 1.1 || Math.abs(o - this.offset) > 250 + rtt) { this.bestRtt = Math.min(rtt, this.bestRtt); this.offset = o; }
-    } else if (m.k === 'members') { this.members = m.list.slice(0, MAX_PLAYERS).map((x) => cleanMember(x, String(x.id))); this.rules = m.rules; this.me.with = this.members.find((x) => x.id === this.me.id)?.with; this.onChange(); }
+    } else if (m.k === 'members') { this.members = m.list.slice(0, MAX_PLAYERS).map((x) => cleanMember(x, String(x.id))); this.rules = m.rules; if (!this.asking) this.me.with = this.placed; this.onChange(); }
     else if (m.k === 'start') { this.ships = cleanShips(m.info.ships); this.onStart(m.info); }
     else if (m.k === 'st') this.onStates(cleanStates(m.b));
     else if (m.k === 'ships') { this.ships = cleanShips(m.list); this.onShips(); }
@@ -217,8 +217,12 @@ export class Room {
     else if (m.k === 'bye') { const q = this.members.find((x) => x.id === m.id); this.onLeave(m.id, q?.name ?? 'A sailor'); }
   }
 
+  /** Whom this member sails with, as the host has it. */
+  private get placed() { return this.members.find((x) => x.id === this.me.id)?.with; }
   setMe(p: Partial<Member>) {
     Object.assign(this.me, p);
+    // Lists sent before the host heard of a choice must not undo it; after a moment the host's word counts again.
+    if ('with' in p && !this.host) { clearTimeout(this.asking); this.asking = window.setTimeout(() => { this.asking = 0; if (this.me.with !== this.placed) { this.me.with = this.placed; this.onChange(); } }, 1500); }
     if (this.host) { this.members = this.members.map((m) => (m.id === this.me.id ? { ...this.me } : m)); this.sync(); }
     else this.hub?.send({ k: 'hello', m: this.me } satisfies Msg);
   }
@@ -234,5 +238,5 @@ export class Room {
   /** Voice goes straight from one member to another; only the introduction passes through the broker. */
   call(id: string, voice: MediaStream): MediaConnection | undefined { return this.peer.disconnected || this.peer.destroyed ? undefined : this.peer.call(id, voice); }
   get peers() { return this.members.filter((m) => m.id !== this.me.id).length; }
-  close() { this.dead = true; clearInterval(this.pinger); for (const c of this.conns.values()) c.close(); this.hub?.close(); setTimeout(() => this.peer.destroy(), 200); }
+  close() { this.dead = true; clearInterval(this.pinger); clearTimeout(this.asking); for (const c of this.conns.values()) c.close(); this.hub?.close(); setTimeout(() => this.peer.destroy(), 200); }
 }
