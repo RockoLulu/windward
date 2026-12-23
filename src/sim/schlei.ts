@@ -102,7 +102,7 @@ function dams(g: Grid) { for (const [a, b, w, y] of DAMS) { const ex = b[0] - a[
 let line: Fairway[] | null = null;
 /** Ships drawing more than this stay out of the channel and lie off the mouth instead. */
 export const DEEPEST = 4.6;
-const ROADS = { x: 15300, z: -9150 };
+export const ROADS = { x: 15300, z: -9150 };
 /** Where the i-th boat lies off a quay: in the channel if the quay is on it or the boat draws too much for anything else, one behind the other. */
 export function schleiBerth(h: { name: string; x: number; z: number; dir: number }, i: number, draught: number, height: (x: number, z: number) => number) {
   if (draught > DEEPEST) return { x: ROADS.x + 60 * i, z: ROADS.z + 45 * i, dir: 1.9 };

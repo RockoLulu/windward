@@ -15,6 +15,12 @@ const KCD = [0.09, 0.09, 0.12, 0.2, 0.32, 0.5, 0.78, 1.08, 1.28, 1.34];
 export const sailCl = (a: number, kite: boolean, stiff = false) => (kite ? table(KA, KCL, a) : table(A, stiff ? WCL : CL, a));
 export const sailCd = (a: number, kite: boolean, stiff = false) => (kite ? table(KA, KCD, a) : table(A, stiff ? WCD : CD, a));
 
+/** Square sail on its yard: baggy, leaky at the edges and working in the lee of its own mast, so it fills late and drags more, but pushes well before the wind. */
+const SCL = [0, 0.05, 0.34, 0.7, 1.0, 1.18, 1.18, 1.0, 0.7, 0.36, 0];
+const SCD = [0.11, 0.11, 0.1, 0.11, 0.17, 0.3, 0.48, 0.8, 1.08, 1.24, 1.3];
+export const squareCl = (a: number) => table(A, SCL, a);
+export const squareCd = (a: number) => table(A, SCD, a);
+
 export interface FoilOut { cl: number; cd: number; stall: number }
 /** Finite-span symmetric section with stall. `ar` is effective aspect ratio. */
 export function foil(alpha: number, ar: number, cd0: number, clMul: number, o: FoilOut): FoilOut {
@@ -46,11 +52,11 @@ export const friction = (v: number, len: number) => {
 };
 
 /** Angle of attack giving the most drive for a given apparent wind angle, less a cost for heeling force. */
-export function bestAlpha(awa: number, kite: boolean, sideCost: number, stiff = false) {
+export function bestAlpha(awa: number, kite: boolean, sideCost: number, stiff = false, square = false) {
   let best = 14 * DEG, bv = -1e9;
   const s = Math.sin(awa), c = Math.cos(awa);
   for (let d = 5; d <= 90; d += d < 34 ? 1.5 : 6) {
-    const a = d * DEG, L = sailCl(a, kite, stiff), D = sailCd(a, kite, stiff) + (L * L) / 16;
+    const a = d * DEG, L = square ? squareCl(a) : sailCl(a, kite, stiff), D = (square ? squareCd(a) : sailCd(a, kite, stiff)) + (L * L) / 16;
     const v = L * s - D * c - sideCost * Math.abs(L * c + D * s);
     if (v > bv) { bv = v; best = a; }
   }

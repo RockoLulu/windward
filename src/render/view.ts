@@ -10,6 +10,7 @@ import { BoatModel, type BoatView } from './boatModel.ts';
 import { sailorEye, trench } from './crew.ts';
 import { CupModel } from './cup.ts';
 import { MothModel } from './moth.ts';
+import { BarqueModel, lanterns } from './barque.ts';
 import { DragonModel } from './dragon.ts';
 import { ghosts } from './foilers.ts';
 import type { Livery } from './boatParts.ts';
@@ -79,7 +80,7 @@ export class View {
     if (this.world.region !== env.map.region) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
     this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.wildlife.reset(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   cut() { this.snap = true; }
@@ -88,18 +89,20 @@ export class View {
   /** Draw a frame. `alpha` extrapolates poses between physics steps. */
   draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean, way: Guide | null = null) {
     const L = player.spec.hull.loa;
+    // A ship and the road behind her need a wider window on the water.
+    this.wake.size = L > 40 ? 340 : 180;
     // First of all, because a new size wipes the canvas.
     this.adapt();
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
-    this.atm.update(env, dt, this.scene, this.focus, clamp(L * 2.2, 14, 46));
-    setGlow(this.atm.glow);
+    this.atm.update(env, dt, this.scene, this.focus, L > 40 ? L * 0.95 : clamp(L * 2.2, 14, 46));
+    setGlow(this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
-      m.update(b, t, dt, d, env.now.rain, b === player || d < 60);
-      if (d < 200) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90) this.spray.boat(b, dt); }
+      m.update(b, t, dt, d, env.now.rain, b === player || d < 60 + b.spec.hull.loa);
+      if (d < 200 + b.spec.hull.loa * 2) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90 + b.spec.hull.loa) this.spray.boat(b, dt); }
     }
     for (const [i, w] of AFLOAT.entries()) this.wake.stern(`w${i}`, w.x, w.z, w.heading, w.spec.hull.loa, w.spec.hull.beam, w.sog, dt);
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
@@ -127,11 +130,11 @@ export class View {
     const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5);
     const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
     if (this.showroom) {
-      const a = t * 0.07 + this.yaw, r = (L * 1.4 + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
+      const a = t * 0.07 + this.yaw, r = (L * (L > 40 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
       e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
       l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
     } else if (this.mode === 'chase') {
-      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L * 1.55 + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp(0.24 + this.tilt, 0.02, 1.35);
+      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L > 40 ? L * 1.05 + mast * 0.5 : L * 1.55 + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp((L > 40 ? 0.17 : 0.24) + this.tilt, 0.02, 1.35);
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
       // On an upright phone the instruments cover the top of the picture: look up enough to keep the masthead vane below them.
@@ -141,14 +144,15 @@ export class View {
     } else if (this.mode === 'helm') {
       const R = b.R, S = b.spec, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
-      if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
+      if (S.square) { x = S.rudder.x - 0.9; z = side * 2.5; y = S.hull.fStern + 2.05 - b.cg0y; } // Behind the wheels, on the weather side.
+      else if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
         this.side += (side - this.side) * (this.snap ? 1 : 1 - Math.exp(-dt * 2.5)); x = trench(S, 0).x - 1.15; z = this.side * S.hull.beam * 0.325; y = S.hull.fStern + 0.95 + 0.5 * (1 - this.side ** 2) - b.cg0y;
       } else if (S.flight) { const e = sailorEye(b); x = e[0] - (portrait > 1 ? 0.6 : 0); y = e[1] - b.cg0y; z = e[2]; }
       e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
       if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
       const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + 20 * Math.tan(clamp(Math.atan((wing ? -2.4 : 0.6) / 20) - this.tilt, -1.2, 1.45)), e.z + fz * 20);
     } else {
-      const r = (L * 5 + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
+      const r = (L * (L > 40 ? 3.4 : 5) + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
       // At foiling speed the next minute of racing lies far ahead: slide the picture that way.
       const lead = b.spec.flight ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
       e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);
