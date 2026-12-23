@@ -40,7 +40,7 @@ export const WATERWAYS: Record<RegionId, Waterways> = {
     { name: 'Frigate Bay', pts: [[1480, -930, 90, 12]], to: 'Frigate Bay' },
     { name: 'Port Candela', pts: [[1320, 1450, 85, 12]], to: 'Port Candela' },
     { name: 'Vauclair', pts: [[-1420, 2900, 100, 14]], to: 'Vauclair' },
-  ] },
+  ], cardinals: [['north', 1860, -480]] },
   norway: { iala: 'A', fairways: [
     { name: 'Gåsøysundet', pts: [[-3500, 1080, 110, 18], [-2500, 1020, 95, 16], [-1700, 1010, 110, 18]] },
     { name: 'Fjordbotn', pts: [[120, -4150, 70, 14]], to: 'Fjordbotn' },
@@ -48,14 +48,14 @@ export const WATERWAYS: Record<RegionId, Waterways> = {
     { name: 'Nesvik', pts: [[1520, -20, 90, 14]], to: 'Nesvik', quiet: true },
     { name: 'Storøy Brygge', pts: [[-1200, -900, 80, 14]], to: 'Storøy Brygge', quiet: true },
     { name: 'Langøyvåg', pts: [[-2500, 1100, 80, 14]], to: 'Langøyvåg', quiet: true },
-  ] },
+  ], cardinals: [['east', -1600, 640], ['north', -4600, 1410], ['south', 1950, -690]] },
   mediterranean: { iala: 'A', fairways: [
     { name: 'Port Valère', pts: [[560, -1950, 80, 12]], to: 'Port Valère' },
     { name: 'Porto Pinedda', pts: [[3230, -1950, 80, 12]], to: 'Porto Pinedda' },
     { name: 'Aspros', pts: [[-2350, 2150, 90, 14]], to: 'Aspros', quiet: true },
     { name: 'Karavos', pts: [[2350, 850, 80, 12]], to: 'Karavos', quiet: true },
     { name: 'Lykanthos', pts: [[1330, 3150, 80, 12]], to: 'Lykanthos', quiet: true },
-  ] },
+  ], cardinals: [['south', -350, -1650], ['north', -2790, -170], ['east', 4560, 520], ['east', 2530, 3700], ['west', 4110, -1080]] },
 };
 interface Quay { name: string; x: number; z: number; dir: number }
 /** Centrelines including their ends at the quays. */
@@ -77,9 +77,9 @@ const BEDS: Partial<Record<RegionId, Bed>> = {
     const top = clamp(3.4 - 3 * q + 1.3 * vnoise(x / 62, z / 62, 507), 0.8, 4.4), deep = 13 + 6.5 * big + 3 * vnoise(x / 210, z / 210, 509) + 15 * sea + 6 * (1 - open);
     return -Math.min(0.5 + 0.2 * s, lerp(deep, top, smooth(-0.07, 0.09, q)));
   },
-  // Sand on the move: broad banks with gentle sides, ribbed by the waves.
+  // Sand on the move: broad banks with gentle sides, ribbed by the waves, that end where the open sea begins to the north and south.
   denmark: (x, z, s, h, c, open) => {
-    const q = 0.75 * fbm(x, z, 1100, 521, 2) + 0.4 * vnoise(x / 330, z / 330, 523) + 0.36 * smooth(560, 60, c) + 0.32 * smooth(700, 120, s) - 0.22 - 1.5 * (1 - open);
+    const q = 0.75 * fbm(x, z, 1100, 521, 2) + 0.4 * vnoise(x / 330, z / 330, 523) + 0.36 * smooth(560, 60, c) + 0.32 * smooth(700, 120, s) - 0.22 - 1.5 * (1 - open) - 1.2 * smooth(4350, 4900, Math.abs(z)) * smooth(120, 500, s);
     const top = clamp(3.2 - 2.4 * q + 0.7 * vnoise(x / 230 + z / 400, z / 46 - x / 90, 525) + 0.6 * vnoise(x / 120, z / 120, 527), 0.6, 4.2), k = smooth(-0.24, 0.16, q);
     return Math.max(h, k > 0 ? lerp(Math.min(h, -9), -Math.min(top, 0.5 + 0.02 * s), k) : -1e9);
   },
@@ -109,7 +109,7 @@ export function dredge(g: Grid, lines: Line[], bank: number, s: Float32Array) {
     const a = l[q - 1], b = l[q], seg: Line = [a, b], R = Math.max(a[2], b[2]) + bank, i0 = at(Math.min(a[0], b[0]) - R), i1 = at(Math.max(a[0], b[0]) + R), j0 = at(Math.min(a[1], b[1]) - R), j1 = at(Math.max(a[1], b[1]) + R);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = j * n + i; if (h[k] > 0) continue; const x = g.pos(i), z = g.pos(j); toLine(seg, x, z, out); if (out.d > bank) continue;
-      const want = Math.max(-out.v - 0.5 - 0.5 * vnoise(x / 80, z / 80, 591), -0.4 + 0.45 * s[k]); if (h[k] > want) h[k] = lerp(h[k], want, smooth(bank, 4, out.d));
+      const want = Math.max(-out.v - 0.5 - 0.5 * vnoise(x / 80, z / 80, 591), h[k] < -5 ? -99 : -0.4 + 0.45 * s[k]); if (h[k] > want) h[k] = lerp(h[k], want, smooth(bank, 4, out.d));
     }
   }
 }

@@ -24,14 +24,14 @@ const rod = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: num
 type Look = `${Seamark['kind']}${'P' | 'S'}${'C' | 'N'}`;
 const lookOf = (m: Seamark) => `${m.kind}${m.pillar ? 'P' : 'S'}${m.can ? 'C' : 'N'}` as Look;
 /** Height of the light above the water, and where the number goes: [height, radius, size]. */
-const LAMP = { P: 4.55, S: 4.0 }, PLATE = { P: [1.9, 0.82, 0.95], S: [1.75, 0.235, 0.36] } as const;
+const LAMP = { P: 4.55, S: 4.0 }, PLATE = { P: [1.9, 0.82, 0.95], S: [1.75, 0.237, 0.3] } as const;
 
 function shape(m: Seamark, high: boolean): THREE.BufferGeometry {
   const s = high ? 18 : 10, c = m.kind === 'green' ? GREEN : m.kind === 'red' || m.kind === 'safe' ? RED : YELLOW, g: THREE.BufferGeometry[] = [], side = m.kind === 'red' || m.kind === 'green';
   if (m.pillar) {
     // A float with a skirt, the can or cone that makes its shape tell from afar, lantern and topmark.
     g.push(turned([[0.5, -1.4], [1.1, -0.7], [1.2, 0.16]], WEED, s), turned([[1.2, 0.16], [1.2, 0.62], [1.08, 0.74], [0.8, 0.78]], c, s));
-    if (m.kind === 'safe') { const n = 8, q = turned([[0.62, 0.78], [0.52, 3.3], [0, 3.3]], WHITE, 32), col = q.attributes.color as THREE.BufferAttribute, a = new THREE.Color(RED), p = q.attributes.position; for (let i = 0; i < col.count; i++) { const j = Math.floor((i % 66) / 2); if (Math.floor((j / 32) * n) % 2) col.setXYZ(i, a.r, a.g, a.b); void p; } g.push(q); }
+    if (m.kind === 'safe') { const n = 8, q = turned([[0.62, 0.78], [0.52, 3.3], [0, 3.3]], WHITE, 32), col = q.attributes.color as THREE.BufferAttribute, a = new THREE.Color(RED); for (let i = 0; i < col.count; i++) { const j = Math.floor((i % 66) / 2); if (Math.floor((j / 32) * n) % 2) col.setXYZ(i, a.r, a.g, a.b); } g.push(q); }
     else if (m.can) g.push(turned([[0.8, 0.78], [0.8, 2.75], [0.72, 2.85], [0, 2.85]], c, s)); else g.push(turned([[0.92, 0.78], [0.3, 3.05], [0, 3.05]], c, s));
     const y = m.kind === 'safe' ? 3.3 : m.can ? 2.85 : 3.05; for (let i = 0; i < 3; i++) { const a = i * 2.094; g.push(rod(Math.cos(a) * 0.26, y, Math.sin(a) * 0.26, Math.cos(a) * 0.2, 4.35, Math.sin(a) * 0.2, 0.03, STEEL)); }
     g.push(turned([[0.27, 4.3], [0.27, 4.38], [0, 4.38]], STEEL, 10), turned([[0.13, 4.38], [0.13, 4.7], [0, 4.76]], 0x30363a, 8), rod(0, 4.7, 0, 0, 5.1, 0, 0.03, STEEL));
@@ -47,7 +47,7 @@ function shape(m: Seamark, high: boolean): THREE.BufferGeometry {
     else { const [a, b, d] = N === 'north' ? [YELLOW, YELLOW, BLACK] : N === 'south' ? [BLACK, BLACK, YELLOW] : N === 'east' ? [BLACK, YELLOW, BLACK] : [YELLOW, BLACK, YELLOW]; g.push(pole(0.18, 1.4, a), pole(1.4, 2.5, b), pole(2.5, 3.7, d)); }
     g.push(turned([[0.16, 3.7], [0.16, 3.78], [0, 3.78]], c === YELLOW ? BLACK : c, 10), turned([[0.085, 3.78], [0.085, 4.1], [0, 4.16]], 0x30363a, 8), rod(0, 4.1, 0, 0, side ? 4.35 : 5.6, 0, 0.022, STEEL));
     if (side) g.push(m.can ? can(0.27, 4.34, 0.5, c, 12) : cone(0.31, 4.34, 0.56, c, 12));
-    else { const up = N === 'north' || N === 'east', hi = N === 'north' || N === 'west'; g.push(cone(0.31, 4.36, 0.52, BLACK, 12, N === 'south' || N === 'east'), cone(0.31, 4.98, 0.52, BLACK, 12, !(up))); void hi; }
+    else { g.push(cone(0.31, 4.36, 0.52, BLACK, 12, N === 'south' || N === 'east'), cone(0.31, 4.98, 0.52, BLACK, 12, N === 'south' || N === 'west')); }
   }
   const out = mergeGeometries(g)!; for (const q of g) q.dispose(); return out;
 }
@@ -82,6 +82,17 @@ export class Buoys {
   nearest = 1e9;
   constructor(marks: Seamark[], high: boolean, atm: Atmosphere) {
     this.marks = marks; const paint = hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0 }), atm), by = new Map<Look, Seamark[]>(); for (const m of marks) { const k = lookOf(m); by.get(k)?.push(m) ?? by.set(k, [m]); }
+    // Seasons at sea: faded and streaked paint, a green foot, and what the gulls leave on top.
+    const own = paint.onBeforeCompile.bind(paint);
+    paint.onBeforeCompile = (s, r) => {
+      own(s, r); s.vertexShader = 'varying vec3 vOwn; varying float vAge;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = position; vAge = fract(instanceMatrix[3].x * 0.0137 + instanceMatrix[3].z * 0.0291);');
+      s.fragmentShader = `varying vec3 vOwn; varying float vAge; float worn(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 4375.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }\n` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float wa = atan(vOwn.z, vOwn.x) * 6.0 + vAge * 40.0, run = worn(vec2(wa, vOwn.y * 0.6)) * 0.65 + worn(vec2(wa * 2.7, vOwn.y * 1.7)) * 0.35, blot = worn(vec2(wa * 0.6, vOwn.y * 3.0 + vAge * 9.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.8 + 0.035, blot * (0.35 + 0.65 * vAge));
+        diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.5, 0.85, run) * smoothstep(3.6, 0.6, vOwn.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.04, 0.012), smoothstep(0.75, 0.1, vOwn.y + (run - 0.5) * 0.5) * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.58, 0.52), smoothstep(0.62, 0.72, run + 0.12 * vAge) * smoothstep(3.0, 5.4, vOwn.y) * 0.55);`);
+    };
     const inst = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => { const I = new THREE.InstancedMesh(g, m, n); I.frustumCulled = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.castShadow = high; this.root.add(I); return I; };
     for (const list of by.values()) this.sets.push({ mesh: inst(shape(list[0], high), paint, list.length), marks: list });
     const num = hazed(new THREE.MeshStandardMaterial({ map: digits(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), atm), was = num.onBeforeCompile.bind(num);
@@ -93,12 +104,12 @@ export class Buoys {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aL', new THREE.BufferAttribute(this.lit, 2).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aC', new THREE.BufferAttribute(col, 3));
     this.lights = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: this.uK, uH: this.uH, uFogDensity: atm.u.uFogDensity },
       vertexShader: `attribute vec2 aL; attribute vec3 aC; uniform float uK, uH, uFogDensity; varying vec3 vC; varying float vR; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); float d = length(q.xyz), f = d * uFogDensity * 0.45; vR = aL.y; vC = aC * aL.x * uK * exp(-f * f - f * 0.18); q.xyz *= 1.0 - 0.6 / max(1.2, d);
-        gl_Position = projectionMatrix * q; gl_PointSize = clamp((vR > 0.5 ? 2.6 : 2.2) * projectionMatrix[1][1] * uH * 0.5 / d, uH * (vR > 0.5 ? 0.016 : 0.013), uH * 0.12); if (aL.x < 0.004) gl_Position = vec4(2.0); }`,
+        gl_Position = projectionMatrix * q; gl_PointSize = clamp((vR > 0.5 ? 2.6 : 2.2) * projectionMatrix[1][1] * uH * 0.5 / d, uH * (vR > 0.5 ? 0.019 : 0.016), uH * 0.12); if (aL.x < 0.004) gl_Position = vec4(2.0); }`,
       fragmentShader: `varying vec3 vC; varying float vR; void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; if (vR > 0.5) c.x *= 4.5; float d = dot(c, c); if (d > 1.0) discard; float h = 1.0 - d; vec3 k = vC * (h * h * h * 0.55) + (vR > 0.5 ? vec3(0.0) : (vC * 1.6 + vec3(0.5) * max(vC.r, vC.g)) * smoothstep(0.09, 0.02, d)); gl_FragColor = vec4(k, 1.0); }` }));
     this.lights.frustumCulled = false; this.lights.renderOrder = 23; this.lights.visible = false; this.lights.onBeforeRender = (r) => { this.uH.value = r.getDrawingBufferSize(size).y; }; this.root.add(this.lights);
   }
   update(env: Env, t: number, cam: THREE.Vector3, day: number, glow: number, race: boolean) {
-    const n = this.marks.length; if (!n) return; const night = clamp(1 - day * 1.6, 0, 1) + smooth(4000, 1500, env.now.vis) * 0.5; this.uK.value = night * 1.5 * glow; this.lights.visible = night > 0.03; this.nearest = 1e9;
+    const n = this.marks.length; if (!n) return; const night = clamp(1 - day * 1.6, 0, 1) + smooth(4000, 1500, env.now.vis) * 0.5; this.uK.value = night * 2.1 * glow; this.lights.visible = night > 0.03; this.nearest = 1e9;
     const lean = Math.min(0.12, env.now.wind * 0.007), wx = -Math.sin(env.meanFrom) * lean, wz = Math.cos(env.meanFrom) * lean;
     for (let i = 0; i < n; i++) {
       const m = this.marks[i], d = Math.hypot(m.x - cam.x, m.z - cam.z), off = m.roads && race; let y = 0, tx = wx * 0.6, tz = wz * 0.6;
