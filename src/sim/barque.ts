@@ -38,6 +38,9 @@ export function roads(h: { x: number; z: number; dir: number }): { x: number; z:
   return { x: 0, z: 0 };
 }
 
+/** Place number `i` in the roads: ships lie well clear of each other. */
+export function anchorage(h: { x: number; z: number; dir: number }, i: number) { const q = roads(h), s = (i % 2 ? 130 : -130) * Math.ceil(i / 2); return { x: q.x - Math.cos(h.dir) * s, z: q.z - Math.sin(h.dir) * s }; }
+
 /** What the upgrades mean on a ship. */
 export const SHIP_UPGRADES: Record<UpgradeId, { name: string; effect: string; levels: [string, string, string, string] }> = {
   sails: { name: 'Sails', effect: 'More drive, holds its shape in gusts', levels: ['Worn canvas', 'New canvas', 'Close-woven canvas', 'Racing suit'] },

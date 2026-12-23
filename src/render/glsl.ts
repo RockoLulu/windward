@@ -20,10 +20,10 @@ void gerstner(vec2 p, float cell, float att, out vec3 disp, out vec2 slope, out 
   }
 }`;
 
-/** The finished sky as a panorama: longitude across, square root of the sine of elevation up. */
+/** The finished sky as a panorama: longitude across, square root of the elevation up, which is fine at the horizon and still sharp overhead. */
 export const PANO_GLSL = /* glsl */ `
 uniform sampler2D uPano;
-vec2 panoUv(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(clamp(d.y, 0.0, 1.0))); }
+vec2 panoUv(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(atan(max(d.y, 0.0), length(d.xz)) * 0.63661977)); }
 vec3 skyAt(vec3 d, float lod) { vec2 q = panoUv(d); return textureLod(uPano, vec2(q.x, max(q.y, 0.004 * exp2(lod))), lod).rgb; }
 `;
 

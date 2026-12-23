@@ -2,7 +2,8 @@ import type { BoatSim } from './boat.ts';
 import { DEG, KN, bearingVec, clamp, mulberry, vecBearing, wrap } from './math.ts';
 import { steerTo } from './pilot.ts';
 import { giveWay, type Race, type Racer } from './race.ts';
-import { terrainHeight } from './world.ts';
+import { buoyAhead } from './seamarks.ts';
+import { SEAMARKS, terrainHeight } from './world.ts';
 
 export type Skill = 'club' | 'national' | 'olympic';
 export const SKILLS: Record<Skill, { name: string; lift: number; drag: number; shifts: number; start: number }> = {
@@ -110,7 +111,8 @@ export class Skipper {
     return b.wind.from - (Math.sign(a) || 1) * clamp(Math.abs(a), lo, 108 * DEG);
   }
   private boost = 0;
-  /** Too shallow for the foils within so many seconds on this heading? */
+  private readonly buoys = SEAMARKS.filter((m) => !m.roads);
+  /** Too shallow for the keel or the foils within so many seconds on this heading? */
   private shoal(h: number, secs: number) {
     const b = this.r.boat, [x, z] = bearingVec(h), d = Math.max(6, b.stw) * secs + 20;
     return terrainHeight(b.x + x * d, b.z + z * d) > -b.spec.board.span - 4 || terrainHeight(b.x + x * d * 0.5, b.z + z * d * 0.5) > -b.spec.board.span - 4;
@@ -164,8 +166,9 @@ export class Skipper {
 
     if (this.r.finish !== null) {
       c.kite = false;
-      if (b.spec.flight && this.sinceTack > 8 && this.shoal(b.heading, 9)) this.flip();
-      steerTo(b, b.wind.from - this.tack * 70 * DEG);
+      if (this.sinceTack > 8 && this.shoal(b.heading, b.spec.flight ? 9 : 22)) this.flip();
+      const h = b.wind.from - this.tack * 70 * DEG, [hx, hz] = bearingVec(h);
+      steerTo(b, h - buoyAhead(this.buoys, b.x, b.z, hx, hz, spd * 8 + size, b.spec.hull.beam + 4) * 25 * DEG);
       // Left alone, a big foiler would be over the horizon in minutes.
       if (b.spec.flight?.arm) { c.autoTrim = false; c.sheet = clamp((b.stw - 1) * 0.2, 0.6, 1); }
       return;

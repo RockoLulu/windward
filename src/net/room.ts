@@ -1,22 +1,24 @@
-import { Peer, type DataConnection } from 'peerjs';
+import { Peer, type DataConnection, type MediaConnection } from 'peerjs';
 import { BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
 import type { EnvConfig } from '../sim/weather.ts';
 import type { RegionId } from '../sim/world.ts';
 import type { RaceConfig } from '../sim/race.ts';
 import { cleanUpgrades } from '../game/profile.ts';
+import { Air, Bucket, cleanAir, cleanCall, cleanChannel, type OnAir } from './air.ts';
 
 /**
  * Peer-to-peer rooms over WebRTC. The host is the hub: guests talk to it and it relays.
  * Every device simulates only its own boat; wind and waves come from the shared seed and clock.
  */
-export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean }
+export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number }
 export interface StartInfo { mode: 'race' | 'cruise'; env: EnvConfig; race: RaceConfig | null; oneDesign: boolean; boat: BoatId | null; at: number; entries: Member[] }
 export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number] }
 export interface RoomRules { mode: 'race' | 'cruise'; region: RegionId; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null }
 
 type Msg =
   | { k: 'hello'; m: Member } | { k: 'members'; list: Member[]; rules: RoomRules } | { k: 'ping'; a: number } | { k: 'pong'; a: number; b: number }
-  | { k: 'start'; info: StartInfo } | { k: 'st'; b: BoatState[] } | { k: 'bye'; id: string } | { k: 'full' } | { k: 'lobby' };
+  | { k: 'start'; info: StartInfo } | { k: 'st'; b: BoatState[] } | { k: 'bye'; id: string } | { k: 'full' } | { k: 'lobby' }
+  | { k: 'key'; on: boolean; ch: number } | { k: 'air'; on: OnAir[] } | { k: 'say'; id: string; c: number; ch: number };
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PREFIX = 'windward-v1-';
 export const MAX_PLAYERS = 6;
@@ -31,7 +33,7 @@ function cleanMember(m: unknown, id: string): Member {
   const r = (m ?? {}) as Record<string, unknown>;
   return {
     id, name: String(r.name ?? 'Sailor').slice(0, 16) || 'Sailor', boat: BOAT_IDS.includes(r.boat as BoatId) ? (r.boat as BoatId) : 'laser',
-    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready,
+    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready, ch: cleanChannel(r.ch),
   };
 }
 const okState = (b: unknown): b is BoatState => {
@@ -50,6 +52,12 @@ export class Room {
   onLeave: (id: string, name: string) => void = () => {};
   onLobby: () => void = () => {};
   onClosed: (why: string) => void = () => {};
+  /** Radio: who is transmitting where, short calls, and voice connections from other members. */
+  onAir: () => void = () => {};
+  onSay: (id: string, call: number, ch: number) => void = () => {};
+  onCall: (c: MediaConnection) => void = (c) => c.close();
+  air: OnAir[] = [];
+  private readonly desk = new Air(); private readonly keyPace = new Bucket(4, 8); private readonly callPace = new Bucket(0.5, 2);
   private readonly peer: Peer;
   private readonly conns = new Map<string, DataConnection>();
   private hub: DataConnection | null = null;
@@ -82,6 +90,7 @@ export class Room {
         const room = new Room(code, host, { ...me, id }, peer);
         // Losing the broker does not affect connections already made; reconnect so late joiners can find us.
         peer.on('disconnected', () => { if (!room.dead) setTimeout(() => { if (!room.dead && !peer.destroyed) peer.reconnect(); }, 2000); });
+        peer.on('call', (c) => room.onCall(c));
         room.pinger = window.setInterval(() => room.watch(), 1000);
         if (host) { room.members = [room.me]; peer.on('connection', (c) => room.accept(c)); done(room); return; }
         connect = () => {
@@ -105,6 +114,7 @@ export class Room {
     if (slept) { this.heard.clear(); this.bestRtt = 1e9; }
     if (this.peer.disconnected && !this.peer.destroyed && !this.dead && document.visibilityState === 'visible') this.peer.reconnect();
     if (this.hub?.open && Math.round(n / 1000) % 2 === 0) this.hub.send({ k: 'ping', a: n } satisfies Msg);
+    if (this.host && this.desk.expire(n)) this.tellAir();
     for (const id of this.host ? [...this.conns.keys()] : this.hub ? ['host'] : []) {
       const last = this.heard.get(id); if (last === undefined) { this.heard.set(id, n); continue; }
       if (n - last < this.patience) continue;
@@ -128,12 +138,13 @@ export class Room {
       else if (m.k === 'hello') {
         const q = cleanMember(m.m, id), i = this.members.findIndex((x) => x.id === id);
         if (i < 0) this.members.push(q); else this.members[i] = q;
-        this.sync();
+        this.sync(); if (i < 0) c.send({ k: 'air', on: this.air } satisfies Msg);
       } else if (m.k === 'st' && Array.isArray(m.b)) {
         // Guests may only report their own boat.
         const own = m.b.filter((b) => okState(b) && b.id === id);
         if (own.length) { this.onStates(own); this.fan({ k: 'st', b: own }, id); }
-      }
+      } else if (m.k === 'key') this.keyed(id, !!m.on, m.ch);
+      else if (m.k === 'say') this.said(id, m.c, m.ch);
     });
     c.on('close', () => this.drop(c.peer));
     c.on('error', () => this.drop(c.peer));
@@ -142,11 +153,22 @@ export class Room {
     if (!this.conns.delete(id)) return;
     const m = this.members.find((x) => x.id === id);
     this.members = this.members.filter((x) => x.id !== id);
-    this.fan({ k: 'bye', id }); this.sync();
+    this.fan({ k: 'bye', id }); this.sync(); this.keyed(id, false, 0);
     if (m) this.onLeave(id, m.name);
   }
   private fan(m: Msg, except = '') { for (const [id, c] of this.conns) if (id !== except && c.open) c.send(m); }
   private sync() { this.fan({ k: 'members', list: this.members, rules: this.rules }); this.onChange(); }
+
+  // Radio, host side: the first to press the key has the channel until they let go.
+  private keyed(id: string, on: boolean, ch: number) {
+    if (on && (!this.members.some((m) => m.id === id) || !this.keyPace.take(id, performance.now()))) return;
+    if (this.desk.key(id, on, ch, performance.now())) this.tellAir(); else if (on) this.conns.get(id)?.send({ k: 'air', on: this.air } satisfies Msg);
+  }
+  private tellAir() { this.air = this.desk.list; this.fan({ k: 'air', on: this.air }); this.onAir(); }
+  private said(id: string, c: number, ch: number) {
+    if (cleanCall(c) < 0 || !cleanChannel(ch) || !this.members.some((m) => m.id === id) || !this.callPace.take(id, performance.now())) return;
+    this.fan({ k: 'say', id, c, ch }, id); if (id !== this.me.id) this.onSay(id, c, ch);
+  }
 
   private fromHost(m: Msg) {
     if (!m) return;
@@ -160,6 +182,8 @@ export class Room {
     else if (m.k === 'start') this.onStart(m.info);
     else if (m.k === 'st') this.onStates(m.b.filter(okState));
     else if (m.k === 'lobby') this.onLobby();
+    else if (m.k === 'air') { this.air = cleanAir(m.on, (id) => this.members.some((x) => x.id === id)); this.onAir(); }
+    else if (m.k === 'say') { if (cleanCall(m.c) >= 0 && cleanChannel(m.ch) && this.members.some((x) => x.id === m.id && x.id !== this.me.id)) this.onSay(m.id, m.c, m.ch); }
     else if (m.k === 'bye') { const q = this.members.find((x) => x.id === m.id); this.onLeave(m.id, q?.name ?? 'A sailor'); }
   }
 
@@ -172,6 +196,11 @@ export class Room {
   start(info: StartInfo) { this.fan({ k: 'start', info }); this.onStart(info); }
   backToLobby() { if (this.host) this.fan({ k: 'lobby' }); }
   send(b: BoatState[]) { const m: Msg = { k: 'st', b }; if (this.host) this.fan(m); else if (this.hub?.open) this.hub.send(m); }
+  /** Asks for the channel, or gives it back. */
+  key(on: boolean, ch: number) { if (this.host) this.keyed(this.me.id, on, ch); else if (this.hub?.open) this.hub.send({ k: 'key', on, ch } satisfies Msg); }
+  say(c: number, ch: number) { if (this.host) this.said(this.me.id, c, ch); else if (this.hub?.open) this.hub.send({ k: 'say', id: this.me.id, c, ch } satisfies Msg); }
+  /** Voice goes straight from one member to another; only the introduction passes through the broker. */
+  call(id: string, voice: MediaStream): MediaConnection | undefined { return this.peer.disconnected || this.peer.destroyed ? undefined : this.peer.call(id, voice); }
   get peers() { return this.members.filter((m) => m.id !== this.me.id).length; }
   close() { this.dead = true; clearInterval(this.pinger); for (const c of this.conns.values()) c.close(); this.hub?.close(); setTimeout(() => this.peer.destroy(), 200); }
 }

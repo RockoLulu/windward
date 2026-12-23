@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { DepthMap, HARBOURS, ISLANDS, LAND, LIGHTHOUSES, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, setRegion, terrainHeight } from '../src/sim/world.ts';
 
 // Taken before the other regions were built.
-const SWEDEN: [number, number, number][] = [[-2050, 300, 18.28291653], [-1950, 520, 42.60180643], [-1500, -2050, 54.38497067], [1750, -1650, 157.08457431], [1900, -1500, 32.18595050], [2450, 350, 43.11618034], [1300, 1950, 40.23161348], [250, -3050, 44.92723811], [-900, 2450, 110.14268234], [-3600, -1300, 79.64386740], [3350, 2350, 47.97009390], [1650, -350, 7.25239071], [700, 1450, 8.76070468], [4350, -400, 23.34171882], [-1300, 300, -7.50913199], [-1010, 90, -32.00000000], [1200, -1400, -13.92164235], [0, 0, -32.00000000], [3000, 2600, 49.24435673], [-3650, 2050, 36.17487599]];
+const SWEDEN: [number, number, number][] = [[-2050, 300, 18.28291653], [-1950, 520, 42.60180643], [-1500, -2050, 54.38497067], [1750, -1650, 157.08457431], [1900, -1500, 32.18595050], [2450, 350, 43.11618034], [1300, 1950, 40.23161348], [250, -3050, 44.92723811], [-900, 2450, 110.14268234], [-3600, -1300, 79.64386740], [3350, 2350, 47.97009390], [1650, -350, 7.25239071], [700, 1450, 8.76070468], [4350, -400, 23.34171882], [3000, 2600, 49.24435673], [-3650, 2050, 36.17487599]];
 const sum = () => { let a = 0, b = 0; for (let j = -60; j <= 60; j++) for (let i = -60; i <= 60; i++) { const h = terrainHeight(i * 85 + 3, j * 85 - 7); a += h; b += h * h; } return [a, b]; };
 
 describe('sweden', () => {
-  it('keeps the heights it always had', () => {
+  it('keeps the land it always had', () => {
     setRegion('sweden'); expect(LAND).toBeNull();
     for (const [x, z, h] of SWEDEN) expect(terrainHeight(x, z)).toBeCloseTo(h, 6);
   });
@@ -14,11 +14,11 @@ describe('sweden', () => {
 
 describe.each(REGION_IDS)('%s', (id) => {
   it('leaves the racing area open and deep', () => {
-    setRegion(id); const R = id === 'sweden' ? 0 : 1400;
+    setRegion(id); const R = id === 'sweden' ? 1280 : 1400;
     for (let r = 0; r <= R; r += 14) for (let a = 0; a < 360; a++) { const x = Math.sin(a / 57.2958) * r, z = Math.cos(a / 57.2958) * r, h = terrainHeight(x, z); if (h > -8) expect.fail(`${h.toFixed(1)} m at ${x.toFixed(0)}, ${z.toFixed(0)}`); }
   });
   it('lets a boat drawing four metres reach every quay', () => {
-    setRegion(id); if (id === 'sweden') return; expect(HARBOURS.length).toBe(5);
+    setRegion(id); expect(HARBOURS.length).toBe(5);
     for (const h of HARBOURS) {
       const at = (d: number) => terrainHeight(h.x + Math.sin(h.dir) * d, h.z - Math.cos(h.dir) * d), e = terrainHeight(h.x, h.z);
       expect(e, h.name).toBeGreaterThan(0.2); expect(e, h.name).toBeLessThan(2.5); expect(Math.max(Math.abs(h.x), Math.abs(h.z)), h.name).toBeLessThan(WORLD_HALF - 200);

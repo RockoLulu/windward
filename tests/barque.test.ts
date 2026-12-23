@@ -4,7 +4,8 @@ import { BoatSim } from '../src/sim/boat.ts';
 import { BOATS, derive } from '../src/sim/boats.ts';
 import { DEG, KN, wrap } from '../src/sim/math.ts';
 import { steerTo } from '../src/sim/pilot.ts';
-import { buildCourse, collide } from '../src/sim/race.ts';
+import { Race, buildCourse, collide, newRacer } from '../src/sim/race.ts';
+import { plan } from '../src/sim/route.ts';
 import { Env } from '../src/sim/weather.ts';
 import { DepthMap, HARBOURS, REGION_IDS, setRegion, terrainHeight } from '../src/sim/world.ts';
 
@@ -53,6 +54,17 @@ describe('tall ship', () => {
   it('fits the network message, and her yards come across in it', () => {
     const { b, env } = steady(12, 80), p = b.pack(), q = ship(80, 3); expect(p.length).toBeLessThanOrEqual(40); expect(p.every(Number.isFinite)).toBe(true);
     for (let i = 0; i < 200; i++) q.mirror(p, 0, DT * 2, env); q.sails.forEach((s, i) => expect(s.beta).toBeCloseTo(b.sails[i].beta, 1));
+  });
+  it('gets a sensible way round the course from the race guide', () => {
+    for (const course of ['wl', 'tri'] as const) for (const w of [0, 100, 230]) {
+      const cfg = { course, laps: 1, length: 1, countdown: 120, match: course === 'wl', entries: 4 }, race = new Race(cfg, buildCourse(S, cfg, w * DEG)), c = race.course, b = ship(90, 4), me = newRacer('t', 't', b, true, false); race.racers.push(me);
+      let from = race.slot(1, S.hull.loa) as { x: number; z: number };
+      for (let leg = -1; leg <= c.legs.length; leg++) {
+        me.started = leg >= 0; me.leg = Math.max(0, leg); const to = race.target(me); b.place(from.x, from.z, Math.atan2(to.x - from.x, -(to.z - from.z)), 4);
+        const g = plan(race, me, w * DEG); let L = 0; for (let i = 1; i <= g.bend; i++) L += Math.hypot(g.path[i].x - g.path[i - 1].x, g.path[i].z - g.path[i - 1].z);
+        expect(L, `${course} ${w} leg ${leg}`).toBeLessThan(Math.hypot(to.x - from.x, to.z - from.z) * 1.7 + 500); expect(g.corners.length, `${course} ${w} leg ${leg}`).toBeLessThanOrEqual(1); expect(g.path.every((o) => terrainHeight(o.x, o.z) < -7)).toBe(true); from = to;
+      }
+    }
   });
   it('races and lies at anchor in deep water in every region', () => {
     for (const id of REGION_IDS) {

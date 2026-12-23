@@ -59,8 +59,9 @@ export class Wake {
     while (a > step) {
       a -= step;
       const j = () => (Math.random() - 0.5) * B * 0.3;
-      // Turbulent track from the transom.
-      this.emit(b.x - fx * L * 0.5 + j(), b.z - fz * L * 0.5 + j(), 0, 0, B * (0.3 + 0.2 * e), 0.22 + 0.5 * e, LIFE * (0.28 + 0.4 * e), 0.05 * B + 0.04);
+      // Turbulent track from the transom, or from where a long counter leaves the water.
+      const aft = b.spec.hull.grow ? b.spec.hull.lwl * 0.57 : L * 0.5;
+      this.emit(b.x - fx * aft + j(), b.z - fz * aft + j(), 0, 0, B * (0.3 + 0.2 * e), 0.22 + 0.5 * e, LIFE * (0.28 + 0.4 * e), 0.05 * B + 0.04);
       // Diverging bow wave on each side.
       for (const s of [-1, 1]) {
         const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, Math.abs(b.heel)) : 0.85;

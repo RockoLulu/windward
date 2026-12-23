@@ -5,7 +5,7 @@ import { G, RHO_W, clamp, lerp } from './math.ts';
  * Body frame used everywhere: x forward, y up, z to starboard, origin amidships on the
  * design waterline. Dimensions follow published data where available; the rest is estimated.
  */
-export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'barque';
+export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'dragon' | 'barque';
 
 export interface HullSpec {
   loa: number; lwl: number; beam: number;
@@ -18,6 +18,8 @@ export interface HullSpec {
   /** Keel-line height at stern and stem, relative to the waterline. */
   kStern: number; kBow: number;
   bowPow: number;
+  /** Hulls with long overhangs: how sharply the keel line bends up aft and forward, how hollow the sheer is, and how much longer the waterline gets when heeled. */
+  kPow?: [number, number]; spring?: number; grow?: number;
 }
 export interface FoilSpec {
   x: number;
@@ -83,11 +85,15 @@ export interface BoatSpec {
   id: BoatId; name: string; kind: string; blurb: string;
   hull: HullSpec;
   hullMass: number; hullCg: number;
-  crew: { n: number; mass: number; arm: number; y: number; x: number; trapeze: boolean };
+  crew: { n: number; mass: number; arm: number; y: number; x: number; trapeze: boolean;
+    /** Everybody on the side deck facing in, helm first: where they sit along the boat. */
+    seats?: number[] };
   board: BoardSpec;
   rudder: FoilSpec & { max: number; rate: number };
   mast: { x: number; height: number; mass: number; deckY: number; seal: number };
-  main: SailSpec; jib?: SailSpec; kite?: SailSpec & { asym: boolean; hoist: number };
+  main: SailSpec; jib?: SailSpec; kite?: SailSpec & { asym: boolean; hoist: number;
+    /** Length of the pole of a symmetric spinnaker. It swings on the mast, always out to windward. */
+    pole?: number };
   reefs: number;
   planing: boolean;
   /** Residuary resistance multiplier. */
@@ -173,6 +179,21 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     kite: { area: 45, foot: 5.0, luff: 8.6, y: 1.2, x: 4.9, xHead: 1.05, taper: 0.42, min: 24, max: 82, asym: true, hoist: 4 },
     reefs: 1, planing: true, resid: 0.62, trimRate: 0.6, heelTarget: 14, upTwa: 43, downTwa: 148,
     hullColor: '#e9eef2', motorKn: 5,
+  },
+  dragon: {
+    id: 'dragon', name: 'Dragon', kind: 'Classic one-design keelboat',
+    blurb: 'Drawn in 1929 and still raced everywhere. Narrow, wet and close-winded: she heels early, then leans on a tonne of keel and goes.',
+    hull: { loa: 8.9, lwl: 5.7, beam: 1.95, fBow: 0.78, fStern: 0.55, transom: 0.34, maxAt: 0.5, full: 2.3, kStern: 0.46, kBow: 0.6, bowPow: 1.75, kPow: [1.75, 2.6], spring: 0.2, grow: 0.3 },
+    hullMass: 676, hullCg: -0.1,
+    crew: { n: 3, mass: 82, arm: 1.05, y: 0.75, x: -1.5, trapeze: false, seats: [-1.93, -0.98, -0.4] },
+    board: { type: 'fixed', x: 0.42, yTop: -0.2, span: 1.0, chord: 2.3, tipChord: 1.4, sweep: 0.45, cd0: 0.005, ballast: 1000, travel: 0, bulb: 0 },
+    rudder: { x: -1.95, yTop: -0.14, span: 0.98, chord: 0.36, tipChord: 0.46, sweep: -0.4, cd0: 0.007, max: 36, rate: 130 },
+    mast: { x: 0.95, height: 11.0, mass: 24, deckY: 0.6, seal: 0.03 },
+    main: { area: 16, foot: 3.4, luff: 9.6, y: 1.42, x: 0.95, xHead: 0.72, taper: 0.93, min: 2, max: 80 },
+    jib: { area: 11.7, foot: 3.05, luff: 7.75, y: 0.78, x: 3.2, xHead: 1.0, taper: 0.93, min: 8, max: 62 },
+    kite: { area: 23.6, foot: 3.9, luff: 7.6, y: 1.15, x: 3.2, xHead: 1.08, taper: 0.3, min: 20, max: 92, asym: false, hoist: 4, pole: 2.3 },
+    reefs: 0, planing: false, resid: 0.7, trimRate: 0.5, heelTarget: 22, upTwa: 42, downTwa: 165,
+    hullColor: '#7a3517', motorKn: 4,
   },
   comfortina39: {
     id: 'comfortina39', name: 'Comfortina 39', kind: 'Swedish cruiser',
@@ -284,13 +305,13 @@ export class HullShape {
   }
   sheer(s: number) {
     const { fBow, fStern } = this.h;
-    return lerp(fStern, fBow, s) - 0.1 * (fBow + fStern) * 0.5 * Math.sin(Math.PI * s);
+    return lerp(fStern, fBow, s) - (this.h.spring ?? 0.1) * (fBow + fStern) * 0.5 * Math.sin(Math.PI * s);
   }
   keel(s: number) {
-    const { kStern, kBow } = this.h, mid = 0.46;
+    const { kStern, kBow, kPow } = this.h, mid = 0.46;
     const t = s < mid ? (mid - s) / mid : (s - mid) / (1 - mid);
     const end = s < mid ? kStern : kBow;
-    return lerp(-this.tc, end, Math.pow(t, s < mid ? 2.3 : 2.6));
+    return lerp(-this.tc, end, Math.pow(t, s < mid ? kPow?.[0] ?? 2.3 : kPow?.[1] ?? 2.6));
   }
   x(s: number) { return (s - 0.5) * this.h.loa; }
   /** Half width at height y for station s, or -1 outside. */

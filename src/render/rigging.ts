@@ -39,7 +39,7 @@ export function gearOf(s: BoatSpec, sh: HullShape): Gear {
   const old = done.get(s.id); if (old) return old;
   const L = s.hull.loa, D = deckAt(sh, zonesOf(s.id)), H = new Hardware(D), B = new Hardware(), S = (x: number) => clamp(x / L + 0.5, 0, 1), half = (x: number) => sh.half(S(x)), m = s.mast, mr = mastRadius(s), bm = s.main, big = L > 9, swan = L > 15;
   const rr = 0.0035 + L * 0.00045, md = D(m.x, 0), rake = (y: number) => lerp(m.x, bm.xHead, (y - m.deckY) / m.height), bh = mr * 0.95;
-  const k = { laser: 0.6, moth: 0.6, skiff49: 0.75, j70: 1, comfortina39: 1.5, swan60: 2.2, ac75: 2, barque: 3 }[s.id];
+  const k = { laser: 0.6, moth: 0.6, skiff49: 0.75, j70: 1, comfortina39: 1.5, swan60: 2.2, ac75: 2, dragon: 1, barque: 3 }[s.id];
 
   // --- mast: collar, gooseneck, masthead sheave box, halyards leaving their slots
   H.rod(V(m.x, md - 0.01, 0), V(m.x, md + 0.05 * k, 0), mr * 1.35, BLACK, mr * 1.12, 14); H.box(mr * 2.6, 0.05 * k, mr * 1.6, SATIN, new THREE.Matrix4().setPosition(m.x - mr * 0.6, bm.y - 0.05, 0));
