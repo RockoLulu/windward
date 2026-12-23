@@ -89,19 +89,21 @@ export function* measure(id: BoatId, up: Upgrades, tws: number[], hold = 40, tur
     }
   }
   // In gusts and shifts no boat keeps up the speeds of a steady wind: see how much is left of them, and take that off.
-  const sum = [0, 1, 2].map(() => [0, 0]);
+  // The better of two tries counts: a knock-down or a fall off the foils is bad luck, not her speed.
+  const real = [0.8, 0.8, 0.8];
   for (const [seed, k] of [[5, 0.4], [77, 0.6]]) {
     const w = tws[Math.round((tws.length - 1) * k)], sea = { ...WEATHER.fair, wind: w, swell: swell(w) }, air = new Env({ seed, weather: 'fair', windFrom: 0, hour: 12, dayRate: 0 }, env.map); air.weatherAt = () => sea;
     for (const twa of [bestAngle(out, true, w), 95 * DEG, bestAngle(out, false, w)]) {
-      const b = new BoatSim('tank', id, up), s = { heel: 0, clock: 6 }, kite = kiteAt(out, twa, w), q = sum[sector(Math.round(twa / DEG / STEP))], lee = twa < 1.2 ? 4 * DEG : 0; b.place(0, 0, -95 * DEG, 2); b.wind.from = 0;
+      const b = new BoatSim('tank', id, up), s = { heel: 0, clock: 6 }, kite = kiteAt(out, twa, w), q = [0, 0], z = sector(Math.round(twa / DEG / STEP)), lee = twa < 1.2 ? 4 * DEG : 0; b.place(0, 0, -95 * DEG, 2); b.wind.from = 0;
       for (let i = 0, m = (hold * 3 + 30) / DT; i < m; i++) {
         if (i % 4 === 0) { air.setTime(i * DT); crew(b, s, DT * 4, kite && i * DT > 20); steerTo(b, b.wind.from - (i * DT < 20 ? 95 * DEG : twa - lee)); }
         b.step(DT, air); b.events.length = 0; if (b.capsized) break; if (Math.abs(b.x) > 1200 || Math.abs(b.z) > 1200) b.x = b.z = 0;
         if (i * DT > 30 && i % 12 === 0) { q[0] += b.sog; q[1] += speedAt(out, wrap(b.wind.from - b.course), b.tws); } if (++n % 1200 === 0) yield n;
       }
+      if (q[1]) real[z] = clamp(q[0] / q[1], real[z], 1);
     }
   }
-  const real = sum.map(([a, b]) => (b ? clamp(a / b, 0.8, 1) : 1)); out.v = out.v.map((c) => c.map((v, j) => v * real[sector(j)]));
+  out.v = out.v.map((c) => c.map((v, j) => v * real[sector(j)]));
   return out;
 }
 
