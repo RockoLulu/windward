@@ -49,7 +49,7 @@ export class Atmosphere {
     uAmp: { value: new Array(WAVES).fill(0) as number[] },
     uTime: { value: 0 }, uHsea: { value: 0.5 },
     /** Where mountains keep the sun out, over the whole land grid, and 1 / its side, share of sun where the boats are. */
-    uShade: { value: null as THREE.Texture | null }, uShadeK: { value: new THREE.Vector2(1, 1) },
+    uShade: { value: null as THREE.Texture | null }, uShadeK: { value: new THREE.Vector3(1, 1, 1) },
   };
   readonly noShade = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
   /** Mountains for the water to mirror, and how much sun they leave the boats. */
@@ -187,9 +187,9 @@ export function hazed<M extends THREE.Material>(m: M, atm: Atmosphere): M {
   const old = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
-    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL} uniform sampler2D uShade; uniform vec2 uShadeK;
+    s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL} uniform sampler2D uShade; uniform vec3 uShadeK;
       // The lamp is dimmed for the boats' place already; this trades their shade for the mountain shade right here.
-      float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return texture2D(uShade, p * uShadeK.x + 0.5).r / uShadeK.y; }`)
+      float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return texture2D(uShade, p * uShadeK.xz + 0.5).r / uShadeK.y; }`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= landSun();'))
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(inverseTransformDirection(-normalize(vViewPosition), viewMatrix)), fogAmount(length(vViewPosition)));')
       // Fog belongs before the tone curve.

@@ -14,14 +14,18 @@ export function vnoise(x: number, z: number, seed: number) {
  * Only + - * / and square roots go into it, so every device grows the same mountains.
  */
 export class Grid {
-  readonly n: number; readonly cell: number; readonly half: number;
+  /** Columns, metres per cell, half the width; rows and half the height where the land is no square. */
+  readonly n: number; readonly cell: number; readonly half: number; readonly rows: number; readonly halfZ: number;
+  /** Past the edge: go on as it ends there (true), or as a mirror image. */
+  readonly open: boolean;
   /** Elevation, metres. */
   readonly h: Float32Array;
   /** Square root of the area that drains through the cell, metres. */
   flow: Float32Array;
-  constructor(n: number, half: number) { this.n = n; this.half = half; this.cell = (half * 2) / n; this.h = new Float32Array(n * n); this.flow = new Float32Array(0); }
+  constructor(n: number, half: number, rows = n, open = false) { this.n = n; this.half = half; this.cell = (half * 2) / n; this.rows = rows; this.halfZ = (rows * this.cell) / 2; this.open = open; this.h = new Float32Array(n * rows); this.flow = new Float32Array(0); }
   pos(i: number) { return (i + 0.5) * this.cell - this.half; }
-  each(f: (x: number, z: number, i: number) => number) { const { n, h } = this; for (let j = 0, i = 0; j < n; j++) { const z = this.pos(j); for (let k = 0; k < n; k++, i++) h[i] = f(this.pos(k), z, i); } return this; }
+  posZ(j: number) { return (j + 0.5) * this.cell - this.halfZ; }
+  each(f: (x: number, z: number, i: number) => number) { const { n, h, rows } = this; for (let j = 0, i = 0; j < rows; j++) { const z = this.posZ(j); for (let k = 0; k < n; k++, i++) h[i] = f(this.pos(k), z, i); } return this; }
   /** Same land with twice the detail. */
   up(): Grid {
     const g = new Grid(this.n * 2, this.half), n = this.n, a = this.h, b = g.h;
@@ -36,13 +40,14 @@ export class Grid {
       const i = u | 0, k = (v | 0) * n + i, f = u - i, w = v - (v | 0); return (a[k] * (1 - f) + a[k + 1] * f) * (1 - w) + (a[k + n] * (1 - f) + a[k + n + 1] * f) * w;
     });
   }
-  /** Smooth height and slope at a point; past its edge the land goes on as its own mirror image, so the horizon is never empty. Mirrored in glsl.ts. */
+  /** Smooth height and slope at a point; past its edge the land goes on as its own mirror image, so the horizon is never empty. The same sum is in land.ts. */
   at(x: number, z: number, out: Sample): Sample {
-    const n = this.n, h = this.h; let u = (x + this.half) / this.cell, v = (z + this.half) / this.cell, su = 1, sv = 1;
-    if (u < 0 || u >= n) { u -= Math.floor(u / (2 * n)) * 2 * n; if (u >= n) { u = 2 * n - u; su = -1; } }
-    if (v < 0 || v >= n) { v -= Math.floor(v / (2 * n)) * 2 * n; if (v >= n) { v = 2 * n - v; sv = -1; } }
-    const i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), f = u - i - 0.5, g = v - j - 0.5;
-    const i0 = i > 0 ? i - 1 : 0, i2 = i < n - 1 ? i + 1 : i, J = j * n, J0 = j > 0 ? J - n : J, J2 = j < n - 1 ? J + n : J;
+    const n = this.n, m = this.rows, h = this.h; let u = (x + this.half) / this.cell, v = (z + this.halfZ) / this.cell, su = 1, sv = 1;
+    if (this.open) { u = clamp(u, 0, n); v = clamp(v, 0, m); }
+    else if (u < 0 || u >= n) { u -= Math.floor(u / (2 * n)) * 2 * n; if (u >= n) { u = 2 * n - u; su = -1; } }
+    if (v < 0 || v >= m) { v -= Math.floor(v / (2 * m)) * 2 * m; if (v >= m) { v = 2 * m - v; sv = -1; } }
+    const i = Math.min(n - 1, Math.floor(u)), j = Math.min(m - 1, Math.floor(v)), f = u - i - 0.5, g = v - j - 0.5;
+    const i0 = i > 0 ? i - 1 : 0, i2 = i < n - 1 ? i + 1 : i, J = j * n, J0 = j > 0 ? J - n : J, J2 = j < m - 1 ? J + n : J;
     const a0 = 0.5 * (0.5 - f) * (0.5 - f), a1 = 0.75 - f * f, a2 = 0.5 * (0.5 + f) * (0.5 + f), b0 = 0.5 * (0.5 - g) * (0.5 - g), b1 = 0.75 - g * g, b2 = 0.5 * (0.5 + g) * (0.5 + g);
     const r0 = h[J0 + i0] * a0 + h[J0 + i] * a1 + h[J0 + i2] * a2, r1 = h[J + i0] * a0 + h[J + i] * a1 + h[J + i2] * a2, r2 = h[J2 + i0] * a0 + h[J2 + i] * a1 + h[J2 + i2] * a2;
     const c0 = f - 0.5, c1 = -2 * f, c2 = f + 0.5;

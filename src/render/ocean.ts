@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { smooth } from '../sim/math.ts';
-import { DepthMap, WORLD_HALF, type RegionId } from '../sim/world.ts';
+import { type DepthMap, type RegionId } from '../sim/world.ts';
 import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
@@ -70,10 +70,10 @@ const WATER: Record<RegionId, Water> = {
 };
 /** Reefs, weed and rock on the bed, 0..1 for every cell of the depth map. */
 function growth(m: DepthMap, i: number, j: number): number {
-  const N = DepthMap.N, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26 || m.region === 'sweden') return 0; const x = i * m.texel, z = j * m.texel;
+  const N = m.nx, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26 || m.region === 'sweden') return 0; const x = i * m.texel, z = j * m.texel;
   if (m.region === 'norway') return 1;
   if (m.region === 'denmark') return smooth(-0.1, 0.7, 0.6 * vnoise(x / 190, z / 190, 41) + 0.5 * vnoise(x / 75, z / 75, 42)) * smooth(-1.6, -3, h) * 0.8;
-  const at = (a: number, b: number) => m.depth[Math.min(N - 1, Math.max(0, j + b)) * N + Math.min(N - 1, Math.max(0, i + a))], bump = h - 0.25 * (at(-3, 0) + at(3, 0) + at(0, -3) + at(0, 3));
+  const at = (a: number, b: number) => m.depth[Math.min(m.nz - 1, Math.max(0, j + b)) * N + Math.min(N - 1, Math.max(0, i + a))], bump = h - 0.25 * (at(-3, 0) + at(3, 0) + at(0, -3) + at(0, 3));
   if (m.region === 'caribbean') return h > -13 ? Math.max(smooth(0.35, 1.2, bump) * smooth(-0.5, -1.0, h - 0.4), 0.75 * smooth(0.25, 0.6, vnoise(x / 260, z / 260, 43)) * smooth(-2.2, -3.6, h)) : 0.35;
   return Math.max(smooth(0.15, 0.6, vnoise(x / 230, z / 230, 44) + 0.3 * vnoise(x / 80, z / 80, 45)) * smooth(-3, -6, h), 0.55 * smooth(1.2, 3, Math.abs(at(-1, 0) - at(1, 0)) + Math.abs(at(0, -1) - at(0, 1))) * smooth(-14, -5, h));
 }
@@ -156,7 +156,7 @@ export class Ocean {
         ${WAVE_GLSL}
         void main(){
           vec2 p = position.xz;
-          vMap = (p + uOrigin) / ${(WORLD_HALF * 2).toFixed(1)} + 0.5;
+          vMap = (p + uOrigin) * uMapK + 0.5;
           vec2 dm = texture2D(uDepth, vMap).rg;
           vec2 inb = step(vec2(0.0), vMap) * step(vMap, vec2(1.0));
           vAtt = mix(1.0, dm.g, inb.x * inb.y);
@@ -168,7 +168,7 @@ export class Ocean {
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform float uReflY, uFarOn, uSeabed; uniform vec2 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec2 uShadeK;
+        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform float uReflY, uFarOn, uSeabed; uniform vec2 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec3 uShadeK;
         uniform sampler2D uRipA, uRipB, uFoam, uDepth, uWake, uNoise, uRefl, uFar, uShade, uPatch;
         varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
@@ -220,7 +220,7 @@ export class Ocean {
           float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0 * exp(-2.69 * sg)) / (1.0 + 22.7 * pow(sg, 1.5));
           vec3 sky = min(skyAt(Rf, clamp(1.6 + log2(1.0 + sg * 42.0), 0.0, 5.5)), vec3(9.0));
           // Shade of the mountains, and the mountains themselves: they fill the lower sky the way they do in a real fjord.
-          float lit = uShadeK.y > 0.0 ? texture2D(uShade, vW.xz * uShadeK.x + 0.5).r : 1.0;
+          float lit = uShadeK.y > 0.0 ? texture2D(uShade, vW.xz * uShadeK.xz + 0.5).r : 1.0;
           if (uFarOn > 0.0) {
             vec4 acc = vec4(0.0); float lod = clamp(log2(1.0 + sg * 30.0), 0.0, 4.0); for (int i = 0; i < 3; i++) { vec3 q3 = normalize(Rf + vec3(0.0, (float(i) - 1.0) * sg * 0.5, 0.0)); vec4 q = uFarM * vec4(vW + q3 * 900.0, 1.0); vec2 r = q.xy / q.w, in2 = smoothstep(vec2(-0.12), vec2(0.0), r) * smoothstep(vec2(-0.12), vec2(0.0), 1.0 - r); acc += textureLod(uFar, clamp(r, 0.004, 0.996), lod) * (q.w > 0.0 ? in2.x * in2.y : 0.0); }
             acc /= 3.0; sky = sky * (1.0 - acc.a) + acc.rgb;
@@ -277,12 +277,12 @@ export class Ocean {
   }
 
   setMap(map: DepthMap) {
-    const N = DepthMap.N, d = new Float32Array(N * N * 4);
-    for (let i = 0; i < N * N; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); }
+    const N = map.nx, n = N * map.nz, d = new Float32Array(n * 4); this.u.uMapK.value.set(1 / (N * map.texel), 1 / (map.nz * map.texel));
+    for (let i = 0; i < n; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); }
     const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf);
     // Half floats filter linearly on every WebGL2 device.
     const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
-    const t = new THREE.DataTexture(h, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
+    const t = new THREE.DataTexture(h, N, map.nz, THREE.RGBAFormat, THREE.HalfFloatType);
     t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
     this.u.uDepth.value?.dispose(); this.u.uDepth.value = t;
   }
