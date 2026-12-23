@@ -25,6 +25,8 @@ export class Skipper {
   private heelAvg = 0;
   private reefClock = 0;
   private spinDir = 0;
+  /** Penalty turn: seconds without progress, furthest it got, wait before the next try, and which way to begin. */
+  private stuck = 0; private spun = 0; private rest = 0; private luffFirst = false;
   private prev = '';
   /** Missed or jumped the start: go back below the line. */
   private redo = false;
@@ -97,12 +99,15 @@ export class Skipper {
       c.kite = false;
       // Spin in clear water: bear away first, gybe, then carry the speed through the tack.
       const clear = [co.pin, co.boat, ...co.marks].every((m) => Math.hypot(m.x - b.x, m.z - b.z) > loa * 2.5 + 6);
-      if (b.kiteUp < 0.1 && (clear || this.spinDir) && (this.spinDir || b.stw > 1)) {
-        this.spinDir ||= -Math.sign(b.twa) || 1;
-        c.steer = this.spinDir * (b.stw < -0.15 ? -0.7 : 0.7);
-        return;
+      this.rest -= dt;
+      if (b.kiteUp < 0.1 && this.rest <= 0 && (clear || this.spinDir) && (this.spinDir || b.stw > 1)) {
+        if (!this.spinDir) { this.spinDir = (this.luffFirst ? 1 : -1) * (Math.sign(b.twa) || -1); this.stuck = this.spun = 0; }
+        const s = Math.abs(this.r.spin); if (s > this.spun + 4 * DEG || s < this.spun - 60 * DEG) { this.spun = s; this.stuck = 0; } else this.stuck += dt;
+        // Out of speed head to wind: sail on for a while, then begin with the tack instead.
+        if (this.stuck > 6) { this.spinDir = 0; this.rest = 12; this.luffFirst = !this.luffFirst; }
+        else { c.steer = this.spinDir * (b.stw < -0.15 ? -0.7 : 0.7); return; }
       }
-    } else this.spinDir = 0;
+    } else { this.spinDir = 0; this.rest = 0; this.luffFirst = false; }
 
     let tx: number, tz: number, ease = false, rounding = false;
     if (!this.r.started) {

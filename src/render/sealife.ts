@@ -257,7 +257,7 @@ export class Sealife {
   show(kind: string) {
     if (kind === 'dolphins') { this.mode = 'off'; this.startPod(true); } else if (kind === 'orca') { this.mode = 'off'; this.startPod(false, true); this.whaleAt = 1e9; }
     else if (kind === 'turtle') { this.turtle.on = false; this.turtleAt = 0; } else if (kind === 'seal') this.sealAt = 0;
-    else if (kind === 'breach' || kind === 'fluke') { for (let i = 0; i < 20 && !this.startWhale(WHALES[REGION.id].find((w) => kind === 'breach' ? w.breach : w.fluke)?.kind, 75); i++); if (kind === 'breach') { this.leaps = 3; this.act = 'down'; this.T = -0.5; } else this.left = 0; }
+    else if (kind === 'breach' || kind === 'fluke') { for (let i = 0; i < 20 && !this.startWhale(WHALES[REGION.id].find((w) => kind === 'breach' ? w.breach : w.fluke)?.kind, 75); i++); if (this.act === 'off') return; if (kind === 'breach') { this.leaps = 3; this.act = 'down'; this.T = -0.5; } else this.left = 0; }
     else for (let i = 0; i < 20 && !this.startWhale(kind as SwimmerKind, 80); i++);
   }
 }
