@@ -238,7 +238,7 @@ export class Ocean {
             acc /= 3.0; sky = sky * (1.0 - acc.a * uReflOn) + acc.rgb * uReflOn;
           }
           // Light that went in and came back out.
-          vec4 dm = texture2D(uDepth, vMap); vec3 fade = mix(uFade, vec3(1.5, 1.95, 3.0), dm.a), glow = mix(uGlow, vec3(0.024, 0.02, 0.009), dm.a); // Silt and algae: brown water. vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
+          vec4 dm = texture2D(uDepth, vMap); vec3 fade = mix(uFade, vec3(1.5, 1.95, 3.0), dm.a), glow = mix(uGlow, vec3(0.024, 0.02, 0.009), dm.a); /* Silt and algae: brown water. */ vec2 inb = step(vec2(0.002), vMap) * step(vMap, vec2(0.998));
           float depth = mix(uSeabed, max(-dm.r + vY * 0.5, 0.0), inb.x * inb.y);
           vec3 down = uSunCol * lit * sun * 0.318 * (1.0 - 0.93 * smoothstep(0.55, 1.0, uCover)) * (1.0 - 0.85 * shade) + uSkyLight * (1.0 - 0.45 * shade);
           vec3 deep = mix(uDeep, vec3(0.03, 0.0245, 0.0125), dm.a), refr = refract(-V, N, 0.75);
