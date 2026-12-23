@@ -6,12 +6,12 @@ import { piercings } from './foilers.ts';
 const MAX = 900, LIFE = 22, SHADE = 8;
 /**
  * Foam and disturbed water, splatted into a small top-down texture around the player
- * that the ocean shader reads. R = foam, G = calm/churn, B = shade under a hull in the air.
+ * that the ocean shader reads. Kept by rest position: foam swings with the water it lies on. R = foam, G = calm/churn, B = shade under a hull in the air.
  */
 export class Wake {
   readonly rt: THREE.WebGLRenderTarget;
   /** Window size in metres. */
-  readonly size = 180;
+  size = 180;
   readonly origin = new THREE.Vector2();
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-90, 90, 90, -90, 0, 10);
@@ -47,25 +47,41 @@ export class Wake {
   track(b: BoatSim, dt: number) {
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
+    if (b.spec.square) { this.ship(b, v, dt); return; }
     const fly = b.spec.flight ? b.foiling : 0;
     if (b.spec.flight) this.foils(b, v, dt, fly);
     // A hull in the air leaves the water alone.
     if (fly > 0.85) return;
     const step = Math.max(0.35, L * 0.075) * (1 + fly);
     let a = (this.acc.get(b.id) ?? 0) + v * dt;
-    const fx = b.R[0], fz = b.R[6], fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
+    const X = b.x + b.shX, Z = b.z + b.shZ, fx = b.R[0], fz = b.R[6], fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
     const e = smooth(0.12, 0.7, fr) * (1 - fly);
     while (a > step) {
       a -= step;
       const j = () => (Math.random() - 0.5) * B * 0.3;
       // Turbulent track from the transom, or from where a long counter leaves the water.
       const aft = b.spec.hull.grow ? b.spec.hull.lwl * 0.57 : L * 0.5;
-      this.emit(b.x - fx * aft + j(), b.z - fz * aft + j(), 0, 0, B * (0.3 + 0.2 * e), 0.22 + 0.5 * e, LIFE * (0.28 + 0.4 * e), 0.05 * B + 0.04);
+      this.emit(X - fx * aft + j(), Z - fz * aft + j(), 0, 0, B * (0.3 + 0.2 * e), 0.22 + 0.5 * e, LIFE * (0.28 + 0.4 * e), 0.05 * B + 0.04);
       // Diverging bow wave on each side.
       for (const s of [-1, 1]) {
         const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, Math.abs(b.heel)) : 0.85;
         const w = 0.24 * v * (1 - 0.35 * smooth(0.5, 1.2, fr));
-        this.emit(b.x + fx * L * 0.3 - fz * s * B * 0.3, b.z + fz * L * 0.3 + fx * s * B * 0.3, -fz * s * w, fx * s * w, 0.1 * B + 0.12, clamp(0.08 + 0.52 * e, 0, 0.7) * lee, 1.4 + 2.2 * e, 0.16);
+        this.emit(X + fx * L * 0.3 - fz * s * B * 0.3, Z + fz * L * 0.3 + fx * s * B * 0.3, -fz * s * w, fx * s * w, 0.1 * B + 0.12, clamp(0.08 + 0.52 * e, 0, 0.7) * lee, 1.4 + 2.2 * e, 0.16);
+      }
+    }
+    this.acc.set(b.id, a);
+  }
+  /** A heavy ship: she pushes a roll of foam along from the stem, drags a thin veil down her side and leaves a wide, slick road. */
+  private ship(b: BoatSim, v: number, dt: number) {
+    const L = b.spec.hull.loa, B = b.spec.hull.beam, fx = b.R[0], fz = b.R[6], ang = Math.atan2(fz, fx), e = smooth(1.2, 7.5, v), big = b.stw > 0, at = (x: number, z: number): [number, number] => [b.x + b.shX + fx * x - fz * z, b.z + b.shZ + fz * x + fx * z], rnd = Math.random;
+    let a = (this.acc.get(b.id) ?? 0) + v * dt; const step = 2.2;
+    while (a > step) {
+      a -= step;
+      for (let i = 0; i < 2; i++) this.emit(...at(-L * 0.455 - rnd() * 3, (rnd() - 0.5) * B * 0.55), 0, 0, B * (0.11 + 0.1 * rnd()), (0.3 + 0.5 * e) * (0.6 + 0.8 * rnd()), 16 + 20 * e, 0.17, 1.5 + rnd() * 3, ang);
+      if (big) for (const s of [-1, 1]) {
+        const lee = s === Math.sign(b.heel) ? 1.15 : 0.85, w = 0.2 * v, p = 0.35 + 0.65 * rnd();
+        this.emit(...at(L * 0.425, s * 0.7), fx * v * 0.22 - fz * s * w, fz * v * 0.22 + fx * s * w, 0.9 + 0.7 * e, clamp(0.45 + 0.95 * e, 0, 1.2) * lee * p, 3 + 5 * e, 0.25, 1.6, ang + s * 0.35);
+        this.emit(...at(L * (0.3 - 0.62 * rnd()), s * (B * 0.5 + 0.7 * rnd())), 0, 0, 0.8 + 0.5 * rnd(), (0.4 + 0.75 * e) * lee * rnd(), 3 + 4 * e, 0.07, 1.4 + 2 * rnd(), ang);
       }
     }
     this.acc.set(b.id, a);
@@ -75,7 +91,8 @@ export class Wake {
     const key = `${b.id}f`, step = Math.max(0.8, v * 0.13); let a = (this.acc.get(key) ?? 0) + v * dt;
     if (a > step && fly > 0.15 && v > 2) {
       const n = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / n, dz = b.vz / n, ang = Math.atan2(dz, dx), fast = smooth(3, 12, v);
-      piercings(b, (x, z, depth, size) => {
+      piercings(b, (px, pz, depth, size) => {
+        const x = px + b.shX, z = pz + b.shZ;
         const len = a * 0.75, w = 0.2 + size * 0.42, shallow = 1 - smooth(0.4, 1.6, depth);
         this.emit(x - dx * len, z - dz * len, 0, 0, w, (0.2 + 0.4 * Math.min(1, size * 1.6) + 0.12 * fast + 0.1 * shallow) * fly, 2.4 + 2.4 * fast, 0.07 + size * 0.12, len, ang);
         // Two faint shoulders spread out behind.
@@ -90,7 +107,7 @@ export class Wake {
   shade(b: BoatSim, sun: THREE.Vector3, light: number) {
     if (!b.spec.flight || b.foiling < 0.05 || this.shades.length >= SHADE) return;
     const h = Math.max(0, b.y - b.cg0y - b.waterY), k = h / Math.max(0.25, sun.y), H = b.spec.hull;
-    this.shades.push({ x: b.x - sun.x * k, z: b.z - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
+    this.shades.push({ x: b.x + b.shX - sun.x * k, z: b.z + b.shZ - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
   }
   splash(x: number, z: number, r: number) { for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.emit(x + Math.cos(a) * r * 0.4, z + Math.sin(a) * r * 0.4, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.35, 0.95, 4, r * 0.15); } }
 

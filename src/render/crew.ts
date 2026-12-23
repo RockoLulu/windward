@@ -357,15 +357,5 @@ export class CupCrew {
   update(t: number, near: boolean, port: number, starboard: number) { this.u.uT.value = t; this.u.uDuck.value.set(port, starboard); this.lods.forEach((m, i) => { m.visible = near === !i; }); }
   dispose() { this.dead = true; this.mat?.dispose(); }
 }
-
-/** A body in its craft's axes: x ahead, y up, z to starboard. Port side first. */
-export interface Stance { hip: number[]; /** Where the hips face. */ fwd: number[]; /** Upright of hips and chest. */ hips: number[]; chest: number[]; look: number[]; feet: number[][]; knee: number[]; hands: number[][] }
-/** Somebody who never lets go, as a plain mesh: riders of other craft. The caller disposes both. */
-export async function figure(name: Name, s: Stance, lod: number): Promise<{ geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }> {
-  const k = await kit(name), blank = new THREE.MeshBasicMaterial(), S = new Sailor(k, blank, blank), w = S.want, V = (a: number[]) => v3(a[0], a[1], a[2]), F = V(s.fwd).normalize();
-  w.hip.copy(V(s.hip)); facing(w.qP, F, V(s.hips)); facing(w.qC, F, V(s.chest)); facing(w.qH, V(s.look).normalize(), Y); w.fixed = [true, true];
-  for (const i of [0, 1]) { w.foot[i].copy(V(s.feet[i])); w.knee[i].copy(V(s.knee)); w.toe[i].copy(F).setY(0).normalize(); w.hand[i].copy(V(s.hands[i])); }
-  S.solve(1); const parts = [S.freeze(lod, /$^/)], g = new THREE.BufferGeometry(); S.dispose(); blank.dispose(); const f = parts[0];
-  g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(f.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(f.uv, 2)); g.setIndex(f.idx);
-  return { geo: g, mat: new THREE.MeshStandardMaterial({ map: k.maps.albedo, normalMap: k.maps.normal, roughnessMap: k.maps.orm, aoMap: k.maps.orm, roughness: 1 }) };
-}
+/** For crews that are posed once and frozen elsewhere. */
+export { Sailor, facing, kit };

@@ -4,7 +4,7 @@ import { clamp, wrap } from '../sim/math.ts';
 import { SIZE, type Rider, type RiderKind, type Watersports } from '../sim/watersports.ts';
 import type { Env } from '../sim/weather.ts';
 import { skin, type P3 } from './build.ts';
-import { figure, type Stance } from './crew.ts';
+import { Sailor, facing, kit } from './crew.ts';
 import type { Spray } from './fx.ts';
 import { shipMaterial } from './ships.ts';
 import { DECK, GEL, Hull, TEAK, Yard } from './shipyard.ts';
@@ -42,6 +42,18 @@ function windsurfer(y: Yard, look: number) {
   y.beam(at(0, 0), at(1.01, 0), 0.042, BLACK); const bv = BOOM / H; for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const q = (u: number): P3 => at(bv, u * 1.98, s * 0.2 * Math.sin(Math.PI * Math.min(1, u * 0.96 + 0.03)) + 0.05); y.beam(q(i / 5), q((i + 1) / 5), 0.03, BLACK); }
 }
 function skis(y: Yard, look: number) { const k = skin([0xd9d9d6, 0xc8452a, 0x2d7f86][look], GEL); for (const s of [-1, 1]) y.b.patch(Array.from({ length: 9 }, (_, i): P3[] => { const u = i / 8, x = -0.72 + 1.65 * u, v = 0.02 + 0.2 * Math.max(0, (u - 0.72) / 0.28) ** 2; return [[x, v, s * 0.14 - 0.075], [x, v, s * 0.14 + 0.075]]; }), k); y.beam([HANDLE[0], HANDLE[1], -0.16], [HANDLE[0], HANDLE[1], 0.16], 0.03, BLACK); for (const s of [-1, 1]) y.beam([HANDLE[0], HANDLE[1], s * 0.15], [HANDLE[0] + 0.45, HANDLE[1] + 0.02, 0], 0.012, BLACK); }
+
+/** A body in its craft's axes: x ahead, y up, z to starboard. Port side first. */
+interface Stance { hip: number[]; /** Where the hips face. */ fwd: number[]; /** Upright of hips and chest. */ hips: number[]; chest: number[]; look: number[]; feet: number[][]; knee: number[]; hands: number[][] }
+/** Somebody who never lets go, as a plain mesh: riders of other craft. The caller disposes both. */
+async function figure(name: Parameters<typeof kit>[0], s: Stance, lod: number): Promise<{ geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }> {
+  const k = await kit(name), blank = new THREE.MeshBasicMaterial(), S = new Sailor(k, blank, blank), w = S.want, V = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]), F = V(s.fwd).normalize();
+  w.hip.copy(V(s.hip)); facing(w.qP, F, V(s.hips)); facing(w.qC, F, V(s.chest)); facing(w.qH, V(s.look).normalize(), V([0, 1, 0])); w.fixed = [true, true];
+  for (const i of [0, 1]) { w.foot[i].copy(V(s.feet[i])); w.knee[i].copy(V(s.knee)); w.toe[i].copy(F).setY(0).normalize(); w.hand[i].copy(V(s.hands[i])); }
+  S.solve(1); const f = S.freeze(lod, /$^/), g = new THREE.BufferGeometry(); S.dispose(); blank.dispose();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(f.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(f.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(f.uv, 2)); g.setIndex(f.idx);
+  return { geo: g, mat: new THREE.MeshStandardMaterial({ map: k.maps.albedo, normalMap: k.maps.normal, roughnessMap: k.maps.orm, aoMap: k.maps.orm, roughness: 1 }) };
+}
 
 const up = (x: number, z: number): P3 => [x, Math.sqrt(1 - x * x - z * z), z];
 /** How each of them holds on. Feet are ankles. */

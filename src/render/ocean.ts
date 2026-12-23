@@ -6,13 +6,14 @@ import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
 import { patchTexture } from './ground.ts';
+import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
 import { WASH_GLSL, washUniforms } from './wash.ts';
 import type { Wake } from './wake.ts';
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-/** Tile sizes of the two bands of small waves the mesh cannot carry, metres. */
-const TILE = [4.3, 27];
+/** Ripples too short for the maps of the sea: tile size, longest and shortest wave in metres, spread about the wind, angle of the tile to the wind. The tiles lie crosswise so that their repeats never line up. */
+const BANDS = [[3.7, 0.42, 0.1, 1.05, 0.35], [9.7, 1.45, 0.36, 0.85, -0.6], [27, 4.4, 1.25, 0.7, 1.1]] as const;
 
 /**
  * Small wind waves as animated, tileable slope maps. Every component fits the tile a whole number of
@@ -22,18 +23,18 @@ class Ripples {
   readonly rt: THREE.WebGLRenderTarget[]; private readonly mats: THREE.ShaderMaterial[]; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera(); private readonly quad: THREE.Mesh;
   private readonly w: { k: number[]; w: number[]; p: number[] }[]; private readonly N: number;
   constructor(high: boolean) {
-    this.N = high ? 44 : 26; const px = high ? 256 : 128;
-    this.rt = TILE.map(() => new THREE.WebGLRenderTarget(px, px, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: high ? 8 : 4 }));
-    this.w = TILE.map((size, t) => {
-      const rnd = mulberry(91 + t), [lo, hi] = t ? [0.42, 3.4] : [px > 128 ? 0.055 : 0.1, 0.5], k: number[] = [], w: number[] = [], p: number[] = [];
+    this.N = high ? 34 : 20; const px = high ? 256 : 128;
+    this.rt = BANDS.map(() => new THREE.WebGLRenderTarget(px, px, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: high ? 8 : 4 }));
+    this.w = BANDS.map(([size, hi, lo, spread, turn], t) => {
+      const rnd = mulberry(91 + t), end = t || !high ? lo : 0.055, k: number[] = [], w: number[] = [], p: number[] = [];
       for (let i = 0; i < this.N; i++) {
-        // Waves run mostly along +x; the shader turns the tile with the wind.
-        const L = hi * Math.pow(lo / hi, (i + rnd()) / this.N), spread = 0.5 + 0.9 * (i / this.N), a = (rnd() + rnd() - 1) * 1.35 * spread, n = size / L, nx = Math.round(Math.cos(a) * n), ny = Math.round(Math.sin(a) * n), kk = (TAU / size) * Math.hypot(nx, ny);
+        // To both sides of the wind in turn: waves that cross make peaks that come and go, waves that all run one way make a current.
+        const L = hi * Math.pow(end / hi, (i + rnd()) / this.N), a = (i % 2 ? 1 : -1) * spread * Math.sqrt(-1.4 * Math.log(1 - 0.94 * rnd())) - turn, n = size / L, nx = Math.round(Math.cos(a) * n), ny = Math.round(Math.sin(a) * n), kk = (TAU / size) * Math.hypot(nx, ny);
         k.push(nx, ny); w.push(Math.sqrt(9.81 * kk + 7.3e-5 * kk ** 3)); p.push(rnd() * TAU);
       }
       return { k, w, p };
     });
-    this.mats = TILE.map((_, t) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uK: { value: Array.from({ length: this.N }, (_q, i) => new THREE.Vector2(this.w[t].k[i * 2], this.w[t].k[i * 2 + 1])) }, uP: { value: new Array(this.N).fill(0) } }, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; uniform vec2 uK[${this.N}]; uniform float uP[${this.N}];
+    this.mats = BANDS.map((_, t) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uK: { value: Array.from({ length: this.N }, (_q, i) => new THREE.Vector2(this.w[t].k[i * 2], this.w[t].k[i * 2 + 1])) }, uP: { value: new Array(this.N).fill(0) } }, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; uniform vec2 uK[${this.N}]; uniform float uP[${this.N}];
       void main(){ vec2 s = vec2(0.0); for (int i = 0; i < ${this.N}; i++) { float a = 6.2831853 * dot(uK[i], vUv) + uP[i]; float c = cos(a); s += normalize(uK[i]) * (c + 0.35 * sin(2.0 * a)); } s *= ${Math.sqrt(1.75 / this.N).toFixed(4)}; gl_FragColor = vec4(s, s * s); }` }));
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mats[0]); this.quad.frustumCulled = false; this.scene.add(this.quad);
   }
@@ -110,7 +111,7 @@ class Mirror {
 
 export class Ocean {
   readonly mesh: THREE.Mesh;
-  private readonly u; private readonly ripples: Ripples; private readonly mirror: Mirror; private readonly far: Mirror; private readonly atm: Atmosphere;
+  private readonly u; private readonly ripples: Ripples; private readonly sea: SeaMap; private readonly mirror: Mirror; private readonly far: Mirror; private readonly atm: Atmosphere;
   constructor(renderer: THREE.WebGLRenderer, atm: Atmosphere, wake: Wake, high: boolean) {
     this.ripples = new Ripples(high); this.mirror = new Mirror(high); this.far = new Mirror(high, high ? 768 : 320); this.atm = atm;
     const rings = high ? 230 : 150, seg = high ? 256 : 168, R0 = 0.35, R1 = 15000;
@@ -141,21 +142,23 @@ export class Ocean {
     this.u = {
       ...atm.u, ...washUniforms,
       uOrigin: { value: new THREE.Vector2() },
-      uRipA: { value: this.ripples.rt[0].texture }, uRipB: { value: this.ripples.rt[1].texture }, uFoam: { value: foamTexture(renderer, high ? 1024 : 512) },
+      uRipA: { value: this.ripples.rt[0].texture }, uRipB: { value: this.ripples.rt[1].texture }, uRipC: { value: this.ripples.rt[2].texture }, uFoam: { value: foamTexture(renderer, high ? 1024 : 512) },
       uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFar: { value: this.far.rt.texture }, uFarM: { value: this.far.m }, uFarOn: { value: 0 },
       uPatch: { value: patchTexture() }, uFade: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Vector3() }, uShoal: { value: new THREE.Vector3() }, uBed: { value: new THREE.Vector3() }, uWeed: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() }, uSeabed: { value: 32 }, uSurf: { value: new THREE.Vector2(1, 1.5) },
       uDepth: { value: null as THREE.DataTexture | null },
-      uWake: { value: wake.rt.texture }, uWakeO: { value: wake.origin }, uWakeS: { value: wake.size },
+      uWake: { value: wake.rt.texture }, uWakeO: { value: wake.origin }, uWakeS: { get value() { return wake.size; } },
       uDrift: { value: new THREE.Vector2() }, uDrift2: { value: new THREE.Vector2() },
-      uWind: { value: 6 }, uGust: { value: 0.2 }, uRain: { value: 0 }, uWindDir: { value: new THREE.Vector2(0, 1) }, uHs: { value: 0.5 },
+      uWind: { value: 6 }, uGust: { value: 0.2 }, uRain: { value: 0 }, uWindDir: { value: new THREE.Vector2(0, 1) }, uHs: { value: 0.5 }, uTurn: { value: BANDS.map(() => new THREE.Vector2(1, 0)) },
+      uNear: { value: null as THREE.Texture | null }, uWide: { value: null as THREE.Texture | null }, uNearAt: { value: new THREE.Vector4() }, uWideAt: { value: new THREE.Vector4() },
     };
+    this.sea = new SeaMap(high, this.u);
     // Pixels where the sea is in front are marked, so that foils below can be drawn through it.
     const mat = new THREE.ShaderMaterial({
-      stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp, uniforms: this.u, defines: high ? { HIGH: 1, FINE: '280.0' } : { FINE: '0.0' },
+      stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp, uniforms: this.u, 
       vertexShader: /* glsl */ `
         attribute float cell;
-        uniform vec2 uOrigin; uniform sampler2D uDepth;
-        varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
+        uniform vec2 uOrigin; uniform vec4 uNearAt, uWideAt; uniform sampler2D uDepth;
+        varying vec3 vW; varying vec2 vQ; varying vec2 vS; varying vec2 vMap; varying vec2 vIn; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
         ${WASH_GLSL}
         void main(){
@@ -164,18 +167,21 @@ export class Ocean {
           vec2 dm = texture2D(uDepth, vMap).rg;
           vec2 inb = step(vec2(0.0), vMap) * step(vMap, vec2(1.0));
           vAtt = mix(1.0, dm.g, inb.x * inb.y);
-          vec3 d; gerstner(p, cell, vAtt, d, vS, vFold);
-          vP = p; vY = d.y; float far = distance(cameraPosition, vec3(p.x + uOrigin.x, 0.0, p.y + uOrigin.y)); vVar = 0.0;
-          for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; vVar += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * max(cell * step(FINE, far), far * 0.003)); }
+          vec3 d; float fold; gerstner(p, cell, vAtt, d, vS, fold);
+          // Rest position: everything that lies on the water is drawn there and swings with it.
+          vQ = p + uOrigin; vY = d.y; float far = distance(cameraPosition, vec3(vQ.x, 0.0, vQ.y)); vVar = 0.0;
+          vec2 e = abs(vQ - uNearAt.xy) / uNearAt.z, g = abs(vQ - uWideAt.xy) / uWideAt.z; vIn = 1.0 - smoothstep(vec2(0.38), vec2(0.48), vec2(max(e.x, e.y), max(g.x, g.y)));
+          // Big waves too fine for the map or for this distance become roughness.
+          float fine = max(mix(mix(cell, uWideAt.w, vIn.y), uNearAt.w, vIn.x), far * 0.003);
+          for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; vVar += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * fine); }
           vec3 w = vec3(p.x + d.x + uOrigin.x, d.y, p.y + d.z + uOrigin.y); if (uWashN > 0) w.y += washAt(w.xz, cell).x;
           vW = w;
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform float uReflY, uFarOn, uSeabed; uniform vec2 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec2 uShadeK;
-        uniform sampler2D uRipA, uRipB, uFoam, uDepth, uWake, uNoise, uRefl, uFar, uShade, uPatch;
-        varying vec3 vW; varying vec2 vP; varying vec2 vS; varying vec2 vMap; varying float vFold; varying float vAtt; varying float vY; varying float vVar;
-        ${WAVE_GLSL}
+        uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform vec4 uNearAt, uWideAt; uniform float uReflY, uFarOn, uSeabed; uniform vec2 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec2 uShadeK, uTurn[3];
+        uniform sampler2D uRipA, uRipB, uRipC, uNear, uWide, uFoam, uDepth, uWake, uNoise, uRefl, uFar, uShade, uPatch;
+        varying vec3 vW; varying vec2 vQ; varying vec2 vS; varying vec2 vMap; varying vec2 vIn; varying float vAtt; varying float vY; varying float vVar;
         ${WASH_GLSL}
         ${PANO_GLSL}
         ${FOG_GLSL}
@@ -185,23 +191,22 @@ export class Ocean {
           vec4 q = texture2D(t, vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x))) / size);
           s += (dir * q.x + vec2(-dir.y, dir.x) * q.y) * amp; var += max(0.0, q.z + q.w - dot(q.xy, q.xy)) * amp * amp;
         }
-        vec2 turn(vec2 d, float a) { float c = cos(a), s = sin(a); return vec2(c * d.x - s * d.y, s * d.x + c * d.y); }
         void main(){
           vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam / dist;
-          vec2 slope = vS; float fold = vFold, var = 0.0;
           float foot = dist * 0.0016 / max(0.06, V.y);
-          #ifdef HIGH
-          if (dist < 280.0) { vec3 dd; vec2 s2; float f2; gerstner(vP, max(0.05, dist * 0.003), vAtt, dd, s2, f2); float k = smoothstep(280.0, 160.0, dist); slope = mix(slope, s2, k); fold = mix(fold, f2, k); }
-          #endif
-          // Big waves too fine for this distance become roughness.
-          var += max(vVar, 0.0); // multisampling can extrapolate below zero at the rim
+          vec4 sn = texture2D(uNear, (vQ - uNearAt.xy) / uNearAt.z + 0.5), sw = texture2D(uWide, (vQ - uWideAt.xy) / uWideAt.z + 0.5);
+          vec4 sea = mix(mix(vec4(vS, 0.0, 0.0), sw, vIn.y), sn, vIn.x); vec2 slope = sea.xy;
+          float var = max(vVar, 0.0); // multisampling can extrapolate below zero at the rim
           // Gusts: the same field the sails feel, drawn as cat's paws.
           vec2 X = vW.xz - uDrift, X2 = vW.xz - uDrift2;
           float gust = 0.62 * (texture2D(uNoise, X / 1100.0).r * 2.0 - 1.0) + 0.38 * (texture2D(uNoise, X2 / 370.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0);
           float local = uWind * max(0.25, 1.0 + uGust * gust * 1.7) * mix(0.45, 1.0, smoothstep(0.1, 0.6, vAtt));
+          // Within a gust the wind strikes in patches; in light air some water stays slick.
+          float paw = texture2D(uNoise, vec2(dot(X2, uWindDir) / 210.0, dot(X2, vec2(-uWindDir.y, uWindDir.x)) / 120.0)).r, slick = texture2D(uNoise, vQ / 340.0).r;
+          local *= 1.0 + (paw - 0.5) * 0.7 * min(1.0, uGust * 4.0);
           // Cox and Munk: mean square slope grows with the wind.
           float mss = 0.0012 + 0.0030 * local;
-          float shade = 0.0; vec2 wk = vec2(0.0); vec2 wuv = (vW.xz - uWakeO) / uWakeS + 0.5; vec2 wg = vec2(0.0);
+          float shade = 0.0; vec2 wk = vec2(0.0); vec2 wuv = (vQ - uWakeO) / uWakeS + 0.5; vec2 wg = vec2(0.0);
           if (wuv.x > 0.0 && wuv.x < 1.0 && wuv.y > 0.0 && wuv.y < 1.0) {
             float edge = smoothstep(0.5, 0.42, max(abs(wuv.x - 0.5), abs(wuv.y - 0.5))); vec3 wt = texture2D(uWake, wuv).rgb * edge; wk = wt.rg; shade = wt.b;
             float e = 1.5 / 512.0; wg = vec2(texture2D(uWake, wuv + vec2(e, 0.0)).r - texture2D(uWake, wuv - vec2(e, 0.0)).r, texture2D(uWake, wuv + vec2(0.0, e)).r - texture2D(uWake, wuv - vec2(0.0, e)).r) * edge;
@@ -209,13 +214,14 @@ export class Ocean {
           if (uWashN > 0) { slope += washAt(vW.xz, foot).yz; wk = max(wk, washFoam(vW.xz)); }
           // Churned water behind a boat lies flatter to the wind but rougher up close.
           float calm = 1.0 - 0.45 * wk.g;
-          float aA = sqrt(mss * 0.46) * calm, aB = sqrt(mss * 0.34) * calm;
-          band(uRipA, vW.xz, uWindDir, ${TILE[0].toFixed(1)}, aA * 0.8, slope, var); band(uRipA, vW.xz + 7.7, turn(uWindDir, 0.55), ${(TILE[0] * 2.37).toFixed(2)}, aA * 0.6, slope, var);
-          band(uRipB, vW.xz, turn(uWindDir, -0.18), ${TILE[1].toFixed(1)}, aB * 0.8, slope, var); band(uRipB, vW.xz + 31.0, turn(uWindDir, 0.42), ${(TILE[1] * 2.73).toFixed(2)}, aB * 0.6, slope, var);
-          slope -= wg * 0.55; { vec2 s0 = vec2(0.0); float v0 = 0.0; band(uRipA, vW.zx * 1.3, vec2(0.8, 0.6), ${TILE[0].toFixed(1)}, 0.16 * wk.g, s0, v0); slope += s0; var += v0; }
+          // Ripples need a breath of wind to form, and they crowd on the crests of the bigger waves.
+          float rough = sqrt(mss) * calm * mix(smoothstep(0.35, 0.62, slick) * 0.75 + 0.25, 1.0, smoothstep(2.5, 6.0, local)) * clamp(1.0 + 2.2 * sea.a, 0.45, 1.7);
+          band(uRipA, vQ, uTurn[0], ${BANDS[0][0].toFixed(1)}, rough * 0.55, slope, var); band(uRipA, vQ * 3.3 + 1.7, uTurn[0], ${BANDS[0][0].toFixed(1)}, rough * 0.42, slope, var); band(uRipB, vQ, uTurn[1], ${BANDS[1][0].toFixed(1)}, rough * 0.48, slope, var); band(uRipC, vQ, uTurn[2], ${BANDS[2][0].toFixed(1)}, rough * 0.38, slope, var);
+          var += mss * calm * 0.16; // what is finer still
+          slope -= wg * 0.55; { vec2 s0 = vec2(0.0); float v0 = 0.0; band(uRipA, vQ.yx * 1.3, vec2(0.8, 0.6), ${BANDS[0][0].toFixed(1)}, 0.16 * wk.g, s0, v0); slope += s0; var += v0; }
           if (uRain > 0.01) {
             // Rings from single drops close by, plain roughness further out.
-            float near = exp(-dist / 22.0); for (int i = 0; i < 2; i++) { vec2 q = vW.xz * (3.1 + float(i) * 1.7) + float(i) * 9.3, c = floor(q), f = fract(q) - 0.5; float h = fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5), tt = uTime * 1.7 + h * 9.0, a = fract(tt), h2 = fract(h * 91.7 + floor(tt) * 0.618); f -= (vec2(h2, fract(h2 * 57.3)) - 0.5) * 0.5; float d = length(f), w = sin((d - a * 0.42) * 62.0) * exp(-pow((d - a * 0.42) * 16.0, 2.0)) * (1.0 - a) * step(h2, uRain); slope += f / max(d, 0.02) * w * 0.5 * near; }
+            float near = exp(-dist / 22.0); for (int i = 0; i < 2; i++) { vec2 q = vQ * (3.1 + float(i) * 1.7) + float(i) * 9.3, c = floor(q), f = fract(q) - 0.5; float h = fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5), tt = uTime * 1.7 + h * 9.0, a = fract(tt), h2 = fract(h * 91.7 + floor(tt) * 0.618); f -= (vec2(h2, fract(h2 * 57.3)) - 0.5) * 0.5; float d = length(f), w = sin((d - a * 0.42) * 62.0) * exp(-pow((d - a * 0.42) * 16.0, 2.0)) * (1.0 - a) * step(h2, uRain); slope += f / max(d, 0.02) * w * 0.5 * near; }
             var += 0.012 * uRain;
           }
           vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -244,11 +250,11 @@ export class Ocean {
           vec3 deep = uDeep, refr = refract(-V, N, 0.75);
           vec3 sand = uBed; if (dm.b > 0.004 && depth < 24.0) { float g1 = texture2D(uPatch, vW.xz / 330.0).r, g2 = texture2D(uPatch, vW.zx / 96.0).r; sand = mix(uBed, uWeed * (0.6 + 0.8 * g2), smoothstep(0.2, 0.8, dm.b + (g1 - 0.5) * 0.7 + (g2 - 0.5) * 0.6)); }
           vec3 att = exp(-uFade * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
-          float ca = texture2D(uRipB, vW.xz / 9.0 + slope * 0.08).x; sand *= 1.0 + 0.55 * ca * exp(-depth * 0.5) * (1.0 - uCover);
+          float ca = texture2D(uRipB, vQ / 9.7 + slope * 0.08).x; sand *= 1.0 + (0.55 * ca * exp(-depth * 0.5) + 3.0 * sea.a * exp(-depth * 0.2)) * (1.0 - uCover); // crests gather the light on the bed
           vec3 murk = mix(deep, uShoal, exp(-depth * 0.14));
           vec3 body = mix(murk, sand, att) * down;
           float lift = clamp(vY / max(uHs, 0.15) + 0.25, 0.0, 1.5), away = pow(max(0.0, dot(normalize(-V.xz + 1e-4), normalize(uSunDir.xz + 1e-4))), 3.0) * (1.0 - V.y);
-          body += uGlow * down * lift * (0.35 + smoothstep(0.02, 0.3, length(slope)) * 0.9) * vAtt;
+          body += uGlow * down * lift * (0.3 + smoothstep(0.02, 0.4, length(slope)) * 0.8) * vAtt;
           body += uGlow * vec3(1.5, 1.72, 1.67) * uSunCol * lit * away * lift * max(0.0, 0.25 + 2.0 * dot(slope, normalize(uSunDir.xz + 1e-4))) * (1.0 - uCover * 0.85) * 0.55 * vAtt;
           vec3 c = body * (1.0 - F) + sky * F;
           // Sun glitter from the slopes that are too small to see.
@@ -257,20 +263,21 @@ export class Ocean {
           vec3 glint = uSunCol * lit * min(pdf * Fh / (4.0 * hy * hy * hy * hy * max(ndv, 0.08)), 55.0) * smoothstep(-0.01, 0.05, uSunDir.y) * (1.0 - 0.985 * smoothstep(0.45, 0.95, uCover)) * (1.0 - 0.9 * shade);
           c += glint;
           // Foam: breaking crests, the lace they leave, wakes and surf.
-          vec2 fp = vW.xz - uWindDir * uTime * 0.25; vec4 f1 = texture2D(uFoam, fp / 5.3), f2 = texture2D(uFoam, fp.yx / 17.0 + 0.3), f3 = texture2D(uFoam, fp / 71.0);
+          vec2 fp = vQ; vec4 f1 = texture2D(uFoam, fp / 5.3), f2 = texture2D(uFoam, fp.yx / 17.0 + 0.3), f3 = texture2D(uFoam, fp / 71.0);
           float order = f1.r * 0.62 + f2.r * 0.38, caps = smoothstep(5.0, 16.0, local);
-          float crest = smoothstep(0.62 - 0.30 * caps, 1.0 - 0.26 * caps, fold + (f3.b - 0.5) * 0.9) * caps;
-          float trail = smoothstep(0.05, 0.75, fold + (f3.r - 0.42) * 1.8) * caps * caps * 0.42;
-          vec2 al = vec2(dot(vW.xz, uWindDir) / 60.0, dot(vW.xz, vec2(-uWindDir.y, uWindDir.x)) / 9.0);
-          float streak = caps * caps * caps * smoothstep(0.45, 0.8, texture2D(uFoam, al).b) * 0.38;
+          // White water where a crest broke; it stays behind and thins out to lace. Too far off to see single ones there is an even share of it.
+          float broke = sea.b * 0.82 + (1.0 - vIn.y) * caps * caps * 0.1;
+          // Streaks along the wind, only when it blows hard.
+          vec2 al = vec2(dot(vQ, uWindDir) / 60.0, dot(vQ, vec2(-uWindDir.y, uWindDir.x)) / 9.0);
+          float streak = 0.0; if (uWind > 7.0) streak = smoothstep(11.5, 19.0, local) * smoothstep(0.45, 0.8, texture2D(uFoam, al).b) * 0.4;
           float surf = smoothstep(uSurf.y, 0.05, depth + sin(uTime * 0.8 + depth * 3.0 + f3.b * 6.0) * 0.3);
-          float want = max(max(crest, trail), max(streak, max(surf * 0.95 * uSurf.x, wk.r * 1.15)));
+          float want = max(broke, max(streak, max(surf * 0.95 * uSurf.x, wk.r * 1.15)));
           float foam = smoothstep(1.0 - want, 1.0 - want + 0.24, order * 0.92 + 0.04) * smoothstep(0.02, 0.16, want);
           foam = mix(foam, want * want * 0.85, smoothstep(0.6, 2.4, foot));
           vec3 fN = normalize(N + vec3(f1.g - 0.5, 0.0, f2.g - 0.5) * 0.5);
-          vec3 fc = 0.78 * (uSunCol * lit * 0.318 * max(0.0, dot(fN, uSunDir)) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight) * (0.78 + 0.3 * f1.g);
+          vec3 fc = 0.78 * (uSunCol * lit * 0.318 * max(0.0, dot(fN, uSunDir)) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight) * (0.62 + 0.4 * f1.g + 0.14 * f2.r);
           // Bubbles below the surface tint the water around the foam.
-          c += vec3(0.02, 0.10, 0.09) * down * smoothstep(0.05, 0.9, want) * (1.0 - F);
+          c += vec3(0.018, 0.08, 0.074) * down * smoothstep(0.05, 0.9, want) * (1.0 - F);
           c = mix(c, fc, clamp(foam, 0.0, 1.0) * 0.94);
           c = mix(c, hazeAt(-V), fogAmount(dist));
           gl_FragColor = vec4(c, 1.0);
@@ -301,11 +308,15 @@ export class Ocean {
 
   update(r: THREE.WebGLRenderer, env: Env, focus: THREE.Vector3) {
     this.ripples.render(r, env.t);
-    const u = this.u, w = env.now;
+    const u = this.u, w = env.now, sea = this.sea;
     u.uOrigin.value.set(focus.x, focus.z);
     // Same wrap for every scale so the pattern never jumps.
     u.uDrift.value.set(env.driftX, env.driftZ); u.uDrift2.value.set(env.driftX * 1.25, env.driftZ * 1.25);
     u.uWind.value = w.wind; u.uGust.value = w.gust; u.uRain.value = w.rain; u.uHs.value = env.waves.hs;
-    u.uWindDir.value.set(Math.sin(env.meanFrom), -Math.cos(env.meanFrom)).multiplyScalar(-1);
+    // The direction of the session, like the big waves: a pattern turned with every shift of the wind would sweep over the water at metres per second.
+    const a = env.cfg.windFrom + Math.PI, x = Math.sin(a), z = -Math.cos(a); u.uWindDir.value.set(x, z);
+    BANDS.forEach((b, i) => { const c = Math.cos(b[4]), s = Math.sin(b[4]); u.uTurn.value[i].set(c * x - s * z, s * x + c * z); });
+    sea.update(r, env, focus); u.uNear.value = sea.near.rt[0].texture; u.uWide.value = sea.wide.rt[0].texture;
+    u.uNearAt.value.set(sea.near.at.x, sea.near.at.y, sea.near.size, sea.near.size / sea.near.px); u.uWideAt.value.set(sea.wide.at.x, sea.wide.at.y, sea.wide.size, sea.wide.size / sea.wide.px);
   }
 }

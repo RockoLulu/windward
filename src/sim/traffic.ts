@@ -146,14 +146,14 @@ export class Traffic {
   strike(b: BoatSim): number {
     const L = b.spec.hull.loa, W = b.spec.hull.beam; let hit = 0;
     for (const s of this.ships) {
-      if (!s.here) continue; const l = s.spec.loa / 2, w = s.spec.beam / 2, dx = b.x - s.x, dz = b.z - s.z; if (dx * dx + dz * dz > (l + L) ** 2) continue;
+      if (!s.here) continue; const l = s.spec.loa / 2, w = s.spec.beam / 2, heavy = s.spec.loa ** 3 / (s.spec.loa ** 3 + L ** 3), dx = b.x - s.x, dz = b.z - s.z; if (dx * dx + dz * dz > (l + L) ** 2) continue;
       for (let i = -0.45; i < 0.5; i += 0.225) {
         const ox = b.R[0] * L * i, oz = b.R[6] * L * i, X = dx + ox, Z = dz + oz, a = X * s.hx + Z * s.hz, q = Z * s.hx - X * s.hz; if (a > l + W || a < -l - W) continue;
         // The bow narrows to a point over the first fifth of the length.
         const bow = clamp((l - a) / (l * 0.45), 0, 1), half = w * Math.sqrt(bow * (2 - bow)), out = Math.abs(q), pen = half + W * 0.4 - out; if (pen <= 0 || a > l) continue;
         const sg = q >= 0 ? 1 : -1, slant = bow < 1 ? 0.55 : 0, nl = 1 / Math.sqrt(1 + slant * slant), nx = (-s.hz * sg + s.hx * slant) * nl, nz = (s.hx * sg + s.hz * slant) * nl, vn = (b.vx - s.hx * s.v) * nx + (b.vz - s.hz * s.v) * nz;
         const push = Math.min(pen, 0.25); b.x += nx * push; b.z += nz * push;
-        if (vn < 0) { const J = -1.2 * vn * 0.6; b.vx += nx * J; b.vz += nz * J; b.wy = clamp(b.wy + ((oz * nx - ox * nz) * J) / (L * L * 0.12), -1.2, 1.2); b.wx += clamp((nx * b.R[2] + nz * b.R[8]) * J * 0.35, -1.5, 1.5); hit = Math.max(hit, -vn); }
+        if (vn < 0) { const J = -1.2 * vn * 0.6 * heavy; b.vx += nx * J; b.vz += nz * J; b.wy = clamp(b.wy + ((oz * nx - ox * nz) * J) / (L * L * 0.12), -1.2, 1.2); b.wx += clamp((nx * b.R[2] + nz * b.R[8]) * J * 0.35, -1.5, 1.5); hit = Math.max(hit, -vn); }
       }
     }
     return hit;
