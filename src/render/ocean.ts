@@ -265,7 +265,7 @@ export class Ocean {
           float broke = sea.b * 0.82 + (1.0 - vIn.y) * caps * caps * 0.1;
           // Streaks along the wind, only when it blows hard.
           vec2 al = vec2(dot(vQ, uWindDir) / 60.0, dot(vQ, vec2(-uWindDir.y, uWindDir.x)) / 9.0);
-          float streak = smoothstep(11.5, 19.0, local) * smoothstep(0.45, 0.8, texture2D(uFoam, al).b) * 0.4;
+          float streak = 0.0; if (uWind > 7.0) streak = smoothstep(11.5, 19.0, local) * smoothstep(0.45, 0.8, texture2D(uFoam, al).b) * 0.4;
           float surf = smoothstep(uSurf.y, 0.05, depth + sin(uTime * 0.8 + depth * 3.0 + f3.b * 6.0) * 0.3);
           float want = max(broke, max(streak, max(surf * 0.95 * uSurf.x, wk.r * 1.15)));
           float foam = smoothstep(1.0 - want, 1.0 - want + 0.24, order * 0.92 + 0.04) * smoothstep(0.02, 0.16, want);
