@@ -7,7 +7,7 @@ import { steerTo } from '../src/sim/pilot.ts';
 
 const only = process.argv[2] as BoatId | undefined;
 const map = new Env({ seed: 1, weather: 'fair', windFrom: 0, hour: 12, dayRate: 0 }).map;
-export function run(id: BoatId, tws: number, twa: number, o: { board?: number; kite?: boolean; waves?: boolean; secs?: number; up?: number } = {}) {
+export function run(id: BoatId, tws: number, twa: number, o: { board?: number; kite?: boolean; waves?: boolean; secs?: number; up?: number; reef?: number } = {}) {
   const env = new Env({ seed: 1, weather: 'fair', windFrom: 0, hour: 12, dayRate: 0 }, map);
   const w = tws / KN;
   env.weatherAt = () => ({ wind: w, gust: 0, cloud: 0, rain: 0, vis: 1e4, storm: 0, swell: 0 });
@@ -15,11 +15,11 @@ export function run(id: BoatId, tws: number, twa: number, o: { board?: number; k
   const up = noUpgrades();
   for (const k of Object.keys(up) as (keyof typeof up)[]) up[k] = o.up ?? 0;
   const b = new BoatSim('p', id, up);
-  Object.assign(b.c, { autoTrim: true, autoHike: true, kite: !!o.kite, board: o.board ?? 0 });
+  Object.assign(b.c, { autoTrim: true, autoHike: true, kite: !!o.kite, board: o.board ?? 0, reef: o.reef ?? 0 });
   // Foilers take off on a reach before settling on the course, as they do on the water.
   const fly = BOATS[id].flight ? 40 : 0;
   b.place(0, 0, 360 * DEG - (fly ? 95 : twa) * DEG, 1.5);
-  const dt = 1 / 120, n = (o.secs ?? (fly ? 120 : 60)) / dt;
+  const dt = 1 / 120, n = (o.secs ?? (fly ? 120 : BOATS[id].square ? 260 : 60)) / dt;
   let pt = 0, v = 0, h = 0, l = 0, c = 0, vm = 0, cap = false, air = 0;
   for (let i = 0; i < n; i++) {
     if (i % 4 === 0) { env.setTime(i * dt); env.meanFrom = 0; if (o.waves === false) env.waves.amp.fill(0); }
@@ -39,7 +39,7 @@ if (process.argv[1]?.endsWith('polar.ts')) {
     console.log(`\n${BOATS[id].name}: mass ${d.mass.toFixed(0)} kg, canoe draft ${d.shape.tc.toFixed(2)} m, wetted ${d.wetted.toFixed(1)} m2, voxels ${d.vox.n}`);
     for (const tws of BOATS[id].flight ? [5, 8, 10, 12, 14, 18] : [6, 12, 18]) {
       const row: string[] = [];
-      for (const twa of [40, 46, 60, 90, 115, 140, 165]) {
+      for (const twa of BOATS[id].square ? [62, 75, 90, 115, 140, 165] : [40, 46, 60, 90, 115, 140, 165]) {
         const r = run(id, tws, twa), k = BOATS[id].kite && twa >= 110 ? run(id, tws, twa, { kite: true }) : null;
         const s = (q: typeof r) => `${q.kn.toFixed(1)}${q.cap ? '!' : ''}(${q.heel.toFixed(0)},${q.lee.toFixed(0)}${fly(q.air)}${Math.abs(q.pit) > 3 ? ',p' + q.pit.toFixed(0) : ''})`;
         row.push(`${twa}:${s(r)}${k ? '/K' + s(k) : ''}`);
