@@ -20,14 +20,20 @@ export interface Guide {
 }
 
 /** Boards from `p` to `q` for a boat that cannot sail straight there, kept within `room` metres of the axis `axis` through `q`. */
-export function boards(p: Pt, q: Pt, spec: BoatSpec, windFrom: number, tack: number, axis: number, room: number): Pt[] {
+export function boards(p: Pt, q: Pt, spec: BoatSpec, windFrom: number, tack: number, axis: number, room: number, least = 0): Pt[] {
   const out: Pt[] = [], up = (spec.upTwa + 1) * DEG, down = spec.downTwa * DEG, side = bearingVec(axis + Math.PI / 2); let c = p, t = tack || 1;
   for (let i = 0; i < 8; i++) {
     const dx = q.x - c.x, dz = q.z - c.z, off = Math.abs(wrap(windFrom - vecBearing(dx, dz)));
     // Only boats that make their own wind have to gybe their way down; the others may run straight for it.
     const twa = off < up ? up : spec.flight && off > down ? down : 0; if (!twa) break;
-    const a = bearingVec(windFrom - t * twa), b = bearingVec(windFrom + t * twa), det = a[0] * b[1] - a[1] * b[0];
-    let la = (dx * b[1] - dz * b[0]) / det; const v = a[0] * side[0] + a[1] * side[1], lat = (c.x - q.x) * side[0] + (c.z - q.z) * side[1], cap = (Math.sign(v) * room - lat) / v;
+    // Turn a little late: a board that is only just high enough is lost with the next shift.
+    const a = bearingVec(windFrom - t * twa), b = bearingVec(windFrom + t * (twa === up ? twa + 3 * DEG : twa - 3 * DEG)), det = a[0] * b[1] - a[1] * b[0];
+    let la = (dx * b[1] - dz * b[0]) / det; const lb = (a[0] * dz - a[1] * dx) / det, v = a[0] * side[0] + a[1] * side[1], lat = (c.x - q.x) * side[0] + (c.z - q.z) * side[1], cap = (Math.sign(v) * room - lat) / v;
+    if (la > 0 && lb < least) {
+      // A turn right beside the mark leaves no way on for rounding it. Gain the missing height on a short board before, or if it is too late for that, stand on and come back.
+      if (la > least * 1.5) { const go = Math.max(0, la - 4 * least), hop = Math.max(lb, 0) + least * 0.4; if (go > spec.hull.loa) { c = { x: c.x + a[0] * go, z: c.z + a[1] * go }; out.push(c); } out.push({ x: c.x + b[0] * hop, z: c.z + b[1] * hop }); break; }
+      la += Math.sqrt(least * least - Math.max(0, lb) ** 2);
+    }
     if (la <= spec.hull.loa) { t = -t; if (i) break; continue; }
     const last = cap >= la; la = Math.min(la, Math.max(cap, 0));
     if (la > spec.hull.loa) { c = { x: c.x + a[0] * la, z: c.z + a[1] * la }; out.push(c); }
@@ -56,8 +62,10 @@ export function around(p: Pt, m: Mark, q: Pt, r: number, turn: number, whole = t
 /** Room a boat needs to turn round a mark without touching it. */
 export const turnRoom = (s: BoatSpec) => Math.max(7, s.hull.loa * (s.flight ? 2.2 : 1.15));
 
+/** How far the middle of the boat keeps from things she passes, on top of their own size. */
+const berth = (s: BoatSpec) => s.hull.loa * 0.6 + (s.flight ? 5 + s.hull.loa * 0.4 : 0);
 /** Stretch of the line that is clear of both ends, as fractions of its length from the pin. */
-const gap = (c: Course, s: BoatSpec) => { const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), w = s.hull.loa * 0.6; return [Math.min(0.35, (5 + w) / L), 1 - Math.min(0.35, (8 + w) / L)]; };
+const gap = (c: Course, s: BoatSpec) => { const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), w = berth(s); return [Math.min(0.35, (5 + w) / L), 1 - Math.min(0.35, (8 + w) / L)]; };
 /** Point on the line for a boat at `p`: straight ahead where possible, clear of both ends. `over` metres beyond it, seen in the direction `up`. */
 function crossing(c: Course, s: BoatSpec, p: Pt, over: number): Pt {
   const L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), f = clamp(((p.x - c.pin.x) * c.rx + (p.z - c.pin.z) * c.rz) / L, ...gap(c, s) as [number, number]) * L;
@@ -106,7 +114,7 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
     if (i >= c.legs.length) { const above = race.line(p.x, p.z).up > 0; across(above ? -s.hull.loa : s.hull.loa, t); return; }
     const n = stop(i + 1), exit = boards(m, n, s, wind, -t, axis, room)[0] ?? n;
     // Where the turn begins depends on the last board, and the boards on where the turn begins.
-    let way: Pt[] = [], arc: Pt[] = []; for (let k = 0; k < 3; k++) { arc = around(way[way.length - 1] ?? p, m, exit, r, turn); way = boards(p, arc[0], s, wind, t, axis, room); }
+    let way: Pt[] = [], arc: Pt[] = []; for (let k = 0; k < 3; k++) { arc = around(way[way.length - 1] ?? p, m, exit, r, turn); way = boards(p, arc[0], s, wind, t, axis, room, r * 2.5); }
     arc = around(way[way.length - 1] ?? p, m, exit, r, turn);
     for (const o of way) corners.add(o); path.push(...way, ...arc);
   };
@@ -128,7 +136,7 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
     leg(i, tack); bend = path.length - 1; mark = stop(i); next = i < c.legs.length ? stop(i + 1) : null; leave = next && side; then = i + 1 < c.legs.length ? side : null;
     if (next) { const p = path[path.length - 1], q = i + 1 < c.legs.length ? next : crossing(c, s, p, 0); path.push(...beat(p, q, tackAt(p, q)), q); }
   }
-  const end = path[bend], w = s.hull.loa * 0.6; path = dodge(path, [{ ...c.pin, r: 4 + w }, { ...c.boat, r: 7 + w }, ...c.marks.map((m) => ({ ...m, r: 3 + w }))]); bend = path.indexOf(end);
+  const end = path[bend], w = berth(s); path = dodge(path, [{ ...c.pin, r: 4 + w }, { ...c.boat, r: 7 + w }, ...c.marks.map((m) => ({ ...m, r: Math.min(r * 0.8, 3 + w) }))]); bend = path.indexOf(end);
   // Points on a curve come too quickly to steer by one at a time.
   const ahead = Math.max(s.hull.loa * 1.5, 8), aim = path.find((o, k) => k > 0 && (corners.has(o) || Math.hypot(o.x - b.x, o.z - b.z) > ahead)) ?? path[path.length - 1], dist = Math.hypot(aim.x - b.x, aim.z - b.z);
   const rel = wrap(wind - vecBearing(aim.x - b.x, aim.z - b.z)), up = Math.abs(rel) < Math.PI / 2, kind = up ? 'tack' : 'gybe', now = Math.abs(rel) < (s.upTwa + 5) * DEG && rel * tack < 0 || !!s.flight && Math.abs(rel) > (s.downTwa - 5) * DEG && rel * tack < 0;

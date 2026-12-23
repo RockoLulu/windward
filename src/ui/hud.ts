@@ -173,7 +173,7 @@ export class Hud {
     put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
     this.righting.hidden = !p.capsized || !!p.spec.flight?.arm;
     const r = s.race;
-    if (r) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.inst, .mini, .sys')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
+    if (r) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.inst, .mini, .sys, .rightside, .left')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
     if (r && s.me) {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
@@ -220,7 +220,7 @@ export class Hud {
       const line = Math.abs(s.race!.line(p.x, p.z).up), verb = g.turn === 'tack' ? 'Tack' : 'Gybe';
       this.point(g.aim); this.navArrow.style.visibility = owes ? 'hidden' : '';
       put(this.navDist, owes ? 'Turn a circle' : g.now ? `${verb} now` : g.turn ? `${verb} in ${metres(g.dist)}` : metres(g.leave ? d : line));
-      put(this.navHow, owes ? 'penalty' : g.leave ? `${d < p.spec.hull.loa * 6 ? 'round it, ' : ''}leave to ${g.leave}` : this.early(s, g, line) || g.mark.name.toLowerCase());
+      put(this.navHow, owes ? 'penalty' : g.leave ? `leave to ${g.leave}` : this.early(s, g, line) || g.mark.name.toLowerCase());
     }
     const a = g.leave ? this.hang(0, g.mark, g.leave, full ? g.mark.name : metres(d), null) : null; if (!a) this.marks[0].e.hidden = true;
     if (!full || !g.next || !this.hang(1, g.next, g.then, `Then: ${g.next.name.toLowerCase()}`, a)) this.marks[1].e.hidden = true;
