@@ -11,7 +11,7 @@ const MAX = 900, LIFE = 22, SHADE = 8;
 export class Wake {
   readonly rt: THREE.WebGLRenderTarget;
   /** Window size in metres. */
-  readonly size = 180;
+  size = 180;
   readonly origin = new THREE.Vector2();
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-90, 90, 90, -90, 0, 10);
@@ -47,6 +47,7 @@ export class Wake {
   track(b: BoatSim, dt: number) {
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
+    if (b.spec.square) { this.ship(b, v, dt); return; }
     const fly = b.spec.flight ? b.foiling : 0;
     if (b.spec.flight) this.foils(b, v, dt, fly);
     // A hull in the air leaves the water alone.
@@ -65,6 +66,21 @@ export class Wake {
         const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, Math.abs(b.heel)) : 0.85;
         const w = 0.24 * v * (1 - 0.35 * smooth(0.5, 1.2, fr));
         this.emit(b.x + fx * L * 0.3 - fz * s * B * 0.3, b.z + fz * L * 0.3 + fx * s * B * 0.3, -fz * s * w, fx * s * w, 0.1 * B + 0.12, clamp(0.08 + 0.52 * e, 0, 0.7) * lee, 1.4 + 2.2 * e, 0.16);
+      }
+    }
+    this.acc.set(b.id, a);
+  }
+  /** A heavy ship: she pushes a roll of foam along from the stem, drags a thin veil down her side and leaves a wide, slick road. */
+  private ship(b: BoatSim, v: number, dt: number) {
+    const L = b.spec.hull.loa, B = b.spec.hull.beam, fx = b.R[0], fz = b.R[6], ang = Math.atan2(fz, fx), e = smooth(1.2, 7.5, v), big = b.stw > 0, at = (x: number, z: number): [number, number] => [b.x + fx * x - fz * z, b.z + fz * x + fx * z], rnd = Math.random;
+    let a = (this.acc.get(b.id) ?? 0) + v * dt; const step = 2.2;
+    while (a > step) {
+      a -= step;
+      for (let i = 0; i < 2; i++) this.emit(...at(-L * 0.455 - rnd() * 3, (rnd() - 0.5) * B * 0.55), 0, 0, B * (0.1 + 0.08 * rnd()), (0.1 + 0.4 * e) * (0.5 + rnd()), 13 + 16 * e, 0.16, 1.5 + rnd() * 3, ang);
+      if (big) for (const s of [-1, 1]) {
+        const lee = s === Math.sign(b.heel) ? 1.15 : 0.85, w = 0.2 * v, p = 0.35 + 0.65 * rnd();
+        this.emit(...at(L * 0.425, s * 0.7), fx * v * 0.22 - fz * s * w, fz * v * 0.22 + fx * s * w, 0.45 + 0.35 * e, clamp(0.12 + 0.75 * e, 0, 0.85) * lee * p, 3 + 5 * e, 0.2, 1.1, ang + s * 0.35);
+        this.emit(...at(L * (0.3 - 0.62 * rnd()), s * (B * 0.5 + 0.35 * rnd())), 0, 0, 0.3 + 0.3 * rnd(), (0.06 + 0.4 * e) * lee * rnd(), 2 + 3 * e, 0.07, 1.4 + 2 * rnd(), ang);
       }
     }
     this.acc.set(b.id, a);

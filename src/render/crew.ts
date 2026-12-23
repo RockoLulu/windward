@@ -321,3 +321,5 @@ export class CupCrew {
   update(t: number, near: boolean, port: number, starboard: number) { this.u.uT.value = t; this.u.uDuck.value.set(port, starboard); this.lods.forEach((m, i) => { m.visible = near === !i; }); }
   dispose() { this.dead = true; this.mat?.dispose(); }
 }
+/** For crews that are posed once and frozen elsewhere. */
+export { Sailor, facing, kit };

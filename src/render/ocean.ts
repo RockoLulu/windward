@@ -142,7 +142,7 @@ export class Ocean {
       uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFar: { value: this.far.rt.texture }, uFarM: { value: this.far.m }, uFarOn: { value: 0 },
       uPatch: { value: patchTexture() }, uFade: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Vector3() }, uShoal: { value: new THREE.Vector3() }, uBed: { value: new THREE.Vector3() }, uWeed: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() }, uSeabed: { value: 32 }, uSurf: { value: new THREE.Vector2(1, 1.5) },
       uDepth: { value: null as THREE.DataTexture | null },
-      uWake: { value: wake.rt.texture }, uWakeO: { value: wake.origin }, uWakeS: { value: wake.size },
+      uWake: { value: wake.rt.texture }, uWakeO: { value: wake.origin }, uWakeS: { get value() { return wake.size; } },
       uDrift: { value: new THREE.Vector2() }, uDrift2: { value: new THREE.Vector2() },
       uWind: { value: 6 }, uGust: { value: 0.2 }, uRain: { value: 0 }, uWindDir: { value: new THREE.Vector2(0, 1) }, uHs: { value: 0.5 },
     };

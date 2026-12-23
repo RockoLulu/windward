@@ -9,6 +9,7 @@ import { BoatModel, type BoatView } from './boatModel.ts';
 import { sailorEye, trench } from './crew.ts';
 import { CupModel } from './cup.ts';
 import { MothModel } from './moth.ts';
+import { BarqueModel, lanterns } from './barque.ts';
 import { ghosts } from './foilers.ts';
 import type { Livery } from './boatParts.ts';
 import { CourseProps, Rain, Spray } from './fx.ts';
@@ -75,7 +76,7 @@ export class View {
     if (this.world.region !== env.map.region) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
     this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.wildlife.reset(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   cut() { this.snap = true; }
@@ -84,18 +85,20 @@ export class View {
   /** Draw a frame. `alpha` extrapolates poses between physics steps. */
   draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean) {
     const L = player.spec.hull.loa;
+    // A ship and the road behind her need a wider window on the water.
+    this.wake.size = L > 40 ? 340 : 180;
     // First of all, because a new size wipes the canvas.
     this.adapt();
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
-    this.atm.update(env, dt, this.scene, this.focus, clamp(L * 2.2, 14, 46));
-    setGlow(this.atm.glow);
+    this.atm.update(env, dt, this.scene, this.focus, L > 40 ? L * 0.95 : clamp(L * 2.2, 14, 46));
+    setGlow(this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
-      m.update(b, t, dt, d, env.now.rain, b === player || d < 60);
-      if (d < 200) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90) this.spray.boat(b, dt); }
+      m.update(b, t, dt, d, env.now.rain, b === player || d < 60 + b.spec.hull.loa);
+      if (d < 200 + b.spec.hull.loa * 2) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90 + b.spec.hull.loa) this.spray.boat(b, dt); }
     }
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);

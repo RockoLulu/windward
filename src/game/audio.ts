@@ -65,7 +65,7 @@ export class Sound {
   update(b: BoatSim, env: Env, t: number) {
     if (!this.ctx || !this.enabled) return;
     const a = b.aws, v = Math.abs(b.stw), loa = b.spec.hull.loa, L = Math.sqrt(loa / 5), fly = b.foiling, hs = env.waves.hs, main = b.sails[0], now = this.ctx.currentTime;
-    this.set('wind', clamp(a * a * 0.0011, 0, 0.3), 260 + Math.min(a, 30) * 34); this.set('whistle', smooth(10, 24, a) * 0.05, 1100 + Math.min(a, 30) * 45);
+    this.set('wind', clamp(a * a * 0.0011, 0, 0.3), 260 + Math.min(a, 30) * 34); const wires = b.spec.square ? 0.6 : 1; this.set('whistle', smooth(10 * wires, 24, a) * 0.05 / wires, (1100 + Math.min(a, 30) * 45) * wires);
 
     // Water along the hull: gurgle when slow, rush and hiss when fast, near silence on the foils.
     const hull = 1 - 0.85 * fly;

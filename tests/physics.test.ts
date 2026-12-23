@@ -272,7 +272,7 @@ describe('wool on the sails', () => {
     if (d) { b.c.autoTrim = false; b.c.sheet = Math.min(1, Math.max(0, b.sails[0].auto! + d)); sail(b, env, 6, twa); }
     const S = b.sails[0]; return { ...tales((S.alpha / DEG) * Math.sign(S.beta), !!S.spec.stiff) };
   };
-  it.each(BOAT_IDS)('%s: all of it streams when the trim is right', (id) => { const o = upwind(id, 0); expect(Math.max(o.windward, o.leeward, o.leech)).toBeLessThan(0.25); });
-  it.each(BOAT_IDS.filter((id) => id !== 'moth'))('%s: the windward side lifts when the sheet is out too far', (id) => { const o = upwind(id, 0.25); expect(o.windward).toBeGreaterThan(0.4); expect(o.leeward).toBeLessThan(0.2); });
+  it.each(BOAT_IDS.filter((id) => !BOATS[id].square))('%s: all of it streams when the trim is right', (id) => { const o = upwind(id, 0); expect(Math.max(o.windward, o.leeward, o.leech)).toBeLessThan(0.25); });
+  it.each(BOAT_IDS.filter((id) => id !== 'moth' && !BOATS[id].square))('%s: the windward side lifts when the sheet is out too far', (id) => { const o = upwind(id, 0.25); expect(o.windward).toBeGreaterThan(0.4); expect(o.leeward).toBeLessThan(0.2); });
   it('the leeward side lets go when the sheet is in too far', () => { const o = upwind('laser', -0.18); expect(o.leeward).toBeGreaterThan(0.8); expect(o.windward).toBeLessThan(0.2); });
 });

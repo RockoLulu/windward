@@ -47,7 +47,7 @@ export class Hud {
       b('hold', 'Hold', 'hold', () => this.toggleHold()),
       b('kite', 'Gennaker', 'kite', () => { c().kite = !c().kite; }),
       b('flat', 'Flatten', 'flat', () => { c().flat = c().flat > 0.5 ? 0 : 1; }),
-      b('reef', 'Reef', 'reef', () => { c().reef = (Math.round(c().reef) + 1) % (this.s!.player.spec.reefs + 1); }),
+      b('reef', 'Reef', 'reef', () => this.reef()),
       b('hike', 'Auto hike', 'hike', () => { this.setHike(!c().autoHike); }),
       b('motor', 'Engine', 'motor', () => this.cycleMotor()),
       b('fast', 'Speed up', 'fast', () => { this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }));
@@ -76,7 +76,7 @@ export class Hud {
     if (!s) return;
     const p = s.player, sp = p.spec;
     this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board';
-    this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race;
+    this.btn.kite.hidden = !sp.kite; this.btn.reef.hidden = !sp.reefs; this.btn.motor.hidden = !!s.race; this.btn.flat.hidden = this.btn.hike.hidden = !!sp.square; if (sp.square) p.c.autoHike = true; if (sp.square) this.sheet.name('Yards', 'square', 'brace up'); else this.sheet.name('Sheet', 'ease', 'pull in'); this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race;
     (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
     this.pad.setAttribute('aria-label', helm === 'tiller' ? 'Tiller: push it left to turn right, and right to turn left' : helm === 'wheel' ? 'Wheel: drag left or right to steer' : 'Drag left or right to steer');
@@ -90,6 +90,7 @@ export class Hud {
 
   // ------------------------------------------------------------ input
   private toggleHold() { const s = this.s!; s.hold = s.hold === null ? s.player.heading : null; if (s.hold === null) this.padSteer = 0; }
+  private reef() { const p = this.s!.player, c = p.c; c.reef = (Math.round(c.reef) + 1) % (p.spec.reefs + 1); if (p.spec.square) this.toast(['All sail set', 'Royals and light staysails in', 'Topgallants in', 'Courses in: topsails and lower staysails'][c.reef]); }
   private cycleMotor() { const c = this.s!.player.c; c.motor = c.motor === 0 ? 1 : c.motor > 0 ? -0.6 : 0; }
   private camera() { const v = this.s!.view; v.mode = CAMS[(CAMS.indexOf(v.mode) + 1) % CAMS.length]; v.yaw = v.tilt = 0; v.zoom = 1; v.cut(); }
   private setHike(auto: boolean) { const p = this.s!.player; p.c.autoHike = auto; if (!auto) this.weight = clamp((p.hike * (Math.sign(p.twa) || 1) + 0.4) / 1.4, 0, 1); }
@@ -118,8 +119,8 @@ export class Hud {
       this.keys.add(k); if (e.repeat) return;
       if (k === 'g' && s.player.spec.kite) c.kite = !c.kite;
       else if (k === 't') { c.autoTrim = !c.autoTrim; if (!c.autoTrim) c.sheet = s.player.sails[0].pos; }
-      else if (k === 'x') c.flat = c.flat > 0.5 ? 0 : 1;
-      else if (k === 'v') c.reef = (Math.round(c.reef) + 1) % (s.player.spec.reefs + 1);
+      else if (k === 'x' && !s.player.spec.square) c.flat = c.flat > 0.5 ? 0 : 1;
+      else if (k === 'v') this.reef();
       else if (k === 'c') this.camera(); else if (k === 'h') this.toggleHold(); else if (k === 'm') this.act.chart();
       else if (k === 'n' && !s.race) this.cycleMotor(); else if (k === ' ') c.righting = true;
       this.refresh();
@@ -142,7 +143,7 @@ export class Hud {
     const sh = (has('w', 'ArrowUp') ? 1 : 0) - (has('s', 'ArrowDown') ? 1 : 0);
     if (sh) { if (c.autoTrim) { c.autoTrim = false; c.sheet = p.sails[0].pos; this.refresh(); } c.sheet = clamp(c.sheet + sh * dt * 0.75, 0, 1); }
     const bo = (has('r') ? 1 : 0) - (has('f') ? 1 : 0); if (bo && p.spec.board.type !== 'fixed') c.board = clamp(c.board + bo * dt * 0.8, 0, 1);
-    const hi = (has('e') ? 1 : 0) - (has('q') ? 1 : 0); if (hi) { if (c.autoHike) { this.setHike(false); this.refresh(); } this.weight = clamp(this.weight + hi * dt * 1.1, 0, 1); }
+    const hi = (has('e') ? 1 : 0) - (has('q') ? 1 : 0); if (hi && !p.spec.square) { if (c.autoHike) { this.setHike(false); this.refresh(); } this.weight = clamp(this.weight + hi * dt * 1.1, 0, 1); }
     const wind = Math.sign(p.twa) || 1; if (!c.autoHike) c.hike = (this.weight * 1.4 - 0.4) * wind;
 
     const kx = s.steer * dir * this.reach(); this.knob.style.transform = `translateX(${kx.toFixed(1)}px)${helm === 'wheel' ? ` rotate(${(s.steer * 150).toFixed(0)}deg)` : ''}`;
@@ -169,7 +170,7 @@ export class Hud {
     if (r && s.me) {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
-      put(this.leg, s.me.finish !== null ? 'Finished' : s.me.penalty > 0 ? `Penalty: spin ${Math.ceil(s.me.penalty / DEG)}°` : t < 0 ? `Start line ${Math.round(d)} m` : !s.me.started ? 'Cross the line' : `${tg.name} ${Math.round(d)} m`); this.leg.classList.toggle('hot', s.me.penalty > 0);
+      put(this.leg, s.me.finish !== null ? s.me.added ? `Finished, ${s.me.added} s added` : 'Finished' : s.me.penalty > 0 ? `Penalty: spin ${Math.ceil(s.me.penalty / DEG)}°` : t < 0 ? `Start line ${Math.round(d)} m` : !s.me.started ? 'Cross the line' : `${tg.name} ${Math.round(d)} m`); this.leg.classList.toggle('hot', s.me.penalty > 0);
       const rk = r.ranking().slice(0, 6), key2 = rk.map((q) => q.id + (q.finish ?? '')).join();
       if (this.order.dataset.k !== key2) { this.order.dataset.k = key2; this.order.replaceChildren(...rk.map((q) => h('li', { className: q === s.me ? 'me' : '' }, h('i', { style: `background:${s.view.models.get(q.id)?.livery.accent}` }), q.name))); }
     }
@@ -211,7 +212,11 @@ export class Hud {
     g.lineCap = 'round';
     for (const S of p.sails) {
       if (S.kind === 'kite' && p.kiteUp < 0.3) continue;
-      const y = S.kind === 'main' ? -R * 0.14 : S.kind === 'jib' ? -R * 0.46 : -R * 0.6, L = R * (S.kind === 'main' ? 0.56 : S.kind === 'jib' ? 0.36 : 0.52);
+      if (S.kind === 'square') { // A yard across the ship, its sail curving to leeward or, aback, the other way.
+        const y0 = R * (S === p.sails[0] ? 0.06 : -0.26), l = R * 0.3, cx = Math.sin(S.beta) * l, cy = Math.cos(S.beta) * l, nx = Math.cos(S.beta) * Math.sign(S.beta || 1), ny = Math.sin(S.beta) * Math.sign(S.beta || 1), full = Math.sin(S.alpha * Math.sign(S.beta || 1)) > 0 ? 1 : -1, b = l * 0.45 * full * (1 - S.luff);
+        g.strokeStyle = full < 0 || S.luff > 0.5 ? '#c8202c' : INK; g.lineWidth = 2.4; g.beginPath(); g.moveTo(-cx, y0 - cy); g.lineTo(cx, y0 + cy); g.stroke(); g.lineWidth = 1.4; g.beginPath(); g.moveTo(-cx, y0 - cy); g.quadraticCurveTo(nx * b * 2, y0 - Math.abs(ny) * b * 2, cx, y0 + cy); g.stroke(); continue;
+      }
+      const y = p.spec.square && S.kind === 'main' ? R * 0.24 : S.kind === 'main' ? -R * 0.14 : S.kind === 'jib' ? -R * 0.46 : -R * 0.6, L = R * (p.spec.square ? 0.24 : S.kind === 'main' ? 0.56 : S.kind === 'jib' ? 0.36 : 0.52);
       const ex = Math.sin(S.beta) * L, ey = y + Math.cos(S.beta) * L, bulge = Math.sign(S.beta || 1) * L * 0.2 * (1 - S.luff);
       g.strokeStyle = S.luff > 0.5 ? '#c8202c' : INK; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(ex / 2 + Math.cos(S.beta) * bulge, (y + ey) / 2 - Math.sin(S.beta) * bulge, ex, ey); g.stroke();
     }
@@ -235,7 +240,7 @@ class Slider {
   readonly root: HTMLElement; private readonly rail = h('div.rail'); private readonly fill = h('i.fill'); private readonly target = h('i.target'); private readonly handle = h('i.handle');
   constructor(name: string, top: string, bottom: string, set: (v: number) => void) {
     this.rail.append(this.fill, this.target, this.handle);
-    this.root = h('div.slider', { 'aria-label': name }, h('span.name', null, name), h('small', null, top), this.rail, h('small', null, bottom));
+    this.root = h('div.slider', { 'aria-label': name }, this.words[0], this.words[1], this.rail, this.words[2]); this.name(name, top, bottom);
     // 1 is the top of the rail; the sheet passes 1 - v because easing goes up.
     const inv = name === 'Sheet';
     let id = -1; const at = (e: PointerEvent) => { const r = this.rail.getBoundingClientRect(), v = clamp(1 - (e.clientY - r.top - 14) / (r.height - 28), 0, 1); set(inv ? 1 - v : v); };
@@ -244,7 +249,8 @@ class Slider {
     const up = (e: PointerEvent) => { if (e.pointerId === id) id = -1; }; this.root.addEventListener('pointerup', up); this.root.addEventListener('pointercancel', up);
     this.inv = inv;
   }
-  private readonly inv: boolean;
+  private readonly inv: boolean; private readonly words = [h('span.name'), h('small'), h('small')];
+  name(...t: string[]) { t.forEach((q, i) => put(this.words[i], q)); this.root.setAttribute('aria-label', t[0]); }
   set(v: number, actual: number, target: number | null) {
     const y = (q: number) => (this.inv ? q : 1 - q) * 100;
     this.handle.style.setProperty('--y', y(v).toFixed(1)); this.fill.style.setProperty('--y', y(actual).toFixed(1));

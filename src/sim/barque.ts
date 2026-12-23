@@ -1,0 +1,49 @@
+import type { UpgradeId } from './boats.ts';
+import { terrainHeight } from './world.ts';
+/** Sail plan of the three-masted barque. The physics takes its forces from these numbers and the renderer hangs cloth on the same ones. */
+
+/** One square sail and the yard it hangs from. Heights above the waterline, metres. */
+export interface Yard {
+  name: string;
+  /** Height of the yard with the sail set, and lowered on its lifts with the sail furled. */
+  y: number; low: number;
+  /** Half length of the yard, half width of the sail at the foot, and depth of the sail. */
+  half: number; foot: number; drop: number;
+  /** Taken in at this reef level. */
+  reef: number;
+}
+export const YARDS: readonly Yard[] = [
+  { name: 'course', y: 14.6, low: 14.6, half: 11.9, foot: 10.7, drop: 7.7, reef: 3 },
+  { name: 'lower topsail', y: 19.9, low: 19.9, half: 10.9, foot: 11.2, drop: 4.9, reef: 9 },
+  { name: 'upper topsail', y: 25.8, low: 21.5, half: 10.1, foot: 10.3, drop: 5.5, reef: 9 },
+  { name: 'topgallant', y: 32.4, low: 27.5, half: 8.5, foot: 9.4, drop: 6.1, reef: 2 },
+  { name: 'royal', y: 38.4, low: 34.0, half: 6.7, foot: 7.9, drop: 5.6, reef: 1 },
+];
+export const yardArea = (q: Yard) => (q.half * 0.95 + q.foot) * q.drop;
+export const SQUARE_AREA = YARDS.reduce((a, q) => a + yardArea(q), 0);
+/** Share of a sail that is still set at a reef level; in between, it is being clewed up. */
+export const setAt = (reef: number, level: number) => { const v = level - reef; return v >= 1 ? 1 : v <= 0 ? 0 : v; };
+
+/** Masts: heel on deck, truck, and how far the head stands abaft the heel. */
+export const MASTS = { fore: { x: 19.6, top: 44.8, rake: 0.7 }, main: { x: -2.2, top: 45.3, rake: 1.4 }, mizzen: { x: -22.2, top: 39.5, rake: 1.9 } } as const;
+
+/** Water at least `need` deep all the way round. */
+export const openWater = (x: number, z: number, need: number, room: number) => {
+  for (const r of [0, room / 2, room]) for (let i = 0; i < (r ? 12 : 1); i++) if (terrainHeight(x + Math.sin(i * 0.5236) * r, z + Math.cos(i * 0.5236) * r) > -need) return false;
+  return true;
+};
+/** Where she lies off a harbour: the nearest water with depth and room to get under way, else out where the races are sailed. */
+export function roads(h: { x: number; z: number; dir: number }): { x: number; z: number } {
+  for (let d = 250; d < 4500; d += 60) for (const a of [0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5]) { const x = h.x + Math.sin(h.dir + a) * d, z = h.z - Math.cos(h.dir + a) * d; if (openWater(x, z, 8, 240)) return { x, z }; }
+  return { x: 0, z: 0 };
+}
+
+/** What the upgrades mean on a ship. */
+export const SHIP_UPGRADES: Record<UpgradeId, { name: string; effect: string; levels: [string, string, string, string] }> = {
+  sails: { name: 'Sails', effect: 'More drive, holds its shape in gusts', levels: ['Worn canvas', 'New canvas', 'Close-woven canvas', 'Racing suit'] },
+  rig: { name: 'Spars', effect: 'Less weight and windage aloft, so less heel', levels: ['Riveted steel', 'Welded steel', 'Slim upper yards', 'Aluminium upper yards'] },
+  hull: { name: 'Stores', effect: 'Lighter: gathers way sooner', levels: ['Full stores', 'Stores for a month', 'Half stores', 'Light ship'] },
+  bottom: { name: 'Bottom finish', effect: 'Less skin friction, biggest gain in light air', levels: ['Old antifouling', 'Fresh antifouling', 'Blasted and faired', 'Fresh from dry dock'] },
+  foils: { name: 'Keel and rudder', effect: 'Less drag, stalls later, points higher', levels: ['Old plating', 'Faired rudder', 'Deeper bar keel', 'Balanced rudder'] },
+  gear: { name: 'Braces', effect: 'The yards come round faster', levels: ['Hands on the braces', 'Greased sheaves', 'Brace winches', 'Geared brace winches'] },
+};

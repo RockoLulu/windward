@@ -1,10 +1,11 @@
+import { MASTS, SQUARE_AREA } from './barque.ts';
 import { G, RHO_W, clamp, lerp } from './math.ts';
 
 /**
  * Body frame used everywhere: x forward, y up, z to starboard, origin amidships on the
  * design waterline. Dimensions follow published data where available; the rest is estimated.
  */
-export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75';
+export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'barque';
 
 export interface HullSpec {
   loa: number; lwl: number; beam: number;
@@ -42,6 +43,17 @@ export interface SailSpec {
   min: number; max: number;
   /** Moulded or double-skinned sail: keeps its section when lightly loaded, does not stretch, twists little. */
   stiff?: boolean;
+  /** Weight of the boom and what hangs on it, kg, where the cloth alone would say too little. */
+  boom?: number;
+}
+/** Square rig: yards that brace round on the fore and main mast. `main` is then the spanker and `jib` stands for all staysails. */
+export interface SquareSpec {
+  /** Fore-and-aft position of the masts, main mast first. */
+  masts: number[];
+  /** Total area of one mast, for trim and sound, m2. */
+  area: number;
+  /** Sharpest angle between the yards and the keel, degrees, and how fast the crew hauls them round. */
+  min: number; rate: number;
 }
 /** Hydrofoils that carry the whole boat. */
 export interface FlightSpec {
@@ -92,6 +104,16 @@ export interface BoatSpec {
   wingBeam?: number;
   /** Set on foiling boats. `board` is then the main strut (`t`) or a stand-in for one lowered arm (`arms`). */
   flight?: FlightSpec;
+  /** Set on square-riggers. */
+  square?: SquareSpec;
+  /** Flat-plate area (m2) of hull and rigging from ahead, where the estimate from the hull would miss a forest of spars. */
+  cda?: number;
+  /** Bollard pull of the engine as a share of the weight; 0.03 when left out. */
+  thrust?: number;
+  /** How hard heeling turns the hull to windward, 0.06 when left out: less for a long narrow one. */
+  helm?: number;
+  /** Extra turn past half helm, 0.16 when left out. */
+  whip?: number;
 }
 
 export const BOATS: Record<BoatId, BoatSpec> = {
@@ -197,6 +219,21 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#14181d', motorKn: 9,
     flight: { kind: 'arms', span: 4.0, chord: 0.62, tipChord: 0.3, tailSpan: 2.4, tailChord: 0.3, ride: 1.6, takeoff: 17, cd0: 0.0031, cda: 0.9, tail: 0, grip: 14, arm: { x: 0.9, y: 0.25, z: 2.05, length: 4.6, mass: 1250, down: 32, up: 112 } },
   },
+  barque: {
+    id: 'barque', name: 'Tall ship', kind: 'Three-masted barque',
+    blurb: 'Eighty-one metres of steel, twenty-three sails and a hundred people hauling. She will not sail closer than six points to the wind, so think five minutes ahead.',
+    hull: { loa: 81, lwl: 70.4, beam: 12, fBow: 6.7, fStern: 5.7, transom: 0.4, maxAt: 0.48, full: 2.5, kStern: 1.2, kBow: 0.9, bowPow: 1.9 },
+    hullMass: 1335000, hullCg: -0.1,
+    crew: { n: 200, mass: 75, arm: 0, y: 5.2, x: 0, trapeze: false },
+    board: { type: 'fixed', x: 0.5, yTop: -4.3, span: 0.9, chord: 44, tipChord: 40, sweep: 0, cd0: 0.004, ballast: 350000, travel: 0, bulb: 0 },
+    rudder: { x: -33.5, yTop: -0.6, span: 4.4, chord: 2.3, tipChord: 2.0, sweep: 0, cd0: 0.012, max: 35, rate: 9 },
+    mast: { x: MASTS.main.x, height: 41, mass: 60000, deckY: 4.3, seal: 0 },
+    main: { area: 235, foot: 13.6, luff: 25, y: 8.4, x: -22.6, xHead: -23.8, taper: 0.8, min: 5, max: 72, boom: 1500 },
+    jib: { area: 560, foot: 11, luff: 25, y: 8.5, x: 21, xHead: 17.5, taper: 0.7, min: 12, max: 62 },
+    square: { masts: [MASTS.main.x, MASTS.fore.x], area: SQUARE_AREA, min: 32, rate: 6.5 },
+    reefs: 3, planing: false, resid: 1.35, trimRate: 0.14, heelTarget: 14, upTwa: 65, downTwa: 160,
+    hullColor: '#f2f2ee', motorKn: 15.5, cda: 270, thrust: 0.0165, helm: 0.02, whip: 0.02,
+  },
 };
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
 
@@ -215,7 +252,7 @@ export const UPGRADES: Record<UpgradeId, { name: string; effect: string; levels:
   gear: { name: 'Deck gear', effect: 'Sheets and halyards run faster', levels: ['Standard blocks', 'Ball-bearing blocks', 'Two-speed purchase', 'Race hardware'], cost: 0.6 },
 };
 export const upgradePrice = (b: BoatSpec, u: UpgradeId, toLevel: number) =>
-  Math.round((UPGRADES[u].cost * [0, 250, 600, 1300][toLevel] * (1 + b.hull.loa / 9)) / 50) * 50;
+  Math.round((UPGRADES[u].cost * [0, 250, 600, 1300][toLevel] * (1 + Math.min(b.hull.loa, 30) / 9)) / 50) * 50;
 
 export interface Mods {
   lift: number; sailDrag: number; stretch: number; mast: number; windage: number;

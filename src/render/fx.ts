@@ -66,6 +66,7 @@ export class Spray {
     this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = life; this.a[i * 2] = 0.8; this.a[i * 2 + 1] = size;
   }
   boat(b: BoatSim, dt: number) {
+    if (b.spec.square) { this.ship(b, dt); return; }
     if (b.spec.flight) { this.foils(b, dt); if (b.foiling > 0.85) return; }
     const L = b.spec.hull.loa, v = b.stw, fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
     const slam = clamp(-(b.vy + b.wz * L * 0.4) * 0.9 + 0.1, 0, 2.5), rate = (smooth(0.32, 1.3, fr) * 85 + slam * smooth(0.15, 0.5, fr) * 130) * dt * Math.min(1.6, 0.6 + L / 14) * this.rate * (b.spec.flight ? 1 - b.foiling : 1);
@@ -76,6 +77,11 @@ export class Spray {
       const out = (0.7 + q * 1.5) * (0.4 + fr) * s, sc = Math.sqrt(L / 5);
       this.emit(x, b.waterY + 0.08 * sc, z, b.vx * 0.55 + R[2] * out * sc, (0.7 + Math.random() * 1.9) * sc * (0.35 + 0.55 * fr + slam * 0.35), b.vz * 0.55 + R[8] * out * sc, (0.04 + Math.random() ** 2 * 0.3) * sc, 0.45 + Math.random() * 0.6);
     }
+  }
+  /** Spray at a ship's stem: a curl on each bow, and a burst when she puts her head into a sea. */
+  private ship(b: BoatSim, dt: number) {
+    const R = b.R, v = Math.max(0, b.stw), L = b.spec.hull.loa, slam = clamp(-(b.vy + b.wz * L * 0.42) * 0.8, 0, 2.5), n = Math.floor((smooth(3, 8, v) * 60 + slam * smooth(1, 5, v) * 150) * dt * this.rate + Math.random());
+    for (let i = 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, lx = L * (0.36 + 0.07 * Math.random()), lz = s * (0.5 + (0.43 - lx / L) * 34), q = Math.random(), out = (0.8 + 2.2 * q) * s * (0.5 + v / 9); this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.25, b.z + R[6] * lx + R[8] * lz, b.vx * 0.5 + R[2] * out, (0.9 + 2.4 * Math.random()) * (0.4 + v / 12 + slam * 0.6), b.vz * 0.5 + R[8] * out, 0.12 + Math.random() ** 2 * 0.95, 0.6 + Math.random() * 0.8); }
   }
   private readonly down = new Map<string, number>();
   /** Plumes off the struts, and sheets from the hull when it touches at speed. */
