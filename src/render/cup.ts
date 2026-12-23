@@ -135,7 +135,7 @@ export class CupModel implements BoatView {
     // The spar over-rotates a little so that the leeward skin runs on smoothly.
     this.mast.quaternion.copy(this.rake).multiply(this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, M.beta * 1.25));
     this.arms.forEach((p, i) => { p.rotation.x = (i ? -1 : 1) * armAngle(A, b.arms[i]); });
-    this.rudder.rotation.y = -b.rudder;
+    this.rudder.rotation.y = b.rudder;
     if (dist < 80 || this.tick++ % 3 === 0) { this.main.update(M, b, t); this.jib.update(J, b, t); }
     // Leeward trench ducks once the foot of the main swings over it.
     const duck = smooth(8, 13, Math.abs(M.beta) / DEG); this.crew.update(t, dist < (quality.high ? 45 : 24), M.beta < 0 ? duck : 0, M.beta > 0 ? duck : 0);
