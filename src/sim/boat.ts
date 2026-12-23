@@ -206,7 +206,7 @@ export class BoatSim {
       this.hNow[id] = H; this.hPrev[id] = H;
     }
     this.fresh = false;
-    this.waterY = wv.h;
+    this.waterY = wv.h + (env.wash?.height(this.x, this.z) ?? 0);
 
     // --- gravity, applied where each mass really is
     const gx = -G * R[3], gy = -G * R[4], gz = -G * R[5];
@@ -407,7 +407,7 @@ export class BoatSim {
     const w = env.waves, A = this.ampCut;
     let h = 0;
     for (let i = 0; i < WAVES; i++) if (A[i] > 1e-4) h += A[i] * Math.cos(w.kx[i] * (x + this.shX) + w.kz[i] * (z + this.shZ) + w.phase[i]);
-    return h * att;
+    return h * att + (env.wash?.n ? env.wash.height(x, z) : 0);
   }
   private readonly ampCut = new Float64Array(WAVES); private shX = 0; private shZ = 0;
 
@@ -845,7 +845,7 @@ export class BoatSim {
     this.sails.forEach((S, i) => { const o = 22 + i * 4; S.beta += (p[o] - S.beta) * k; S.pos = p[o + 1]; S.luff += (p[o + 2] - S.luff) * k; S.alpha = p[o + 3]; });
     if (this.spec.flight) { const o = 22 + this.sails.length * 4; this.foiling += (p[o] - this.foiling) * k; for (let i = 0; i < 2; i++) this.arms[i] += (p[o + 1 + i] - this.arms[i]) * k; }
     env.wind(this.x, this.z, this.wind, this.id);
-    this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut);
+    this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut) + (env.wash?.height(this.x, this.z) ?? 0);
     this.updateRot(); this.telemetry(); if (this.spec.kite?.pole) this.swingPole(dt);
   }
 

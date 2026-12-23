@@ -19,7 +19,10 @@ import { Atmosphere } from './sky.ts';
 import { World } from './terrain.ts';
 import { Post } from './post.ts';
 import { quality as q, setGlow } from './assets.ts';
+import type { Traffic } from '../sim/traffic.ts';
+import { Fleet } from './ships.ts';
 import { Wake } from './wake.ts';
+import { setWash } from './wash.ts';
 import { Wildlife } from './wildlife.ts';
 
 export type CamMode = 'chase' | 'helm' | 'bird';
@@ -31,7 +34,7 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 24000);
   readonly atm: Atmosphere; world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly spray: Spray; readonly wildlife: Wildlife;
   readonly models = new Map<string, BoatView>();
-  course: CourseProps | null = null;
+  course: CourseProps | null = null; fleet: Fleet | null = null;
   mode: CamMode = 'chase';
   /** User orbit on top of the camera mode. */
   /** Where the player looks, radians off the usual view; the picture follows the finger. `held`: a finger is down. */
@@ -78,6 +81,7 @@ export class View {
     if (this.world.region !== env.map.region) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
     this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.wildlife.reset(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
+  setTraffic(t: Traffic | null) { this.fleet?.dispose(); this.fleet = t ? new Fleet(t, this.atm, this.high) : null; if (this.fleet) this.scene.add(this.fleet.root); setWash(t?.wash ?? null); }
   addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
@@ -100,6 +104,7 @@ export class View {
       m.update(b, t, dt, d, env.now.rain, b === player || d < 60);
       if (d < 200) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90) this.spray.boat(b, dt); }
     }
+    if (this.fleet) { this.fleet.update(env, t, dt, this.camera.position, this.atm.day, this.atm.glow, this.spray); setWash(this.fleet.traffic.wash); }
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
@@ -110,6 +115,7 @@ export class View {
     this.course?.way.update(env, t, way, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
+    if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     this.ocean.reflect(this.renderer, this.scene, this.camera, player.waterY, near);
     if (this.post) this.post.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
   }
