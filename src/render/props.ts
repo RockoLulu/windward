@@ -22,7 +22,7 @@ function boulder(detail: number): THREE.BufferGeometry {
 
 /** Everything that stands on the land of the current region: trees, boulders, houses, harbours, lighthouses. */
 export class Props {
-  readonly root = new THREE.Group();
+  readonly root = new THREE.Group(); /** What houses are made of, for others that build. */ readonly paint: THREE.Material;
   private readonly beams: { beam: THREE.Mesh; lamp: THREE.Mesh; ph: number }[] = [];
   private readonly spin: { mesh: THREE.Object3D; speed: number; ph: number }[] = [];
   private readonly flora: Flora; private readonly glow: { value: number };
@@ -36,7 +36,7 @@ export class Props {
     grow(id, plants, relief, high); const t3 = performance.now();
     this.flora = new Flora(plants, id, renderer, atm); this.root.add(this.flora.root);
 
-    const paint = buildingMaterial(atm, id !== 'sweden' && id !== 'norway'); this.glow = paint.glow; let quads = 0;
+    const paint = buildingMaterial(atm, id !== 'sweden' && id !== 'norway'); this.glow = paint.glow; this.paint = paint.material; let quads = 0;
     for (const b of built.parts) { quads += b.quads; const m = b.mesh(paint.material); if (m) { m.receiveShadow = high; this.root.add(m); } }
     for (const kind of ['turbine', 'mill', 'sails'] as const) { const list = built.spinners.filter((s) => s.kind === kind); if (!list.length) continue; const b = new Builder(); if (kind === 'mill') millSails(b); else if (kind === 'sails') sails(b); else Settlement.rotor(b); const proto = b.mesh(paint.material)!; list.forEach((s, i) => { const g = new THREE.Group(), m = new THREE.Mesh(proto.geometry, paint.material); g.position.set(s.x, s.y, s.z); g.rotation.y = s.ry; g.add(m); this.root.add(g); this.spin.push({ mesh: m, speed: kind !== 'turbine' ? 0.32 : 0.85 + (i % 3) * 0.06, ph: i * 1.7 }); }); }
     // Yachts in their berths: five of them, over and over, a mesh for each stretch of shore.

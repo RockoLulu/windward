@@ -2,7 +2,7 @@ import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
 import { layBuoys, type Fairway, type Seamark } from './seamarks.ts';
-import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, moleHeight, places, schleiGrid } from './schlei.ts';
+import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, moleHeight, places, schleiBerth, schleiGrid } from './schlei.ts';
 import { SHORES } from './shores.ts';
 
 /** Cruising grounds. Fixed seeds, so every player and every session shares the same charts. */
@@ -19,7 +19,7 @@ export interface Island {
 }
 export interface Harbour { name: string; x: number; z: number; /** Bearing the jetty points, from shore out to sea. */ dir: number }
 /** Where the i-th boat of a cruise starts: 110 m off the quay, side by side with the others, to either hand in turn. */
-export function berth(h: Harbour, i: number) { const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2); return { x: h.x + Math.sin(h.dir) * 110 - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * 110 - Math.sin(h.dir) * s }; }
+export function berth(h: Harbour, i: number, draught = 0): { x: number; z: number; dir: number } { if (REGION.id === 'schlei') return schleiBerth(h, i, draught, terrainHeight); const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2); return { x: h.x + Math.sin(h.dir) * 110 - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * 110 - Math.sin(h.dir) * s, dir: h.dir }; }
 export interface Lighthouse { name: string; x: number; z: number }
 export interface Treasure { id: number; x: number; z: number; value: number }
 

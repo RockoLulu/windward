@@ -90,13 +90,22 @@ export function schleiGrid(): Grid {
     if (step > 0) t = Math.max(t, step * (7 + 4 * b) * smooth(8, 34, d)); if (o === 3) t = Math.min(t, 0.45 + 0.006 * d + 0.25 * vnoise(x / 60, z / 60, 313)); else if (o === 4) t = Math.min(t, 0.3 + 0.035 * d);
     h[k] = Math.max(0.12 + 0.012 * Math.min(d, 60), t);
   } }
-  rampart(g); g.flow = flow; return g;
+  rampart(g); dams(g); g.flow = flow; return g;
 }
 /** The half circle around Haithabu, open to the noor, up to nine metres high; today beeches stand on it. */
 const RAMPART: P[] = [[-16860, 10015], [-16960, 10040], [-17090, 10130], [-17165, 10220], [-17215, 10400], [-17200, 10530], [-17130, 10625], [-17010, 10680], [-16850, 10715], [-16740, 10715], [-16610, 10665]];
 export const HAITHABU = { x: -16805, z: 10437 };
 function rampart(g: Grid) { const l: number[][] = []; for (let i = 1; i < RAMPART.length; i++) { const [a, b] = [RAMPART[i - 1], RAMPART[i]]; for (let k = 0; k < 24; k++) l.push([a[0] + ((b[0] - a[0]) * k) / 24, a[1] + ((b[1] - a[1]) * k) / 24, 5 + 3.4 * Math.sin((Math.PI * (i - 1 + k / 24)) / (RAMPART.length - 1))]); } for (let j = 1120; j < 1190; j++) for (let i = 95; i < 140; i++) { const k = j * NX + i; if (g.h[k] < 0.3) continue; let h = 0; for (const [x, z, t] of l) { const dx = x - g.pos(i), dz = z - g.posZ(j), d = dx * dx + dz * dz; if (d < 1000) h = Math.max(h, t * smooth(31, 6, Math.sqrt(d))); } g.h[k] += h; } }
+/** Roads on dams to the bridges, and the way in to the town harbour: a line, half width, height. */
+const DAMS: [P, P, number, number][] = [[[-505, 128], [-560, 20], 13, 4.6], [[-560, 20], [-640, -140], 13, 6], [[-443, 236], [-400, 320], 13, 4.6], [[-400, 320], [-330, 460], 13, 7], [[7096, -8310], [7260, -8335], 17, 4.4], [[6905, -8274], [6850, -8264], 17, 4.4], [[-16688, 8260], [-16640, 8640], 34, -3], [[10563, -10500], [10545, -10760], 16, -2.6]];
+function dams(g: Grid) { for (const [a, b, w, y] of DAMS) { const ex = b[0] - a[0], ez = b[1] - a[1], q = ex * ex + ez * ez, R = w + 34; for (let j = Math.floor((Math.min(a[1], b[1]) - R + HALF_Z) / CELL); j <= (Math.max(a[1], b[1]) + R + HALF_Z) / CELL; j++) for (let i = Math.floor((Math.min(a[0], b[0]) - R + HALF_X) / CELL); i <= (Math.max(a[0], b[0]) + R + HALF_X) / CELL; i++) { const x = g.pos(i), z = g.posZ(j), t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / q, 0, 1), d = Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t), k = j * NX + i, f = smooth(w + 18, w - 4, d); if (y > 0 ? g.h[k] > -0.5 && g.h[k] < y : g.h[k] < 0 && g.h[k] > y) g.h[k] = lerp(g.h[k], y, f); } } }
 let line: Fairway[] | null = null;
+/** Where the i-th boat lies off a quay: in the channel if the quay is on it or the boat draws too much for anything else, one behind the other. */
+export function schleiBerth(h: { name: string; x: number; z: number; dir: number }, i: number, draught: number, height: (x: number, z: number) => number) {
+  const [, , , , out, shift = 0] = QUAYS.find((q) => q[0] === h.name)!, side = (i % 2 ? 22 : -22) * Math.ceil(i / 2), x = h.x + Math.sin(h.dir) * out - Math.cos(h.dir) * side, z = h.z - Math.cos(h.dir) * out - Math.sin(h.dir) * side; if (out && height(x, z) < -(draught + 0.7)) return { x, z, dir: h.dir };
+  const w = schleiMap().way; let best = 1e18, s = 0, at = 0; for (let k = 1; k < w.length; k++) { const a = w[k - 1], ex = w[k][0] - a[0], ez = w[k][1] - a[1], q = ex * ex + ez * ez, t = clamp(((h.x - a[0]) * ex + (h.z - a[1]) * ez) / q, 0, 1), d = (h.x - a[0] - ex * t) ** 2 + (h.z - a[1] - ez * t) ** 2; if (d < best) { best = d; s = at + Math.sqrt(q) * t; } at += Math.sqrt(q); }
+  s = clamp(s + shift + (i % 2 ? 26 : -26) * Math.ceil(i / 2), 5, at - 5); for (let k = 1; ; k++) { const a = w[k - 1], ex = w[k][0] - a[0], ez = w[k][1] - a[1], d = Math.hypot(ex, ez); if (s > d) { s -= d; continue; } return { x: a[0] + (ex * s) / d, z: a[1] + (ez * s) / d, dir: Math.atan2(-ex, ez) }; }
+}
 /** The marked channel for whoever steers by it: half width and depth as kept by dredging. */
 export const schleiWay = (): Fairway[] => (line ??= [{ name: 'Schlei', pts: schleiMap().way.map(([x, z]): Fairway['pts'][0] => [x, z, 27, 5.1]) }]);
 
@@ -104,8 +113,8 @@ export const schleiWay = (): Fairway[] => (line ??= [{ name: 'Schlei', pts: schl
 export const ARENAS = { broad: { x: -9560, z: 8480 }, sea: { x: 16150, z: -8850 } };
 export const arenaOf = (draught: number, flies: boolean) => (draught < 1.65 && !flies ? ARENAS.broad : ARENAS.sea);
 
-/** Quays: a spot on land and the bearing to walk until the water begins. */
-export const QUAYS: [name: string, x: number, z: number, dir: number][] = [['Schleswig', -16700, 8150, 175], ['Louisenlund', -9095, 10230, 5], ['Missunde', -7105, 6935, 325], ['Lindaunis', -420, -60, 185], ['Arnis', 6880, -5130, 60], ['Kappeln', 6880, -8640, 95], ['Maasholm', 10520, -10760, 170], ['Schleimünde', 13300, -9790, 235]];
+/** Quays: a spot on land, the bearing to walk until the water begins, and how far off boats lie; 0 for places where that is the channel itself, with metres to shift along it towards Schleswig. */
+export const QUAYS: [name: string, x: number, z: number, dir: number, out: number, shift?: number][] = [['Schleswig', -16700, 8150, 175, 230], ['Louisenlund', -9095, 10230, 5, 200], ['Missunde', -7105, 6935, 325, 0, -150], ['Lindaunis', -480, -110, 60, 0, -150], ['Arnis', 6880, -5130, 60, 0, -50], ['Kappeln', 6880, -8640, 95, 0], ['Maasholm', 10530, -10860, 174, 350], ['Schleimünde', 13300, -9790, 235, 0]];
 const TOWERS: [name: string, x: number, z: number][] = [['Schleimünde lighthouse', 13473, -9622], ['Olpenitz north mole', 13899, -8303], ['Olpenitz south mole', 13836, -8214], ['Maasholm mole', 10607, -10597], ['Kappeln bridge light', 6955, -8340]];
 /** Names for the chart: land, and stretches of water. */
 export const NAMES: [string, number, number, number][] = [['Schleswig', -17100, 7300, 700], ['Gottorf', -18470, 8142, 120], ['Holm', -16300, 8060, 140], ['Haithabu', -17050, 10350, 220], ['Fahrdorf', -14900, 9250, 400], ['Reesholm', -12750, 7650, 300], ['Stexwig', -12100, 8750, 300], ['Borgwedel', -10500, 9400, 300], ['Louisenlund', -9110, 10330, 300], ['Fleckeby', -8550, 11500, 400], ['Missunde', -6900, 7050, 250], ['Brodersby', -7700, 5650, 400], ['Ulsnis', -5190, 1730, 400], ['Lindaunis', -350, -500, 300], ['Rieseby', -760, 4850, 400], ['Sieseby', 2180, -1000, 200], ['Arnis', 6790, -5010, 200], ['Kappeln', 6600, -8800, 500], ['Maasholm', 10583, -11055, 250], ['Olpenitz', 13260, -8560, 400], ['Schleimünde', 13330, -9900, 100], ['Schönhagen', 12700, -5450, 300], ['Damp', 12600, 150, 300], ['Angeln', -4200, -6200, 1500], ['Schwansen', 6500, 3200, 1500]];

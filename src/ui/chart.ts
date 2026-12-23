@@ -1,5 +1,7 @@
 import type { Session } from '../game/session.ts';
-import { DepthMap, HARBOURS, ISLANDS, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF } from '../sim/world.ts';
+import { DepthMap, HALF_X, HALF_Z, HARBOURS, ISLANDS, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF } from '../sim/world.ts';
+import { WATERS, schleiMap } from '../sim/schlei.ts';
+import { CROSSINGS } from '../sim/crossings.ts';
 import type { Seamark } from '../sim/seamarks.ts';
 import { TAU, clamp, vnoise } from '../sim/math.ts';
 
@@ -8,22 +10,22 @@ let raster: HTMLCanvasElement | null = null, rasterOf = '';
 const RES = 1024;
 
 /** Depth contours, the first three with a blue of their own and the last a mere line, and metres between height contours. A fjord and a sandbank need different ones. */
-const BANDS: Record<string, [number, number, number, number, number]> = { sweden: [3, 6, 10, 20, 20], norway: [5, 10, 20, 50, 100], denmark: [3, 6, 10, 20, 20], caribbean: [3, 6, 10, 20, 100], mediterranean: [5, 10, 20, 50, 50] };
+const BANDS: Record<string, [number, number, number, number, number]> = { sweden: [3, 6, 10, 20, 20], norway: [5, 10, 20, 50, 100], denmark: [3, 6, 10, 20, 20], caribbean: [3, 6, 10, 20, 100], mediterranean: [5, 10, 20, 50, 50], schlei: [2, 4, 8, 10, 10] };
 
 /** Chart image in the style of a paper nautical chart: buff land with shaded heights, blue shoals, white deep water. */
 function chartImage(map: DepthMap): HTMLCanvasElement {
   if (raster && rasterOf === map.region) return raster;
-  const c = document.createElement('canvas'); c.width = c.height = RES;
-  const g = c.getContext('2d')!, im = g.createImageData(RES, RES), d = im.data, px = (WORLD_HALF * 2) / RES;
-  const h = new Float32Array(RES * RES);
-  for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) h[j * RES + i] = map.heightAt((i + 0.5) * px - WORLD_HALF, (j + 0.5) * px - WORLD_HALF);
+  const c = document.createElement('canvas'), RX = HALF_X > WORLD_HALF ? 2 * RES : RES, RZ = Math.round((RX * HALF_Z) / HALF_X); c.width = RX; c.height = RZ;
+  const g = c.getContext('2d')!, im = g.createImageData(RX, RZ), d = im.data, px = (HALF_X * 2) / RX;
+  const h = new Float32Array(RX * RZ);
+  for (let j = 0; j < RZ; j++) for (let i = 0; i < RX; i++) h[j * RX + i] = map.heightAt((i + 0.5) * px - HALF_X, (j + 0.5) * px - HALF_Z);
   const [A, B, C, , step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 5 + Math.floor(v / step) : v > -0.5 ? 4 : v > -A ? 3 : v > -B ? 2 : v > -C ? 1 : 0);
   const col = [[247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [164, 196, 160], [243, 230, 190]];
-  for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
-    const k = j * RES + i, b = band(h[k]), e = band(h[k + (i < RES - 1 ? 1 : 0)]), s = band(h[Math.min(RES * RES - 1, k + RES)]);
+  for (let j = 0; j < RZ; j++) for (let i = 0; i < RX; i++) {
+    const k = j * RX + i, b = band(h[k]), e = band(h[k + (i < RX - 1 ? 1 : 0)]), s = band(h[Math.min(RX * RZ - 1, k + RX)]);
     let [r, y, u] = col[Math.min(b, 5)];
     if (b > 4) { // Light from the north-west, as on every printed map.
-      const l = h[j * RES + Math.max(0, i - 1)], n = h[Math.max(0, j - 1) * RES + i], sh = clamp(1 + ((h[k] - l + h[k] - n) / px) * 0.16, 0.7, 1.05), t = Math.min(1, h[k] / 900);
+      const l = h[j * RX + Math.max(0, i - 1)], n = h[Math.max(0, j - 1) * RX + i], sh = clamp(1 + ((h[k] - l + h[k] - n) / px) * 0.16, 0.7, 1.05), t = Math.min(1, h[k] / 900);
       r = (r - 26 * t) * sh; y = (y - 42 * t) * sh; u = (u - 58 * t) * (sh * 0.9 + 0.1);
     }
     if (b !== e || b !== s) { const coast = b > 4 !== e > 4 || b > 4 !== s > 4, m = coast ? 0.12 : b > 4 ? 0.86 : 0.72, [p, q, w] = b > 4 && !coast ? [120, 78, 30] : [20, 45, 66]; r = r * m + p * (1 - m); y = y * m + q * (1 - m); u = u * m + w * (1 - m); }
@@ -36,13 +38,17 @@ function chartImage(map: DepthMap): HTMLCanvasElement {
 let line: Path2D | null = null, lineOf = '';
 /** The contour in deep water, where charts are read close up: a true line in metres, thin at any scale. */
 function deepLine(map: DepthMap): Path2D {
-  if (line && lineOf === map.region) return line; const p = new Path2D(), N = DepthMap.N, d = map.depth, L = -(BANDS[map.region] ?? BANDS.sweden)[3], at = (i: number) => (i + 0.5) * map.texel - WORLD_HALF;
-  for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+  if (line && lineOf === map.region) return line; const p = new Path2D(), N = map.nx, M = map.nz, d = map.depth, L = -(BANDS[map.region] ?? BANDS.sweden)[3], at = (i: number) => (i + 0.5) * map.texel;
+  for (let j = 0; j < M - 1; j++) for (let i = 0; i < N - 1; i++) {
     const k = j * N + i, q = [d[k] - L, d[k + 1] - L, d[k + N + 1] - L, d[k + N] - L]; if (q[0] > 0 === q[1] > 0 && q[1] > 0 === q[2] > 0 && q[2] > 0 === q[3] > 0) continue; let pen = false;
-    for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; if (a > 0 === b > 0) continue; const t = a / (a - b), x = i + [t, 1, 1 - t, 0][e], z = j + [0, t, 1, 1 - t][e]; if (pen) p.lineTo(at(x), at(z)); else p.moveTo(at(x), at(z)); pen = !pen; }
+    for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; if (a > 0 === b > 0) continue; const t = a / (a - b), x = i + [t, 1, 1 - t, 0][e], z = j + [0, t, 1, 1 - t][e]; if (pen) p.lineTo(at(x) - HALF_X, at(z) - HALF_Z); else p.moveTo(at(x) - HALF_X, at(z) - HALF_Z); pen = !pen; }
   }
   lineOf = map.region; return (line = p);
 }
+
+let shore: Path2D | null = null;
+/** The true shoreline of the Schlei, as fine as it was surveyed, and the piers. */
+function outline(): Path2D { if (shore) return shore; const p = new Path2D(), m = schleiMap(); for (const r of [...m.water, ...m.islands]) { r.forEach(([x, z], i) => (i ? p.lineTo(x, z) : p.moveTo(x, z))); p.closePath(); } for (const { l } of m.piers) l.forEach(([x, z], i) => (i ? p.lineTo(x, z) : p.moveTo(x, z))); return (shore = p); }
 
 export interface Frame { x: number; z: number; /** Pixels per metre. */ k: number }
 /** Frame that holds all points with `pad` px to spare, so a marker on the outermost one is still whole. */
@@ -55,15 +61,15 @@ export function frameOf(a: { x: number; z: number }[], w: number, hh: number, pa
 export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, big: boolean, found: number[]) {
   const X = (x: number) => (x - f.x) * f.k + w / 2, Y = (z: number) => (z - f.z) * f.k + hh / 2;
   g.fillStyle = '#f7faf9'; g.fillRect(0, 0, w, hh);
-  const size = WORLD_HALF * 2 * f.k;
-  g.imageSmoothingEnabled = true; g.drawImage(chartImage(s.env.map), X(-WORLD_HALF), Y(-WORLD_HALF), size, size);
+  const wide = HALF_X > WORLD_HALF;
+  g.imageSmoothingEnabled = true; g.drawImage(chartImage(s.env.map), X(-HALF_X), Y(-HALF_Z), HALF_X * 2 * f.k, HALF_Z * 2 * f.k);
   g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center';
-  if (big) { g.save(); g.translate(w / 2, hh / 2); g.scale(f.k, f.k); g.translate(-f.x, -f.z); g.strokeStyle = 'rgba(20,45,66,.34)'; g.lineWidth = 1 / f.k; g.stroke(deepLine(s.env.map)); g.restore(); }
+  if (big) { g.save(); g.translate(w / 2, hh / 2); g.scale(f.k, f.k); g.translate(-f.x, -f.z); g.strokeStyle = 'rgba(20,45,66,.34)'; g.lineWidth = 1 / f.k; g.stroke(deepLine(s.env.map)); if (wide && f.k > 0.05) { g.strokeStyle = 'rgba(20,38,58,.8)'; g.stroke(outline()); } g.restore(); }
   if (big) soundings(g, w, hh, s.env.map, f, X, Y);
   waterways(g, w, hh, f, big, X, Y, !!s.race);
   if (big) {
     g.strokeStyle = 'rgba(20,38,58,.13)'; g.lineWidth = 1; g.beginPath();
-    for (let q = -5000; q <= 5000; q += 1000) { g.moveTo(X(q), Y(-WORLD_HALF)); g.lineTo(X(q), Y(WORLD_HALF)); g.moveTo(X(-WORLD_HALF), Y(q)); g.lineTo(X(WORLD_HALF), Y(q)); } g.stroke();
+    for (let q = -19000; q <= 19000; q += 1000) { if (Math.abs(q) < HALF_X) { g.moveTo(X(q), Y(-HALF_Z)); g.lineTo(X(q), Y(HALF_Z)); } if (Math.abs(q) < HALF_Z) { g.moveTo(X(-HALF_X), Y(q)); g.lineTo(X(HALF_X), Y(q)); } } g.stroke();
     g.fillStyle = 'rgba(20,38,58,.85)'; g.font = `600 ${clamp(150 * f.k + 7, 9, 16)}px "Barlow Condensed", sans-serif`;
     // Names give way to harbours and to larger places.
     const fs = clamp(150 * f.k + 7, 9, 16), taken: number[][] = s.race ? [] : HARBOURS.map((q) => [X(q.x), Y(q.z) + 10, g.measureText(q.name).width / 2 + 3, 15]);
@@ -73,6 +79,11 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
       if (!s.race && HARBOURS.some((q) => q.name === i.name) || taken.some((t) => Math.abs(t[0] - x) < t[2] + w && Math.abs(t[1] - y) < t[3] / 2 + fs / 2)) continue;
       taken.push([x, y, w + 3, fs]); g.strokeText(i.name, x, y); g.fillText(i.name, x, y);
     }
+  }
+  if (big && wide) {
+    if (f.k > 0.045) { g.font = `italic 500 ${clamp(150 * f.k + 7, 11, 16)}px "Barlow Condensed", sans-serif`; g.fillStyle = 'rgba(20,80,120,.9)'; for (const [n, x, z] of WATERS) g.fillText(n, X(x), Y(z)); }
+    for (const b of CROSSINGS?.bridges ?? []) { g.strokeStyle = INK; g.lineWidth = Math.max(2, b.deck * 2 * f.k); g.lineCap = 'butt'; g.beginPath(); for (const [p, q] of [[b.clear, b.reach[0]], [-b.clear, -b.reach[1]]]) { g.moveTo(X(b.x + b.ux * p), Y(b.z + b.uz * p)); g.lineTo(X(b.x + b.ux * q), Y(b.z + b.uz * q)); } g.stroke(); g.lineCap = 'round'; if (b.gap) continue; g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.beginPath(); g.arc(X(b.x), Y(b.z), Math.max(6, b.clear * f.k), 0, TAU); g.stroke(); if (f.k > 0.13) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(`${b.name}, opens for you`, X(b.x), Y(b.z) - Math.max(6, b.clear * f.k) - 5); } }
+    g.setLineDash([3, 3]); g.strokeStyle = MAGENTA; g.lineWidth = 1.2; for (const q of CROSSINGS?.ferries ?? []) { g.beginPath(); g.moveTo(X(q.ax), Y(q.az)); g.lineTo(X(q.ax + q.ux * q.run), Y(q.az + q.uz * q.run)); g.stroke(); if (f.k > 0.2) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(q.name, X(q.ax + q.ux * q.run * 0.5), Y(q.az + q.uz * q.run * 0.5) - 6); } } g.setLineDash([]);
   }
   const R = big ? 1 : 0.8;
   if (!s.race) {
@@ -130,7 +141,7 @@ type Px = (v: number) => number;
 function soundings(g: CanvasRenderingContext2D, w: number, hh: number, map: DepthMap, f: Frame, X: Px, Y: Px) {
   if (f.k < 0.13) return; let G = 100; while (G * f.k < 44) G *= 2; const fs = 12, x0 = Math.floor((f.x - w / 2 / f.k) / G), z0 = Math.floor((f.z - hh / 2 / f.k) / G);
   g.fillStyle = 'rgba(20,38,58,.72)'; for (let j = z0; j * G < f.z + hh / 2 / f.k; j++) for (let i = x0; i * G < f.x + w / 2 / f.k; i++) {
-    const x = (i + 0.5 + 0.3 * vnoise(i * 0.63, j * 0.63, 5)) * G, z = (j + 0.5 + 0.3 * vnoise(i * 0.63, j * 0.63, 6)) * G; if (Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF) continue; const d = -map.heightAt(x, z); if (d < 0.3) continue;
+    const x = (i + 0.5 + 0.3 * vnoise(i * 0.63, j * 0.63, 5)) * G, z = (j + 0.5 + 0.3 * vnoise(i * 0.63, j * 0.63, 6)) * G; if (Math.abs(x) > HALF_X || Math.abs(z) > HALF_Z) continue; const d = -map.heightAt(x, z); if (d < 0.3) continue;
     g.font = `500 ${fs}px "Barlow Condensed", sans-serif`; if (d >= 10) { g.fillText(String(Math.floor(d)), X(x), Y(z) + 4); continue; }
     const t = Math.floor(d * 10); g.textAlign = 'right'; g.fillText(String(Math.floor(t / 10)), X(x), Y(z) + 4); g.textAlign = 'left'; g.font = `500 ${fs * 0.72}px "Barlow Condensed", sans-serif`; g.fillText(String(t % 10), X(x) + 0.5, Y(z) + 6.5); g.textAlign = 'center';
   }
@@ -150,7 +161,7 @@ function waterways(g: CanvasRenderingContext2D, w: number, hh: number, f: Frame,
     else if (side) { if (m.can) g.rect(-r * 0.7, -r * 1.7, r * 1.4, r * 1.7); else { g.moveTo(0, -r * 2); g.lineTo(r * 0.85, 0); g.lineTo(-r * 0.85, 0); g.closePath(); } }
     else { g.rect(-r * 0.3, -r * 1.9, r * 0.6, r * 1.9); g.fill(); g.stroke(); g.fillStyle = INK; g.beginPath(); const c = (b: number, up: boolean) => { g.moveTo(-r * 0.5, b); g.lineTo(r * 0.5, b); g.lineTo(0, b + (up ? -r * 0.8 : r * 0.8)); g.closePath(); }, up = m.kind === 'north' || m.kind === 'east', lo = m.kind === 'north' || m.kind === 'west'; c(-r * (lo ? 2.1 : 2.9), lo); c(-r * (up ? 3.1 : 3.9), up); }
     g.fill(); g.stroke(); g.restore();
-    if (f.k > 0.32 && m.no) { g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillStyle = INK; g.fillText(String(m.no), x, y + 13); }
+    if (f.k > 0.32 && (m.label || m.no)) { g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillStyle = INK; g.fillText(m.label || String(m.no), x, y + 13); }
   }
 }
 /** Where a point off the chart meets its edge, and the direction to it; null for a point on the chart. */
