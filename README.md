@@ -39,6 +39,8 @@ Mark a point on the chart and an arrow on the water shows the way, with distance
 
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
+Tap speed, wind, heading or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
+
 ## Inviting friends
 
 *Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted: from the published page it works for anyone, from `npm run dev` only on the same network. Every push to `main` publishes the game to GitHub Pages; `dist/` from `npm run build` also runs on any other static host. No game server is needed.
