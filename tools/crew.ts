@@ -84,6 +84,12 @@ try {
   await ev(b, '(() => { app.room.hub.send = app.room.hub.sendOld; })()'); ok('and has the wheel again when back', await soon(a, `app.session.company.watch.post('${B}').on && app.session.company.watch.who('steer')[0] === '${B}'`));
   const g1 = await logs(all, 1500); ok('no jumps on any screen', g1.every((l) => jump(l) < 0.6), g1.map((l) => `${jump(l).toFixed(2)} m`).join(', '));
 
+  // Bo makes her fast from his phone; Ann's device does it, and everybody sees the lines.
+  const q = await ev<number>(a, `(async () => { const P = await import('/src/sim/ports.ts'), s = app.session, p = s.player, d = s.dock, b = P.ports()[0].berths.find((o) => o.kind === 'quay' && P.suits(o, p.spec, p.draft)); p.place(b.x + b.nx * 3, b.z + b.nz * 3, b.h); p.stow = true; p.furl = 1; return b.id; })()`);
+  const tied = (p: Page) => soon(p, `app.session.dock.tie?.id === ${q} && app.session.dock.tie.lines.length === 4 && app.session.player.furl > 0.9`); await b.getByRole('button', { name: 'Moor', exact: true }).click(); ok('the helmsman moors a shared boat', (await Promise.all(all.map(tied))).every(Boolean)); await shot(b, 'moored-bo-phone');
+  ok('only the helm has the buttons', await ev(c, 'document.querySelector(".dockbar").hidden')); await agree('moored', all);
+  await click(b, 'Cast off'); ok('and casts her off again', (await Promise.all(all.map((p) => soon(p, 'app.session.dock.tie === null && app.session.player.furl < 0.1')))).every(Boolean));
+
   // A maxi of Bo's with everybody on board. Bo is not the host, so the boat must outlive him.
   await ev(a, 'app.quit()'); for (const p of all) await p.waitForSelector('.menu.lobby'); await pick(b, 'Own boat');
   await room(all, async () => { await a.getByRole('button', { name: 'Swan 60' }).last().click(); await a.waitForTimeout(400); await pick(a, 'With Bo'); }, [[c, 'With Bo']]);
