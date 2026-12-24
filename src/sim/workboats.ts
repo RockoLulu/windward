@@ -4,17 +4,18 @@ import { clamp, mulberry, vecBearing, wrap } from './math.ts';
 import type { Track } from './passage.ts';
 import type { RegionId } from './world.ts';
 
-export type WorkboatKind = 'excursion' | 'cutter' | 'workboat';
+export type WorkboatKind = 'excursion' | 'cutter' | 'workboat' | 'four' | 'inrigger' | 'kayak';
 /** Length, beam and speed in the channel (m, m/s), and what a yachtsman calls it. */
-export const WORKBOATS: Record<WorkboatKind, { loa: number; beam: number; speed: number; name: string }> = { excursion: { loa: 27, beam: 5.6, speed: 4.4, name: 'the excursion boat' }, cutter: { loa: 11.5, beam: 4, speed: 3.6, name: 'a fishing boat' }, workboat: { loa: 9.5, beam: 3.8, speed: 3.1, name: 'a work boat' } };
+export const WORKBOATS: Record<WorkboatKind, { loa: number; beam: number; speed: number; name: string }> = { excursion: { loa: 27, beam: 5.6, speed: 4.4, name: 'the excursion boat' }, cutter: { loa: 11.5, beam: 4, speed: 3.6, name: 'a fishing boat' }, workboat: { loa: 9.5, beam: 3.8, speed: 3.1, name: 'a work boat' },
+  four: { loa: 13.4, beam: 3, speed: 3.3, name: 'a rowing boat' }, inrigger: { loa: 8.6, beam: 2.8, speed: 2.3, name: 'a rowing boat' }, kayak: { loa: 5, beam: 1.2, speed: 1.6, name: 'a kayak' } };
 /** Which commercial craft a region sees in its channel, in the order they are met. Only small ones fit up the Schlei. */
 export const LOCAL: Partial<Record<RegionId, WorkboatKind[]>> = { schlei: ['cutter', 'excursion', 'workboat'] };
 
 /** A small motor vessel that follows the channel, waits for bridges and stops for anyone in its way. It moves on rails of its own: no hull physics. */
 export class Workboat implements Mover {
   readonly kind: WorkboatKind; readonly spec: { hull: { loa: number; beam: number } }; private readonly track: Track; private readonly gates: Crossings | null;
-  x = 0; z = 0; vx = 0; vz = 0; heading = 0; sog = 0; s: number; dir: 1 | -1; private want = 0; private clock = 0; readonly off: number;
-  constructor(kind: WorkboatKind, track: Track, s: number, dir: 1 | -1, gates: Crossings | null, seed: number) { const k = WORKBOATS[kind]; this.kind = kind; this.spec = { hull: k }; this.track = track; this.s = clamp(s, 80, track.length - 80); this.dir = dir; this.gates = gates; this.off = 12 + mulberry(seed)() * 3; const [x, z, hx, hz] = track.point(this.s, dir, this.off); Object.assign(this, { x, z, heading: vecBearing(hx, hz) }); this.sog = k.speed; }
+  x = 0; z = 0; vx = 0; vz = 0; heading = 0; sog = 0; s: number; dir: 1 | -1; private want = 0; private clock = 0; readonly off: number; /** Rowers and paddlers stay in their own water. */ readonly outing: boolean;
+  constructor(kind: WorkboatKind, track: Track, s: number, dir: 1 | -1, gates: Crossings | null, seed: number, outing = false) { const k = WORKBOATS[kind]; this.kind = kind; this.spec = { hull: k }; this.track = track; this.s = clamp(s, 80, track.length - 80); this.dir = dir; this.gates = gates; this.outing = outing; this.off = outing ? 4 : 12 + mulberry(seed)() * 3; const [x, z, hx, hz] = track.point(this.s, dir, this.off); Object.assign(this, { x, z, heading: vecBearing(hx, hz) }); this.sog = k.speed; }
   turn() { this.dir = -this.dir as 1 | -1; }
   update(dt: number, others: Mover[]) {
     const L = this.spec.hull.loa, sx = Math.sin(this.heading), sz = -Math.cos(this.heading), top = WORKBOATS[this.kind].speed;

@@ -7,6 +7,7 @@ import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts'
 import { CROSSINGS, openCrossings, type Mover } from '../sim/crossings.ts';
 import { DEEPEST } from '../sim/schlei.ts';
 import { Passage, Track } from '../sim/passage.ts';
+import { OUTINGS } from '../sim/schleswig.ts';
 import { LOCAL, WORKBOATS, Workboat, setAfloat } from '../sim/workboats.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
@@ -199,6 +200,8 @@ export class Session {
       const b = new BoatSim(`c${k}`, id), ahead = k % 2 ? 1 : -1, s = clamp(at + ahead * (330 + k * 260 + rnd() * 220), 80, track.length - 80), dir = (rnd() < 0.75 ? -ahead : ahead) as 1 | -1, [x, z, hx, hz] = track.point(s, dir, 10); this.enter(b, noUpgrades(), ['#c8202c', '#e39a12', '#138a4b'][k], AI_NAMES[(k + 3) % 8], k + 4); this.spawn(b, x, z, vecBearing(hx, hz)); this.cruisers.push(new Passage(b, track, dir, CROSSINGS));
     });
     for (const [k, kind] of (LOCAL[this.env.map.region] ?? []).entries()) { const ahead = k % 2 ? -1 : 1; this.afloat.push(new Workboat(kind, track, at + ahead * (240 + k * 330 + rnd() * 200), (rnd() < 0.7 ? -ahead : ahead) as 1 | -1, CROSSINGS, k + this.cfg.env.seed)); }
+    // Rowers and paddlers go out by day while the wind is light.
+    if (this.env.map.region === 'schlei' && this.env.now.wind < 7 && this.env.hour > 8 && this.env.hour < 20) for (const [k, o] of OUTINGS.entries()) { const t = new Track(o.l.map(([x, z]) => [x, z, 20, 3])); this.afloat.push(new Workboat(o.kind, t, 80 + rnd() * (t.length - 160), rnd() < 0.5 ? 1 : -1, null, k, true)); }
   }
   private entry(m: Member, i: StartInfo) { return { id: m.id, name: m.name, boat: i.boat ?? m.boat, up: i.oneDesign ? noUpgrades() : m.up, color: m.color }; }
   private aiUpgrades(c: SessionConfig): Upgrades { const u = noUpgrades(); if (c.skill === 'club') return u; for (const k of Object.keys(u) as (keyof Upgrades)[]) u[k] = Math.max(0, Math.round(c.upgrades[k] * (c.skill === 'olympic' ? 1 : 0.6))); return u; }
@@ -262,7 +265,7 @@ export class Session {
         // Whoever is out of sight comes back.
         const all = this.movers, gone = (q: Mover) => Math.hypot(q.x - p.x, q.z - p.z) > 2600 && (q.x - p.x) * q.vx + (q.z - p.z) * q.vz > 0; all.length = 0; all.push(...this.boats, ...this.afloat);
         for (const c of this.cruisers) if (c instanceof Passage) { c.update(DT * 2, all); if (gone(c.b)) c.turn(); } else c.update(DT * 2, this.boats, this.traffic);
-        for (const w of this.afloat) { w.update(DT * 2, all); if (gone(w)) w.turn(); }
+        for (const w of this.afloat) if (!w.outing) { w.update(DT * 2, all); if (gone(w)) w.turn(); } else if (Math.abs(w.x - p.x) < 3000) w.update(DT * 2, all);
         for (let i = 0; i < this.boats.length; i++) for (let j = i + 1; j < this.boats.length; j++) collide(this.boats[i], this.boats[j], this.moves(this.boats[i]), this.moves(this.boats[j]));
       }
       this.dock?.update(DT * 2); if (CROSSINGS) this.cross(DT * 2);

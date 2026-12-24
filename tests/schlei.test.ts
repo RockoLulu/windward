@@ -37,7 +37,7 @@ describe('the Schlei', () => {
     let shoal = 0, n = 0; along(60, (x, z, hx, hz, s) => { if (s < 3500) return; for (const o of [-250, -150, 150, 250]) { const h = terrainHeight(x + hz * o, z - hx * o); if (h < 0) { n++; if (h > -4.4) shoal++; } } }); expect(shoal / n).toBeGreaterThan(0.6);
   });
   it('gives every class a start at every quay, with a way out to sea', () => {
-    expect(HARBOURS.length).toBe(8); expect(REGIONS.schlei.harbours[0][0]).toBe(HARBOURS[0].name);
+    expect(HARBOURS.length).toBe(10); expect(REGIONS.schlei.harbours[0][0]).toBe(HARBOURS[0].name);
     for (const h of HARBOURS) { const e = terrainHeight(h.x, h.z); expect(e, h.name).toBeGreaterThan(0.2); expect(e, h.name).toBeLessThan(2.5); for (const id of BOAT_IDS) { const d = draught(id), at = reachable(d + 0.4); for (let i = 0; i < 6; i++) { const p = berth(h, i, d); expect(terrainHeight(p.x, p.z), `${id} at ${h.name}, boat ${i}`).toBeLessThan(-d - 0.6); expect(at(p.x, p.z), `${id} out of ${h.name}`).toBe(true); } } }
   }, 60000);
   it('starts a ship drawing 5.2 metres off the mouth, in deep water', () => { for (const h of HARBOURS) for (let i = 0; i < 4; i++) { const p = berth(h, i, 5.2); expect(p.x).toBeGreaterThan(14500); expect(terrainHeight(p.x, p.z)).toBeLessThan(-7); } });

@@ -1,6 +1,7 @@
 import type { BoatSpec } from './boats.ts';
 import { clamp } from './math.ts';
 import { schleiMap } from './schlei.ts';
+import { townPier, townSolids } from './schleswig.ts';
 import { HARBOURS, REGION, terrainHeight, type Harbour } from './world.ts';
 import { SCHLEI_BERTHS, SCHLEI_STAGES, YELLOW } from './portdata.ts';
 
@@ -63,12 +64,12 @@ function schlei(h: Harbour, n: number): Port {
   buoys(h, n, berths); return { harbour: h, solids, berths, stages };
 }
 /** Town waterfronts: a wall of sheet piling along the surveyed shore, 6 m out. `east` keeps to the western bank at Kappeln. */
-const FRONTS: [x0: number, x1: number, z0: number, z1: number, east: number][] = [[6870, 7110, -8900, -8095, -1], [-16790, -16480, 8100, 8290, 0], [10520, 10850, -10880, -10770, 0], [6955, 7060, -5330, -4960, 0]];
+const FRONTS: [x0: number, x1: number, z0: number, z1: number, east: number][] = [[6870, 7110, -8900, -8095, -1], [10520, 10850, -10880, -10770, 0], [6955, 7060, -5330, -4960, 0]];
 export const fronted = (mx: number, mz: number, S: number) => S >= 1 && S <= 400 && FRONTS.some((f) => mx > f[0] && mx < f[1] && mz > f[2] && mz < f[3] && (!f[4] || mx < 6985 + Math.max(0, -8550 - mz) * 0.42));
 /** All landing stages, quay walls and outlined platforms of the Schlei, wherever they are. */
 function shores(): Solid[] {
-  const out: Solid[] = [], m = schleiMap();
-  for (const p of m.piers) { const l = p.l; if (p.kind & 3) continue; let len = 0; for (let i = 1; i < l.length; i++) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); const area = p.kind > 3, w = area ? 0.4 : len > 45 ? 1.15 : 0.85; for (let i = area ? 0 : 1; i < l.length; i++) { const a = l[(i || l.length) - 1], b = l[i]; if (a[0] !== b[0] || a[1] !== b[1]) out.push(seg(a[0], a[1], b[0], b[1], w)); } }
+  const out: Solid[] = [...townSolids()], m = schleiMap();
+  for (const p of m.piers) { const l = p.l; if (p.kind & 3 || townPier(l)) continue; let len = 0; for (let i = 1; i < l.length; i++) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); const area = p.kind > 3, w = area ? 0.4 : len > 45 ? 1.15 : 0.85; for (let i = area ? 0 : 1; i < l.length; i++) { const a = l[(i || l.length) - 1], b = l[i]; if (a[0] !== b[0] || a[1] !== b[1]) out.push(seg(a[0], a[1], b[0], b[1], w)); } }
   for (const ring of m.water) { let turn = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; turn += a[0] * b[1] - b[0] * a[1]; } const s = turn > 0 ? 1 : -1;
     for (let i = 0; i < ring.length; i++) { const a = ring[i], c = ring[(i + 1) % ring.length], S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (!fronted((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, S)) continue; const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * s, nz = ux * s; out.push(seg(a[0] - ux + nx * 3, a[1] - uz + nz * 3, c[0] + ux + nx * 3, c[1] + uz + nz * 3, 3)); } }
   return out;
