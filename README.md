@@ -91,7 +91,7 @@ Dimensions follow published figures where available and are estimated elsewhere.
 - **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
 - **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
 
-All sounds are synthesised while you play: wind, waves, sails, birds and whales.
+Wind, sails, whales and the open sea are synthesised while you play. Gulls, the ripple along the hull and waves on a shore are cut from recordings (see Sounds), loaded after the first tap and only for the waters you sail; where they fail to load the synthesised versions play instead.
 
 `tools/bake` turns the source assets into the files in `public/crew` and `public/nature`; the sources are not in the repository.
 
@@ -116,5 +116,14 @@ npm run build
 Waterways are plain data in `src/sim/seafloor.ts`: centreline points with half width and depth, from sea to harbour. Dredging, buoys, their lights and the chart follow from that.
 
 Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage, roofs, walls and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
+
+## Sounds
+
+Recordings in `public/sound`, trimmed, filtered and looped, all public domain or CC0:
+
+- Herring gull calls: avphillips, PDSounds, via [Wikimedia Commons](https://commons.wikimedia.org/) (public domain).
+- Laughing gull calls: U.S. Fish and Wildlife Service (public domain).
+- Water rippling at a pontoon and small waves on a beach: Joseph Sardin, [BigSoundBank](https://bigsoundbank.com) (CC0).
+- Small waves: Denis Chardonnet, [BigSoundBank](https://bigsoundbank.com) (CC0).
 
 Windward is not affiliated with or endorsed by the makers of the boats it depicts.

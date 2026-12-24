@@ -14,7 +14,7 @@ const HERRING: Record<'wail' | 'kyow' | 'laugh', Clip[]> = { wail: [[0.3, 1], [1
 const LAUGHING: Record<'laugh' | 'ha' | 'far', Clip[]> = { laugh: [[0.3, 2.75]], ha: [[3.4, 0.46], [4.21, 0.36]], far: [[4.92, 0.4], [5.67, 0.38]] };
 /** Where waves hit in shore-a: grains for the bow slapping into a wave. */
 const HITS = [1.0, 3.05, 3.45, 7.75];
-const GULL = 2.2, HULL = 2.2, SHORE = 2;
+const GULL = 2.2, HULL = 0.6, SHORE = 2;
 const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const r = (a: number, b: number) => a + Math.random() * (b - a);
 type Layer = { s: AudioBufferSourceNode; g: GainNode; f: BiquadFilterNode };
