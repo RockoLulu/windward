@@ -166,9 +166,10 @@ function build(L: Look) {
     const legs = garment('clothes', B, { kind: warm ? 12 : 10, col: [C[2], C[3], hex(0x15171a), [1, 1, 1]], tint: [L.tints[2], L.tints[3], 0, 0], normal: `${SYS}/clothes/${B}/${B}_normal.png`, p: warm ? [cutY, J.hips[1], J.thighL[2], 0.5] : [J.shinL[1], J.hips[1], J.hips[2] - 0.03, 0.55], q: [J.shinL[2] + 0.012, 0, 0, 0], density: 0.95 }, (lo, _hi, n) => lo[1] < 0.2 || (!tuck && lo[1] > J.chest[1] + 0.1 && n < 700));
     legs.cls = Uint8Array.from({ length: legs.tri.length / 6 }, () => 0);
     if (tuck) {
-      const t: number[] = []; for (let i = 0; i < legs.tri.length; i += 6) if ([0, 2, 4].every((k) => legs.v[legs.tri[i + k] * 3 + 1] < hemY + 0.09) && (!warm || [0, 2, 4].some((k) => legs.v[legs.tri[i + k] * 3 + 1] >= cutY))) t.push(...legs.tri.slice(i, i + 6)); legs.tri = t; legs.cls = undefined;
+      const t: number[] = []; for (let i = 0; i < legs.tri.length; i += 6) if ((warm || [0, 2, 4].every((k) => legs.v[legs.tri[i + k] * 3 + 1] < hemY + 0.09)) && (!warm || ([0, 2, 4].some((k) => legs.v[legs.tri[i + k] * 3 + 1] >= cutY) && [0, 2, 4].some((k) => legs.v[legs.tri[i + k] * 3 + 1] < hemY + 0.03)))) t.push(...legs.tri.slice(i, i + 6)); legs.tri = t; legs.cls = undefined;
       // Shorts end above the knee, loose round the leg.
-      if (warm) { for (let i = 0; i < legs.v.length / 3; i++) if (legs.v[i * 3 + 1] < cutY) legs.v[i * 3 + 1] = cutY; puff(legs, (q) => 0.002 + 0.007 * sm(J.hips[1] - 0.12, cutY, q[1]), 2); }
+      // The waist ends just under the shirt's hem, whatever the level of detail: anything higher is folded down onto that plane.
+      if (warm) { for (let i = 0; i < legs.v.length / 3; i++) legs.v[i * 3 + 1] = Math.min(hemY + 0.03, Math.max(cutY, legs.v[i * 3 + 1])); puff(legs, (q) => 0.002 + 0.007 * sm(J.hips[1] - 0.12, cutY, q[1]), 2); }
       over(top, new Target([legs], () => true), 0.012, (q) => (q[1] < hemY + 0.11 ? axis(q[1]) : null));
     } else {
       const u = new Target([top], noArms); over(legs, u, 0.005, (q) => (q[1] < base - 0.03 ? null : q[1] < J.armL[1] - 0.09 ? axis(q[1]) : [q[0], J.armL[1] - 0.1, J.chest[2]]));
@@ -324,14 +325,16 @@ for (const [name, L] of Object.entries(LOOKS)) {
   { const t: number[] = []; for (let i = 0; i < body.tri.length; i += 6) if (Math.max(AO[0][body.tri[i]], AO[0][body.tri[i + 2]], AO[0][body.tri[i + 4]]) > 0.04) t.push(...body.tri.slice(i, i + 6)); body.tri = t; }
 
   // --- atlas layout
+  // Wide gutters, so that the small mip levels of the phone tier do not mix neighbours.
+  const PAD = L.warm ? 12 : 5;
   const S = 2048, isl: { part: number; tris: number[]; u0: number; v0: number; du: number; dv: number; k: number; r: Rect }[] = [];
   parts.forEach((p, q) => { for (const t of islands(p)) {
     let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9, a3 = 0, a2 = 0, hd = 0;
     for (const i of t) { const c = [0, 1, 2].map((k) => [p.tri[i * 6 + k * 2] * 3, p.tri[i * 6 + k * 2 + 1] * 2]); const P = c.map(([v]) => [p.v[v], p.v[v + 1], p.v[v + 2]] as V3), U = c.map(([, w]) => [p.uv[w], p.uv[w + 1]]); for (const [u, v] of U) { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } a3 += Math.hypot(...cross(sub(P[1], P[0]), sub(P[2], P[0]))); a2 += Math.abs((U[1][0] - U[0][0]) * (U[2][1] - U[0][1]) - (U[1][1] - U[0][1]) * (U[2][0] - U[0][0])); if (q === 0) hd += p.w[p.tri[i * 6] * NB + BONES.indexOf('head')]; }
     const head = q === 0 && hd / t.length > 0.4, k = Math.sqrt(a3 / Math.max(a2, 1e-9)) * p.density * (head ? 2.3 : 1); isl.push({ part: q, tris: t, u0, v0, du: u1 - u0, dv: v1 - v0, k, r: { w: 0, h: 0, x: 0, y: 0 } });
   } });
-  let lo = 50, hi = 4000; for (let it = 0; it < 24; it++) { const f = Math.sqrt(lo * hi); for (const i of isl) { i.r.w = Math.max(3, Math.ceil(i.du * i.k * f)); i.r.h = Math.max(3, Math.ceil(i.dv * i.k * f)); } if (isl.every((i) => i.r.w < S - 12) && pack(isl.map((i) => i.r), S, 5) <= S) lo = f; else hi = f; }
-  for (const i of isl) { i.r.w = Math.max(3, Math.ceil(i.du * i.k * lo)); i.r.h = Math.max(3, Math.ceil(i.dv * i.k * lo)); } pack(isl.map((i) => i.r), S, 5);
+  let lo = 50, hi = 4000; for (let it = 0; it < 24; it++) { const f = Math.sqrt(lo * hi); for (const i of isl) { i.r.w = Math.max(3, Math.ceil(i.du * i.k * f)); i.r.h = Math.max(3, Math.ceil(i.dv * i.k * f)); } if (isl.every((i) => i.r.w < S - 12) && pack(isl.map((i) => i.r), S, PAD) <= S) lo = f; else hi = f; }
+  for (const i of isl) { i.r.w = Math.max(3, Math.ceil(i.du * i.k * lo)); i.r.h = Math.max(3, Math.ceil(i.dv * i.k * lo)); } pack(isl.map((i) => i.r), S, PAD);
 
   // --- final vertices
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], wt: Float32Array[] = [], idx: [number[], number[]] = [[], []]; const seen = new Map<string, number>();
