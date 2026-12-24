@@ -52,6 +52,8 @@ export function furnishSchlei(q: Site) {
   mark('silo', (b, f) => L.silo(b, f, 0.85)); put(7010, -8790, 98, 26, 14, (b, f) => L.silo(b, f, 1)); put(6934, -8662, 100, 30, 13, (b, f) => L.warehouse(b, 30, 13, 4, f, r));
   mark('bienebek', (b, f, w, d) => L.manor(b, w, d, 2, WHITE, REDTILE, f, r), 180); mark('stubbe', (b, f, w, d) => L.manor(b, w, d, 2, RED, SLATES, f, r)); mark('karlsburg', (b, f, w, d) => L.manor(b, w, d + 3, 2, WHITE, SLATES, f, r)); mark('schoenhagen', (b, f, w, d) => L.manor(b, w, d, 3, WHITE, SLATES, f, r)); put(-9110, 10340, 98, 62, 14, (b, f) => L.manor(b, 62, 14, 2, WHITE, SLATES, f, r), 9);
   mark('pamir', (b, f, w) => L.resort(b, w, 15, 4, f, r)); mark('passat', (b, f, w) => L.resort(b, w, 15, 4, f, r)); for (const [x, z, a, w, d, n] of BLOCKS) if (w < 90) put(x, z, a, Math.max(w, d), Math.min(w, d), (b, f) => L.flats(b, Math.max(w, d), Math.min(w, d), n, f, [0xc9c3b6, 0xb9a898, 0xd6d2c8][Math.floor(r() * 3)]));
+  // Boat sheds of the yards at Arnis, below Kappeln, above it and at Maasholm.
+  for (const [x, z, deg, w, d, c] of [[6735, -4990, 45, 34, 17, 0xb9c4c2], [6806, -5216, 45, 26, 15, 0x6d8597], [6882, -5188, 45, 28, 15, 0xc9c6bb], [6792, -7482, 40, 32, 17, 0x8fa39a], [7074, -9078, 5, 28, 14, 0xc2c7c6], [10402, -11188, 45, 30, 16, 0x7d8f9b]] as const) put(x, z, deg, w, d, (b, f) => L.boatHall(b, w, d, f, c));
   // Haithabu: seven houses down to the noor, and the landing stage.
   for (let i = 0; i < 7; i++) { const x = HAITHABU.x - 20 + (i % 3) * 20 - (i > 4 ? 14 : 0), z = HAITHABU.z - 22 + Math.floor(i / 3) * 20 + (i % 3) * 3; put(x, z, 78 + (i % 3) * 9, 13, 5, (b, f) => L.longhouse(b, f, 9 + (i % 4) * 2.4, 4.4 + (i % 3) * 0.5, i % 2 === 0)); }
 

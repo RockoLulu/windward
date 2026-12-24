@@ -113,7 +113,7 @@ const PLANTS: Record<RegionId, { sheet: string; rows: number; hue?: Partial<Reco
   sweden: { sheet: 'foliage', rows: 2, list: ['pine', 'spruce', 'birch', 'juniper'] },
   norway: { sheet: 'foliage', rows: 2, list: ['pine', 'spruce', 'birch', 'juniper', 'sprucewood', 'birchwood', 'pinewood'] },
   denmark: { sheet: 'foliage-denmark', rows: 3, list: ['beech', 'thorn', 'dunepine', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
-  schlei: { sheet: 'foliage-denmark', rows: 3, hue: { reed: [0.66, 0.92, 0.72] }, list: ['beech', 'thorn', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
+  schlei: { sheet: 'foliage-denmark', rows: 3, hue: { reed: [0.36, 0.42, 0.34] }, list: ['beech', 'thorn', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
   caribbean: { sheet: 'foliage-caribbean', rows: 3, list: ['palm', 'broadleaf', 'seagrape', 'under', 'bougain', 'flame', 'jungle', 'canopy', 'scrub'] },
   mediterranean: { sheet: 'foliage-mediterranean', rows: 3, list: ['olive', 'cypress', 'stonepine', 'macchia', 'agave', 'oleander', 'maquis', 'garrigue', 'pineta'] },
 };
