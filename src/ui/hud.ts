@@ -1,3 +1,4 @@
+import { Flags } from './strangers.ts';
 import { Vector3 } from 'three';
 import type { Session } from '../game/session.ts';
 import type { Profile } from '../game/profile.ts';
@@ -42,7 +43,7 @@ export class Hud {
   /** The buoy to round next, seen through sails and waves, with the way to turn round it. The race guide adds the one after. */
   private readonly marks = [0, 1].map((i) => { const t = h('b'); return { e: h(`div.mark${i ? '.then' : ''}`, { hidden: true }, turnIcon(), t), t, wide: 0, low: false }; });
   /** Instruments and texts that a pin has to keep clear of, measured now and then. */
-  private walls: DOMRect[] = [];
+  private walls: DOMRect[] = []; private readonly flags = new Flags(); private stamp = 0;
   private readonly pin = h('div.pin', { hidden: true }); private readonly proj = new Vector3();
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider; private readonly throttle: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
@@ -71,12 +72,12 @@ export class Hud {
       b('hike', 'Auto hike', 'hike', () => { this.setHike(!this.own().autoHike); }),
       b('motor', 'Engine', 'motor', () => this.ahead()), b('astern', 'Astern', 'astern', () => this.astern()),
       b('guide', 'Guide', 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
-      b('fast', 'Speed up', 'fast', () => { this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }), this.people.button);
+      b('fast', 'Speed up', 'fast', () => { if (this.s!.meet) { this.toast('Time cannot be sped up among other players: you all share one clock'); return; } this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }), this.people.button);
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.pace, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     // Marks first, so that instruments cover them.
-    this.root.append(...this.marks.map((m) => m.e),
+    this.notices.append(this.flags.card); this.root.append(this.flags.root, ...this.marks.map((m) => m.e),
       h('div.top', null,
         h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', 'Depth', 'depth')), h('div.cells', null, cell('hdg', 'Heading', 'heading'), cell('wind', this.windName, 'wind'), cell('heel', this.heelName), cell('vmg', this.vmgName, 'speed')))),
         this.race,
@@ -98,7 +99,7 @@ export class Hud {
     if (!s) return;
     const p = s.player, sp = p.spec;
     this.post = ''; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board'; if (sp.square) p.c.autoHike = true; if (sp.square) this.sheet.name('Yards', 'square', 'brace up'); else this.sheet.name('Sheet', 'ease', 'pull in');
-    this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = !s.race; this.btn.guide.hidden = !s.race || !s.me; this.root.classList.toggle('racing', !!s.race);
+    this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.btn.fast.classList.toggle('off', !!s.meet); this.race.hidden = !s.race; this.btn.guide.hidden = !s.race || !s.me; this.root.classList.toggle('racing', !!s.race);
     // The trainer takes the place of the guide.
     if (s.tutor) this.btn.guide.hidden = true; this.pace.hidden = !s.tutor; this.root.classList.toggle('coached', !!s.tutor); this.order.hidden = !!s.race && s.race.racers.length < 2;
     const kite = sp.kite?.pole ? 'Spinnaker' : 'Gennaker'; (this.btn.kite.lastChild as HTMLElement).textContent = kite; this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
@@ -219,7 +220,7 @@ export class Hud {
     put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
     this.righting.hidden = !p.capsized || !!p.engine || !!p.spec.flight?.arm;
     const r = s.race;
-    if (r) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.toast, .dock, .inst, .mini, .sys, .rightside, .left')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
+    if (r || this.flags.busy) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.toast, .dock, .who, .inst, .mini, .sys, .rightside, .left')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
     if (r && s.me) {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
@@ -258,6 +259,7 @@ export class Hud {
   }
   /** Runs after the frame is drawn, so pins sit exactly on their spot in the picture. */
   guide() {
+    const now = performance.now(); this.flags.update(this.s, (now - this.stamp) / 1000, (x, y, z) => this.onScreen(x, y, z), this.walls); this.stamp = now;
     const s = this.s, w = s?.waypoint, g = s?.guide ?? null, full = !!g && (s!.tutor ? !!s!.tutor.lesson : this.profile.settings.guide); this.nav.hidden = !w && !full; if (!w) this.pin.hidden = true;
     if (!g) for (const m of this.marks) m.e.hidden = true;
     if (!s) return; if (g) { this.course(s, g, full); return; } if (!w) return;

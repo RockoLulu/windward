@@ -4,9 +4,11 @@ import './style.css';
 import { Sound } from './game/audio.ts';
 import { Awake } from './game/awake.ts';
 import { CAST } from './game/dock.ts';
+import { openSea } from './game/meet.ts';
 import { COLORS, Profiles, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
 import { HOME } from './net/air.ts';
+import { peerBroker } from './net/broker.ts';
 import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
@@ -18,10 +20,10 @@ import { Menus, type RaceSetup } from './ui/menus.ts';
 import { Radio } from './ui/radio.ts';
 import { h } from './ui/dom.ts';
 
-export interface SavedRoom { code: string; host: boolean }
+export interface SavedRoom { code: string; host: boolean; key?: string }
 const ROOM_KEY = 'windward.room.v1', ROOM_AGE = 3 * 3600e3;
 function savedRoom(): SavedRoom | null {
-  try { const r = JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null'); return r && cleanCode(r.code) === r.code && r.code.length === 5 && Date.now() - r.at < ROOM_AGE ? { code: r.code, host: !!r.host } : null; } catch { return null; }
+  try { const r = JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null'); return r && cleanCode(r.code) === r.code && r.code.length === 5 && Date.now() - r.at < ROOM_AGE ? { code: r.code, host: !!r.host, key: /^\d{3,40}$/.test(r.key) ? r.key : undefined } : null; } catch { return null; }
 }
 const keepRoom = (r: SavedRoom | null) => { try { if (r) sessionStorage.setItem(ROOM_KEY, JSON.stringify({ ...r, at: Date.now() })); else sessionStorage.removeItem(ROOM_KEY); } catch { /* blocked storage: no reopening */ } };
 const rand = () => Math.floor(Math.random() * 1e6);
@@ -50,14 +52,15 @@ export class App {
     this.sound.setEnabled(this.profile.settings.sound); this.awake.onChange = () => this.menus.awakeChanged(); this.saved = savedRoom();
     this.gestures(); this.showBoat();
     const join = cleanCode(new URLSearchParams(location.search).get('join') ?? '');
-    if (join) this.menus.friends('', join); else this.menus.main();
+    // Phones throw a page out while its owner sends the link from another app: a host finds the room open again.
+    if (join) this.menus.friends('', join); else if (this.saved?.host) void this.menus.rejoin(this.saved); else this.menus.main();
     addEventListener('resize', () => this.panelMoved());
     document.addEventListener('visibilitychange', () => { this.last = performance.now(); if (document.hidden && !this.room && this.sailing) this.pause(); this.sound.setEnabled(!document.hidden && this.profile.settings.sound); });
     requestAnimationFrame(this.loop);
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { this.profiles.save(); }
-  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
 
   keepAwake() { this.awake.set(this.sailing && this.profile.settings.keepAwake); }
 
@@ -99,15 +102,16 @@ export class App {
     this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: alone ? 0 : n - 1, skill: r.skill, trainer: r.trainer, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].square ? 120 : BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: r.format === 'match', entries: n } });
   }
   startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string }) {
-    const p = this.profile, seed = rand(); this.view.mode = 'chase';
-    this.begin({ mode: 'cruise', from: c.from, env: { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
+    const p = this.profile, seed = rand(), sea = p.settings.openWater && !this.room ? openSea(peerBroker, p.region, p) : null; this.view.mode = 'chase';
+    this.begin({ mode: 'cruise', from: c.from, open: sea?.open, env: sea?.env ?? { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
   }
   /** Harbour page. The boat stays in her berth; the world waits. */
   private enterHarbour() { const s = this.session, t = s.dock?.tie; if (!t || this.menus.page) return; const name = s.dock!.harbour; this.laid = { cfg: { ...s.cfg, from: name, berth: t.id }, t: s.env.t, name }; s.paused = true; this.menus.harbour(name); }
   /** Back in the same berth after a look at the boats, or at another hour of the day. */
   berthed(hour?: number) {
     const l = this.laid!, p = this.profile, e = l.cfg.env; if (hour !== undefined) e.hour = (((hour - l.t * e.dayRate) % 24) + 24) % 24; else if (this.sailing) return;
-    this.begin({ ...l.cfg, env: e, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } }, l.t); this.session.paused = true; this.panelMoved();
+    const sea = l.cfg.open && p.settings.openWater ? openSea(peerBroker, p.region, p) : null;
+    this.begin({ ...l.cfg, open: sea?.open, env: sea?.env ?? e, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } }, l.t); this.session.paused = true; this.panelMoved();
   }
   get hour() { return this.session.env.hour; }
   castOff() { this.resume(); this.session.order(CAST); }
@@ -123,10 +127,10 @@ export class App {
 
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
-  async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel, tell);
+  async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void, key?: string) {
+    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel, tell, key);
     this.room = room; this.radio.attach(room);
-    this.saved = { code: room.code, host: room.host }; keepRoom(this.saved);
+    this.saved = { code: room.code, host: room.host, key: room.proof }; keepRoom(this.saved);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); };
     room.onStart = (i) => this.netStart(i);
     room.onLobby = () => this.toLobby();

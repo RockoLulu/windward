@@ -1,8 +1,8 @@
 import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
 import type { Outboard } from '../sim/rib.ts';
-import { anchorage, openWater, roads } from '../sim/barque.ts';
-import { BOATS, SAILING, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { anchorage, roads } from '../sim/barque.ts';
+import { BOATS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { CROSSINGS, openCrossings, type Mover } from '../sim/crossings.ts';
 import { DEEPEST } from '../sim/schlei.ts';
@@ -10,8 +10,9 @@ import { Passage, Track } from '../sim/passage.ts';
 import { OUTINGS } from '../sim/schleswig.ts';
 import { LOCAL, WORKBOATS, Workboat, setAfloat } from '../sim/workboats.ts';
 import { steerTo } from '../sim/pilot.ts';
+import { Outing, Roads, crewNames, jog } from '../sim/voyage.ts';
 import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
-import { solidsNear } from '../sim/ports.ts';
+import { reserved, solidsNear } from '../sim/ports.ts';
 import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
 import { plan, type Guide } from '../sim/route.ts';
 import { Traffic } from '../sim/traffic.ts';
@@ -27,7 +28,9 @@ import type { Livery } from '../render/boatParts.ts';
 import type { Sound } from './audio.ts';
 import { Company, Mate } from './company.ts';
 import { Dock, type Order } from './dock.ts';
-import type { Profile } from './profile.ts';
+import { Meet } from './meet.ts';
+import type { OpenWater } from '../net/openwater.ts';
+import { COLORS, type Profile } from './profile.ts';
 import { Sounder } from './sounder.ts';
 import { stationsOf, type Ctl } from './stations.ts';
 import { Tutor } from './tutor.ts';
@@ -44,6 +47,8 @@ export interface SessionConfig {
   /** Show the fastest way through the real wind; only when sailing without friends. */
   trainer?: boolean;
   room?: Room; info?: StartInfo;
+  /** Exploring among other players: brings the common clock. */
+  open?: OpenWater;
   /** Harbour to start from when cruising. */
   from?: string;
   /** Berth to lie in at the start, instead of being under way off the harbour. */
@@ -55,10 +60,12 @@ const CREWS: Record<string, [hull: string, country: string]> = { '#c8202c': ['#e
 const DRAGONS: Record<string, string> = { '#138a4b': '#12362a', '#7a3fa8': '#16233f', '#0f8f9c': '#f1efe6' };
 export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', barque: '#f1f2ee', dragon: DRAGONS[color] ?? '#7a3517', rib: '#e8eaea' }[id], accent: color, kite: color, sailNo: no, country });
 
-/** Traffic in the archipelago: sails between waypoints with simple seamanship. */
+/** Classes that computer sailors take out for a cruise. */
+const TAME: BoatId[] = ['comfortina39', 'j70', 'dragon', 'swan60', 'laser', 'comfortina39', 'skiff49'];
+/** Traffic in the archipelago: sails between waypoints with simple seamanship, or on an outing of its own. */
 export class Cruiser {
-  readonly b: BoatSim; private tx = 0; private tz = 0; private tack = 1; private clock = 0; private readonly rnd: () => number; private want = 0;
-  constructor(b: BoatSim, seed: number) { this.b = b; this.rnd = mulberry(seed); Object.assign(b.c, { autoTrim: true }); this.next(); }
+  readonly b: BoatSim; readonly trip: Outing | null; /** Whoever others like to be near. */ by: { x: number; z: number } | null = null; private calm = 0; private tx = 0; private tz = 0; private tack = 1; private clock = 0; private readonly rnd: () => number; private want = 0;
+  constructor(b: BoatSim, seed: number, roads: Roads | null = null) { this.b = b; this.rnd = mulberry(seed); this.trip = roads && new Outing(roads, b, this.rnd); Object.assign(b.c, { autoTrim: true }); if (this.trip) this.trip.choose(b, null); else this.next(); }
   /** Somewhere it can sail straight to: out in the open, or on along a waterway. */
   private next() {
     const b = this.b; for (let i = 0; i < 60; i++) {
@@ -72,17 +79,24 @@ export class Cruiser {
   update(dt: number, others: BoatSim[], ships: Traffic | null = null) {
     const b = this.b; this.clock -= dt;
     if (b.capsized) { Object.assign(b.c, { righting: true, autoTrim: false, sheet: 1, board: 0 }); return; }
-    b.c.autoTrim = true; b.c.righting = false;
+    const T = this.trip; if (T) { T.update(b, dt, this.by); if (T.leg) { this.tx = T.leg.x; this.tz = T.leg.z; } }
+    const idle = !!T && T.rest > 0; b.c.autoTrim = !idle && !(T && T.amble > 0); if (!b.c.autoTrim) b.c.sheet = idle ? 1 : jog(b.sails[0].auto); b.c.righting = false;
     if (this.clock <= 0) {
       this.clock = 0.4;
-      if (Math.hypot(this.tx - b.x, this.tz - b.z) < 80) this.next();
+      if (!T && Math.hypot(this.tx - b.x, this.tz - b.z) < 80) this.next();
       const brg = vecBearing(this.tx - b.x, this.tz - b.z), rel = wrap(b.wind.from - brg), up = (b.spec.upTwa + 6) * DEG;
-      let h = brg;
-      if (Math.abs(rel) < up) { if (rel * this.tack < -(up - 0.05)) this.tack = -this.tack; h = b.wind.from - this.tack * up; } else this.tack = Math.sign(rel);
+      let h = brg, engine = false, flee = false;
+      if (T) { // Becalmed, or a channel to windward: the engine helps, as on any yacht.
+        this.calm = clamp(this.calm + (!idle && b.stw < 0.6 ? 0.4 : -0.1), 0, 30); engine = !idle && (this.calm > 18 || !!T.leg?.narrow && Math.abs(rel) < up); b.c.motor = engine ? 1 : 0; b.c.reef = b.spec.reefs && !b.spec.square ? (b.tws > 14 ? Math.min(2, b.spec.reefs) : b.tws > 10 ? 1 : 0) : b.c.reef;
+        if (idle) { h = b.wind.from - this.tack * 58 * DEG; if (this.room(b.wind.from + Math.PI, 90) < 60 || reserved(b.x, b.z)) T.rest = 0; }
+        // A ship on collision course: straight out of its way, with the engine.
+        const q = ships?.threat(b); if (q) { flee = engine = true; b.c.motor = 1; T.rest = T.amble = 0; const s = (b.z - q.z) * q.hx - (b.x - q.x) * q.hz >= 0 ? 1 : -1; h = vecBearing(-q.hz * s, q.hx * s); }
+      }
+      if (idle || flee || engine && T?.leg?.narrow) this.tack = Math.sign(rel) || this.tack; else if (Math.abs(rel) < up) { if (rel * this.tack < -(up - 0.05)) this.tack = -this.tack; h = b.wind.from - this.tack * up; } else this.tack = Math.sign(rel);
       // Look ahead for shallows, buoys and other boats. Beating up a channel, the shoal ahead is the signal to tack.
-      const reach = 60 + b.spec.hull.loa * 8, close = (b.spec.upTwa + 2) * DEG; let most = -1; if (Math.abs(rel) < up && this.room(h, reach) < reach * 0.6 && this.room(b.wind.from + this.tack * up, reach) > this.room(h, reach)) { this.tack = -this.tack; h = b.wind.from - this.tack * up; }
+      const reach = 60 + b.spec.hull.loa * 8, close = (b.spec.upTwa + 2) * DEG; let most = -1; if (!idle && !engine && Math.abs(rel) < up && this.room(h, reach) < reach * 0.6 && this.room(b.wind.from + this.tack * up, reach) > this.room(h, reach)) { this.tack = -this.tack; h = b.wind.from - this.tack * up; }
       for (const off of [0, 0.25, -0.25, 0.5, -0.5, 1, -1, 1.7, -1.7, 2.6]) {
-        const g = h + off, x = Math.sin(g), z = -Math.cos(g); if (off && Math.abs(wrap(b.wind.from - g)) < close) continue;
+        const g = h + off, x = Math.sin(g), z = -Math.cos(g); if (off && !engine && Math.abs(wrap(b.wind.from - g)) < close) continue;
         const free = buoyAhead(SEAMARKS, b.x, b.z, x, z, b.spec.hull.loa * 4 + 15, b.spec.hull.beam + 3) ? 20 : this.room(g, reach), land = free < reach;
         const boat = others.some((o) => o !== b && Math.hypot(o.x - b.x - x * 25, o.z - b.z - z * 25) < 22 + b.spec.hull.loa) || !!ships && [30, 80, 140].some((d) => ships.taken(b.x + x * d, b.z + z * d, b.spec.hull.loa + 12));
         if (!land && !boat) { this.want = g; break; }
@@ -111,8 +125,8 @@ export class Session {
   /** The way round the race course from here, for the chart and the race guide. */
   guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
   readonly tutor: Tutor | null = null;
-  private readonly skippers: Skipper[] = []; private readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly waiting: Mover[] = []; private readonly mid: { x: number; z: number };
-  private readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race']; m?: number }>();
+  private readonly skippers: Skipper[] = []; readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly waiting: Mover[] = []; private readonly mid: { x: number; z: number };
+  readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race']; m?: number }>();
   private acc = 0; private sendClock = 0; private tick = 0; private lastCount = 99; private coachClock = 0; private seen = 0;
   private readonly toast: Toast; private readonly sound: Sound; private readonly profile: Profile;
   onFinish: () => void = () => {};
@@ -126,7 +140,8 @@ export class Session {
   company: Company | null = null;
   /** People seen on the decks of other shared boats. */
   private readonly others = new Map<string, Mate[]>();
-  /** Ships on the waterways while exploring; the same for everyone in a room, because they run on its seed and clock. */
+  /** Other real players, while exploring in open water. */
+  meet: Meet | null = null;
   /** Berths, lines and fenders while exploring. */
   readonly dock: Dock | null = null;
   readonly traffic: Traffic | null = null; readonly sports: Watersports | null = null; private readonly heard: TrafficSound; private readonly motors: OutboardSound; private struck = -9;
@@ -137,7 +152,7 @@ export class Session {
     this.motors = new OutboardSound(sound); const region = cfg.env.region ?? 'sweden'; setRegion(region); openCrossings(region); setAfloat(this.afloat);
     if (map.region !== region) map = new DepthMap(mapWind = cfg.env.windFrom);
     else if (mapWind !== cfg.env.windFrom) map.computeShelter(mapWind = cfg.env.windFrom);
-    this.env = new Env(cfg.env, map); if (t) this.env.setTime(t); this.buoys = cfg.mode === 'race' ? SEAMARKS.filter((m) => !m.roads) : SEAMARKS;
+    this.env = new Env(cfg.env, map); if (cfg.open) this.env.setTime(cfg.open.time); else if (t) this.env.setTime(t); this.buoys = cfg.mode === 'race' ? SEAMARKS.filter((m) => !m.roads) : SEAMARKS;
     view.setEnv(this.env); view.clearBoats(); view.yaw = view.tilt = 0; view.zoom = 1; view.self = null; view.showroom = cfg.mode === 'show';
     const net = cfg.info, my = cfg.room?.me.id ?? 'me', ship = net?.ships ? shipOf(net.ships, my) : undefined, myId = ship?.id ?? my, mine = net?.entries.find((m) => m.id === myId);
     this.player = new BoatSim(myId, cfg.boat, cfg.upgrades);
@@ -175,12 +190,13 @@ export class Session {
       if (net) for (const m of net.entries) if (m.id !== myId) { const e = this.entry(m, net), b = new BoatSim(m.id, e.boat, e.up); b.place(x, z, 0); this.enter(b, e.up, m.color, m.name, 0); }
       if (net?.ships) this.nameShips(); if (ship && ship.crew.length > 1) this.muster(ship);
       if (cfg.mode === 'cruise' && !net) {
-        const rnd = mulberry(cfg.env.seed + 5);
-        if (HALF_X > WORLD_HALF) this.locals(rnd); else for (let k = 0; k < 3; k++) {
-          const tame = SAILING.filter((q) => !BOATS[q].flight && !BOATS[q].square), id = k === 2 && cfg.env.seed % 4 === 0 ? 'barque' : tame[Math.floor(rnd() * tame.length)], b = new BoatSim(`c${k}`, id); let a = rnd() * TAU, d = 700 + rnd() * 800;
-          while (terrainHeight(Math.cos(a) * d, Math.sin(a) * d) > -12 || b.spec.square && d > 60 && !openWater(Math.cos(a) * d, Math.sin(a) * d, 9, 200)) { a = rnd() * TAU; d *= 0.95; }
-          this.enter(b, noUpgrades(), ['#c8202c', '#e39a12', '#138a4b'][k], AI_NAMES[(k + 3) % 8], k + 4); this.env.wind(Math.cos(a) * d, Math.sin(a) * d, b.wind); this.spawn(b, Math.cos(a) * d, Math.sin(a) * d, b.wind.from + 1.6);
-          this.cruisers.push(new Cruiser(b, cfg.env.seed + k));
+        const rnd = mulberry(cfg.env.seed + 5), n = view.high ? 6 : 4, names = crewNames(n, cfg.env.seed, profile.name), paint = COLORS.filter((c) => c !== profile.color).sort(() => rnd() - 0.5);
+        if (HALF_X > WORLD_HALF) this.locals(rnd, n, names, paint); else for (let k = 0; k < n; k++) {
+          // One is in sight of the harbour when the player casts off, the others are somewhere on their way.
+          const ship = k === n - 1 && cfg.env.seed % 4 === 0, id = ship ? 'barque' : TAME[(k + Math.floor(rnd() * 2) + cfg.env.seed) % TAME.length], b = new BoatSim(`c${k}`, id), roads = new Roads(this.env.map, b.draft, rnd), near = k < 2 && !ship, small = b.spec.hull.loa < 6, port = HARBOURS[(k + cfg.env.seed) % HARBOURS.length], c = near ? start : small ? port : { x: 0, z: 0 }, taken = [start, ...this.boats];
+          const at = (ship ? null : roads.spot(c.x, c.z, near ? 230 : 300, near ? 1100 : small ? 1300 : 4000, rnd, taken)) ?? roads.spot(0, 0, 300, 3000, rnd, taken); if (!at) continue;
+          this.enter(b, noUpgrades(), paint[k % paint.length], names[k], k + 4); this.env.wind(at.x, at.z, b.wind); this.spawn(b, at.x, at.z, b.wind.from + (rnd() < 0.5 ? 1.6 : -1.6));
+          this.cruisers.push(new Cruiser(b, cfg.env.seed + k, roads)); (this.cruisers[this.cruisers.length - 1] as Cruiser).by = this.player;
         }
       }
       for (const t of TREASURES) view.world.treasures.get(t.id)!.visible = !profile.found.includes(t.id);
@@ -190,14 +206,16 @@ export class Session {
     if (cfg.room) { cfg.room.onShips = () => this.ships(); cfg.room.onCrew = (from, i) => this.company?.heard(from, i); }
     if (cfg.room) cfg.room.onStates = (l) => { for (const b of l) if (b.id === myId) { if (this.company && b.d && b.s.length === this.player.packLength) { this.company.told(b.d, b.s, b.t, this.env.t, this.env); if (!this.company.owner) this.dock?.heard(this.player, b.m); } } else this.onDeck(b); for (const b of l) if (b.id !== myId && this.boats.some((q) => q.id === b.id)) { const old = this.remote.get(b.id); if (!old || b.t >= old.t) this.remote.set(b.id, { s: b.s, t: b.t, race: b.race, m: b.m }); } };
     if (cfg.mode === 'cruise') { this.traffic = new Traffic(cfg.env.seed); this.sports = new Watersports(cfg.env.seed); this.env.wash = this.traffic.wash; } this.heard = new TrafficSound(sound); view.setTraffic(this.traffic, this.sports);
-    if (cfg.mode === 'cruise') { this.dock = new Dock({ boats: this.boats, player: this.player, env: this.env, toast, cut: () => view.cut(), local: (b) => !this.remote.has(b.id) && (b === this.player || !net), knock: (v) => { sound.thump(clamp(0.3 + v * 0.18, 0.4, 1)); view.jolt(clamp(v * 0.14, 0.15, 0.8)); } }); if (cfg.berth !== undefined) { this.dock.update(0); this.dock.easy(cfg.berth, true); } }
-    view.setDock(this.dock); view.cut();
+    if (cfg.mode === 'cruise') { this.dock = new Dock({ boats: this.boats, player: this.player, env: this.env, toast, cut: () => view.cut(), 
+      // Among strangers whoever was there first stays; only somebody who has just appeared in a berth looks for another.
+      stays: (b, ago) => (this.meet ? ago < 20 : b.id < myId), local: (b) => !this.remote.has(b.id) && (b === this.player || !net), knock: (v) => { sound.thump(clamp(0.3 + v * 0.18, 0.4, 1)); view.jolt(clamp(v * 0.14, 0.15, 0.8)); } }); if (cfg.berth !== undefined) { this.dock.update(0); this.dock.easy(cfg.berth, true); } }
+    view.setDock(this.dock); view.cut(); if (cfg.open) this.meet = new Meet(this, cfg.open);
   }
   /** Yachts on passage up and down the channel, some way off to either side of the player. */
-  private locals(rnd: () => number) {
-    const track = new Track(ROUTES[0]), ids: BoatId[] = ['comfortina39', 'j70', 'dragon'], [at] = track.find(this.player.x, this.player.z);
+  private locals(rnd: () => number, n: number, names: string[], paint: string[]) {
+    const track = new Track(ROUTES[0]), ids = (['comfortina39', 'j70', 'dragon', 'comfortina39', 'j70', 'dragon'] as BoatId[]).slice(0, n), [at] = track.find(this.player.x, this.player.z);
     ids.forEach((id, k) => {
-      const b = new BoatSim(`c${k}`, id), ahead = k % 2 ? 1 : -1, s = clamp(at + ahead * (330 + k * 260 + rnd() * 220), 80, track.length - 80), dir = (rnd() < 0.75 ? -ahead : ahead) as 1 | -1, [x, z, hx, hz] = track.point(s, dir, 10); this.enter(b, noUpgrades(), ['#c8202c', '#e39a12', '#138a4b'][k], AI_NAMES[(k + 3) % 8], k + 4); this.spawn(b, x, z, vecBearing(hx, hz)); this.cruisers.push(new Passage(b, track, dir, CROSSINGS));
+      const b = new BoatSim(`c${k}`, id), ahead = k % 2 ? 1 : -1, s = clamp(at + ahead * (330 + k * 260 + rnd() * 220), 80, track.length - 80), dir = (rnd() < 0.75 ? -ahead : ahead) as 1 | -1, [x, z, hx, hz] = track.point(s, dir, 10); this.enter(b, noUpgrades(), paint[k % paint.length], names[k], k + 4); this.spawn(b, x, z, vecBearing(hx, hz)); this.cruisers.push(new Passage(b, track, dir, CROSSINGS, rnd));
     });
     for (const [k, kind] of (LOCAL[this.env.map.region] ?? []).entries()) { const ahead = k % 2 ? -1 : 1; this.afloat.push(new Workboat(kind, track, at + ahead * (240 + k * 330 + rnd() * 200), (rnd() < 0.7 ? -ahead : ahead) as 1 | -1, CROSSINGS, k + this.cfg.env.seed)); }
     // Rowers and paddlers go out by day while the wind is light.
@@ -205,7 +223,7 @@ export class Session {
   }
   private entry(m: Member, i: StartInfo) { return { id: m.id, name: m.name, boat: i.boat ?? m.boat, up: i.oneDesign ? noUpgrades() : m.up, color: m.color }; }
   private aiUpgrades(c: SessionConfig): Upgrades { const u = noUpgrades(); if (c.skill === 'club') return u; for (const k of Object.keys(u) as (keyof Upgrades)[]) u[k] = Math.max(0, Math.round(c.upgrades[k] * (c.skill === 'olympic' ? 1 : 0.6))); return u; }
-  private enter(b: BoatSim, up: Upgrades, color: string, name: string, i: number) {
+  enter(b: BoatSim, up: Upgrades, color: string, name: string, i: number) {
     this.boats.push(b); this.names.set(b.id, name);
     let n = 0; for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 900;
     this.view.addBoat(b, up, livery(color, b.spec.id, String(100 + n + i)));
@@ -224,10 +242,12 @@ export class Session {
       // Everyone runs on the host's clock; slew small errors, jump large ones.
       const target = (this.cfg.room!.now() - this.cfg.info!.at) / 1000, err = target - (this.env.t + this.acc);
       if (Math.abs(err) > 0.6) { this.env.setTime(Math.max(0, target)); this.acc = 0; step = 0; } else step = clamp(dt + err * 0.1, 0, 0.12);
+    } else if (this.meet && !this.paused) {
+      const target = this.meet.net.time, err = target - (this.env.t + this.acc); if (Math.abs(err) > 0.6) { this.meet.leap(target); this.acc = 0; step = 0; } else step = clamp(dt + err * 0.1, 0, 0.12);
     }
     this.acc += step;
     while (this.acc >= DT) { this.acc -= DT; this.fixed(); }
-    if (net) this.network(step);
+    if (net) this.network(step); this.meet?.frame(dt);
     for (const b of this.boats) this.effects(b);
     this.messages(); this.advise(dt); if (this.sounder.update(this.player, step) && this.cfg.mode !== 'show') this.sound.shoal(); if (this.company || this.others.size) this.cast(dt);
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
@@ -254,7 +274,7 @@ export class Session {
     if (this.tick === 30 && !p.c.autoTrim && p.sails.length) p.c.sheet = p.sails[0].pos = p.sails[0].auto ?? p.c.sheet;
     if (two) {
       env.setTime(env.t + DT * 2);
-      env.shadowers = this.boats.filter((b) => !b.capsized && !b.spec.engine).map((b) => { const v = Math.max(0.5, b.aws); return { id: b.id, x: b.x, z: b.z, h: b.spec.mast.height, wx: (b.wind.x - b.vx) / v, wz: (b.wind.z - b.vz) / v, power: 1 - 0.7 * b.sails[0].luff }; });
+      env.shadowers = this.boats.filter((b) => !b.capsized && !b.spec.engine && !(this.meet && this.remote.has(b.id))).map((b) => { const v = Math.max(0.5, b.aws); return { id: b.id, x: b.x, z: b.z, h: b.spec.mast.height, wx: (b.wind.x - b.vx) / v, wz: (b.wind.z - b.vz) / v, power: 1 - 0.7 * b.sails[0].luff }; });
       if (this.traffic) this.commerce(this.traffic);
       if (this.company) this.company.tick(DT * 2, env.t); else if (this.hold !== null) { steerTo(p, this.hold); this.steer = p.c.steer; } else p.c.steer = this.steer;
       if (this.race) {
@@ -266,7 +286,8 @@ export class Session {
         const all = this.movers, gone = (q: Mover) => Math.hypot(q.x - p.x, q.z - p.z) > 2600 && (q.x - p.x) * q.vx + (q.z - p.z) * q.vz > 0; all.length = 0; all.push(...this.boats, ...this.afloat);
         for (const c of this.cruisers) if (c instanceof Passage) { c.update(DT * 2, all); if (gone(c.b)) c.turn(); } else c.update(DT * 2, this.boats, this.traffic);
         for (const w of this.afloat) if (!w.outing) { w.update(DT * 2, all); if (gone(w)) w.turn(); } else if (Math.abs(w.x - p.x) < 3000) w.update(DT * 2, all);
-        for (let i = 0; i < this.boats.length; i++) for (let j = i + 1; j < this.boats.length; j++) collide(this.boats[i], this.boats[j], this.moves(this.boats[i]), this.moves(this.boats[j]));
+        for (let i = 0; i < this.boats.length; i++) for (let j = i + 1; j < this.boats.length; j++) if (!this.meet || !this.remote.has(this.boats[i].id) && !this.remote.has(this.boats[j].id)) collide(this.boats[i], this.boats[j], this.moves(this.boats[i]), this.moves(this.boats[j]));
+        this.meet?.fend(DT * 2);
       }
       this.dock?.update(DT * 2); if (CROSSINGS) this.cross(DT * 2);
       for (const b of this.boats) if (!this.remote.has(b.id) && (b === p || !this.cfg.info) && bump(b, this.buoys)) b.events.push('knock');
@@ -443,6 +464,6 @@ export class Session {
   get place() { return this.race && this.me ? this.race.ranking().indexOf(this.me) + 1 : 0; }
   /** Races with the trainer are practice: they pay nothing. */
   reward() { if (!this.race || !this.me || this.tutor) return 0; const n = this.race.racers.length, p = this.place; const k = this.cfg.info ? 1.5 : { club: 0.7, national: 1, olympic: 1.7 }[this.cfg.skill ?? 'national']; return Math.round(((n - p + 1) * 90 + (p === 1 ? 160 : 0)) * k * this.race.cfg.laps / 10) * 10; }
-  dispose() { this.motors.dispose(); this.tutor?.dispose(); if (this.cfg.room) this.cfg.room.onStates = this.cfg.room.onShips = this.cfg.room.onCrew = () => {}; this.view.setCourse(null); this.view.setTraffic(null, null); this.view.setDock(null); this.heard.dispose(); }
+  dispose() { this.motors.dispose(); this.tutor?.dispose(); this.meet?.dispose(); if (this.cfg.room) this.cfg.room.onStates = this.cfg.room.onShips = this.cfg.room.onCrew = () => {}; this.view.setCourse(null); this.view.setTraffic(null, null); this.view.setDock(null); this.heard.dispose(); }
 }
 export { SKILLS };

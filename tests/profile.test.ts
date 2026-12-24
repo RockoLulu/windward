@@ -11,6 +11,7 @@ describe('profiles', () => {
     const d = store({ 'windward.profile.v1': OLD }), P = new Profiles(d), p = P.live;
     expect([p.name, p.color, p.credits, p.boat, p.region, p.races, p.wins]).toEqual(['Ann', '#c8202c', 1234, 'moth', 'norway', 7, 2]);
     expect(p.found).toEqual([3, 4]); expect(p.upgrades.moth.sails).toBe(2); expect(p.settings.steering).toBe('real'); expect(p.settings.sound).toBe(false); expect(p.settings.keepAwake).toBe(true);
+    expect(p.settings.openWater).toBeNull(); expect(cleanProfile({ settings: { openWater: 'yes' } }).settings.openWater).toBeNull(); expect(cleanProfile({ settings: { openWater: true } }).settings.openWater).toBe(true);
     expect(d.m.get('windward.profile.v1')).toBe(OLD);
     P.save(); expect(new Profiles(d).live.credits).toBe(1234);
   });

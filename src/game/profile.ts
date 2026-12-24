@@ -16,6 +16,8 @@ export interface Settings {
   radio: boolean; radioVolume: number;
   /** Hold the screen awake while sailing. */
   keepAwake: boolean;
+  /** Be seen by strangers who explore the same waters, and see them. Null until asked. */
+  openWater: boolean | null;
 }
 export interface Profile {
   id: string; name: string; color: string; credits: number; boat: BoatId; region: RegionId;
@@ -32,7 +34,7 @@ export const freshProfile = (name = '', color = COLORS[1]): Profile => ({
   id: newId(), name, color, credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
   found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0,
-  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2, keepAwake: true },
+  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2, keepAwake: true, openWater: null },
 });
 
 /** Anything stored becomes a complete, valid profile; unknown or broken parts fall back to defaults. */
@@ -40,7 +42,7 @@ export function cleanProfile(raw: unknown): Profile {
   const p = freshProfile(), r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Profile>;
   Object.assign(p, r, { settings: { ...p.settings, ...(r.settings ?? {}) }, upgrades: { ...p.upgrades, ...(r.upgrades ?? {}) } });
   for (const b of BOAT_IDS) p.upgrades[b] = cleanUpgrades(p.upgrades[b]);
-  p.settings.units = cleanUnits(p.settings.units);
+  p.settings.units = cleanUnits(p.settings.units); if (typeof p.settings.openWater !== 'boolean') p.settings.openWater = null;
   if (!BOAT_IDS.includes(p.boat)) p.boat = 'laser';
   if (!REGION_IDS.includes(p.region)) p.region = 'sweden';
   p.id = typeof r.id === 'string' && r.id ? r.id.slice(0, 24) : newId(); p.name = typeof p.name === 'string' ? p.name.slice(0, 16) : '';

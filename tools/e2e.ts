@@ -76,12 +76,12 @@ try {
   await click(a, 'Done'); await click(a, /^Boats and upgrades/);
   const before = await ev<number>(a, 'app.profile.credits'); await a.locator('.up button:not([disabled])').first().click();
   ok('upgrade bought and saved', (await ev<number>(a, 'app.profile.credits')) < before && (await ev<boolean>(a, `Object.values(${STORED}.upgrades.laser).some((v) => v === 1)`)));
-  await click(a, 'Back'); await click(a, /^Explore/); await click(a, 'Cast off'); await skip(a, 5);
+  await click(a, 'Back'); await click(a, /^Explore/); await click(a, 'Cast off'); await click(a, 'No'); await skip(a, 5);
   // Keep screen on: held while sailing, switched off from the pause menu, saved.
   ok('screen is held while sailing', await soon(a, `app.awake.state !== 'off' && app.awake.state !== 'waiting'`), await ev(a, 'app.awake.state'));
   await click(a, 'Menu'); await click(a, /^Keep screen on: on/); ok('screen lock switches off from the pause menu', (await a.getByRole('button', { name: /^Keep screen on: off/ }).count()) === 1 && (await ev<string>(a, 'app.awake.state')) === 'off' && !(await ev<boolean>(a, `${STORED}.settings.keepAwake`)));
   await click(a, /^Keep screen on: off/); ok('and on again', (await ev<boolean>(a, `${STORED}.settings.keepAwake`)) && (await soon(a, `app.awake.state !== 'off'`))); await ev(a, 'app.resume()');
-  ok('explore starts with traffic', await ev(a, 'app.session.boats.length === 4 && app.session.cfg.mode === "cruise"'));
+  ok('explore starts with traffic', await ev(a, 'app.session.cruisers.length === (app.view.high ? 6 : 4) && app.session.boats.length === app.session.cruisers.length + 1 && app.session.cfg.mode === "cruise"'), await ev(a, 'app.session.cruisers.length + " computer boats, " + app.session.boats.length + " in all"'));
   await ev(a, '(() => { const s = app.session, p = s.player, h = p.heading; s.waypoint = { x: p.x + Math.sin(h) * 600, z: p.z - Math.cos(h) * 600 }; app.view.yaw = 0; })()'); await a.waitForTimeout(400);
   ok('waypoint shows an arrow and a pin', (await a.locator('.nav').isVisible()) && /^(5|6)\d0 m$/.test(await a.locator('.nav b').innerText()) && !(await ev<boolean>(a, 'document.querySelector(".pin").hidden')), await a.locator('.nav').innerText());
   await ev(a, '(() => { const s = app.session; s.waypoint = { x: s.player.x + 8, z: s.player.z }; })()'); ok('waypoint clears on arrival', await soon(a, 'app.session.waypoint === null && document.querySelector(".nav").hidden'));
@@ -109,7 +109,7 @@ try {
 
   // The coach's RIB: engine instead of sails, for exploring only.
   const rb = await open('', true); await click(rb, /^Match race/); ok('the RIB cannot be raced', await rb.getByRole('button', { name: /^Coach RIB/ }).isDisabled()); await click(rb, 'Back');
-  await click(rb, /^Explore/); await click(rb, /^Coach RIB/); await click(rb, 'Cast off'); await skip(rb, 2);
+  await click(rb, /^Explore/); await click(rb, /^Coach RIB/); await click(rb, 'Cast off'); await click(rb, 'No'); await skip(rb, 2);
   ok('throttle takes the place of the sheet', (await rb.locator('.slider[aria-label=Throttle]').isVisible()) && !(await rb.locator('.slider[aria-label=Sheet]').isVisible()) && (await ev<number>(rb, 'Math.abs(app.session.player.engine.lever)')) < 0.01);
   const th = (await rb.locator('.slider[aria-label=Throttle]').locator('.rail').boundingBox())!; await rb.mouse.click(th.x + 20, th.y + 6); const full = await ev<number>(rb, 'app.session.player.c.motor');
   // Open water ahead, so that nothing but the engine decides.
@@ -174,8 +174,7 @@ try {
   const h2 = await open(); await click(h2, /^Race friends/); await h2.getByLabel('Your name').fill('Cy'); await click(h2, 'Create room'); await h2.waitForSelector('.menu.lobby');
   const c2 = await ev<string>(h2, 'app.room.code'), g2 = await open(`?join=${c2}`, true); await g2.getByLabel('Your name').fill('Di'); await click(g2, 'Join'); await g2.waitForSelector('.menu.lobby', { timeout: 20000 });
   await ev(g2, 'app.room.patience = 4000'); await h2.reload(); await h2.waitForFunction('window.app');
-  ok('host is offered the room again after a reload', (await h2.getByRole('button', { name: `Reopen room ${c2}` }).count()) === 1 && !(await ev(h2, '!!app.room')));
-  await click(h2, `Reopen room ${c2}`); await h2.waitForSelector('.menu.lobby', { timeout: 80000 }); ok('same code, room open again', (await ev<string>(h2, 'app.room.code')) === c2 && (await ev(h2, 'app.room.host')));
+  await h2.waitForSelector('.menu.lobby', { timeout: 80000 }); ok('same code, room open again', (await ev<string>(h2, 'app.room.code')) === c2 && (await ev(h2, 'app.room.host')));
   await g2.waitForSelector('.menu.friends', { timeout: 30000 }); await click(g2, 'Back'); await click(g2, `Rejoin room ${c2}`); await g2.waitForSelector('.menu.lobby', { timeout: 90000 });
   ok('guest rejoins it', (await g2.locator('.members li').count()) === 2 && (await h2.locator('.members li').count()) === 2);
   await click(h2, 'Back'); await click(h2, 'Leave room'); await click(h2, 'Close room'); await h2.waitForSelector('.menu.main'); await g2.waitForSelector('.menu.friends', { timeout: 20000 }); await click(g2, 'Back');
