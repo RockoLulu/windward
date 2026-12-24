@@ -9,6 +9,7 @@ import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
 import { patchTexture } from './ground.ts';
 import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
+import { WASH_GLSL, washUniforms } from './wash.ts';
 import type { Wake } from './wake.ts';
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -143,7 +144,7 @@ export class Ocean {
     g.setAttribute('cell', new THREE.BufferAttribute(cell, 1));
     g.setIndex(idx);
     this.u = {
-      ...atm.u,
+      ...atm.u, ...washUniforms,
       uOrigin: { value: new THREE.Vector2() },
       uRipA: { value: this.ripples.rt[0].texture }, uRipB: { value: this.ripples.rt[1].texture }, uRipC: { value: this.ripples.rt[2].texture }, uFoam: { value: foamTexture(renderer, high ? 1024 : 512) },
       uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFar: { value: this.far.rt.texture }, uFarM: { value: this.far.m }, uFarOn: { value: 0 },
@@ -163,6 +164,7 @@ export class Ocean {
         uniform vec2 uOrigin, uMapK; uniform vec4 uNearAt, uWideAt; uniform sampler2D uDepth;
         varying vec3 vW; varying vec2 vQ; varying vec2 vS; varying vec2 vMap; varying vec2 vIn; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
+        ${WASH_GLSL}
         void main(){
           vec2 p = position.xz;
           vMap = (p + uOrigin) * uMapK + 0.5;
@@ -176,7 +178,7 @@ export class Ocean {
           // Big waves too fine for the map or for this distance become roughness.
           float fine = max(mix(mix(cell, uWideAt.w, vIn.y), uNearAt.w, vIn.x), far * 0.003);
           for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; vVar += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * fine); }
-          vec3 w = vec3(p.x + d.x + uOrigin.x, d.y, p.y + d.z + uOrigin.y);
+          vec3 w = vec3(p.x + d.x + uOrigin.x, d.y, p.y + d.z + uOrigin.y); if (uWashN > 0) w.y += washAt(w.xz, cell).x;
           vW = w;
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
@@ -184,6 +186,7 @@ export class Ocean {
         uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform vec4 uNearAt, uWideAt; uniform float uReflY, uFarOn, uSeabed; uniform vec3 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec2 uTurn[3]; uniform vec3 uShadeK;
         uniform sampler2D uRipA, uRipB, uRipC, uNear, uWide, uFoam, uDepth, uWake, uNoise, uRefl, uFar, uShade, uPatch;
         varying vec3 vW; varying vec2 vQ; varying vec2 vS; varying vec2 vMap; varying vec2 vIn; varying float vAtt; varying float vY; varying float vVar;
+        ${WASH_GLSL}
         ${PANO_GLSL}
         ${FOG_GLSL}
         ${HAZE_GLSL}
@@ -212,6 +215,7 @@ export class Ocean {
             float edge = smoothstep(0.5, 0.42, max(abs(wuv.x - 0.5), abs(wuv.y - 0.5))); vec3 wt = texture2D(uWake, wuv).rgb * edge; wk = wt.rg; shade = wt.b;
             float e = 1.5 / 512.0; wg = vec2(texture2D(uWake, wuv + vec2(e, 0.0)).r - texture2D(uWake, wuv - vec2(e, 0.0)).r, texture2D(uWake, wuv + vec2(0.0, e)).r - texture2D(uWake, wuv - vec2(0.0, e)).r) * edge;
           }
+          if (uWashN > 0) { slope += washAt(vW.xz, foot).yz; wk = max(wk, washFoam(vW.xz)); }
           // Churned water behind a boat lies flatter to the wind but rougher up close.
           float calm = 1.0 - 0.45 * wk.g;
           // Ripples need a breath of wind to form, and they crowd on the crests of the bigger waves.

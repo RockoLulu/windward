@@ -4,6 +4,8 @@ import { BOATS, BOAT_IDS, type BoatId } from '../src/sim/boats.ts';
 import { Crossings, local } from '../src/sim/crossings.ts';
 import { DEG } from '../src/sim/math.ts';
 import { LOCAL, WORKBOATS, Workboat } from '../src/sim/workboats.ts';
+import { TRAFFIC } from '../src/sim/ships.ts';
+import { WATERS as SPORTS } from '../src/sim/watersports.ts';
 import { Passage, Track } from '../src/sim/passage.ts';
 import { buildCourse } from '../src/sim/race.ts';
 import { PLACES } from '../src/sim/schlei-data.ts';
@@ -67,7 +69,7 @@ describe('bridges and ferries', () => {
   });
   it('stop a ferry short of a boat in its way', () => { for (const f of new Crossings().ferries) { const Y = new Crossings(), g = Y.ferries.find((o) => o.name === f.name)!, b = new BoatSim('a', 'j70'); b.place(f.ax + f.ux * f.run * 0.6, f.az + f.uz * f.run * 0.6, 0, 0); for (let i = 0; i < 60 * 60; i++) { Y.update(1 / 60, [b]); expect(Y.block(b)).toBe(''); } expect(g.s).toBeGreaterThanOrEqual(g.half); for (let i = 0; i < 60 * 400; i++) Y.update(1 / 60, []); expect(g.s).toBeGreaterThanOrEqual(g.half - 1); expect(g.s).toBeLessThanOrEqual(g.run - g.half + 1); } });
   it('let the small commercial craft through, in the channel all the way', () => {
-    const t = new Track(way); expect(LOCAL.schlei!.every((k) => WORKBOATS[k].loa < 30)).toBe(true);
+    const t = new Track(way); expect(LOCAL.schlei!.every((k) => WORKBOATS[k].loa < 30)).toBe(true); expect(TRAFFIC.schlei).toBeUndefined(); expect(SPORTS.schlei).toBeUndefined();
     for (const [i, kind] of LOCAL.schlei!.entries()) for (const [q, dir] of [[kap, 1], [lind, -1]] as const) {
       const X2 = new Crossings(), [at] = t.find(q.x, q.z), w = new Workboat(kind, t, at - dir * 800, dir, X2, i); let off = 0;
       for (let k = 0; k < 900 * 60 && (w.s - at) * dir < 700; k++) { X2.update(1 / 60, [w]); w.update(1 / 60, [w]); if (k % 30 === 0) { off = Math.max(off, t.find(w.x, w.z, w.s)[1]); const b = X2.bridges.find((o) => o.name === q.name)!, d = Math.hypot(w.x - b.x, w.z - b.z); if (d < 4) { expect(b.open, `${kind} under ${b.name}`).toBeGreaterThan(0.9); expect(t.find(w.x, w.z, w.s)[1]).toBeLessThan(b.clear - w.spec.hull.beam / 2); } } }
