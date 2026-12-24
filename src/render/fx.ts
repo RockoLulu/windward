@@ -83,14 +83,14 @@ export class Spray {
   }
   /** A planing bottom throws a flat sheet out from under each chine where it meets the water, and a burst when she lands. */
   private planing(b: BoatSim, E: Outboard, dt: number) {
-    const R = b.R, v = b.stw; if (v < 2) return; const slam = clamp((E.slam - 1.6) * 0.4, 0, 1.6), wet = Math.min(1, b.sub * 6), fast = smooth(3.5, 9, v), n = Math.floor((fast * 150 + smooth(1.8, 4.5, v) * 30 + slam * 420) * wet * dt * this.rate + Math.random());
+    const R = b.R, v = b.stw; if (v < 2) return; const slam = clamp((E.slam - 1.6) * 0.4, 0, 1.6), wet = Math.min(1, b.sub * 6), fast = smooth(3.5, 9, v), n = Math.floor((fast * 420 + smooth(1.8, 4.5, v) * 60 + slam * 700) * wet * dt * this.rate + Math.random());
     for (let i = 0; i < n; i++) {
       // The side she leans on is the one that works.
       const s = Math.random() < 0.5 + clamp(b.heel * 1.1, -0.38, 0.38) ? 1 : -1, q = Math.random(), lx = E.front - 0.15 - q * q * 1.5, lz = s * (0.62 + 0.4 * Math.min(1, q * 2)), hard = 1 + slam * 0.5, out = s * v * (0.16 + 0.26 * Math.random()) * hard, up = (0.3 + Math.random() ** 2 * 1.5) * (0.35 + v * 0.055) * hard, on = 0.78 + 0.14 * Math.random();
-      this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.05 + Math.random() ** 2 * (0.26 + 0.2 * slam), 0.35 + Math.random() * 0.55);
+      this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.06 + Math.random() ** 2 * (0.42 + 0.25 * slam), 0.35 + Math.random() * 0.6);
     }
     // Water torn up by the propeller, and what comes off the leg.
-    const m = Math.floor((smooth(6, 16, v) * 38 + E.vent * smooth(2, 8, v) * 150) * Math.min(1, E.revs) * dt * this.rate + Math.random());
+    const m = Math.floor((smooth(5, 14, v) * 90 + E.vent * smooth(2, 8, v) * 150) * Math.min(1, E.revs) * dt * this.rate + Math.random());
     for (let i = 0; i < m; i++) { const lx = E.px - 0.3 - Math.random() * 0.5, lz = (Math.random() - 0.5) * 0.5, o = (Math.random() - 0.5) * 2.2; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * 0.45 + R[2] * o, 0.6 + Math.random() * (1.3 + 2 * E.vent), b.vz * 0.45 + R[8] * o, 0.05 + Math.random() ** 2 * 0.24, 0.3 + Math.random() * 0.45); }
   }
   /** Spray at a ship's stem: a curl on each bow, and a burst when she puts her head into a sea. */

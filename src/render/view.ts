@@ -178,18 +178,18 @@ export class View {
     } else if (this.mode === 'helm') {
       const R = b.R, S = b.spec, small = L < 9, side = (b.sails[0]?.beta ?? 1) > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
-      if (S.engine) { x = portrait > 1 ? -1.75 : -1.35; z = 0.5; y = 1.95 - b.cg0y; } // Over the driver's shoulder.
+      if (S.engine) { x = portrait > 1 ? -1.75 : -1.2; z = 0.42; y = 2 - b.cg0y; } // Over the driver's shoulder.
       else if (S.square) { x = S.rudder.x - 0.9; z = side * 2.5; y = S.hull.fStern + 2.05 - b.cg0y; } // Behind the wheels, on the weather side.
       else if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
         this.side += (side - this.side) * (this.snap ? 1 : 1 - Math.exp(-dt * 2.5)); x = trench(S, 0).x - 1.15; z = this.side * S.hull.beam * 0.325; y = S.hull.fStern + 0.95 + 0.5 * (1 - this.side ** 2) - b.cg0y;
       } else if (S.flight) { const e = sailorEye(b); x = e[0] - (portrait > 1 ? 0.6 : 0); y = e[1] - b.cg0y; z = e[2]; }
       e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
       if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
-      const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + 20 * Math.tan(clamp(Math.atan((wing ? -2.4 : 0.6) / 20) - this.tilt, -1.2, 1.45)), e.z + fz * 20);
+      const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + 20 * Math.tan(clamp(Math.atan((wing ? -2.4 : S.engine ? -4 : 0.6) / 20) - this.tilt, -1.2, 1.45)), e.z + fz * 20);
     } else {
       const r = (L * (L > 40 ? 3.4 : 5) + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
       // At foiling speed the next minute of racing lies far ahead: slide the picture that way.
-      const lead = b.spec.flight ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
+      const lead = b.spec.flight || b.engine ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
       e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);
     }
     const helm = (this.mode === 'helm' || (this.mode === 'deck' && !!this.self)) && !this.showroom, c = this.camera.position;
