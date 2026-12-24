@@ -4,7 +4,7 @@ import { gabled, side } from './houses.ts';
 
 /** Things of a yacht harbour seen from close by. Boats have their bow at +x and the waterline at y = 0; buildings their front at +z. */
 export type P = [x: number, z: number];
-const WHITE = skin(0xf0efea), ALU = skin(0xb4b8b9), WIRE = skin(0x8d9090), DARK = skin(0x23272a), STEEL = skin(0x8e9496), TEAK = skin(0xa9865a, BOARDS), OAK = skin(0x7d6a52, BOARDS), RED = skin(0xb3272d);
+const WHITE = skin(0xf0efea), ALU = skin(0xb4b8b9), WIRE = skin(0x8d9090), DARK = skin(0x23272a), STEEL = skin(0x8e9496), TEAK = skin(0xa58f70, BOARDS), OAK = skin(0x7d6a52, BOARDS), RED = skin(0xb3272d);
 
 /** Level ground from an outline, textured in metres. */
 export function ground(b: Builder, l: P[], y: number, k: Skin) {
@@ -32,7 +32,7 @@ export function yacht(b: Builder, y: YachtLook, fine: boolean) {
   b.box((x(cock[0]) + x(cock[1])) / 2, d - 0.02, 0, x(cock[1]) - x(cock[0]), 0.05, B * 0.5, skin(0x5f4a34, BOARDS)); if (fine) for (const s of [-1, 1]) b.box((x(cock[0]) + x(cock[1])) / 2, d, s * B * 0.27, x(cock[1]) - x(cock[0]), 0.24, 0.12, skin(y.roof));
   if (y.mast) {
     const mx = x(y.kind === 'day' ? 0.62 : 0.6), H = y.mast, foot = d + (y.kind === 'day' ? 0 : 0.32), end = x(0.12); if (fine) b.lathe(mx, foot, 0, [[0.085, 0], [0.06, H], [0, H + 0.02]], y.kind === 'classic' ? skin(0xb07c42) : ALU, 6); else b.beam([mx, foot, 0], [mx, foot + H, 0], 0.13, y.kind === 'classic' ? skin(0xb07c42) : ALU);
-    b.beam([mx, foot + 1.02, 0], [end, foot + 0.98, 0], 0.12, ALU); b.beam([mx - 0.15, foot + 1.24, 0], [end + 0.2, foot + 1.14, 0], 0.26, skin(y.cover, ROPE), 0.34); const bow: P3 = [x(0.985), S(1) + 0.05, 0]; b.beam([mx + (bow[0] - mx) * 0.96, S(1) + 0.4, 0], [mx + (bow[0] - mx) * 0.1, foot + H * 0.86, 0], 0.13, skin(0xe9e6da));
+    b.beam([mx, foot + 1.02, 0], [end, foot + 0.98, 0], 0.12, ALU); b.beam([mx - 0.15, foot + 1.24, 0], [end + 0.2, foot + 1.14, 0], 0.26, skin(y.cover, ROPE), 0.34); const bow: P3 = [x(0.985), S(1) + 0.05, 0]; b.beam([mx + (bow[0] - mx) * 0.96, S(1) + 0.4, 0], [mx + (bow[0] - mx) * 0.1, foot + H * 0.86, 0], 0.085, skin(0xe9e6da));
     if (fine) {
       const w = B * 0.36; for (const f of [0.36, 0.68]) b.beam([mx, foot + H * f, -w * (1.15 - f * 0.4)], [mx, foot + H * f, w * (1.15 - f * 0.4)], 0.05, ALU); b.beam(bow, [mx, foot + H * 0.95, 0], 0.016, WIRE); b.beam([x(0.01), S(0), 0], [mx, foot + H, 0], 0.016, WIRE); for (const s of [-1, 1]) { b.beam([mx - 0.1, d, s * B * 0.46], [mx, foot + H * 0.36, s * w], 0.016, WIRE); b.beam([mx, foot + H * 0.36, s * w], [mx, foot + H * 0.68, s * w * 0.88], 0.016, WIRE); b.beam([mx, foot + H * 0.68, s * w * 0.88], [mx, foot + H * 0.94, 0], 0.016, WIRE); }
       if (y.kind === 'cruiser') { const R: P3[][] = []; for (let i = 0; i <= 3; i++) { const a = (i / 3) * Math.PI / 2, row: P3[] = []; for (let j = 0; j <= 6; j++) { const e = (j / 6 - 0.5) * 2, h = 0.72 * Math.sin(a) * (1 - e ** 4 * 0.35); row.push([x(0.36) + 0.75 * Math.cos(a) - 0.2, d + 0.3 + h, e * B * 0.3]); } R.push(row); } b.patch(R, skin(y.cover, ROPE), true); b.patch(R.map((q) => q.map(([a, c, e]) => [a - 0.02, c - 0.02, e] as P3)), DARK, false); b.lathe(x(0.13), d + 0.05, 0, [[0.05, 0], [0.05, 0.7]], WHITE, 5); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, e = ((i + 1) / 8) * 6.283; b.beam([x(0.13), d + 0.75 + Math.sin(a) * 0.42, Math.cos(a) * 0.42], [x(0.13), d + 0.75 + Math.sin(e) * 0.42, Math.cos(e) * 0.42], 0.035, STEEL); } }

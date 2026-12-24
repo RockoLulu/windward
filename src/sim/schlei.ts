@@ -91,7 +91,10 @@ export function schleiGrid(): Grid {
     if (step > 0) t = Math.max(t, step * (7 + 4 * b) * smooth(8, 34, d)); if (o === 3) t = Math.min(t, 0.45 + 0.006 * d + 0.25 * vnoise(x / 60, z / 60, 313)); else if (o === 4) t = Math.min(t, 0.3 + 0.035 * d);
     h[k] = Math.max(0.12 + 0.012 * Math.min(d, 60), t);
   } }
-  rampart(g); dams(g); shapeTown(g); g.flow = flow; return g;
+  rampart(g); dams(g); shapeTown(g);
+  // No fields between the town and its shore: parks and meadows, whose edges the map leaves open.
+  for (let j = Math.floor((7930 + HALF_Z) / CELL); j < (8800 + HALF_Z) / CELL; j++) for (let i = Math.floor((HALF_X - 18250) / CELL); i < (HALF_X - 16350) / CELL; i++) if (!ground[j * NX + i]) ground[j * NX + i] = 2;
+  g.flow = flow; return g;
 }
 /** The half circle around Haithabu, open to the noor, up to nine metres high; today beeches stand on it. */
 const RAMPART: P[] = [[-16860, 10015], [-16960, 10040], [-17090, 10130], [-17165, 10220], [-17215, 10400], [-17200, 10530], [-17130, 10625], [-17010, 10680], [-16850, 10715], [-16740, 10715], [-16610, 10665]];

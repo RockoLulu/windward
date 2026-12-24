@@ -11,7 +11,7 @@ import type { Site } from './schlei.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 import { excursion, hull, shell } from './workboats.ts';
 
-const RAD = Math.PI / 180, GRASS = skin(0x8fa35c, TURF), PAVE = skin(0xb3aaa0, STONE), ASPHALT = skin(0x77787a), GRAVEL = skin(0xb5a88e), CONCRETE = skin(0xa8a69e, STONE), DECK = skin(0x9f9382, BOARDS), RIM = skin(0x6f6658, BOARDS), PILE = skin(0x57493a), WHITE = M.WHITE, TRIM = 0xe9e7df, REDBRICK = skin(0xb2553f, BRICK), TILE = skin(0xe59a80, TILES), SLATES = skin(0x5f656a, SLATE);
+const RAD = Math.PI / 180, GRASS = skin(0x74793a, TURF), PAVE = skin(0xb3aaa0, STONE), ASPHALT = skin(0x77787a), GRAVEL = skin(0xb5a88e), CONCRETE = skin(0xa8a69e, STONE), DECK = skin(0x9f9382, BOARDS), RIM = skin(0x6f6658, BOARDS), PILE = skin(0x57493a), WHITE = M.WHITE, TRIM = 0xe9e7df, REDBRICK = skin(0x9f5d4b, BRICK), TILE = skin(0xbd8b78, TILES), SLATES = skin(0x5f656a, SLATE);
 type Flag = keyof typeof M.FLAGS;
 interface Kit { b: Builder; r: () => number; high: boolean; flags: [Flag, number, number, number][]; signs: [text: string, x: number, y: number, z: number, face: number][] }
 type Job = (k: Kit) => void;
@@ -129,7 +129,7 @@ const clubThings: Job = (k) => {
   // Playground and parked cars behind the club house; hedges between the plots.
   house(b, -17425, 8150, Y, 254, () => { b.box(0, 0, 0, 6, 0.06, 6, skin(0xdcc99c)); b.box(-1.2, 0, 0, 1.5, 1.4, 1.5, M.TEAK); b.sub(-1.2, 0, 0, () => hipped(b, 1.5, 1.5, 2.2, 0.7, M.RED, 0.2)); for (const s of [-1.9, -0.5]) for (const t of [-0.7, 0.7]) b.box(s, 1.4, t, 0.09, 0.85, 0.09, M.OAK); b.quad([-0.45, 1.4, 0.4], [2, 0.1, 0.4], [2, 0.1, -0.4], [-0.45, 1.4, -0.4], M.RED); }); for (let i = 0; i < 8; i++) { if (i === 2) continue; b.at(-17409 - i * 0.85, Y, 8112 + i * 2.7, 0.3 + (r() < 0.5 ? Math.PI : 0)); M.car(b, [0x23272a, 0xe9e8e2, 0x7f868a, 0x7c1f22, 0x274a73][Math.floor(r() * 5)]); }
   b.at(0, 0, 0); M.hedge(b, [-17484, 8203], [-17466, 8213.5], 1.1); M.hedge(b, [-17411, 8204], [-17403.5, 8226], 1.1, 1.2); M.hedge(b, [-17352, 8192], [-17346, 8221], 1.05, 1.3); M.hedge(b, [-17437, 7990], [-17431, 8029], 1.1, 1.4, 1);
-  signs.push(['Slesvig Roklub', -17476, 1.1, 8011.4, 195], ['Schlei-Segel-Club', -17471.5, Y, 8128, 254], ['Segelclub Ahoi', -17483, Y, 8199, 254], ['Kanu-Club', -17450.5, 1.15, 8239.5, 200], ['Domschulruderclub', -17377.5, 1.05, 8232, 190]);
+  signs.push(['Slesvig Roklub', -17476, 1.1, 8011.4, 195], ['Schlei-Segel-Club', -17471.5, Y, 8128, 254], ['Segelclub Ahoi', -17483, Y, 8199, 254], ['Kanu-Club', -17450.5, 1.15, 8239.5, 200], ['Domschulruderclub', -17396, 1.05, 8231.5, 190]);
 };
 /* ---- Stadthafen ---- */
 const townGround: Job = ({ b }) => {
@@ -205,7 +205,7 @@ export class Town {
   /** Which boat lies where, in a plain and a fine shape of each kind. */
   private fleet(g: THREE.Group, s: Spot, i: number) {
     const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), put = (x: number, y: number, z: number, ry: number, L: number, k: number) => { const f = L / 10; s.boats.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, ry), new THREE.Vector3(f, (f + 1) / 2, f)), k, x, z }); }; s.boats = [];
-    const mine = (x: number) => (x < -17800 ? 0 : x < -17000 ? 1 : 2); for (const b of berthBoxes()) if (b.boat && mine(b.x) === i) put(b.x, 0, b.z, Math.atan2(-b.uz * b.bow, b.ux * b.bow), b.boat, b.boat < 8 && b.look > 0.5 ? 5 : Math.floor(b.look * 5)); const b = new Builder(); for (const [x, z, deg, L] of ASHORE[i]) { const y = i ? 1.15 : 1.38, ry = Math.PI / 2 - deg * RAD; put(x, y + 1.75, z, ry, L, Math.floor((x * -7.3) % 5)); b.at(x, y, z, ry); M.cradle(b, L); } this.add(g, b);
+    const mine = (x: number) => (x < -17800 ? 0 : x < -17000 ? 1 : 2); for (const b of berthBoxes()) if (b.boat && mine(b.x) === i) put(b.x, 0, b.z, Math.atan2(-b.uz * b.bow, b.ux * b.bow), b.boat, b.boat < 8 && b.look > 0.5 ? 5 : [0, 0, 0, 1, 4, 4, 0, 2, 3, 1, 4, 5][Math.floor(b.look * 12)]); const b = new Builder(); for (const [x, z, deg, L] of ASHORE[i]) { const y = i ? 1.15 : 1.38, ry = Math.PI / 2 - deg * RAD; put(x, y + 1.75, z, ry, L, Math.floor((x * -7.3) % 5)); b.at(x, y, z, ry); M.cradle(b, L); } this.add(g, b);
     for (let k = 0; k < M.YACHTS.length; k++) { const n = Math.max(1, s.boats.filter((o) => o.k === k).length), mk = (fine: boolean, c: number) => { const b = new Builder(); b.at(0, 0, 0); M.yacht(b, M.YACHTS[k], fine); const I = new THREE.InstancedMesh(b.mesh(this.m)!.geometry, this.m, c); I.count = 0; I.frustumCulled = false; I.receiveShadow = this.high; I.castShadow = this.high && fine; g.add(I); return I; }; s.lod.push([mk(true, Math.min(n, this.high ? 40 : 14)), mk(false, n)]); }
   }
   private sort(s: Spot, cam: THREE.Vector3) { const R = this.high ? 190 : 85, n = s.lod.map(() => [0, 0]), l = s.boats.map((b) => ({ b, d: Math.hypot(b.x - cam.x, b.z - cam.z) })).sort((a, c) => a.d - c.d); for (const { b, d } of l) { const [f, p] = s.lod[b.k], c = n[b.k]; if (d < R && c[0] < f.instanceMatrix.count) f.setMatrixAt(c[0]++, b.m); else p.setMatrixAt(c[1]++, b.m); } s.lod.forEach(([f, p], k) => { f.count = n[k][0]; p.count = n[k][1]; f.visible = f.count > 0; p.visible = p.count > 0; f.instanceMatrix.needsUpdate = p.instanceMatrix.needsUpdate = true; }); }
@@ -221,7 +221,7 @@ export class Town {
     const seg = this.high ? 7 : 5; many((b) => b.lathe(0, 0, 0, [[0.16, 0], [0.145, 4.4], [0.09, 4.52], [0, 4.55]], PILE, seg), piles); many(M.powerPost, power); many((b) => lampPost(b, 0, 0, 0, 2.3, 0x4a4f4e), lamps); many((b) => lampPost(b, 0, 0, 0, 4.2, 0x2f3538), poles); many(M.bench, seat); many(M.bollard, bitts);
   }
   /** Mooring lines from the boats to their piles and to the stage. */
-  private lines(g: THREE.Group, s: Spot) { if (!this.high) return; const b = new Builder(), k = skin(0xd9d5c6); b.at(0, 0, 0); for (const q of berthBoxes()) { if (!q.boat || Math.hypot(q.x - s.place.x, q.z - s.place.z) > 330) continue; const p = (a: number, c: number, h: number): P3 => [q.x + q.ux * a - q.uz * c, h, q.z + q.uz * a + q.ux * c]; for (const o of [-1, 1]) { b.beam(p(q.boat * 0.46, o * q.boat * 0.1, 0.95), p(q.len / 2, o * q.w * 0.48, 1.35), 0.035, k); b.beam(p(-q.boat * 0.46, o * q.boat * 0.1, 0.95), p(-q.len / 2 - 0.45, o * q.w * 0.4, 0.98), 0.035, k); } } this.add(g, b); }
+  private lines(g: THREE.Group, s: Spot) { if (!this.high) return; const b = new Builder(), k = skin(0xaca794); b.at(0, 0, 0); for (const q of berthBoxes()) { if (!q.boat || Math.hypot(q.x - s.place.x, q.z - s.place.z) > 330) continue; const p = (a: number, c: number, h: number): P3 => [q.x + q.ux * a - q.uz * c, h, q.z + q.uz * a + q.ux * c]; for (const o of [-1, 1]) { b.beam(p(q.boat * 0.46, o * q.boat * 0.1, 0.95), p(q.len / 2, o * q.w * 0.48, 1.35), 0.02, k); b.beam(p(-q.boat * 0.46, o * q.boat * 0.1, 0.95), p(-q.len / 2 - 0.45, o * q.w * 0.4, 0.98), 0.02, k); } } this.add(g, b); }
   dispose() { this.free(this.root); this.root.removeFromParent(); this.board?.m.map?.dispose(); this.board?.m.dispose(); }
 }
 
