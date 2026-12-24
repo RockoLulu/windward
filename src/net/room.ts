@@ -1,5 +1,5 @@
 import { Peer, type DataConnection, type MediaConnection } from 'peerjs';
-import { BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
 import type { EnvConfig } from '../sim/weather.ts';
 import type { RegionId } from '../sim/world.ts';
 import type { RaceConfig } from '../sim/race.ts';
@@ -49,6 +49,8 @@ export class Room {
   members: Member[] = [];
   rules: RoomRules = { mode: 'race', region: 'sweden', weather: 'fair', course: 'wl', laps: 1, oneDesign: true, boat: null, share: true };
   me: Member;
+  /** Members in a boat that can race; anybody in the RIB only comes along. */
+  get racers() { const one = this.rules.boat; return one ? (BOATS[one].engine ? 0 : this.members.length) : this.members.filter((m) => !BOATS[m.boat].engine).length; }
   /** Shared boats under way. Empty when everybody sails alone. */
   ships: Ship[] = [];
   onChange: () => void = () => {};

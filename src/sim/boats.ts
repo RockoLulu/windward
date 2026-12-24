@@ -139,7 +139,7 @@ const RIB: Omit<BoatSpec, 'main'> = {
   rudder: { x: -3.05, yTop: -0.26, span: 0.5, chord: 0.26, tipChord: 0.2, sweep: 0, cd0: 0.02, max: 30, rate: 42 },
   mast: { x: -2.35, height: 1.95, mass: 26, deckY: 0.35, seal: 0 },
   reefs: 0, planing: true, resid: 1, trimRate: 1, heelTarget: 25, upTwa: 0, downTwa: 180,
-  hullColor: '#e8eaea', motorKn: 38, cda: 1.35, engine: { cg: -0.72, prop: 0.35, gear: 2.15, torque: 163, rpm: 5700, idle: 720 },
+  hullColor: '#e8eaea', motorKn: 38, cda: 1.35, engine: { cg: -0.72, prop: 0.35, gear: 2.15, torque: 142, rpm: 5700, idle: 720 },
 };
 
 export const BOATS: Record<BoatId, BoatSpec> = {

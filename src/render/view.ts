@@ -10,6 +10,7 @@ import { BoatModel, type BoatView } from './boatModel.ts';
 import { sailorEye, trench } from './crew.ts';
 import { CupModel } from './cup.ts';
 import { MothModel } from './moth.ts';
+import { RibModel } from './rib.ts';
 import { BarqueModel, lanterns } from './barque.ts';
 import { DragonModel } from './dragon.ts';
 import { ghosts } from './foilers.ts';
@@ -96,7 +97,7 @@ export class View {
     this.fleet?.dispose(); this.beach?.dispose(); this.fleet = t && new Fleet(t, this.atm, this.high); this.beach = w && new Beach(w, this.atm, this.high); setWash(t && t.wash);
     if (this.fleet) this.scene.add(this.fleet.root); if (this.beach) this.scene.add(this.beach.root);
   }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
@@ -175,9 +176,10 @@ export class View {
       if (own) l.set(e.x + fx * 20 * Math.cos(p), e.y - 20 * Math.sin(p), e.z + fz * 20 * Math.cos(p));
       else { const s = 0.38 * this.zoom; l.set(e.x + fx * 6 - fz * s, e.y - 0.12 - 6 * Math.tan(p) * 0.6, e.z + fz * 6 + fx * s); e.set(e.x - fx * r * Math.cos(p) - fz * s, e.y + 0.1 + r * Math.sin(p), e.z - fz * r * Math.cos(p) + fx * s); }
     } else if (this.mode === 'helm') {
-      const R = b.R, S = b.spec, small = L < 9, side = b.sails[0].beta > 0 ? -1 : 1;
+      const R = b.R, S = b.spec, small = L < 9, side = (b.sails[0]?.beta ?? 1) > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
-      if (S.square) { x = S.rudder.x - 0.9; z = side * 2.5; y = S.hull.fStern + 2.05 - b.cg0y; } // Behind the wheels, on the weather side.
+      if (S.engine) { x = portrait > 1 ? -1.75 : -1.35; z = 0.5; y = 1.95 - b.cg0y; } // Over the driver's shoulder.
+      else if (S.square) { x = S.rudder.x - 0.9; z = side * 2.5; y = S.hull.fStern + 2.05 - b.cg0y; } // Behind the wheels, on the weather side.
       else if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
         this.side += (side - this.side) * (this.snap ? 1 : 1 - Math.exp(-dt * 2.5)); x = trench(S, 0).x - 1.15; z = this.side * S.hull.beam * 0.325; y = S.hull.fStern + 0.95 + 0.5 * (1 - this.side ** 2) - b.cg0y;
       } else if (S.flight) { const e = sailorEye(b); x = e[0] - (portrait > 1 ? 0.6 : 0); y = e[1] - b.cg0y; z = e[2]; }
@@ -193,7 +195,7 @@ export class View {
     const helm = (this.mode === 'helm' || (this.mode === 'deck' && !!this.self)) && !this.showroom, c = this.camera.position;
     if (helm || this.snap) c.copy(e); else {
       // Ride along with the boat as drawn: at 40 knots the odd extra physics step in a frame is a visible jerk.
-      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = b.spec.flight && Math.hypot(mx, mz) < 6; c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; c.lerp(e, k);
+      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = (b.spec.flight || b.engine) && Math.hypot(mx, mz) < 6; c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; c.lerp(e, k);
     }
     this.last.set(b.x, b.z);
     const floor = Math.max(env.waves.height(c.x, c.z, env.map.shelterAt(c.x, c.z)), terrainHeight(c.x, c.z)) + 0.55;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
-import { BOATS, BOAT_IDS, noUpgrades, type BoatId } from '../src/sim/boats.ts';
+import { BOATS, SAILING, noUpgrades, type BoatId } from '../src/sim/boats.ts';
 import { Router, type Run } from '../src/sim/fastest.ts';
 import { DEG, vecBearing, wrap } from '../src/sim/math.ts';
 import { steerTo } from '../src/sim/pilot.ts';
@@ -33,7 +33,7 @@ function check(id: BoatId, c: Course, run: Run, at: string) {
 }
 
 describe('trainer', () => {
-  it.each(BOAT_IDS)('finds a way for a %s round every mark on the proper side, clear of marks and shallows, to the finish', (id) => {
+  it.each(SAILING)('finds a way for a %s round every mark on the proper side, clear of marks and shallows, to the finish', (id) => {
     for (const [course, match, seed] of [['wl', false, 77], ['tri', true, 7996]] as const) { const { c, router } = setup(id, course, match, seed), run = router.search(router.line(GUN)); expect(run).not.toBeNull(); check(id, c, run!, `${course} ${seed}`); }
   }, 30000);
 
@@ -43,7 +43,7 @@ describe('trainer', () => {
     const turns = (r: Run) => r.way.filter((o) => o.turn && o.t > from.t + 1); expect(turns(again).length).toBeLessThanOrEqual(turns(run).length + 1);
   });
 
-  it.each(BOAT_IDS)('has a sensible speed table for a %s', (id) => {
+  it.each(SAILING)('has a sensible speed table for a %s', (id) => {
     const P = polar(id), near = BOATS[id].upTwa;
     for (const w of [4.2, 6.5, 9]) {
       const v = (a: number) => speedAt(P, a * DEG, w); for (let a = Math.max(45, near); a <= 175; a += 5) expect(v(a), `${w} m/s, ${a}°`).toBeGreaterThan(0.6);

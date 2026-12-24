@@ -165,7 +165,7 @@ export class Company {
       if (!W.split) c.head = null; else if (c.head === null) c.head = c.autoTrim ? 'auto' : c.sheet;
     } else if (this.deck) apply(c, this.deck.c, (k) => !this.may(k) && !(k === 'hike' && ownWeight(b.spec)), b.spec);
     // Back at the sheets, the player finds automatic trim the way they left it.
-    const sheet = W.may(this.me.id, 'sheet'); if (sheet && !this.had && this.manual && c.autoTrim) { c.autoTrim = false; c.sheet = b.sails[0].pos; } if (sheet) this.manual = !c.autoTrim; this.had = sheet;
+    const sheet = W.may(this.me.id, 'sheet'); if (sheet && !this.had && this.manual && c.autoTrim) { c.autoTrim = false; c.sheet = b.sails[0]?.pos ?? 0; } if (sheet) this.manual = !c.autoTrim; this.had = sheet;
     if (!W.who('righting').length) c.righting = false;
     this.lastHold = h.hold;
     if (h.hold !== null) { steerTo(b, h.hold); if (mine) h.steer = c.steer; return; }

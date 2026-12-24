@@ -28,8 +28,20 @@ export const RIB_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[UpgradeId], 
   foils: { name: 'Engine leg', effect: 'Less drag and a better grip in turns', levels: ['Stock leg', 'Faired leg', 'Low-water pickup', 'Polished race leg'] },
   gear: { name: 'Helm and throttle', effect: 'Wheel and lever answer faster', levels: ['Cable steering', 'Hydraulic steering', 'Power steering', 'Steering and throttle by wire'] },
 };
+/** What stands where on deck, in body axes: for feet, bodies and the model alike. Seats: hips over the saddle, or on a tube or the cool box. */
+export const COCKPIT = {
+  floor: 0.07, inner: 0.74, console: { x0: -0.2, x1: 0.42, half: 0.31, top: 1.06 }, wheel: { x: -0.31, y: 0.96, z: -0.03, r: 0.18, rake: 0.5 }, throttle: { x: -0.14, y: 1.06, z: 0.25 },
+  jockeys: [-0.78, -1.5], saddle: 0.76, half: 0.17, box: { x0: 0.46, x1: 0.88, half: 0.3, top: 0.5 }, step: { x: 1.75, y: 0.5 }, aft: -1.95,
+  seats: [{ x: -0.78, z: 0 }, { x: -1.5, z: 0 }, { x: -1.12, z: -0.98 }, { x: -1.12, z: 0.98 }, { x: 0.66, z: 0 }],
+};
 /** Lever travel either side of neutral that does nothing: the detent. */
 export const DETENT = 0.08;
+/** Lever position on a scale of 0..1 with neutral at `REST`, and back; near neutral it falls into the detent. */
+export const REST = 0.28;
+export const leverAt = (v: number) => (Math.abs(v - REST) < 0.035 ? 0 : v > REST ? lerp(DETENT, 1, (v - REST - 0.035) / (1 - REST - 0.035)) : -lerp(DETENT, 1, (REST - 0.035 - v) / (REST - 0.035)));
+export const leverPos = (m: number) => (Math.abs(m) < DETENT ? REST : m > 0 ? lerp(REST + 0.035, 1, (m - DETENT) / (1 - DETENT)) : lerp(REST - 0.035, 0, (-m - DETENT) / (1 - DETENT)));
+/** Knots in flat water with that engine and the boat as she comes, measured with this model. */
+export const TOP_SPEED = [37, 40, 41, 41];
 export const engineHp = (level: number) => parseInt(RIB_UPGRADES.sails.levels[level]);
 
 /** Sections of a deep V with tubes. Replaces the round sections of a sailing hull. */
@@ -58,7 +70,7 @@ const N = 10;
 /** Seconds over which a blow is spread: hull and water both give a little. */
 const LAG = 0.035;
 /** Thrust and torque of the propeller: value standing still, and the advance at which it fades out. */
-const KT = 0.52, KT0 = 1.54, KQ = 0.1, KQ0 = 1.62;
+const KT = 0.52, KT0 = 1.68, KQ = 0.14, KQ0 = 1.76;
 const f: FoilOut = { cl: 0, cd: 0, stall: 0 };
 
 /** Bottom, engine and wind of the RIB, summed into one force and one moment in body axes about the reference point. */
@@ -111,7 +123,7 @@ export class Outboard {
     this.surge += (clamp((acc - 1.2) * 0.05, 0, 0.2) * smooth(0.6, 1.3, fn + this.surge * 5) - this.surge) * Math.min(1, dt * (acc > 1.2 ? 2.5 : 0.8));
 
     // --- bottom, slice by slice and side by side
-    const L = Math.max(1.2, h.lwl * (1 - 0.45 * this.plane)), Cf = (0.075 / (Math.log10(Math.max(2e5, (au * L) / 1.19e-6)) - 2) ** 2) * k.friction * (1 - 0.38 * this.plane); let hit = 0, front = -h.loa / 2;
+    const L = Math.max(1.2, h.lwl * (1 - 0.45 * this.plane)), Cf = (0.075 / (Math.log10(Math.max(2e5, (au * L) / 1.19e-6)) - 2) ** 2) * k.friction * (1 - 0.24 * this.plane); let hit = 0, front = -h.loa / 2;
     for (let i = 0; i < N; i++) {
       const X = this.X[i], Y = this.K[i] - cg, gi = clamp((X / h.loa + 0.46) / 0.23, 0, 3.999), i0 = gi | 0, fi = gi - i0, c = this.C[i], own = this.own(X), yk = b.y + R[3] * X + R[4] * Y;
       for (let s = -1; s < 2; s += 2) {
@@ -169,7 +181,7 @@ export class Outboard {
     const hp = 1 + (k.lift - 1) * 3, r = this.rpm / e.rpm, most = e.torque * hp * (1 - (r - 0.7) ** 2) * (r > 1.07 ? 0 : 1), want = (e.idle + (dir < 0 ? 0.62 : 1.04) * (e.rpm - e.idle) * open * (dir ? 1 : 0)) / 9.55;
     const n = this.w / e.gear / 6.2832, nD = n * D, slip = 1 + (1 - k.mast) * 0.09, ua = dir < 0 ? -u : un * Math.cos(a), back = dir < 0 ? 0.62 : 1;
     const T = dir ? RHO_W * D * D * KT * back * Math.max(-0.25 * nD * nD, nD * nD - (nD * ua) / (KT0 * slip)) * solid : 0, Q = dir ? RHO_W * D ** 3 * KQ * Math.max(0.05 * nD * nD, nD * nD - (nD * ua) / (KQ0 * slip)) * (0.12 + 0.88 * solid) : 0;
-    this.w = Math.max(20, this.w + ((clamp((want - this.w) * 1.4, -28, most) - Q / (e.gear * 0.96) - 0) / 0.11) * dt);
+    this.w = Math.max(20, this.w + ((clamp((want - this.w) * 5, -28, most) - Q / (e.gear * 0.96)) / 0.11) * dt);
     // --- trim: tucked in to climb over the bow wave, then out until the bow rides free, less so in a chop that would throw it up
     this.trim += (b.pitch - this.trim) * Math.min(1, dt * 1.5);
     const best = dir <= 0 || u < 2 ? 0 : lerp(-5 * DEG, clamp((3.6 * DEG - this.trim) * 6, -5 * DEG, 9 * DEG) - 7 * DEG * Math.min(1, chop * 1.2), smooth(0.8, 1.3, au / Math.sqrt(G * b.spec.hull.lwl))); this.tilt = approach(this.tilt, best, 5 * DEG * dt);
