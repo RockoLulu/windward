@@ -7,9 +7,14 @@ import { deckAt, zonesOf } from './rigging.ts';
 import { asset, loadTexture, quality } from './assets.ts';
 import { Cast } from './walker.ts';
 import type { Mate } from '../game/company.ts';
+import { REGION, type RegionId } from '../sim/world.ts';
 
-/** Sailors baked by tools/bake/crew.ts. */
-type Name = 'd1' | 'd2' | 'd3' | 'k1' | 'k2' | 'k3' | 'k4';
+/** Sailors baked by tools/bake/crew.ts, and the same people in shorts (w). */
+type Base = 'd1' | 'd2' | 'd3' | 'k1' | 'k2' | 'k3' | 'k4';
+type Name = Base | `${Base}w`;
+const WARM = new Set<RegionId>(['caribbean', 'mediterranean']);
+/** The sailor `n` as dressed in the region being sailed. */
+export const worn = (n: Base): Name => (WARM.has(REGION.id) ? `${n}w` : n);
 interface Kit { bones: string[]; groups: [number, number][]; J: Record<string, THREE.Vector3>; geo: THREE.BufferGeometry; maps: Record<'albedo' | 'normal' | 'orm', THREE.Texture> }
 const kits = new Map<Name, Promise<Kit>>();
 
@@ -176,7 +181,7 @@ export class Crew {
   private cast: Cast | null = null; private readonly hire: (from: number, to: number) => void; private hired = 0;
   constructor(b: BoatSim, accent: number, n = b.spec.crew.n) {
     const s = b.spec, dinghy = s.board.type === 'daggerboard'; this.n = n; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
-    const h = hash(b.id), D: Name[] = ['d1', 'd2', 'd3'], K: Name[] = ['k4', 'k2', 'k3', 'k1'], name = (i: number): Name => (dinghy ? D[(h + i) % 3] : s.flight ? 'd3' : i === 0 ? 'k1' : K[(h + i) % 3]), m = new Map<Kit, THREE.MeshStandardMaterial[]>();
+    const h = hash(b.id), D: Base[] = ['d1', 'd2', 'd3'], K: Base[] = ['k4', 'k2', 'k3', 'k1'], base = (i: number): Base => (dinghy ? D[(h + i) % 3] : s.flight ? 'd3' : i === 0 ? 'k1' : K[(h + i) % 3]), name = (i: number): Name => worn(base(i)), m = new Map<Kit, THREE.MeshStandardMaterial[]>();
     this.hire = (from, to) => { this.hired = to; void Promise.all(Array.from({ length: to - from }, (_, i) => kit(name(from + i)))).then((ks) => { if (this.dead) return; for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e)); }; if (n) this.hire(0, n);
   }
   /** Players on board. Each takes over from one of the crew. */

@@ -28,6 +28,7 @@ import type { OpenWater } from '../net/openwater.ts';
 import { COLORS, type Profile } from './profile.ts';
 import { Sounder } from './sounder.ts';
 import { stationsOf, type Ctl } from './stations.ts';
+import { Tutor } from './tutor.ts';
 
 const DT = 1 / 120;
 let mapWind = 200 * DEG;
@@ -38,6 +39,8 @@ export interface SessionConfig {
   mode: 'cruise' | 'race' | 'show';
   env: EnvConfig; boat: BoatId; upgrades: Upgrades;
   race?: RaceConfig; ai?: number; skill?: Skill;
+  /** Show the fastest way through the real wind; only when sailing without friends. */
+  trainer?: boolean;
   room?: Room; info?: StartInfo;
   /** Exploring among other players: brings the common clock. */
   open?: OpenWater;
@@ -114,6 +117,7 @@ export class Session {
   coach = '';
   /** The way round the race course from here, for the chart and the race guide. */
   guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
+  readonly tutor: Tutor | null = null;
   private readonly skippers: Skipper[] = []; readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly mid: { x: number; z: number };
   readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race'] }>();
   private acc = 0; private sendClock = 0; private tick = 0; private lastCount = 99; private coachClock = 0; private seen = 0;
@@ -162,6 +166,7 @@ export class Session {
         if (m.ai) this.skippers.push(new Skipper(r, race, cfg.skill ?? 'national', cfg.env.seed + i * 17));
       });
       view.setCourse(race.course);
+      if (cfg.trainer && !net && this.me) this.tutor = new Tutor(race, this.me, cfg.env, map, cfg.boat, cfg.upgrades, this.buoys.filter((m) => Math.hypot(m.x - race.course.pin.x, m.z - race.course.pin.z) < 3000));
     } else {
       view.setCourse(null);
       const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
@@ -230,17 +235,18 @@ export class Session {
     this.messages(); this.advise(dt); if (this.sounder.update(this.player, step) && this.cfg.mode !== 'show') this.sound.shoal(); if (this.company || this.others.size) this.cast(dt);
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
     this.navigate(dt);
-    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.profile.settings.guide ? this.guide : null);
+    this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.tutor || this.profile.settings.guide ? this.guide : null, !!this.tutor?.lesson);
     const cam = this.view.camera, e = cam.matrixWorld.elements; Object.assign(this.sound.ear, { x: cam.position.x, z: cam.position.z, az: Math.atan2(-e[8], e[10]) });
     this.sound.update(this.player, this.env, this.env.t); this.nature(); if (this.traffic) this.heard.update(this.traffic, this.sports!);
   }
 
   private navigate(dt: number) {
-    if (!this.race || !this.me || this.me.finish !== null) { this.guide = null; return; }
+    if (!this.race || !this.me || this.me.finish !== null) { this.guide = null; this.tutor?.update(this.env.t, 0, 1); return; }
     const p = this.player, from = Number.isNaN(this.windFrom) ? p.wind.from : this.windFrom;
     // Plan on the wind of the last quarter minute: a way that jumps with every gust cannot be followed.
     this.windFrom = from + wrap(p.wind.from - from) * Math.min(1, dt / 12);
     if (Math.abs(p.twa) > p.spec.upTwa * 0.6 * DEG && Math.abs(p.twa) < 170 * DEG) this.board = Math.sign(p.twa);
+    if (this.tutor) { this.tutor.update(this.env.t, this.windFrom, this.board); if (this.tutor.lesson) { this.guide = this.tutor.lesson.guide; return; } }
     if ((this.planClock -= dt) > 0 && this.guide) return;
     this.planClock = 0.2; this.guide = plan(this.race, this.me, this.windFrom, this.board);
   }
@@ -409,7 +415,8 @@ export class Session {
   apart(id: string) { id = this.cfg.room?.ships.length ? shipOf(this.cfg.room.ships, id)?.id ?? id : id; const b = this.boats.find((q) => q.id === id); return b && this.cfg.room ? Math.hypot(b.x - this.player.x, b.z - this.player.z) : null; }
   /** AI boats keep racing after the player finishes; estimate nothing, just stop caring. */
   get place() { return this.race && this.me ? this.race.ranking().indexOf(this.me) + 1 : 0; }
-  reward() { if (!this.race || !this.me) return 0; const n = this.race.racers.length, p = this.place; const k = this.cfg.info ? 1.5 : { club: 0.7, national: 1, olympic: 1.7 }[this.cfg.skill ?? 'national']; return Math.round(((n - p + 1) * 90 + (p === 1 ? 160 : 0)) * k * this.race.cfg.laps / 10) * 10; }
-  dispose() { this.meet?.dispose(); if (this.cfg.room) this.cfg.room.onStates = this.cfg.room.onShips = this.cfg.room.onCrew = () => {}; this.view.setCourse(null); this.view.setTraffic(null, null); this.heard.dispose(); }
+  /** Races with the trainer are practice: they pay nothing. */
+  reward() { if (!this.race || !this.me || this.tutor) return 0; const n = this.race.racers.length, p = this.place; const k = this.cfg.info ? 1.5 : { club: 0.7, national: 1, olympic: 1.7 }[this.cfg.skill ?? 'national']; return Math.round(((n - p + 1) * 90 + (p === 1 ? 160 : 0)) * k * this.race.cfg.laps / 10) * 10; }
+  dispose() { this.tutor?.dispose(); this.meet?.dispose(); if (this.cfg.room) this.cfg.room.onStates = this.cfg.room.onShips = this.cfg.room.onCrew = () => {}; this.view.setCourse(null); this.view.setTraffic(null, null); this.heard.dispose(); }
 }
 export { SKILLS };

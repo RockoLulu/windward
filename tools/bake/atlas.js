@@ -7,7 +7,7 @@ const FS = `#version 300 es
 precision highp float;
 in vec3 vP; in vec3 vN; in vec2 vS; in vec4 vA; in float vO; flat in float vC;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oN; layout(location=2) out vec4 oR; layout(location=3) out vec4 oM;
-uniform int uKind; uniform sampler2D tC, tN; uniform vec4 uHas; uniform vec3 uCol[4]; uniform float uTint[4]; uniform float uMean[4]; uniform vec2 uClamp; uniform vec4 uP, uQ;
+uniform int uKind; uniform sampler2D tC, tN; uniform vec4 uHas; uniform vec3 uCol[4]; uniform float uTint[4]; uniform float uMean[4]; uniform vec2 uClamp; uniform vec4 uP, uQ, uR;
 float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -23,12 +23,15 @@ void main(){
     H = (n3(vP * 1500.) * .5 + n3(vP * 700.) * .5) * .00007 + lum * .0009;
     float neck = uP.w - .22 * vP.z - vP.y; float suit = step(.5, vA.x) * smoothstep(-.0015, .0015, neck), glove = smoothstep(.42, .58, vA.y);
     float ax = abs(vP.x), arm = smoothstep(1.4, 1.6, vA.x), body = 1. - arm, john = uQ.x;
+    // A shorty ends above the elbow and the knee; vA.w runs along the arm there.
+    float short_ = step(.01, uR.x), cl = 0.;
+    if (short_ > .5) { suit *= 1. - arm * smoothstep(uR.x - .004, uR.x + .004, vA.w); suit *= smoothstep(uR.y - .0015, uR.y + .0015, vP.y); cl = max(arm * line(vA.w - uR.x + .03, .006), line(vP.y - uR.y - .02, .003) * body); }
     // Neoprene is cut in panels that follow the body, joined by flat-locked seams.
     float sd = (vN.x * sign(vP.x) - .62 + .12 * sin(vP.y * 7.)) * .08, side = smoothstep(0., .002, sd) * step(vP.y, uP.y) * body;
     float us = -vN.y - .15, under = smoothstep(-.03, .03, us) * arm;
     float knee = smoothstep(.5, .54, vA.w) * step(vP.y, uP.z) * smoothstep(.3, .36, vN.z) * body;
     float ty = (vP.y - (uQ.y + uQ.z) * .5 - .03) / .13, pad = smoothstep(.02, -.02, max(abs(ty) - 1., .0) + .35 + vN.z) * step(abs(ty), 1.) * body;
-    float seam = max(max(line(sd, .0035) * step(vP.y, uP.y) * body, line(us, .035) * arm), max(line(vA.x - 1.5, .05), line(abs(ty) - 1., .02) * step(vN.z, -.33) * body));
+    float seam = max(max(line(sd, .0035) * step(vP.y, uP.y) * body, line(us, .035) * arm), max(line(vA.x - 1.5, .05), line(abs(ty) - 1., .02) * step(vN.z, -.33) * body)); seam = max(seam, cl);
     float zip = line(vP.x, .004) * step(vN.z, 0.) * step(uP.z, vP.y) * body;
     vec3 w = mix(uCol[1], uCol[2], max(side, under)); tint = max(side, under) * uTint[2];
     float skin = body * step(uP.z + .1, vP.y) * (1. - side);           // smooth-skin rubber on the chest and back
@@ -110,8 +113,31 @@ void main(){
     c *= 1. - .3 * seam; c = mix(c, vec3(.02), zip); c *= .9 + .2 * fbm(vP * 36.);
     float cr = fbm(vP * vec3(18., 24., 18.) + 2. * n3(vP * 8.));
     H = cr * .006 + n3(vP * 1500.) * mix(.00006, .00022, re) - seam * .0008 + re * .0006 + zip * .001; rough = mix(.55, .82, re);
+  } else if (uKind == 11) {    // cotton T-shirt (uQ.x = 0) or polo (uQ.x = 1); uQ.w is where the sleeve ends, uP.y the neckline
+    float po = uQ.x, arm = smoothstep(.45, .55, vA.x), al = vA.y, front = step(0., vN.z), y = vP.y, ax = abs(vP.x);
+    if (vA.z > .5) {           // neckband or collar
+      float rib = step(.5, fract((vP.x + vP.z) * 170.)); c = uCol[1] * (.92 + .1 * rib); tint = uTint[1];
+      H = fbm(vP * 60.) * .0006 + rib * .0004 + n3(vP * 1500.) * .0001 - line(vA.w - .9, .05) * .0004; rough = .88;
+    } else {
+      c = uCol[0]; tint = uTint[0];
+      float hs = (1. - arm) * line(y - uQ.y - .022, .0022), ss = arm * line(al - uQ.w + .03, .0035);
+      float py = (y - uP.y) / .105, pk = po * front * (1. - arm) * step(ax, .0125) * step(-1., py) * step(py, .1);
+      float pe = po * front * (1. - arm) * line(ax - .0125, .0016) * step(-1., py) * step(py, .1);
+      float bt = po * front * (1. - arm) * max(step(length(vec2(vP.x, y - uP.y + .03)), .0042), step(length(vec2(vP.x, y - uP.y + .072)), .0042));
+      c *= 1. - .3 * max(max(hs, ss), pe); c = mix(c, c * .93 + .015, pk); c = mix(c, uCol[1] * 1.15 + .04, bt);
+      c *= .92 + .14 * fbm(vP * 34.);
+      float cr = fbm(vP * vec3(17., 26., 17.) + 2. * n3(vP * 9.)), elb = arm * smoothstep(.2, 0., abs(al - .5)) * n3(vec3(al * 70., vN.yz * 2.));
+      H = cr * .0034 + elb * .0014 + n3(vP * 1600.) * .00008 + step(.5, fract(vP.x * 330. + vP.z * 330.)) * .00009 - max(max(hs, ss), pe) * .0006 + bt * .0009 + pk * .0004; rough = .86;
+    }
+  } else if (uKind == 12) {    // shorts: cotton twill, hem at uP.x, leg axis at z = uP.z
+    float y = vP.y, q = clamp(pow(lum / max(uMean[0], .003), .3), .8, 1.15), s = vN.x * sign(vP.x);
+    c = uCol[0] * q; tint = uTint[0];
+    float hem = line(y - uP.x - .03, .0025), sm_ = max(line(vP.z - uP.z, .004) * step(.3, abs(s)), 0.);
+    c *= 1. - .28 * max(hem, sm_); c *= .92 + .16 * fbm(vP * 36.);
+    float cr = fbm(vP * vec3(18., 24., 18.) + 2. * n3(vP * 8.));
+    H = cr * .0042 + n3(vP * 1500.) * .00008 + step(.5, fract((vP.x + vP.y) * 360.)) * .00007 - max(hem, sm_) * .0007; rough = .82;
   }
-  if (uHas.x > .5 && (uKind == 1 || uKind == 9 || uKind == 10)) { vec3 n = texture(tN, vS).xyz * 2. - 1.; nx = n.xy / max(n.z, .3) * uP.w; }
+  if (uHas.x > .5 && (uKind == 1 || uKind == 9 || uKind == 10 || uKind == 11 || uKind == 12)) { vec3 n = texture(tN, vS).xyz * 2. - 1.; nx = n.xy / max(n.z, .3) * uP.w; }
   vec2 mpp = vec2(length(dFdx(vP)), length(dFdy(vP))) + 1e-7;
   vec2 g = clamp(-vec2(dFdx(H), dFdy(H)) / mpp, -1.2, 1.2) + nx;
   vec3 N = normalize(vec3(g, 1.));
@@ -147,7 +173,7 @@ window.bake = async (size, parts, quality) => {
     if (col) { const s = [0, 0, 0, 0], n = [0, 0, 0, 0], { data: d, width: w, height: h } = col.d; for (let i = 0; i < data.length; i += 48) { const x = (data[i + 8] + data[i + 24] + data[i + 40]) / 3, y = (data[i + 9] + data[i + 25] + data[i + 41]) / 3, k = data[i + 15], q = ((Math.min(h - 1, Math.max(0, y * h | 0))) * w + Math.min(w - 1, Math.max(0, x * w | 0))) * 4; if (d[q + 3] < 90) continue; s[k] += lin(d[q] / 255) * .3 + lin(d[q + 1] / 255) * .5 + lin(d[q + 2] / 255) * .2; n[k]++; } for (let k = 0; k < 4; k++) if (n[k]) mean[k] = s[k] / n[k]; }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, col ? col.t : null); gl.uniform1i(U('tC'), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nor ? nor.t : null); gl.uniform1i(U('tN'), 1);
-    gl.uniform1i(U('uKind'), p.kind); gl.uniform4f(U('uHas'), nor ? 1 : 0, 0, 0, 0); gl.uniform3fv(U('uCol'), p.col.flat()); gl.uniform1fv(U('uTint'), p.tint); gl.uniform1fv(U('uMean'), mean); gl.uniform2fv(U('uClamp'), p.clamp); gl.uniform4fv(U('uP'), p.p); gl.uniform4fv(U('uQ'), p.q);
+    gl.uniform1i(U('uKind'), p.kind); gl.uniform4f(U('uHas'), nor ? 1 : 0, 0, 0, 0); gl.uniform3fv(U('uCol'), p.col.flat()); gl.uniform1fv(U('uTint'), p.tint); gl.uniform1fv(U('uMean'), mean); gl.uniform2fv(U('uClamp'), p.clamp); gl.uniform4fv(U('uP'), p.p); gl.uniform4fv(U('uQ'), p.q); gl.uniform4fv(U('uR'), p.r);
     gl.drawArrays(gl.TRIANGLES, 0, data.length / 16);
   }
   const px = new Uint8Array(size * size * 4);
