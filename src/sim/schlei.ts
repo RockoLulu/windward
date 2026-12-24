@@ -67,14 +67,15 @@ export function schleiGrid(): Grid {
   const cliff = new Float32Array(n).fill(1e9), chan = new Float32Array(n).fill(1e9); for (const l of m.cliffs) near(l, false, cliff, 130); near(m.way, false, chan, 420);
   // Broad shapes on an 80 m raster.
   const Q = 4, W = NX / Q, V = NZ / Q, coarse = (f: (x: number, z: number) => number) => new Grid(W, HALF_X, V, true).each(f).h, up = (a: Float32Array, i: number, j: number) => { const u = Math.min(W - 1.001, Math.max(0, (i + 0.5) / Q - 0.5)), v = Math.min(V - 1.001, Math.max(0, (j + 0.5) / Q - 0.5)), a0 = u | 0, b0 = v | 0, f = u - a0, e = v - b0, k = b0 * W + a0; return (a[k] * (1 - f) + a[k + 1] * f) * (1 - e) + (a[k + W] * (1 - f) + a[k + W + 1] * f) * e; };
-  const hills = coarse((x, z) => 17 + 15 * fbm(x, z, 2100, 301, 2) + 8 * vnoise(x / 620, z / 620, 303) + 4 * vnoise(x / 260, z / 260, 305)), bold = coarse((x, z) => fbm(x, z, 1300, 307, 2)), flat = coarse((x, z) => fbm(x, z, 700, 309, 2));
+  const hills = coarse((x, z) => 17 + 15 * fbm(x, z, 2100, 301, 2) + 8 * vnoise(x / 620, z / 620, 303) + 4 * vnoise(x / 260, z / 260, 305)), /* these two only count near the shore */ bold = coarse((x, z) => (seaDist(x, z) > 800 ? 0 : fbm(x, z, 1300, 307, 2))), flat = coarse((x, z) => (dry(x, z) ? 0 : fbm(x, z, 700, 309, 2)));
   const deep = coarse((x, z) => { if (x < 11500) return 0; let a = 0, w = 0.12; for (const [px, pz, d] of DEEP) { const q = ((x - px) * (x - px) + (z - pz) * (z - pz)) / 810000; if (q > 9) continue; const e = 1 / (1 + q * q * 9); w += e; const b = 1.12 * d; a += e * (b - sea(seaDist(px, pz), pz)); } return a / w; });
+  function dry(x: number, z: number) { const k = Math.floor((z + HALF_Z) / CELL) * NX + Math.min(NX - 1, Math.floor((x + HALF_X) / CELL)); return s[k] > 180 && wet[k] !== 1; }
   function seaDist(x: number, z: number) { const k = Math.floor((z + HALF_Z) / CELL) * NX + Math.min(NX - 1, Math.floor((x + HALF_X) / CELL)); return s[k]; }
   function sea(d: number, z: number) { return 0.5 + 4.6 * smooth(0, 700, d) + 6.2 * smooth(500, 2700, d) + 5 * smooth(2300, 5600, d) + 6.5 * smooth(600, 2600, d) * smooth(1500, 7500, z); }
   // How narrow it is along the channel decides how deep the current keeps it.
   const pinch = m.way.map(([x, z]) => (x > 13200 ? 400 : seaDist(clamp(x, -19100, 19100), z))), narrow = new Float32Array(W * V).fill(5.2); { const soft = pinch.map((_, i) => { let a = 0, w = 0; for (let k = Math.max(0, i - 2); k <= Math.min(pinch.length - 1, i + 2); k++) { const e = Math.sqrt((m.way[k][0] - m.way[i][0]) ** 2 + (m.way[k][1] - m.way[i][1]) ** 2), q = 1 / (1 + (e * e) / 40000); a += q * pinch[k]; w += q; } return a / w; });
     for (let j = 0; j < V; j++) for (let i = 0; i < W; i++) { const x = (i + 0.5) * CELL * Q - HALF_X, z = (j + 0.5) * CELL * Q - HALF_Z; if (chan[(j * Q + 2) * NX + i * Q + 2] > 400) continue; let a = 0, w = 0; for (let k = 0; k < m.way.length; k++) { const e = (x - m.way[k][0]) ** 2 + (z - m.way[k][1]) ** 2; if (e > 640000) continue; const q = 1 / (1 + (e / 30000) * (e / 30000)); a += q * soft[k]; w += q; } if (w > 0) { const p = a / w; narrow[j * W + i] = 5.1 + 2.4 * smooth(260, 150, p) + 7.5 * smooth(150, 70, p); } } }
-  const flow = new Float32Array(n), hill = SPOTS.map((q) => [...q, q[2] * q[2]]);
+  const flow = new Uint16Array(n), hill = SPOTS.map((q) => [...q, q[2] * q[2]]);
   for (let j = 0, k = 0; j < NZ; j++) { const z = g.posZ(j), here = hill.filter((q) => Math.abs(q[1] - z) < q[2] * 1.7); for (let i = 0; i < NX; i++, k++) {
     const x = g.pos(i), d = s[k]; if (wet[k]) {
       if (wet[k] === 2) { h[k] = -Math.max(0.15 + 0.022 * Math.min(d, 60), sea(d, z) + up(deep, i, j) + 0.5 * vnoise(x / 210, z / 210, 311) * smooth(100, 700, d)); if (chan[k] < 420) { const c = chan[k]; h[k] = Math.min(h[k], lerp(-6.4, h[k], smooth(45, 130, c))); } }
@@ -85,7 +86,7 @@ export function schleiGrid(): Grid {
       }
       continue;
     }
-    flow[k] = d; const o = ground[k], step = smooth(150, 40, cliff[k]), b = d < 620 || step > 0 ? up(bold, i, j) : 0, rise = lerp(620, 210, smooth(-0.25, 0.45, b)); let t = up(hills, i, j) * smooth(20, rise, d) + 14 * smooth(500, 2200, d) + 0.03 * Math.min(d, 70) + 0.35;
+    flow[k] = d; const o = ground[k], step = cliff[k] < 150 ? smooth(150, 40, cliff[k]) : 0, near = d < 620 || step > 0, b = near ? up(bold, i, j) : 0, rise = near ? lerp(620, 210, smooth(-0.25, 0.45, b)) : 620; let t = up(hills, i, j) * (near ? smooth(20, rise, d) : 1) + (d < 500 ? 0 : d > 2200 ? 14 : 14 * smooth(500, 2200, d)) + 0.03 * Math.min(d, 70) + 0.35;
     for (const q of here) { const e = ((x - q[0]) * (x - q[0]) + (z - q[1]) * (z - q[1])) / q[4]; if (e < 2.6) t = lerp(t, Math.min(q[3], 0.5 + 0.13 * d), smooth(2.6, 0, e)); }
     // A bluff keeps its height almost to the edge.
     if (step > 0) t = Math.max(t, step * (7 + 4 * b) * smooth(8, 34, d)); if (o === 3) t = Math.min(t, 0.45 + 0.006 * d + 0.25 * vnoise(x / 60, z / 60, 313)); else if (o === 4) t = Math.min(t, 0.3 + 0.035 * d);
