@@ -233,7 +233,7 @@ export class BoatModel implements BoatView {
       add(merge([tube(V(L * 0.4, y - 0.02, 0.0), V(x1 + 0.08, y + 0.05, 0), 0.02 + L * 0.0025, 0.015 + L * 0.0016)]), carbon || L < 9 || s.id === 'swan60' ? dark : steel);
     }
 
-    const kinds = sim.sails.map((q) => q.kind), dressed: Dressed[] = [];
+    const kinds = sim.sails.map((q) => q.kind as 'main' | 'jib' | 'kite'), dressed: Dressed[] = [];
     kinds.forEach((k, i) => {
       const lv = k === 'kite' ? 0 : up.sails, sm = new SailMesh(k, sailTexture(k, lv, s, l), lv > 1);
       this.sails.push(sm); root.add(sm.mesh);

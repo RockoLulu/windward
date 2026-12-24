@@ -1,5 +1,6 @@
 import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
+import { anchorage, openWater, roads } from '../sim/barque.ts';
 import { BOATS, BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { steerTo } from '../sim/pilot.ts';
@@ -35,7 +36,7 @@ export interface SessionConfig {
 const CREWS: Record<string, [hull: string, country: string]> = { '#c8202c': ['#e9ebec', 'SUI'], '#138a4b': ['#10251c', 'ITA'], '#e39a12': ['#1d2a44', 'FRA'], '#7a3fa8': ['#e4e1ea', 'USA'], '#0f8f9c': ['#0d1013', 'NZL'], '#1f5fbf': ['#f1f2f0', 'SWE'], '#e0567a': ['#23262c', 'GBR'], '#2b2f36': ['#c9ced2', 'DEN'] };
 /** Dragons are varnished mahogany; some of the fleet is painted. */
 const DRAGONS: Record<string, string> = { '#138a4b': '#12362a', '#7a3fa8': '#16233f', '#0f8f9c': '#f1efe6' };
-export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', dragon: DRAGONS[color] ?? '#7a3517' }[id], accent: color, kite: color, sailNo: no, country });
+export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', barque: '#f1f2ee', dragon: DRAGONS[color] ?? '#7a3517' }[id], accent: color, kite: color, sailNo: no, country });
 
 /** Traffic in the archipelago: sails between waypoints with simple seamanship. */
 export class Cruiser {
@@ -71,7 +72,9 @@ export class Cruiser {
         if (!boat && free > most) { most = free; this.want = g; }
       }
     }
-    steerTo(b, this.want);
+    // A ship does not tack for a whim: she goes round by the stern.
+    const turn = wrap(this.want - b.heading), eye = wrap(b.wind.from - b.heading);
+    steerTo(b, b.spec.square && turn * eye > 0 && Math.abs(turn) > Math.abs(eye) ? b.heading - Math.sign(turn) : this.want);
   }
 }
 
@@ -97,7 +100,7 @@ export class Session {
   onFinish: () => void = () => {};
   onReward: (credits: number, why: string) => void = () => {};
   onHarbour: (name: string) => void = () => {};
-  private atHarbour = '';
+  private atHarbour = ''; private roads: { x: number; z: number }[] | null = null;
   /** Buoys on station; those in the racing area are taken in for a race. */
   private readonly buoys: Seamark[]; private knocked = -9;
   readonly sounder = new Sounder();
@@ -134,7 +137,7 @@ export class Session {
     } else {
       view.setCourse(null);
       const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
-      const { x, z } = berth(h, i);
+      const { x, z } = this.player.spec.square ? anchorage(h, i) : berth(h, i);
       this.enter(this.player, cfg.upgrades, ship && mine ? mine.color : profile.color, profile.name || 'You', i);
       const start = cfg.mode === 'show' ? { x: 0, z: 0 } : { x, z };
       this.env.wind(start.x, start.z, this.player.wind);
@@ -144,8 +147,8 @@ export class Session {
       if (cfg.mode === 'cruise' && !net) {
         const rnd = mulberry(cfg.env.seed + 5);
         for (let k = 0; k < 3; k++) {
-          const tame = BOAT_IDS.filter((q) => !BOATS[q].flight), id = tame[Math.floor(rnd() * tame.length)], b = new BoatSim(`c${k}`, id); let a = rnd() * TAU, d = 700 + rnd() * 800;
-          while (terrainHeight(Math.cos(a) * d, Math.sin(a) * d) > -12) { a = rnd() * TAU; d *= 0.95; }
+          const tame = BOAT_IDS.filter((q) => !BOATS[q].flight && !BOATS[q].square), id = k === 2 && cfg.env.seed % 4 === 0 ? 'barque' : tame[Math.floor(rnd() * tame.length)], b = new BoatSim(`c${k}`, id); let a = rnd() * TAU, d = 700 + rnd() * 800;
+          while (terrainHeight(Math.cos(a) * d, Math.sin(a) * d) > -12 || b.spec.square && d > 60 && !openWater(Math.cos(a) * d, Math.sin(a) * d, 9, 200)) { a = rnd() * TAU; d *= 0.95; }
           this.enter(b, noUpgrades(), ['#c8202c', '#e39a12', '#138a4b'][k], AI_NAMES[(k + 3) % 8], k + 4); this.env.wind(Math.cos(a) * d, Math.sin(a) * d, b.wind); this.spawn(b, Math.cos(a) * d, Math.sin(a) * d, b.wind.from + 1.6);
           this.cruisers.push(new Cruiser(b, cfg.env.seed + k));
         }
@@ -164,7 +167,7 @@ export class Session {
     let n = 0; for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 900;
     this.view.addBoat(b, up, livery(color, b.spec.id, String(100 + n + i)));
   }
-  private spawn(b: BoatSim, x: number, z: number, h: number) { this.env.wind(x, z, b.wind); b.place(x, z, h, Math.sqrt(b.spec.hull.lwl) * 0.7); b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
+  private spawn(b: BoatSim, x: number, z: number, h: number) { this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
   /** Heading closest to `h` that the boat can actually sail. */
   private reach(h: number) { const w = this.env.meanFrom, r = wrap(w - h); return Math.abs(r) < 70 * DEG ? w - (Math.sign(r) || 1) * 70 * DEG : h; }
 
@@ -302,9 +305,11 @@ export class Session {
     const p = this.player, P = this.profile;
     if (this.waypoint && Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z) < p.spec.hull.loa + 30) { this.waypoint = null; this.toast('Waypoint reached', 'good'); this.sound.good(); }
     for (const q of TREASURES) if (!P.found.includes(q.id) && Math.hypot(q.x - p.x, q.z - p.z) < p.spec.hull.loa * 0.55 + 4) { P.found.push(q.id); this.view.world.treasures.get(q.id)!.visible = false; this.sound.good(); this.view.spray.burst(q.x, 0.6, q.z, 24, 2); this.onReward(q.value, 'Barrel recovered'); }
-    for (const l of LIGHTHOUSES) if (!P.visited.includes(l.name) && Math.hypot(l.x - p.x, l.z - p.z) < 170) { P.visited.push(l.name); this.sound.good(); this.onReward(250, l.name); }
+    for (const l of LIGHTHOUSES) if (!P.visited.includes(l.name) && Math.hypot(l.x - p.x, l.z - p.z) < (p.spec.square ? 450 : 170)) { P.visited.push(l.name); this.sound.good(); this.onReward(250, l.name); }
     let at = '';
-    for (const h of HARBOURS) { const x = h.x + Math.sin(h.dir) * 42, z = h.z - Math.cos(h.dir) * 42; if (Math.hypot(x - p.x, z - p.z) < 75) at = h.name; }
+    // A ship calls by lying in the roads; the boats do the rest.
+    if (p.spec.square) this.roads ??= HARBOURS.map(roads);
+    HARBOURS.forEach((h, i) => { const q = this.roads?.[i], x = q?.x ?? h.x + Math.sin(h.dir) * 42, z = q?.z ?? h.z - Math.cos(h.dir) * 42; if (Math.hypot(x - p.x, z - p.z) < (q ? 180 : 75)) at = h.name; });
     if (at !== this.atHarbour) { this.atHarbour = at; this.onHarbour(at); if (at && !P.visited.includes(at)) { P.visited.push(at); this.sound.good(); this.onReward(200, at); } }
   }
 
@@ -317,12 +322,14 @@ export class Session {
     if (b.capsized && fl?.arm) s = 'Capsized: the chase boats are pulling her upright';
     else if (b.capsized) s = !b.c.righting ? 'Ease the sheet, board down, then hold Right the boat' : b.board > 0.5 ? 'Lower the board so there is something to stand on' : b.climb < 1 ? 'Swimming round to the board…' : b.c.sheet < 0.5 ? 'Ease the sheet so the sail can drain' : 'Weight on the board, she is coming up';
     else if (b.aground) s = fl ? 'Aground: turn for deep water' : b.spec.board.type === 'fixed' ? 'Aground: engine astern, or heel her to lift the keel' : 'Aground: raise the board and turn for deep water';
+    else if (b.spec.square && twa < 45 && b.stw < 1) s = b.stw < -0.15 ? 'In irons and going astern: put the helm over the other way' : 'In irons: hold the helm over, the fore yards push her head off';
+    else if (b.spec.square && twa < 58 && b.stw < 2.5) s = 'Too close to the wind for a square rig: bear away';
     else if (twa < 36 && b.stw < 0.7) s = 'In irons: ease the sheet and hold the helm over until she falls off';
     else if (fl && b.foiling < 0.5 && b.tws * KN < 7) s = 'Not enough wind to fly here: look for a darker patch of water';
     else if (fl && b.foiling < 0.5 && twa < 65) s = 'Bear away across the wind to build speed for take-off';
     else if (fl && b.foiling < 0.5 && twa > 125) s = 'Head up across the wind to build speed for take-off';
     else if (b.kiteUp > 0.5 && b.rudderStall > 0.5 && heel > b.spec.heelTarget) s = 'Rounding up: ease everything and bear away';
-    else if (heel > b.spec.heelTarget + (fl ? 24 : dinghy ? 14 : 9)) s = dinghy ? 'Too much heel: ease the sheet, hike, or head up' : b.spec.reefs > b.c.reef ? 'Overpowered: ease, flatten, or take in a reef' : 'Overpowered: ease the sheets';
+    else if (heel > b.spec.heelTarget + (fl ? 24 : dinghy ? 14 : 9)) s = b.spec.square && b.spec.reefs > b.c.reef ? 'Overpowered: take in sail' : dinghy ? 'Too much heel: ease the sheet, hike, or head up' : b.spec.reefs > b.c.reef ? 'Overpowered: ease, flatten, or take in a reef' : 'Overpowered: ease the sheets';
     else if (lifts && Math.abs(b.leeway) > 14 * DEG && b.board > 0.4 && twa < 100) s = 'Sliding sideways: put the board down';
     else if (!b.c.autoTrim && main.luff > 0.6 && twa > 32 && off > 0.06) s = 'Sail is luffing: sheet in';
     else if (!b.c.autoTrim && al > 32 && off < -0.12 && twa < 150) s = 'Sail is stalled: ease the sheet';
