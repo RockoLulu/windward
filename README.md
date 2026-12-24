@@ -108,7 +108,7 @@ Dimensions follow published figures where available and are estimated elsewhere.
 - **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
 - **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
 
-All sounds are synthesised while you play: wind, waves, sails, birds and whales.
+Wind, sails, whales and the open sea are synthesised while you play. Gulls, the ripple along the hull and waves on a shore are cut from recordings (see Sounds), loaded after the first tap and only for the waters you sail; where they fail to load the synthesised versions play instead.
 
 The trainer knows the wind to come from the same seed and clock. It searches the water for the fastest way in the manner of weather routing, in a worker, with the speed of each boat for every wind angle and strength, the cost of every tack and gybe, and the shallows. Those speeds come from the simulated boats: `node tools/bake/polars.ts [boat]` sails them in a tank and writes `src/sim/polars.ts`. Run it again after changes to a boat or to the physics. A boat without a table is measured roughly when the race begins.
 
@@ -138,5 +138,14 @@ Waterways are plain data in `src/sim/seafloor.ts`: centreline points with half w
 Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage, roofs, walls and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
 
 The Schlei's outline, channel, buoys, bridges, piers, woods, streets and building positions come from map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `src/sim/schlei-data.ts`, made from it by `tools/bake/schlei.ts`, is a derived database available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). Hills and depths there are modelled on published figures. The game is not for navigation.
+
+## Sounds
+
+Recordings in `public/sound`, trimmed, filtered and looped, all public domain or CC0:
+
+- Herring gull calls: avphillips, PDSounds, via [Wikimedia Commons](https://commons.wikimedia.org/) (public domain).
+- Laughing gull calls: U.S. Fish and Wildlife Service (public domain).
+- Water rippling at a pontoon and small waves on a beach: Joseph Sardin, [BigSoundBank](https://bigsoundbank.com) (CC0).
+- Small waves: Denis Chardonnet, [BigSoundBank](https://bigsoundbank.com) (CC0).
 
 Windward is not affiliated with or endorsed by the makers of the boats it depicts.

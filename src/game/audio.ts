@@ -1,6 +1,7 @@
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth } from '../sim/math.ts';
+import { SeaSound } from './seaSound.ts';
 
 /** Ears: where the listener is and which way they look (bearing). */
 export interface Ear { x: number; z: number; az: number }
@@ -28,13 +29,13 @@ function clothInto(d: Float32Array, rate: number) {
   }
 }
 
-/** Everything is synthesised, so there is nothing to download. */
+/** Synthesised, with recordings of gulls and water laid over it once they have loaded. */
 export class Sound {
   private ctx: BaseAudioContext | null = null;
   private master!: GainNode; private air!: GainNode; private under!: GainNode;
   private readonly ch: Record<string, Loop> = {};
-  private noise!: AudioBuffer;
-  private slapAt = 0; private crestAt = 0; private clickAt = 0; private shoreAt = 0; private shore = 0; private bow = 0; private full = 1; private pos = 0;
+  private noise!: AudioBuffer; private sea!: SeaSound;
+  private slapAt = 0; private clickAt = 0; private shoreAt = 0; private shore = 0; private day = 1; private bow = 0; private full = 1; private pos = 0;
   readonly ear: Ear = { x: 0, z: 0, az: 0 };
   enabled = true;
 
@@ -61,6 +62,7 @@ export class Sound {
     this.air = c.createGain(); const d = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(); d.delayTime.value = 0.19; fb.gain.value = 0.28; lp.type = 'lowpass'; lp.frequency.value = 1900; this.air.connect(this.master); this.air.connect(d); d.connect(lp).connect(fb); fb.connect(d); fb.connect(this.master);
     const make = (sec: number, fill: (d: Float32Array, r: number) => void, seam = 0) => { const b = c.createBuffer(1, R * sec, R), q = b.getChannelData(0); fill(q, R); if (seam) loopable(q, seam); return b; };
     this.noise = make(4, noiseInto, 4000); const wet = make(5, bubblesInto), cloth = make(4, clothInto);
+    this.sea = new SeaSound(c, this.master, this.air, this.noise);
     for (const [name, buf, type, freq, q] of [['wind', this.noise, 'bandpass', 420, 0.7], ['whistle', this.noise, 'bandpass', 1500, 9], ['water', this.noise, 'lowpass', 900, 0.4], ['bow', this.noise, 'bandpass', 2300, 0.5], ['rain', this.noise, 'highpass', 2600, 0.3], ['surf', this.noise, 'lowpass', 700, 0.3], ['hum', this.noise, 'bandpass', 300, 16],
       ['lap', wet, 'lowpass', 1600, 0.3], ['flog', cloth, 'lowpass', 2600, 0.3], ['leech', cloth, 'highpass', 900, 0.4]] as const) {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
@@ -78,20 +80,21 @@ export class Sound {
 
     // Water along the hull: gurgle when slow, rush and hiss when fast, near silence on the foils.
     const hull = 1 - 0.85 * fly;
-    this.set('water', clamp(0.012 + v * 0.017, 0, 0.15) * (1 + 0.35 * Math.sin(t * 1.7)) * hull, 420 + v * 130 / L);
+    this.sea.load(env.map.region);
+    this.set('water', clamp(0.012 * smooth(0.15, 0.7, hs) + v * 0.017, 0, 0.15) * (1 + 0.35 * Math.sin(t * 1.7)) * hull, 420 + v * 130 / L);
     this.set('bow', clamp(v * v * 0.0016, 0, 0.13) * (1 + clamp(-b.vy, 0, 1.4)) * hull, 1500 + Math.min(v, 14) * 130);
-    this.set('lap', (0.1 + 0.3 * smooth(0.3, 3, v)) * (1 - 0.6 * smooth(5, 9, v)) * Math.min(1.3, 0.55 + hs) * hull, 1100 + v * 220, 1.15 / Math.sqrt(L));
+    if (this.sea.hull(v, L, hs, hull)) this.set('lap', 0); else this.set('lap', (0.1 + 0.3 * smooth(0.3, 3, v)) * (1 - 0.6 * smooth(5, 9, v)) * Math.min(1.3, 0.55 + hs) * hull, 1100 + v * 220, 1.15 / Math.sqrt(L));
     this.set('hum', fly * smooth(5, 14, v) * 0.5, 150 + v * 17);
     this.set('rain', env.now.rain * 0.13);
     // The bow falls into a wave: it slaps, harder the faster it falls.
     const fall = b.vy + b.wz * loa * 0.4;
-    if (fall > this.bow && this.bow < -0.3 && now > this.slapAt && fly < 0.5) { const k = clamp(-this.bow * 0.42, 0, 1) * Math.min(1.3, 0.6 + L * 0.3); this.burst(520 / L + 240, 0.2 + 0.1 * L, 1.1 * k); this.burst(2400, 0.4 + 0.3 * k, 0.4 * k, 'bandpass', 0.04); this.slapAt = now + 0.3; this.bow = 0; }
+    if (fall > this.bow && this.bow < -0.3 && now > this.slapAt && fly < 0.5) { const k = clamp(-this.bow * 0.42, 0, 1) * Math.min(1.3, 0.6 + L * 0.3); this.burst(520 / L + 240, 0.2 + 0.1 * L, 1.1 * k); this.burst(2400, 0.4 + 0.3 * k, 0.4 * k, 'bandpass', 0.04); this.sea.slap(k, L); this.slapAt = now + 0.3; this.bow = 0; }
     this.bow = Math.min(fall, this.bow * 0.9);
-    // Crests break somewhere around the boat once the wind is up.
-    if (now > this.crestAt) { this.crestAt = now + 0.5 + Math.random() * 3.2 / (0.3 + hs); const w = smooth(5, 13, env.now.wind); if (w > 0.03) this.crest((0.1 + 0.25 * Math.random()) * w, 1.1 + Math.random() * 1.6, Math.random() * 1.8 - 0.9); }
+    this.sea.swell(b, env, t, hs);
     // Surf on a nearby shore swells and draws back.
-    if (now > this.shoreAt) { this.shoreAt = now + 0.7; let near = 1e9; for (let i = 0; i < 8; i++) for (const d of [40, 90, 170, 280]) if (d < near && env.map.heightAt(b.x + Math.sin(i * 0.785) * d, b.z - Math.cos(i * 0.785) * d) > 0) near = d; this.shore = clamp(1.15 - near / 300, 0, 1); }
-    this.set('surf', this.shore ** 1.5 * (0.18 + 0.25 * Math.min(1.5, hs)) * (0.45 + 0.55 * Math.max(0, Math.sin(t * 0.75) * 0.7 + Math.sin(t * 0.47) * 0.5)), 420 + 900 * this.shore);
+    if (now > this.shoreAt) { this.shoreAt = now + 0.7; let near = 1e9; for (let i = 0; i < 8; i++) for (const d of [40, 90, 170, 280]) if (d < near && env.map.heightAt(b.x + Math.sin(i * 0.785) * d, b.z - Math.cos(i * 0.785) * d) > 0) near = d; this.shore = clamp(1.15 - near / 300, 0, 1); this.day = env.sun().day; }
+    if (this.sea.shore(this.shore, hs)) this.set('surf', 0);
+    else this.set('surf', this.shore ** 1.5 * (0.18 + 0.25 * Math.min(1.5, hs)) * (0.45 + 0.55 * Math.max(0, Math.sin(t * 0.75) * 0.7 + Math.sin(t * 0.47) * 0.5)), 420 + 900 * this.shore);
 
     // Sails: a lazy leech rattles, a luffing sail thunders. Big cloth moves slower and sounds deeper.
     let luff = 0, area = 0; for (const s of b.sails) { const up = s.kind === 'kite' ? b.kiteUp : 1; if (up > 0.2 && s.luff > luff) luff = s.luff; area += s.spec.area * up; }
@@ -104,16 +107,12 @@ export class Sound {
     const pos = main?.pos ?? this.pos, pull = this.pos - pos; this.pos = pos;
     if (pull > 1e-4 && now > this.clickAt) { this.clickAt = now + (loa > 9 ? 0.085 : 0.055); this.burst(loa > 9 ? 2100 : 3600, 0.022, loa > 9 ? 0.1 : 0.06, 'bandpass'); }
   }
-  private crest(vol: number, dur: number, pan: number) {
-    const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(), t = c.currentTime;
-    s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 0.4; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1900, t + dur * 0.35); f.frequency.linearRampToValueAtTime(900, t + dur); p.pan.value = pan;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.35); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(f).connect(g).connect(p).connect(this.master); s.start(t, Math.random() * 3); s.stop(t + dur + 0.05);
-  }
   private fill(k: number, big: number) { this.burst(420 / big, 0.22 * big, 0.95 * k); this.burst(1700, 0.09, 0.4 * k, 'bandpass'); }
 
   /** Birds and whales, placed around the listener. */
   animal(kind: Call, x: number, z: number, size = 1) {
     const c = this.ctx; if (!c || !this.enabled) return;
+    if ((kind === 'gull' || kind === 'tern') && this.sea.bird(kind, x, z, this.ear, this.day)) return;
     const dx = x - this.ear.x, dz = z - this.ear.z, d = Math.hypot(dx, dz), far = kind === 'blow' || kind === 'breach' ? 90 : 30, vol = 1 / (1 + (d / far) ** 1.6); if (vol < 0.012) return;
     const pan = c.createStereoPanner(), lp = c.createBiquadFilter(), to = c.createGain(), late = d / 343; pan.pan.value = clamp(Math.sin(Math.atan2(dx, -dz) - this.ear.az) * 0.85, -1, 1) * smooth(2, 15, d);
     lp.type = 'lowpass'; lp.frequency.value = clamp(11000 - d * 22, 1500, 11000); to.gain.value = vol * (far > 30 ? 5 : 3.2); to.connect(lp).connect(pan).connect(this.air);
