@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
 import { LAND_HALF } from '../src/sim/shores.ts';
-import { SHIPS } from '../src/sim/ships.ts';
+import { SHIPS, TRAFFIC } from '../src/sim/ships.ts';
 import { CYCLE, Traffic, between, type Spot } from '../src/sim/traffic.ts';
 import { Wash } from '../src/sim/wash.ts';
 import { SIZE, WATERS, Watersports } from '../src/sim/watersports.ts';
@@ -10,7 +10,7 @@ import { HARBOURS, REGION_IDS, SEAMARKS, berth, setRegion, terrainHeight } from 
 
 const spot = (): Spot => ({ x: 0, z: 0, hx: 0, hz: 0, v: 0 });
 
-describe.each(REGION_IDS)('ships of %s', (id) => {
+describe.each(REGION_IDS.filter((id) => TRAFFIC[id]))('ships of %s', (id) => {
   for (const seed of [1, 77, 4242]) it(`stay afloat, clear of buoys, of moored boats and of each other, seed ${seed}`, () => {
     setRegion(id); const t = new Traffic(seed); expect(t.ships.length).toBeGreaterThan(8);
     // The worst cases over a whole timetable, and where they were.
