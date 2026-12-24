@@ -33,7 +33,7 @@ const env = import.meta.env;
 // Two devices that cannot reach each other directly (mobile networks, strict routers) need a relay: VITE_TURN_URLS (comma between several), VITE_TURN_USER, VITE_TURN_PASS.
 const relay = env.VITE_TURN_URLS ? [{ urls: String(env.VITE_TURN_URLS).split(',').map((u) => u.trim()), username: String(env.VITE_TURN_USER ?? ''), credential: String(env.VITE_TURN_PASS ?? '') }] : [];
 const config: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...relay] };
-export const brokerOptions = env.VITE_PEER_HOST ? { config, host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : { config };
+export const opts = env.VITE_PEER_HOST ? { config, host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : { config };
 /** How long one attempt to reach the host may take, ms, and how long to go on trying. */
 const ATTEMPT = 15000, GIVE_UP = 180000;
 const APART = 'Your friend\u2019s device was found, but these two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.';
@@ -53,6 +53,7 @@ export const cleanStates = (l: BoatState[]) => l.slice(0, MAX_PLAYERS).filter(ok
 
 export class Room {
   readonly code: string; readonly host: boolean;
+  /** Proves to the broker that a room code is ours, also after a reload, so that it is handed back at once. */ readonly proof: string;
   members: Member[] = [];
   rules: RoomRules = { mode: 'race', region: 'sweden', weather: 'fair', course: 'wl', laps: 1, oneDesign: true, boat: null, share: true };
   me: Member;
@@ -90,12 +91,12 @@ export class Room {
   /** Silence tolerated, ms. Long in the lobby, where phones switch apps to share the link. */
   patience = 90000;
 
-  private constructor(code: string, host: boolean, me: Member, peer: Peer) { this.code = code; this.host = host; this.me = me; this.peer = peer; }
+  private constructor(code: string, host: boolean, me: Member, peer: Peer, proof: string) { this.proof = proof; this.code = code; this.host = host; this.me = me; this.peer = peer; }
 
   /** `cancel` lets the caller give up while a guest is still waiting for the host, `tell` hears how the attempts go. */
-  static open(code: string, host: boolean, me: Omit<Member, 'id'>, cancel?: AbortSignal, tell: (s: string) => void = () => {}): Promise<Room> {
+  static open(code: string, host: boolean, me: Omit<Member, 'id'>, cancel?: AbortSignal, tell: (s: string) => void = () => {}, proof = crypto.getRandomValues(new Uint32Array(3)).join('')): Promise<Room> {
     return new Promise((ok, fail) => {
-      const peer = host ? new Peer(PREFIX + code, brokerOptions) : new Peer(brokerOptions);
+      const peer = host ? new Peer(PREFIX + code, { ...opts, token: proof }) : new Peer(opts);
       let settled = false, found = false, again = 0, tried: DataConnection | null = null, room: Room | null = null;
       const end = () => { settled = true; clearTimeout(timer); clearTimeout(again); };
       const stop = (why: string) => { if (settled) return; end(); room?.close(); peer.destroy(); fail(new Error(why)); };
@@ -127,7 +128,7 @@ export class Room {
       // Opens again after every reconnection to the broker, but there is only one room.
       peer.on('open', (id) => {
         if (room) { if (!host) knock(); return; }
-        const r = room = new Room(code, host, { ...me, id }, peer);
+        const r = room = new Room(code, host, { ...me, id }, peer, proof);
         // Losing the broker does not affect connections already made; reconnect so late joiners can find us.
         peer.on('disconnected', () => { setTimeout(() => { if (peer.disconnected) r.renew(); }, 2000); });
         peer.on('call', (c) => r.onCall(c));

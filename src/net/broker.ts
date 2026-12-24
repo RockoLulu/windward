@@ -1,5 +1,5 @@
 import { Peer, type DataConnection } from 'peerjs';
-import { brokerOptions } from './room.ts';
+import { opts } from './room.ts';
 
 /** A connection to another device: short texts, in order. */
 export interface Line { readonly from: string; readonly backlog: number; send(text: string): void; close(): void; onText: (t: unknown) => void; onClose: () => void }
@@ -30,7 +30,7 @@ function wire(c: DataConnection): Line {
 /** The PeerJS broker. Texts travel raw, so that their size is known before anything is made of them. */
 export const peerBroker: Broker = {
   open: (id, ms = 12000) => new Promise((done) => {
-    const peer = new Peer(id, brokerOptions); let settled = false, reply: ((r: 'open' | 'taken' | 'down') => void) | null = null, quiet = false;
+    const peer = new Peer(id, opts); let settled = false, reply: ((r: 'open' | 'taken' | 'down') => void) | null = null, quiet = false;
     const calls = new Map<string, (r: 'nobody' | 'lost') => void>(), end = (r: Door | 'taken' | 'down') => { if (settled) return; settled = true; clearTimeout(timer); if (typeof r === 'string') peer.destroy(); done(r); };
     const timer = setTimeout(() => end('down'), ms);
     const door: Door = {
