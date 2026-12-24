@@ -3,6 +3,7 @@ import { YARDS, setAt, yardArea } from './barque.ts';
 import { derive, modsFor, noUpgrades, type BoatId, type BoatSpec, type Derived, type Mods, type SailSpec, type Upgrades } from './boats.ts';
 import { DEG, G, KN, RHO_A, RHO_W, approach, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
 import type { Env, WindSample } from './weather.ts';
+import { Outboard, PACKED } from './rib.ts';
 import { WAVES, type WaveSample } from './waves.ts';
 import { terrainHeight } from './world.ts';
 
@@ -83,6 +84,8 @@ export class BoatSim {
   /** Spinnaker pole: angle from the bow, + to starboard. */
   pole = 0;
   readonly sails: SailState[] = [];
+  /** Outboard and planing hull of a motor boat. */
+  readonly engine: Outboard | null = null;
   crewWet = false;
   /** Sails come down: wanted, and how far that has got, 0 set .. 1 stowed. */
   stow = false; furl = 0;
@@ -129,7 +132,7 @@ export class BoatSim {
     this.mods = modsFor(up);
     const s = this.spec;
     if (s.square) for (const x of s.square.masts) this.sails.push({ ...this.mkSail('square', { area: s.square.area, foot: 2 * YARDS[1].half, luff: 32, y: 7, x, xHead: x, taper: 0.4, min: s.square.min, max: 90 }), side: 1 });
-    this.sails.push(this.mkSail('main', s.main));
+    if (!s.engine) this.sails.push(this.mkSail('main', s.main));
     if (s.jib) this.sails.push(this.mkSail('jib', s.jib));
     if (s.kite) this.sails.push(this.mkSail('kite', s.kite));
     const b = s.board, bulbY = b.yTop - b.span * (b.type === 'fixed' ? 0.72 : 0.8);
@@ -138,7 +141,7 @@ export class BoatSim {
     const am = s.flight?.arm, armY = am ? 2 * am.mass * (am.y - ARM_CG * am.length * Math.cos(am.down * DEG)) : 0;
     this.cg0y = (s.hullMass * s.hullCg + mc * s.crew.y + s.mast.mass * (s.mast.deckY + s.mast.height * 0.45) + b.ballast * bulbY + armY) / M;
     this.cut = 3.2 / (s.hull.loa / 4);
-    this.setMass();
+    this.setMass(); if (s.engine) this.engine = new Outboard(this);
   }
   private mkSail(kind: SailState['kind'], spec: SailSpec): SailState {
     return { kind, spec, beta: 0, rate: 0, pos: 0.4, alpha: 0, load: 0, luff: 1 };
@@ -176,7 +179,7 @@ export class BoatSim {
     this.foiling = this.turn = this.down = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
     this.flaps.fill(0); this.vent.fill(0); this.lag.fill(0); this.dry = true;
     this.board = this.c.board; this.lastSide = 0; this.hikeI = 0; this.hike = 0;
-    this.updateRot(); this.telemetry();
+    this.updateRot(); this.telemetry(); this.engine?.reset();
     for (const S of this.sails) if (S.kind === 'square') { S.side = this.twa > 0 ? -1 : 1; S.beta = S.side * clamp(Math.abs(this.twa) - 25 * DEG, S.spec.min * DEG, Math.PI / 2); }
   }
 
@@ -203,7 +206,7 @@ export class BoatSim {
   steady(dt: number) { this.wx += (this.R[5] * 14 - this.wx * 4) * dt; }
 
   step(dt: number, env: Env) {
-    const { R, spec: s, d, mods: k, c } = this;
+    const { R, spec: s, d, mods: k, c, engine: E } = this;
     const h = s.hull;
     this.FX = this.FY = this.FZ = this.TX = this.TY = this.TZ = 0;
     env.wind(this.x, this.z, this.wind, this.id);
@@ -235,7 +238,7 @@ export class BoatSim {
     // --- gravity, applied where each mass really is
     const gx = -G * R[3], gy = -G * R[4], gz = -G * R[5];
     const mc = s.crew.n * s.crew.mass, mh = s.hullMass * k.hullMass, mm = s.mast.mass * k.mast, b = s.board;
-    this.add(0, s.hullCg - cg, 0, gx * mh, gy * mh, gz * mh);
+    this.add(s.engine?.cg ?? 0, s.hullCg - cg, 0, gx * mh, gy * mh, gz * mh);
     const my = s.mast.deckY + s.mast.height * 0.45 - cg;
     this.add(s.mast.x * 0.15, my, 0, gx * mm, gy * mm, gz * mm);
     const lift = this.board * b.travel * b.span;
@@ -256,6 +259,11 @@ export class BoatSim {
       // Nobody can right a boat this size from the water, so after a few seconds the chase boats pull it up.
       this.down = Math.abs(this.heel) > 70 * DEG ? this.down + dt : this.down && Math.abs(this.heel) > 25 * DEG ? this.down : 0;
       if (this.down > 3) this.TX -= Math.sign(this.heel) * this.m * G * 1.8 * smooth(3, 6, this.down) + this.wx * this.ix * 0.8;
+    }
+    if (E) {
+      // A bag on the arch blows up and rolls her back over, as on any rescue boat.
+      this.down = this.capsized ? this.down + dt : 0;
+      if (this.down > 2) this.TX -= Math.sign(this.heel) * this.m * 9 * smooth(2, 5, this.down) + this.wx * this.ix * 0.9;
     }
     this.climb = approach(this.climb, this.crewWet && c.righting ? 1 : 0, dt / (this.crewWet ? 6 : 0.5));
     if (!this.crewWet) {
@@ -279,6 +287,8 @@ export class BoatSim {
     const nx = -(R[0] * sx + R[6] * sz) + R[3], ny = -(R[1] * sx + R[7] * sz) + R[4], nz = -(R[2] * sx + R[8] * sz) + R[5];
     const damp = 2.1 * Math.sqrt(G / Math.max(0.12, d.shape.tc)) * RHO_W * 0.62;
     let subV = 0, bow = 0;
+    // Skimming, the water breaks away from chines and transom and presses less; climbing her own bow wave costs its slope.
+    const light = E ? 1 - 0.45 * E.plane : 1, tow = E ? E.climb - E.surge / h.loa : 0;
     const hN = this.hNow, hR = this.hRate;
     for (let i = 0; i < V.n; i++) {
       const X = V.x[i], Y = V.y[i] - cg, Z = V.z[i];
@@ -286,7 +296,7 @@ export class BoatSim {
       const gi = clamp((X / h.loa + 0.46) / 0.23, 0, 3.999), i0 = gi | 0, fi = gi - i0;
       const gj = clamp(Z / (0.42 * h.beam) + 1, 0, 1.999), j0 = gj | 0, fj = gj - j0, id = i0 * 3 + j0;
       const w00 = (1 - fi) * (1 - fj), w01 = (1 - fi) * fj, w10 = fi * (1 - fj), w11 = fi * fj;
-      const wh = hN[id] * w00 + hN[id + 1] * w01 + hN[id + 3] * w10 + hN[id + 4] * w11;
+      const wh = hN[id] * w00 + hN[id + 1] * w01 + hN[id + 3] * w10 + hN[id + 4] * w11 + (E ? E.own(X) : 0);
       const q = 0.5 + (wh - wyw) / (2 * ex);
       if (q <= 0) continue;
       const vol = V.v[i] * (q > 1 ? 1 : q);
@@ -294,8 +304,8 @@ export class BoatSim {
       if (X > 0.3 * h.loa && V.y[i] > 0.35 * h.fBow) bow += vol;
       const vyw = this.vy + R[3] * (wy * Z - wz * Y) + R[4] * (wz * X - wx * Z) + R[5] * (wx * Y - wy * X);
       const rel = vyw - (hR[id] * w00 + hR[id + 1] * w01 + hR[id + 3] * w10 + hR[id + 4] * w11);
-      const p = RHO_W * G * vol, dm = -damp * vol * rel * (1 + 0.5 * Math.abs(rel));
-      this.add(X, Y, Z, nx * p + R[3] * dm, ny * p + R[4] * dm, nz * p + R[5] * dm);
+      const p = RHO_W * G * vol * light, dm = -damp * vol * rel * (1 + 0.5 * Math.abs(rel));
+      this.add(X, Y, Z, (nx - tow) * p + R[3] * dm, ny * p + R[4] * dm, nz * p + R[5] * dm);
     }
     this.sub = subV / (this.m / RHO_W);
     const wet = clamp(this.sub, 0, 1.5);
@@ -312,6 +322,7 @@ export class BoatSim {
     const o = 0.75;
     const Wx = (R[0] * wv.vx + R[6] * wv.vz) * o, Wz = (R[2] * wv.vx + R[8] * wv.vz) * o;
     const u = vX - Wx, v = vZ - Wz, au = Math.abs(u);
+    if (E) { E.step(dt, u, vY, v, hN, hR, wld.hs * att); this.FX += E.FX; this.FY += E.FY; this.FZ += E.FZ; this.TX += E.TX; this.TY += E.TY; this.TZ += E.TZ; this.rudderWet = 1 - E.vent; this.ground(dt); this.integrate(dt, wet); return; }
     // A hull with overhangs floats longer once heeled.
     const lwl = h.lwl * (1 + (h.grow ?? 0) * smooth(0, 24 * DEG, Math.abs(this.heel))), fn = au / Math.sqrt(G * lwl);
     const heelF = 1 + (s.planing ? 1.5 : 0.55) * (this.heel * this.heel);
@@ -397,14 +408,22 @@ export class BoatSim {
     }
     this.ground(dt);
 
-    // --- integrate
+    this.integrate(dt, wet);
+  }
+  private integrate(dt: number, wet: number) {
+    const { R, spec: s, wx, wy, wz } = this, xc = s.engine?.cg ?? 0;
+    if (s.engine) {
+      // Forces are summed about the reference point; she turns about her centre of gravity, which lies behind it.
+      const w = Math.min(1, wet); this.my = this.m * (1.05 + 0.6 * w); this.mz = this.m * (1.03 + 0.3 * w); this.TY += xc * this.FZ; this.TZ -= xc * this.FY;
+    }
     if (s.flight) {
       // Water stops riding along with the hull once it is airborne.
       const w = Math.min(1, wet);
       this.my = this.m * (1.08 + 0.82 * w); this.mz = this.m * (1.08 + 0.55 * w);
       this.ix = this.i0x * (1 + 0.3 * w); this.iy = this.i0y * (1.05 + 0.45 * w); this.iz = this.i0z * (1.05 + 0.75 * w);
     }
-    const ax = this.FX / this.mx, ay = this.FY / this.my, az = this.FZ / this.mz;
+    let ax = this.FX / this.mx, ay = this.FY / this.my, az = this.FZ / this.mz;
+    if (xc) { ax += xc * (wy * wy + wz * wz); ay -= xc * (this.TZ / this.iz + wx * wy); az += xc * (this.TY / this.iy - wx * wz); }
     this.vx += (R[0] * ax + R[1] * ay + R[2] * az) * dt;
     this.vy += (R[3] * ax + R[4] * ay + R[5] * az) * dt;
     this.vz += (R[6] * ax + R[7] * ay + R[8] * az) * dt;
@@ -767,7 +786,7 @@ export class BoatSim {
     // In flight the sailor aims past the angle the sheet is trimmed for, so weight goes out before power comes off.
     const h = this.heel - (this.lean + 2.5 * DEG * this.foiling) * Math.sign(this.twa) - this.bank;
     if (this.stow) c.hike = 0;
-    else if (c.autoHike) {
+    else if (c.autoHike && !s.engine) {
       const w = this.sails[0].beta;
       let t: number;
       if (s.flight?.arm) t = Math.sign(this.twa) * smooth(2, 5, this.stw);
@@ -783,7 +802,7 @@ export class BoatSim {
     // Weight moves aft as the boat planes.
     const fn = Math.abs(this.stw) / Math.sqrt(G * s.hull.lwl);
     const aft = s.planing ? lerp(0.03, -0.17 - 0.13 * this.kiteUp, smooth(0.35, 0.8, fn)) * s.hull.loa : 0;
-    this.crewX = approach(this.crewX, s.crew.x * 0.4 + aft, 1.2 * dt);
+    this.crewX = approach(this.crewX, s.engine ? s.crew.x : s.crew.x * 0.4 + aft, 1.2 * dt);
   }
 
   /** Windward heel aimed for in flight, radians: a Moth leans on its foil, an AC75 a touch. */
@@ -821,7 +840,7 @@ export class BoatSim {
       if (kite && this.rudderStall > 0.4 && heel > this.spec.heelTarget) { S.auto = 1; continue; }
       S.auto = clamp(((awa - a - twist) / DEG - p.min) / (p.max - p.min), 0, 1);
     }
-    if (!this.c.autoTrim) return;
+    if (!this.c.autoTrim || !this.sails.length) return;
     this.c.sheet = this.sails[0].auto ?? 0.4;
     this.c.flat = this.spec.flight ? clamp(over * 1.8, 0, 1) : clamp(this.c.flat + (heel > this.spec.heelTarget + 2 ? 0.05 : -0.03), 0, 1);
   }
@@ -894,9 +913,10 @@ export class BoatSim {
       r(this.rudder, 100), r(this.board, 100), r(this.hike, 100), r(this.kiteUp, 100), r(this.reef, 100), r(this.flat, 100), this.crewWet ? 1 : 0, r(this.climb, 100), this.capsized ? 1 : 0];
     for (const S of this.sails) o.push(r(S.beta, 100), r(S.pos, 100), r(S.luff, 100), r(S.alpha, 100));
     if (this.spec.flight) o.push(r(this.foiling, 100), r(this.arms[0], 100), r(this.arms[1], 100));
+    if (this.engine) o.push(...this.engine.pack());
     return o;
   }
-  get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0); }
+  get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0) + (this.engine ? PACKED : 0); }
   /** Follow a remote boat: dead-reckon its last report and ease towards it. */
   mirror(p: number[], age: number, dt: number, env: Env) {
     const a = clamp(age, 0, 1.2), k = 1 - Math.exp(-dt * 9), tx = p[0] + p[7] * a, ty = p[1] + p[8] * a * 0.3, tz = p[2] + p[9] * a;
@@ -910,6 +930,7 @@ export class BoatSim {
     this.reef = p[17]; this.flat = p[18]; this.crewWet = p[19] > 0; this.climb = p[20]; this.capsized = p[21] > 0;
     this.sails.forEach((S, i) => { const o = 22 + i * 4; if (S.kind === 'square') { const c = braceOf(S.beta); S.beta = betaOf(c + (braceOf(p[o]) - c) * k); } else S.beta += (p[o] - S.beta) * k; S.pos = p[o + 1]; S.luff += (p[o + 2] - S.luff) * k; S.alpha = p[o + 3]; });
     if (this.spec.flight) { const o = 22 + this.sails.length * 4; this.foiling += (p[o] - this.foiling) * k; for (let i = 0; i < 2; i++) this.arms[i] += (p[o + 1 + i] - this.arms[i]) * k; }
+    this.engine?.mirror(p, 22, k);
     this.haul(dt); env.wind(this.x, this.z, this.wind, this.id);
     this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut) + (env.wash?.height(this.x, this.z) ?? 0);
     this.updateRot(); this.telemetry(); if (this.spec.kite?.pole) this.swingPole(dt);
@@ -917,6 +938,7 @@ export class BoatSim {
 
   private capsizeLogic() {
     const a = Math.abs(this.heel);
+    if (this.engine) { if (!this.capsized && a > 100 * DEG) { this.capsized = true; this.events.push('capsize'); } else if (this.capsized && a < 35 * DEG) { this.capsized = false; this.c.motor = 0; this.events.push('righted'); } return; }
     if (!this.capsized && a > 80 * DEG && this.spec.board.type === 'daggerboard') {
       this.capsized = true; this.crewWet = true; this.events.push('capsize');
     } else if (this.capsized && a < 35 * DEG) {

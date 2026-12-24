@@ -6,6 +6,7 @@ import { wheelAt } from './boatParts.ts';
 import { deckAt, zonesOf } from './rigging.ts';
 import { asset, loadTexture, quality } from './assets.ts';
 import { Cast } from './walker.ts';
+import { ride } from './ribCrew.ts';
 import type { Mate } from '../game/company.ts';
 import { REGION, type RegionId } from '../sim/world.ts';
 
@@ -220,6 +221,7 @@ export class Crew {
       if (C) { S.group.visible = role !== null; if (role === null && !b.crewWet) { S.lod(base); S.group.visible = C.pose(j, S, b, t, dt, this.root); return; } }
       const w = S.want, wob = Math.sin(t * 0.37 + i * 2.1) * 0.6 + Math.sin(t * 0.83 + i * 4.4) * 0.4, breath = Math.sin(t * 1.5 + i * 1.7) * 0.004;
       S.lod(Math.min(2, base + (i > 3 && base === 0 ? 1 : 0)));
+      if (s.engine && !b.crewWet) { ride(S, i, b, t, dt); return; }
       const legs = (l: THREE.Vector3, r: THREE.Vector3, pole: THREE.Vector3, toe: THREE.Vector3, splay = 0.12) => { w.foot[0].copy(l); w.foot[1].copy(r); _c.crossVectors(up, pole).normalize(); w.knee[0].copy(pole).addScaledVector(_c, splay); w.knee[1].copy(pole).addScaledVector(_c, -splay); w.toe[0].copy(toe).addScaledVector(_c, 0.14); w.toe[1].copy(toe).addScaledVector(_c, -0.14); };
       const torso = (lean: number) => { facing(w.qP, F, up); facing(w.qC, Fc, Uc); void lean; };
       const eyes = () => { const c = _c.set(0, 0, 1).applyQuaternion(w.qC).clone(), a = Math.acos(clamp(c.dot(look.normalize()), -1, 1)); if (a > 1.15) look.lerp(c, (a - 1.15) / a).normalize(); facing(w.qH, look, up.clone().lerp(U, 0.7)); };

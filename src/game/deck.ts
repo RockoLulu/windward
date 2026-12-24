@@ -1,6 +1,7 @@
 import type { BoatSim } from '../sim/boat.ts';
 import { derive, type BoatId, type BoatSpec } from '../sim/boats.ts';
-import { clamp } from '../sim/math.ts';
+import { clamp, smooth } from '../sim/math.ts';
+import { COCKPIT } from '../sim/rib.ts';
 import { BREAK, BarqueShape, WHEEL } from '../render/barqueHull.ts';
 import { hands } from '../render/barqueCrew.ts';
 import { MASTS } from '../sim/barque.ts';
@@ -28,7 +29,7 @@ const BODY = 0.2;
 const decks = new Map<BoatId, Deck>();
 
 export function deckOf(s: BoatSpec): Deck {
-  const old = decks.get(s.id); if (old) return old; if (s.square) { const d = ship(s); decks.set(s.id, d); return d; }
+  const old = decks.get(s.id); if (old) return old; if (s.square || s.engine) { const d = s.square ? ship(s) : rib(); decks.set(s.id, d); return d; }
   const sh = derive(s.id).shape, L = s.hull.loa, S = (x: number) => clamp(x / L + 0.5, 0, 1), top = deckAt(sh, zonesOf(s.id)), blocks: Box[] = [], cup = s.id === 'ac75';
   // Mast and the lines around its foot; wheels; hood; grinder.
   const mr = mastRadius(s) + 0.06; blocks.push([s.mast.x - mr, s.mast.x + mr, -mr, mr]);
@@ -52,6 +53,14 @@ export function deckOf(s: BoatSpec): Deck {
     },
   };
   decks.set(s.id, d); return d;
+}
+/** The coach's boat: a flat floor between the tubes, with console, saddles and cool box down the middle. */
+function rib(): Deck {
+  const C = COCKPIT, top = derive('rib').shape, blocks: Box[] = [[C.console.x0 - 0.1, C.box.x1, -C.console.half, C.console.half], ...C.jockeys.map((x): Box => [x - 0.3, x + 0.24, -C.half, C.half]), [-3, C.aft + 0.2, -1, 1]];
+  return {
+    step: 0.56, dinghy: false, floor: (x, z) => (Math.abs(z) > C.inner ? top.sheer(x / 6.3 + 0.5) : x > C.step.x ? C.step.y : C.floor),
+    free: (x, z) => Math.abs(z) < 0.62 - smooth(0.9, 2.3, x) * 0.35 && x < 2.2 && !blocks.some((b) => x > b[0] - BODY && x < b[1] + BODY && z > b[2] - BODY + 0.02 && z < b[3] + BODY - 0.02),
+  };
 }
 /** The tall ship: a waist between two raised decks, with ladders on either side, and a great deal in the way. */
 function ship(s: BoatSpec): Deck {
@@ -100,6 +109,7 @@ export function headsail(b: BoatSim): Wall | null {
 }
 /** Clear height under the boom and the foot of the main, or 9 away from them. */
 export function headroom(b: BoatSim, x: number, z: number, floor: number) {
+  if (b.spec.engine) return 9;
   const m = b.spec.main, beta = b.sails[0].beta, dx = x - m.x, dz = z, along = -dx * Math.cos(beta) - dz * Math.sin(beta), off = Math.abs(-dx * Math.sin(beta) + dz * Math.cos(beta));
   return along < 0.15 || along > m.foot * 1.08 || off > 0.55 ? 9 : m.y - 0.16 - floor + Math.max(0, off - 0.3) * 1.2;
 }

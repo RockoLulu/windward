@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
-import { BOATS, BOAT_IDS, type BoatId } from '../src/sim/boats.ts';
+import { BOATS, BOAT_IDS, SAILING, type BoatId } from '../src/sim/boats.ts';
 import { Crossings, local } from '../src/sim/crossings.ts';
 import { DEG } from '../src/sim/math.ts';
 import { LOCAL, WORKBOATS, Workboat } from '../src/sim/workboats.ts';
@@ -47,7 +47,7 @@ describe('the Schlei', () => {
     expect(n).toBeGreaterThan(60); expect(good / n).toBeGreaterThan(0.94);
   });
   it('has room for every race', () => {
-    for (const id of BOAT_IDS) { const d = draught(id), c0 = arena(d, !!BOATS[id].flight); for (const course of ['wl', 'tri'] as const) for (let w = 0; w < 360; w += 15) { const c = buildCourse(BOATS[id], { course, laps: 1, length: 2, countdown: 60, match: false, entries: 6 }, w * DEG, c0.x, c0.z); for (const p of [c.pin, c.boat, ...c.marks]) for (let a = 0; a < 360; a += 30) { const x = p.x + Math.sin(a) * 90, z = p.z + Math.cos(a) * 90; expect(Math.max(Math.abs(x) - HALF_X, Math.abs(z) - HALF_Z)).toBeLessThan(-300); expect(terrainHeight(x, z), `${id} ${course} ${w}`).toBeLessThan(-d - 0.7); } } }
+    for (const id of SAILING) { const d = draught(id), c0 = arena(d, !!BOATS[id].flight); for (const course of ['wl', 'tri'] as const) for (let w = 0; w < 360; w += 15) { const c = buildCourse(BOATS[id], { course, laps: 1, length: 2, countdown: 60, match: false, entries: 6 }, w * DEG, c0.x, c0.z); for (const p of [c.pin, c.boat, ...c.marks]) for (let a = 0; a < 360; a += 30) { const x = p.x + Math.sin(a) * 90, z = p.z + Math.cos(a) * 90; expect(Math.max(Math.abs(x) - HALF_X, Math.abs(z) - HALF_Z)).toBeLessThan(-300); expect(terrainHeight(x, z), `${id} ${course} ${w}`).toBeLessThan(-d - 0.7); } } }
   });
   it('puts lights and names on land, barrels within reach', () => {
     for (const l of LIGHTHOUSES) expect(terrainHeight(l.x, l.z), l.name).toBeGreaterThan(1); for (const i of ISLANDS) expect(terrainHeight(i.x, i.z), i.name).toBeGreaterThan(0); for (const [n, x, z] of WATERS) expect(terrainHeight(x, z), n).toBeLessThan(0);

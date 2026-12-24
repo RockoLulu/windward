@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Cruiser } from '../src/game/session.ts';
 import { BoatSim } from '../src/sim/boat.ts';
-import { BOATS, BOAT_IDS } from '../src/sim/boats.ts';
+import { BOATS, SAILING } from '../src/sim/boats.ts';
 import { DEG } from '../src/sim/math.ts';
 import { buildCourse } from '../src/sim/race.ts';
 import { WATERWAYS } from '../src/sim/seafloor.ts';
@@ -45,7 +45,7 @@ describe.each(REGION_IDS.filter((r) => r !== 'schlei'))('waterways of %s', (id) 
   });
   it('leave the race courses deep and free of buoys', () => {
     setRegion(id); const sea = SEAMARKS.filter((m) => !m.roads);
-    for (const b of BOAT_IDS) for (const course of ['wl', 'tri'] as const) for (let w = 0; w < 360; w += 15) {
+    for (const b of SAILING) for (const course of ['wl', 'tri'] as const) for (let w = 0; w < 360; w += 15) {
       const c = buildCourse(BOATS[b], { course, laps: 1, length: 2, countdown: 60, match: false, entries: 6 }, w * DEG), pts = [c.pin, c.boat, ...c.marks];
       const L = Math.max(...pts.map((p) => Math.hypot(p.x, p.z))); expect(L).toBeLessThan(1300); let top = -99, gap = 1e9; for (const p of pts) { for (const m of sea) gap = Math.min(gap, Math.hypot(m.x - p.x, m.z - p.z)); for (let a = 0; a < 360; a += 30) top = Math.max(top, terrainHeight(p.x + Math.sin(a) * 90, p.z + Math.cos(a) * 90)); }
       expect(top, `${b} ${course} ${w}`).toBeLessThan(-7); expect(gap).toBeGreaterThan(140);

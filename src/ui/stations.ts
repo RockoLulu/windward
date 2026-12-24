@@ -6,7 +6,8 @@ import { h, icon, put } from './dom.ts';
 
 /** The sheet this player has in hand: all of them, the main alone, or the sails ahead of the mast. */
 export function lineOf(s: Session) {
-  const p = s.player, c = p.c, head = !s.may('sheet') && s.may('head'), sail = head ? p.sails.find((q) => q.kind === (p.kiteUp > 0.5 ? 'kite' : 'jib')) ?? p.sails[0] : p.sails[0];
+  const p = s.player, c = p.c; if (p.spec.engine) return { sail: null, head: false, auto: false, value: 0, set() {}, toggle() {} };
+  const head = !s.may('sheet') && s.may('head'), sail = head ? p.sails.find((q) => q.kind === (p.kiteUp > 0.5 ? 'kite' : 'jib')) ?? p.sails[0] : p.sails[0];
   return { sail, head, auto: head ? c.head === 'auto' : c.autoTrim, value: head ? (typeof c.head === 'number' ? c.head : sail.pos) : c.sheet,
     set(v: number) { if (head) c.head = clamp(v, 0, 1); else { c.autoTrim = false; c.sheet = clamp(v, 0, 1); } },
     toggle() { if (head) c.head = c.head === 'auto' ? sail.pos : 'auto'; else { c.autoTrim = !c.autoTrim; if (!c.autoTrim) c.sheet = p.sails[0].pos; } } };

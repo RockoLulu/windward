@@ -1,11 +1,12 @@
 import { MASTS, SQUARE_AREA } from './barque.ts';
 import { G, RHO_W, clamp, lerp } from './math.ts';
+import { veeOf, type EngineSpec, type VeeSpec } from './rib.ts';
 
 /**
  * Body frame used everywhere: x forward, y up, z to starboard, origin amidships on the
  * design waterline. Dimensions follow published data where available; the rest is estimated.
  */
-export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'dragon' | 'barque';
+export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'dragon' | 'barque' | 'rib';
 
 export interface HullSpec {
   loa: number; lwl: number; beam: number;
@@ -20,6 +21,8 @@ export interface HullSpec {
   bowPow: number;
   /** Hulls with long overhangs: how sharply the keel line bends up aft and forward, how hollow the sheer is, and how much longer the waterline gets when heeled. */
   kPow?: [number, number]; spring?: number; grow?: number;
+  /** Hard-chined bottom between air tubes instead of round sections. */
+  vee?: VeeSpec;
 }
 export interface FoilSpec {
   x: number;
@@ -91,6 +94,7 @@ export interface BoatSpec {
   board: BoardSpec;
   rudder: FoilSpec & { max: number; rate: number };
   mast: { x: number; height: number; mass: number; deckY: number; seal: number };
+  /** Missing on a boat with an `engine`, which has no sails at all. */
   main: SailSpec; jib?: SailSpec; kite?: SailSpec & { asym: boolean; hoist: number;
     /** Length of the pole of a symmetric spinnaker. It swings on the mast, always out to windward. */
     pole?: number };
@@ -120,7 +124,23 @@ export interface BoatSpec {
   helm?: number;
   /** Extra turn past half helm, 0.16 when left out. */
   whip?: number;
+  /** Set on boats that only motor. They do not race. */
+  engine?: EngineSpec;
 }
+
+/** The coach boat. `board` is the leg of the outboard below the hull, `mast` the arch with the lights and the aerial. */
+const RIB: Omit<BoatSpec, 'main'> = {
+  id: 'rib', name: 'Coach RIB', kind: 'Rigid inflatable, 115 hp',
+  blurb: 'The boat that follows the others. Deep-V hull, air tubes and one big outboard: push the lever forward, wait for the bow to drop, and hold on.',
+  hull: { loa: 6.3, lwl: 5, beam: 2.5, fBow: 1.0, fStern: 0.56, transom: 1, maxAt: 0.4, full: 2, kStern: -0.3, kBow: 0.62, bowPow: 2.4, vee: { transom: 0.06, dead: 23, chine: 0.86, tube: 0.25, yStern: 0.31, yBow: 0.76 } },
+  hullMass: 890, hullCg: 0.3,
+  crew: { n: 2, mass: 80, arm: 0.3, y: 1.0, x: -0.72, trapeze: false },
+  board: { type: 'fixed', x: -3.05, yTop: -0.26, span: 0.5, chord: 0.26, tipChord: 0.2, sweep: 0, cd0: 0.02, ballast: 0, travel: 0, bulb: 0 },
+  rudder: { x: -3.05, yTop: -0.26, span: 0.5, chord: 0.26, tipChord: 0.2, sweep: 0, cd0: 0.02, max: 30, rate: 42 },
+  mast: { x: -2.35, height: 1.95, mass: 26, deckY: 0.35, seal: 0 },
+  reefs: 0, planing: true, resid: 1, trimRate: 1, heelTarget: 25, upTwa: 0, downTwa: 180,
+  hullColor: '#e8eaea', motorKn: 38, cda: 1.35, engine: { cg: -0.72, prop: 0.35, gear: 2.15, torque: 142, rpm: 5700, idle: 720 },
+};
 
 export const BOATS: Record<BoatId, BoatSpec> = {
   laser: {
@@ -255,8 +275,11 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     reefs: 3, planing: false, resid: 1.35, trimRate: 0.14, heelTarget: 14, upTwa: 65, downTwa: 160,
     hullColor: '#f2f2ee', motorKn: 15.5, cda: 270, thrust: 0.0165, helm: 0.02, whip: 0.02,
   },
+  rib: RIB as BoatSpec,
 };
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
+/** Boats with sails: the ones that race, have a speed table and turn up on their own. */
+export const SAILING = BOAT_IDS.filter((id) => !BOATS[id].engine);
 
 // ---------------------------------------------------------------- upgrades
 
@@ -343,6 +366,9 @@ export class HullShape {
   }
 }
 
+const Vee = veeOf(HullShape);
+const shapeOf = (h: HullSpec, tc: number): HullShape => (h.vee ? new Vee(h, tc) : new HullShape(h, tc));
+
 export interface Voxels { n: number; x: Float64Array; y: Float64Array; z: Float64Array; v: Float64Array; dx: number; dy: number; dz: number }
 
 export interface Derived {
@@ -366,9 +392,9 @@ export function derive(id: BoatId): Derived {
   let lo = 0.02, hi = h.beam * 0.5;
   for (let i = 0; i < 40; i++) {
     const m = (lo + hi) / 2;
-    if (new HullShape(h, m).displacement() < need) lo = m; else hi = m;
+    if (shapeOf(h, m).displacement() < need) lo = m; else hi = m;
   }
-  const shape = new HullShape(h, (lo + hi) / 2);
+  const shape = shapeOf(h, (lo + hi) / 2);
 
   const nx = 12, ny = 5, nz = 6, sub = 3;
   const y0 = -shape.tc, y1 = Math.max(h.fBow, h.fStern), B = h.beam;
