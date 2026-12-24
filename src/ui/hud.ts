@@ -94,7 +94,7 @@ export class Hud {
   }
 
   attach(s: Session | null) {
-    this.s = s; this.frame = null; this.root.hidden = !s; this.keys.clear(); this.padSteer = 0; this.toasts.replaceChildren();
+    this.s = s; this.frame = null; this.root.hidden = !s; this.keys.clear(); this.letGo(true); this.toasts.replaceChildren();
     if (!s) return;
     const p = s.player, sp = p.spec;
     this.post = ''; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board'; if (sp.square) p.c.autoHike = true; if (sp.square) this.sheet.name('Yards', 'square', 'brace up'); else this.sheet.name('Sheet', 'ease', 'pull in');
@@ -142,11 +142,13 @@ export class Hud {
   }
   private bindPad() {
     const p = this.pad;
-    p.addEventListener('pointerdown', (e) => { e.preventDefault(); this.padId = e.pointerId; p.setPointerCapture(e.pointerId); this.padX = e.clientX - this.padSteer * this.reach(); if (this.s) this.s.hold = null; p.classList.add('on'); this.refresh(); });
+    p.addEventListener('pointerdown', (e) => { e.preventDefault(); if (this.padId >= 0) return; this.padId = e.pointerId; p.setPointerCapture(e.pointerId); this.padX = e.clientX - this.padSteer * this.reach(); if (this.s) this.s.hold = null; p.classList.add('on'); this.refresh(); });
     p.addEventListener('pointermove', (e) => { if (e.pointerId !== this.padId) return; const v = clamp((e.clientX - this.padX) / this.reach(), -1, 1); this.padSteer = v; });
-    const up = (e: PointerEvent) => { if (e.pointerId !== this.padId) return; this.padId = -1; if (!this.profile.settings.holdHelm) this.padSteer = 0; p.classList.remove('on'); };
-    p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
+    const up = (e: PointerEvent) => { if (e.pointerId === this.padId) this.letGo(); };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) p.addEventListener(t, up);
   }
+  /** The hand leaves the helm. Nothing else may move it while a finger is on it. */
+  private letGo(centre = !this.profile.settings.holdHelm) { this.padId = -1; this.pad.classList.remove('on'); if (centre) this.padSteer = 0; }
   /** What the hand is on: with real steering, boats under nine metres have a tiller. */
   private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.hull.loa < 9 && !this.s!.player.spec.engine ? 'tiller' : 'wheel'; }
   private reach() { return this.pad.clientWidth * 0.4; }
@@ -175,7 +177,7 @@ export class Hud {
   update(dt: number) {
     const s = this.s; if (!s) return;
     const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
-    const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}`; if (sig !== this.post) { this.post = sig; this.padSteer = 0; this.refresh(); }
+    const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}`; if (sig !== this.post) { this.post = sig; this.refresh(); if (this.pad.hidden) this.letGo(true); }
     const line = lineOf(s), trims = p.engine ? s.may('motor') && !s.dock?.tie : s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
     this.dock.update(); this.righting.update(dt); this.root.classList.toggle('swim', this.righting.open); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
