@@ -205,8 +205,9 @@ export class BoatSim {
 
   /** A pull or push from outside, level, at a point given from the centre in world axes. */
   nudge(fx: number, fz: number, rx: number, rz: number, dt: number) {
-    const R = this.R, a = ((R[0] * fx + R[6] * fz) / this.mx) * dt, c = ((R[2] * fx + R[8] * fz) / this.mz) * dt;
-    this.vx += R[0] * a + R[2] * c; this.vz += R[6] * a + R[8] * c; this.wy += ((rz * fx - rx * fz) / this.iy) * dt;
+    const R = this.R, a = ((R[0] * fx + R[6] * fz) / this.mx) * dt, b = ((R[1] * fx + R[7] * fz) / this.my) * dt, c = ((R[2] * fx + R[8] * fz) / this.mz) * dt;
+    // On her side it is the bottom or the deck that is pushed.
+    this.vx += R[0] * a + R[1] * b + R[2] * c; this.vz += R[6] * a + R[7] * b + R[8] * c; this.wy += ((rz * fx - rx * fz) / this.iy) * dt;
   }
   /** Changes the speed of a point on the hull by `v` along the level direction (nx, nz), as a blow would. */
   strike(v: number, nx: number, nz: number, rx: number, rz: number) { const l = rz * nx - rx * nz, m = this.mz; this.nudge((v * nx * m) / (1 + (l * l * m) / this.iy), (v * nz * m) / (1 + (l * l * m) / this.iy), rx, rz, 1); }

@@ -4,6 +4,8 @@ import { DEG } from '../sim/math.ts';
 import { STEP, STEP_IN, boardOut, capsizes, over, upright } from '../sim/righting.ts';
 import { h, put } from './dom.ts';
 
+/** Seconds the panel stays once she is up, so that a last quick tap does not land on the sheet or the helm behind it. */
+const LINGER = 0.8;
 /** What there is to do next while she lies on her side. */
 type Todo = 'ease' | 'board' | 'climb' | 'swim' | 'pull' | 'step' | 'in' | 'wait';
 
@@ -12,7 +14,7 @@ type Todo = 'ease' | 'board' | 'climb' | 'swim' | 'pull' | 'step' | 'in' | 'wait
  * large button that always does the next step. Tapping it again and again is enough; leaning out longer and stepping in early is faster.
  */
 export class Righting {
-  private s: Session | null = null; private held = false; private shown = ''; private lying = 0; private spoken = '';
+  private s: Session | null = null; private held = false; private shown = ''; private lying = 0; private rest = 0; private spoken = '';
   private readonly say = h('p', { role: 'status' }); private readonly bar = h('i');
   private readonly steps = { ease: h('li', null, 'Sheet loose'), board: h('li', null, 'Board down'), climb: h('li', null, 'On the board'), step: h('li', null, 'Pulled up') };
   private readonly list = h('ol', null, ...Object.values(this.steps));
@@ -24,7 +26,7 @@ export class Righting {
     // Screen readers and switches click without a pointer.
     b.addEventListener('click', (e) => { if (!e.detail) { this.press(); this.release(); } }); b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  attach(s: Session | null) { this.s = s; this.held = false; this.lying = 0; this.root.hidden = true; }
+  attach(s: Session | null) { this.s = s; this.held = false; this.lying = this.rest = 0; this.root.hidden = true; }
   get open() { return !this.root.hidden; }
 
   private next(b: BoatSim, s: Session): Todo {
@@ -37,7 +39,7 @@ export class Righting {
   }
   /** The large button, or the space bar. */
   press() {
-    const s = this.s, b = s?.player; if (!s || !b || !this.open || s.paused) return; const c = b.c, t = this.next(b, s);
+    const s = this.s, b = s?.player; if (!s || !b || !this.open || s.paused || this.rest < LINGER) return; const c = b.c, t = this.next(b, s);
     if (t === 'ease') c.sheet = 1; else if (t === 'board') c.board = 0; else if (t === 'climb') c.righting = true; else if (t === 'step') c.heave = STEP_IN; else if (t === 'pull') { c.heave = 1; this.held = true; }
     this.draw(b, s);
   }
@@ -48,8 +50,8 @@ export class Righting {
     const s = this.s, b = s?.player; if (!s || !b) return;
     // A boat with ballast is only down once she has stayed there for a moment.
     this.lying = !b.engine && !capsizes(b) && Math.abs(b.heel) > (this.lying ? 40 : 75) * DEG ? this.lying + dt : 0;
-    const down = b.capsized || this.lying > 1.5; if (this.root.hidden === down) { this.root.hidden = !down; this.held = false; this.shown = this.spoken = ''; }
-    if (!down) return;
+    const lies = b.capsized || this.lying > 1.5; this.rest = lies ? LINGER : Math.max(0, this.rest - dt); const down = this.rest > 0; if (this.root.hidden === down) { this.root.hidden = !down; this.held = false; this.shown = this.spoken = ''; }
+    if (!lies) return;
     if (this.held && this.next(b, s) === 'pull') b.c.heave = Math.max(b.c.heave, 1);
     this.draw(b, s);
   }
