@@ -199,7 +199,7 @@ export class Hud {
   }
   private figures(s: Session) {
     const T = s.tutor!, l = T.lesson, p = s.player, U = this.units, n = l?.lost === null || !l ? null : Math.round(l.lost);
-    put(this.lost, T.state === 'busy' ? 'Working out the best way…' : T.state === 'failed' ? 'No trainer: no way found' : s.me!.finish !== null ? 'See the results' : n === null ? 'Follow the yellow line' : n > 0 ? `${n} s lost` : n < 0 ? `${-n} s ahead` : 'Nothing lost');
+    this.pace.hidden = s.me!.finish !== null; put(this.lost, T.state === 'busy' ? 'Working out the best way…' : T.state === 'failed' ? 'No trainer: no way found' : n === null ? 'Follow the yellow line' : n > 0 ? `${n} s lost` : n < 0 ? `${-n} s ahead` : 'Nothing lost');
     put(this.own[0], show(U, 'speed', Math.abs(p.stw))); put(this.own[1], `${Math.round(Math.abs(p.twa) / DEG)}°`); put(this.ideal[0], l ? show(U, 'speed', l.speed) : '–'); put(this.ideal[1], l ? `${Math.round(l.angle / DEG)}°` : '–');
   }
   /** Before the start the chart shows the line and the boats around it close up, then it opens out to the whole course. */
