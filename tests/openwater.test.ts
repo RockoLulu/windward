@@ -71,7 +71,7 @@ describe('open water: when things go wrong', () => {
     const l = await go(); l.send('{"k":"hi","me":{"id":"x"}}'); await run(1000); expect(a.seen.size).toBe(0);
     const m = await go(); let shut = false; m.onClose = () => { shut = true; }; m.send(JSON.stringify({ k: 'hi', me: { id: 'aaaaaaaaaa', name: '<b>Eve</b>', boat: 'j70', color: 'red' } })); await run(100); expect(a.seen.get('aaaaaaaaaa')).toMatchObject({ name: 'bEve/b', color: '#1f5fbf' });
     const s = pack(); for (const t of ['', 'x'.repeat(5000), '[]', '{"k":"at"}', '{"k":"who","l":[]}', JSON.stringify({ k: 'at', t: 1, s: s.slice(1) }), JSON.stringify({ k: 'at', t: 1, s: [1e9, ...s.slice(1)] })]) m.send(t); await run(100); expect(a.seen.get('aaaaaaaaaa')!.s).toBeNull(); expect(shut).toBe(false);
-    for (let i = 0; i < 60; i++) m.send('rubbish'); await run(200); expect(shut).toBe(true); expect(a.seen.size).toBe(0); const n = await go(); let out = false; n.onClose = () => { out = true; }; await run(200); expect(out).toBe(true);
+    for (let i = 0; i < 60; i++) m.send('rubbish'); await run(200); expect(shut).toBe(true); expect(a.seen.size).toBe(0); const n = await go(); n.send(JSON.stringify({ k: 'hi', me: { id: 'bbbbbbbbbb', name: 'Eve', boat: 'j70', color: '#c8202c' } })); await run(200); expect(a.seen.size).toBe(0);
   });
   it('lets nobody take the place of somebody on board', async () => {
     const b = new Fake(), a = player(b), c = player(b); a.start(); await run(500); c.start(); await run(1500); const d = await stranger(b); const p = d.dial(slotName('sweden', dayOf(NOON), 0), 5000); await run(200); const l = await p as Line, got: unknown[] = []; l.onText = (t) => got.push(t);

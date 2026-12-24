@@ -62,6 +62,14 @@ Players connect directly to each other over WebRTC. Finding each other uses the 
 VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
 ```
 
+### Other boats, computer and real
+
+Exploring alone, a handful of computer sailors are out as well. They head for harbours and lighthouses, tack up when they must, heave to now and then and change their minds. On the chart they are plain grey outlines.
+
+Before the first trip the game asks once whether you want to sail among other players. With *Yes*, up to eight people exploring the same region see each other: real players have a pennant with their name over the masthead and a coloured mark with their name on the chart. Tap a name to hide that player. The answer is kept per player and can be changed in Settings; without a *Yes* nothing is connected. Your name and IP address become visible to the others.
+
+Everybody in open water has the same weather, time of day and ships, worked out from region and date, so these cannot be chosen and time cannot be sped up. There is no radio and no chat among strangers, and boats of strangers pass through each other.
+
 ### Sharing a boat
 
 When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75 and the tall ship two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
@@ -98,6 +106,7 @@ Dimensions follow published figures where available and are estimated elsewhere.
 - **Land**: each region is grown from its own recipe of rivers, moraines, volcanoes or limestone, then covered with photo ground, woods and villages. The chart is drawn from the same heights the keel touches.
 - **Boats**: working rigs, with sheets and halyards led through blocks, clutches and winches.
 - **Wildlife**: flocks, pods and whales that keep to the depths they like and give way to boats.
+- **Open water**: there is no server that knows who is out. `src/net/openwater.ts` agrees on six names per region and day at the PeerJS broker. Whoever finds one free hosts there, the next ones join; when the host leaves, the one longest on board takes over the name. Only hosts stay connected to the broker. Everything that arrives is checked for size, form and range, and names go through `names.ts`.
 - **Traffic**: `src/sim/ships.ts` lists per region which ships run on which lanes and how often; `traffic.ts` turns that into a two-hour timetable in which no two ships meet too closely. A ship's place follows from seed and clock alone, so a room needs no messages for it. Ship waves are one formula in `wash.ts`, read by the hulls and by the water shader. `watersports.ts` holds the skiers, windsurfers and jet skis.
 - **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
 - **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
@@ -112,7 +121,7 @@ All sounds are synthesised while you play: wind, waves, sails, birds and whales.
 src/sim      physics, weather, racing rules, AI
 src/render   sky, ocean, boats, crew, islands, effects
 src/game     session loop, profile, sound
-src/net      peer-to-peer rooms, voice
+src/net      peer-to-peer rooms, voice, open water
 src/ui       instruments, touch controls, menus, chart
 tools        polars, AI race runs, screenshots, browser test
 ```
@@ -122,6 +131,7 @@ npm test           # physics, land, waterways, the Schlei, race route, radio and
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
+npm run test:meet  # strangers in open water, over a local broker
 npm run build
 ```
 

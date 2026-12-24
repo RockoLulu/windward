@@ -67,12 +67,12 @@ try {
   await click(a, 'Done'); await click(a, /^Boats and upgrades/);
   const before = await ev<number>(a, 'app.profile.credits'); await a.locator('.up button:not([disabled])').first().click();
   ok('upgrade bought and saved', (await ev<number>(a, 'app.profile.credits')) < before && (await ev<boolean>(a, `Object.values(${STORED}.upgrades.laser).some((v) => v === 1)`)));
-  await click(a, 'Back'); await click(a, /^Explore/); await click(a, 'Cast off'); await skip(a, 5);
+  await click(a, 'Back'); await click(a, /^Explore/); await click(a, 'Cast off'); await click(a, 'No'); await skip(a, 5);
   // Keep screen on: held while sailing, switched off from the pause menu, saved.
   ok('screen is held while sailing', await soon(a, `app.awake.state !== 'off' && app.awake.state !== 'waiting'`), await ev(a, 'app.awake.state'));
   await click(a, 'Menu'); await click(a, /^Keep screen on: on/); ok('screen lock switches off from the pause menu', (await a.getByRole('button', { name: /^Keep screen on: off/ }).count()) === 1 && (await ev<string>(a, 'app.awake.state')) === 'off' && !(await ev<boolean>(a, `${STORED}.settings.keepAwake`)));
   await click(a, /^Keep screen on: off/); ok('and on again', (await ev<boolean>(a, `${STORED}.settings.keepAwake`)) && (await soon(a, `app.awake.state !== 'off'`))); await ev(a, 'app.resume()');
-  ok('explore starts with traffic', await ev(a, 'app.session.boats.length === 4 && app.session.cfg.mode === "cruise"'));
+  ok('explore starts with traffic', await ev(a, 'app.session.cruisers.length === 6 && app.session.boats.length === 7 && app.session.cfg.mode === "cruise"'));
   await ev(a, '(() => { const s = app.session, p = s.player, h = p.heading; s.waypoint = { x: p.x + Math.sin(h) * 600, z: p.z - Math.cos(h) * 600 }; app.view.yaw = 0; })()'); await a.waitForTimeout(400);
   ok('waypoint shows an arrow and a pin', (await a.locator('.nav').isVisible()) && /^(5|6)\d0 m$/.test(await a.locator('.nav b').innerText()) && !(await ev<boolean>(a, 'document.querySelector(".pin").hidden')), await a.locator('.nav').innerText());
   await ev(a, '(() => { const s = app.session; s.waypoint = { x: s.player.x + 8, z: s.player.z }; })()'); ok('waypoint clears on arrival', await soon(a, 'app.session.waypoint === null && document.querySelector(".nav").hidden'));
