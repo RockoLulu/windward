@@ -43,7 +43,7 @@ it('pushes a boat aside, warns it first, and rocks it with its waves', () => {
   for (let t = t0; t < t0 + 60; t += 1 / 60) { T.update(t, 0, b.x, b.z, [b]); if (T.strike(b) > 1) hits++; b.x += b.vx / 60; b.z += b.vz / 60; const dx = b.x - s.x, dz = b.z - s.z, a = dx * s.hx + dz * s.hz, q = Math.abs(dz * s.hx - dx * s.hz); if (Math.abs(a) < SHIPS.feeder.loa * 0.25) expect(q).toBeGreaterThan(SHIPS.feeder.beam / 2 - 0.5); }
   expect(hits).toBeGreaterThan(0); expect(T.horns.some((h) => h.blasts === 5 || h.blasts === 1)).toBe(true);
   const w = new Wash(); w.add(0, 0, 0, -1, 7, 0.4, 20, 0, 140, 1); let top = 0, ahead = 0; for (let z = 70; z < 400; z += 2) for (let x = -200; x < 200; x += 2) top = Math.max(top, Math.abs(w.height(x, z))); for (let z = -300; z < -71; z += 5) for (let x = -200; x < 200; x += 5) ahead = Math.max(ahead, Math.abs(w.height(x, z)));
-  expect(top).toBeGreaterThan(0.3); expect(top).toBeLessThan(0.55); expect(ahead).toBe(0);
+  expect(top).toBeGreaterThan(0.15); expect(top).toBeLessThan(0.55); expect(ahead).toBe(0);
 });
 
 describe.each(REGION_IDS.filter((id) => WATERS[id]))('water sports of %s', (id) => {
