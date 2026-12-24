@@ -1,5 +1,6 @@
 import { REGIONS, REGION_IDS, type RegionId } from '../sim/world.ts';
 import { cleanUnits, noUnits, type Units } from '../ui/units.ts';
+import { t, type Lang } from '../ui/lang.ts';
 import { BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 
 export interface Settings {
@@ -18,6 +19,8 @@ export interface Settings {
   keepAwake: boolean;
   /** Be seen by strangers who explore the same waters, and see them. Null until asked. */
   openWater: boolean | null;
+  /** Language of the texts; null follows the browser. */
+  lang: Lang | null;
 }
 export interface Profile {
   id: string; name: string; color: string; credits: number; boat: BoatId; region: RegionId;
@@ -34,7 +37,7 @@ export const freshProfile = (name = '', color = COLORS[1]): Profile => ({
   id: newId(), name, color, credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
   found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0,
-  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2, keepAwake: true, openWater: null },
+  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, quality: 'auto', sound: true, radio: true, radioVolume: 2, keepAwake: true, openWater: null, lang: null },
 });
 
 /** Anything stored becomes a complete, valid profile; unknown or broken parts fall back to defaults. */
@@ -42,7 +45,7 @@ export function cleanProfile(raw: unknown): Profile {
   const p = freshProfile(), r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Profile>;
   Object.assign(p, r, { settings: { ...p.settings, ...(r.settings ?? {}) }, upgrades: { ...p.upgrades, ...(r.upgrades ?? {}) } });
   for (const b of BOAT_IDS) p.upgrades[b] = cleanUpgrades(p.upgrades[b]);
-  p.settings.units = cleanUnits(p.settings.units); if (typeof p.settings.openWater !== 'boolean') p.settings.openWater = null;
+  p.settings.units = cleanUnits(p.settings.units); if (typeof p.settings.openWater !== 'boolean') p.settings.openWater = null; if (p.settings.lang !== 'en' && p.settings.lang !== 'de') p.settings.lang = null;
   if (!BOAT_IDS.includes(p.boat)) p.boat = 'laser';
   if (!REGION_IDS.includes(p.region)) p.region = 'sweden';
   p.id = typeof r.id === 'string' && r.id ? r.id.slice(0, 24) : newId(); p.name = typeof p.name === 'string' ? p.name.slice(0, 16) : '';
@@ -81,10 +84,10 @@ export class Profiles {
   private take(p: Profile) { this.save(); for (const k of Object.keys(this.live)) delete (this.live as unknown as Record<string, unknown>)[k]; Object.assign(this.live, structuredClone(p)); this.save(); }
   select(id: string) { const p = this.list.find((q) => q.id === id); if (p && id !== this.live.id) this.take(p); }
   create(name: string): Profile {
-    if (this.full) throw new Error(`Up to ${MAX_PROFILES} profiles fit on one device.`);
-    const p = freshProfile(name.trim().slice(0, 16) || 'Sailor', COLORS[this.list.length % COLORS.length]); this.list.push(p); this.take(p); return this.live;
+    if (this.full) throw new Error(t('Up to {n} profiles fit on one device.', { n: MAX_PROFILES }));
+    const p = freshProfile(name.trim().slice(0, 16) || t('Sailor'), COLORS[this.list.length % COLORS.length]); this.list.push(p); this.take(p); return this.live;
   }
-  rename(id: string, name: string) { const p = this.all.find((q) => q.id === id); if (p) { p.name = name.trim().slice(0, 16) || 'Sailor'; this.save(); } }
+  rename(id: string, name: string) { const p = this.all.find((q) => q.id === id); if (p) { p.name = name.trim().slice(0, 16) || t('Sailor'); this.save(); } }
   /** The last profile cannot go; deleting the live one switches to the first of the others. */
   remove(id: string) {
     if (this.list.length < 2) return;

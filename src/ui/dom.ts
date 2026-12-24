@@ -1,4 +1,6 @@
-type Kid = Node | string | number | null | undefined | false;
+import { onLang } from './lang.ts';
+
+type Kid = Node | string | number | null | undefined | false | (() => string);
 type Props = Record<string, unknown>;
 /** Tiny element builder: h('button.big', { onclick }, 'Text'). */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K | `${K}.${string}`, props?: Props | null, ...kids: (Kid | Kid[])[]): HTMLElementTagNameMap[K] {
@@ -8,12 +10,18 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K | `${K}.${string
   for (const [k, v] of Object.entries(props ?? {})) {
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v as EventListener);
-    else if (k === 'style') e.style.cssText = String(v);
-    else if (k in e && !k.startsWith('aria')) (e as unknown as Props)[k] = v;
-    else e.setAttribute(k, v === true ? '' : String(v));
+    else if (typeof v === 'function') { const f = v as () => string; const set = () => assign(e, k, f()); set(); onLang(set); }
+    else assign(e, k, v);
   }
-  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : String(c));
+  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) {
+    if (typeof c === 'function') { const n = document.createTextNode(c()); onLang(() => { n.data = c(); }); e.append(n); } else e.append(c instanceof Node ? c : String(c));
+  }
   return e;
+}
+function assign(e: HTMLElement, k: string, v: unknown) {
+  if (k === 'style') e.style.cssText = String(v);
+  else if (k in e && !k.startsWith('aria')) (e as unknown as Props)[k] = v;
+  else e.setAttribute(k, v === true ? '' : String(v));
 }
 /** Set text only when it changed, to keep layout quiet. */
 export const put = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };

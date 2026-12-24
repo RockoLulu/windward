@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, wrap } from './math.ts';
 import { DepthMap, REGIONS, type RegionId } from './world.ts';
 import type { Wash } from './wash.ts';
@@ -16,11 +17,11 @@ export interface Weather {
 }
 export type WeatherId = 'light' | 'fair' | 'fresh' | 'squall' | 'gale';
 export const WEATHER: Record<WeatherId, Weather & { name: string }> = {
-  light: { name: 'Light airs', wind: 3.6, gust: 0.22, cloud: 0.2, rain: 0, vis: 14000, storm: 0, swell: 0.15 },
-  fair: { name: 'Fair breeze', wind: 6.4, gust: 0.24, cloud: 0.4, rain: 0, vis: 16000, storm: 0, swell: 0.25 },
-  fresh: { name: 'Fresh breeze', wind: 9.6, gust: 0.27, cloud: 0.62, rain: 0, vis: 12000, storm: 0, swell: 0.45 },
-  squall: { name: 'Rain squalls', wind: 11, gust: 0.42, cloud: 0.92, rain: 0.75, vis: 3800, storm: 0.35, swell: 0.6 },
-  gale: { name: 'Gale', wind: 17.5, gust: 0.34, cloud: 1, rain: 1, vis: 2600, storm: 1, swell: 1.3 },
+  light: { name: txt('Light airs'), wind: 3.6, gust: 0.22, cloud: 0.2, rain: 0, vis: 14000, storm: 0, swell: 0.15 },
+  fair: { name: txt('Fair breeze'), wind: 6.4, gust: 0.24, cloud: 0.4, rain: 0, vis: 16000, storm: 0, swell: 0.25 },
+  fresh: { name: txt('Fresh breeze'), wind: 9.6, gust: 0.27, cloud: 0.62, rain: 0, vis: 12000, storm: 0, swell: 0.45 },
+  squall: { name: txt('Rain squalls'), wind: 11, gust: 0.42, cloud: 0.92, rain: 0.75, vis: 3800, storm: 0.35, swell: 0.6 },
+  gale: { name: txt('Gale'), wind: 17.5, gust: 0.34, cloud: 1, rain: 1, vis: 2600, storm: 1, swell: 1.3 },
 };
 
 export interface EnvConfig {

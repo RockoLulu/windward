@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 import type { BoatSim } from './boat.ts';
 import type { From, Run, Stop, Why } from './fastest.ts';
 import { DEG, KN, bearingVec, clamp, vecBearing, wrap } from './math.ts';
@@ -18,8 +19,8 @@ export interface Lesson {
 /** One leg of the race: the perfect time for it and the time it took. */
 export interface Split { name: string; best: number; took: number }
 
-const TURN: Record<Why, string> = { 'shift right': 'the wind shifts right', 'shift left': 'the wind shifts left', 'wind right': 'more wind on the right', 'wind left': 'more wind on the left', reach: 'then straight to it', closer: 'that way is shorter' };
-const STAY: Partial<Record<Why, string>> = { 'shift right': 'stay: the wind has shifted right', 'shift left': 'stay: the wind has shifted left', 'wind right': 'stay right: more wind there', 'wind left': 'stay left: more wind there' };
+const TURN: Record<Why, string> = { 'shift right': txt('the wind shifts right'), 'shift left': txt('the wind shifts left'), 'wind right': txt('more wind on the right'), 'wind left': txt('more wind on the left'), reach: txt('then straight to it'), closer: txt('that way is shorter') };
+const STAY: Partial<Record<Why, string>> = { 'shift right': txt('stay: the wind has shifted right'), 'shift left': txt('stay: the wind has shifted left'), 'wind right': txt('stay right: more wind there'), 'wind left': txt('stay left: more wind there') };
 
 /** Holds the boat against the perfect run: where she is on it, what comes next, and how much time has gone. */
 export class Trainer {
@@ -102,12 +103,12 @@ export class Trainer {
     if (irons || angle !== a || slip) { h = -slip + (angle === a ? h : b.wind.from - (irons ? Math.sign(b.twa) || 1 : side) * angle); const [x, z] = bearingVec(h), d = Math.max(ahead, 10); g.aim = { x: b.x + x * d, z: b.z + z * d }; }
     if (!start && this.perfect) { const now = run.end + late - this.perfect.end; this.lost = this.lost === null ? now : this.lost + (now - this.lost) * Math.min(1, dt / 1.5); }
     const next = start ? undefined : way.slice(here).find((o) => o.turn && o.gate === this.gate), board = start ? way[0] : [...way.slice(0, here)].reverse().find((o) => o.why), soon = g.turn && (g.now || g.dist < Math.max(1.5, Math.abs(b.stw)) * 14);
-    this.said = board ?? null; return this.held = { guide: g, lost: start ? null : this.lost, speed: speedAt(P, angle, w), angle: Math.abs(wrap(b.wind.from - vecBearing(g.aim.x - b.x, g.aim.z - b.z))), why: irons ? 'fall off to get going again' : drop ? 'across the wind to lift off' : start ? '' : soon ? (next?.why ? TURN[next.why] : 'back to the best way') : board?.why && board.gate === this.gate ? STAY[board.why] ?? '' : '' };
+    this.said = board ?? null; return this.held = { guide: g, lost: start ? null : this.lost, speed: speedAt(P, angle, w), angle: Math.abs(wrap(b.wind.from - vecBearing(g.aim.x - b.x, g.aim.z - b.z))), why: irons ? txt('fall off to get going again') : drop ? txt('across the wind to lift off') : start ? '' : soon ? (next?.why ? TURN[next.why] : txt('back to the best way')) : board?.why && board.gate === this.gate ? STAY[board.why] ?? '' : '' };
   }
 
   /** Perfect and sailed time of every leg completed. */
   splits(): Split[] {
     const c = this.race.course, P = this.perfect; if (!P) return []; let a = this.gun, b = this.gun;
-    return P.gates.flatMap((best, i) => { const took = this.passed[i]; if (took === undefined) return []; const s = { name: i === 0 ? 'Start' : i <= c.legs.length ? c.marks[c.legs[i - 1]].name : 'Finish', best: best - a, took: took - b }; a = best; b = took; return [s]; });
+    return P.gates.flatMap((best, i) => { const took = this.passed[i]; if (took === undefined) return []; const s = { name: i === 0 ? txt('Start') : i <= c.legs.length ? c.marks[c.legs[i - 1]].name : txt('Finish'), best: best - a, took: took - b }; a = best; b = took; return [s]; });
   }
 }

@@ -7,6 +7,7 @@ import type { Env } from '../sim/weather.ts';
 import { headroom } from './deck.ts';
 import { Watch, apply, encode, ownWeight, type Ctl, type Station } from './stations.ts';
 import { Walker } from './walk.ts';
+import { low, t } from '../ui/lang.ts';
 
 /** Seconds without a word before somebody's controls fall to the others. */
 const SILENCE = 2.5;
@@ -118,7 +119,7 @@ export class Company {
     for (const m of this.mates.slice()) if (!ship.crew.includes(m.id)) { this.watch.leave(m.id); this.mates.splice(this.mates.indexOf(m), 1); }
     for (const id of ship.crew) if (!this.mate(id)) { this.watch.join(id); this.board(id); }
     const was = this.owner; this.owner = ship.owner === this.me.id;
-    if (this.owner && !was) { this.deck = null; this.me.w = this.out.w[0]; for (const m of this.mates) { m.heard = this.t; m.y = m.h = m.o = null; m.n = -1; } this.say('You are the skipper now'); }
+    if (this.owner && !was) { this.deck = null; this.me.w = this.out.w[0]; for (const m of this.mates) { m.heard = this.t; m.y = m.h = m.o = null; m.n = -1; } this.say(t('You are the skipper now')); }
     if (!this.owner && was) this.follow.forget();
   }
 
@@ -134,8 +135,8 @@ export class Company {
     this.controls(); this.weights(dt);
   }
   private moved(was: Station | null) {
-    const s = this.me.at; if (s) { const p = this.spot(s); this.walker.go(p[0], p[1], p[2]); this.near = 0; if (s.job !== 'rail' && s.job !== 'free') this.say(`You have ${title(s)}`); }
-    else if (was?.job === 'helm' && !this.watch.who('steer').length) this.say('The autopilot holds the course');
+    const s = this.me.at; if (s) { const p = this.spot(s); this.walker.go(p[0], p[1], p[2]); this.near = 0; if (s.job !== 'rail' && s.job !== 'free') this.say(t('You have the {place}', { place: title(s) })); }
+    else if (was?.job === 'helm' && !this.watch.who('steer').length) this.say(t('The autopilot holds the course'));
     if (this.watch.job(this.me.id) !== 'helm') this.helm.steer = 0; if (s) this.asked = '';
   }
   private feet(dt: number) {
@@ -187,5 +188,5 @@ export class Company {
   /** Clear height above somebody's feet. */
   room(m: Mate) { return headroom(this.b, m.x, m.z, this.walker.deck.floor(m.x, m.z)); }
 }
-/** Station with its article, for sentences. */
-export const title = (s: Station) => `the ${s.name.toLowerCase()}`;
+/** Station name, for sentences. */
+export const title = (s: Station) => low(t(s.name));

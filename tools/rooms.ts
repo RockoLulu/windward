@@ -15,7 +15,7 @@ const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? '
 const ev = <T = boolean>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
 const soon = (p: Page, e: string, timeout = 15000) => p.waitForFunction(e, null, { timeout }).then(() => true, () => false);
 const open = async (path = '', before = '') => {
-  const p = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  const p = await (await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); p.on('pageerror', (e) => errors.push(e.message));
   if (before) await p.addInitScript(before); await p.goto(`http://localhost:${PORT}/${path}`); await p.waitForFunction('window.app'); return p;
 };
 const host = async () => { const p = await open(); await ev(p, 'app.menus.friends()'); await p.getByRole('button', { name: 'Create room' }).click(); await soon(p, 'app.room && app.menus.page === "lobby"'); return { p, code: await ev<string>(p, 'app.room.code') }; };

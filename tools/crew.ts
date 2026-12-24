@@ -14,9 +14,11 @@ const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? '
 const ev = <T = boolean>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
 const soon = (p: Page, e: string, timeout = 15000) => p.waitForFunction(e, null, { timeout }).then(() => true, () => false);
 const click = (p: Page, name: string | RegExp) => p.getByRole('button', { name }).first().click();
-const shot = async (p: Page, name: string) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const lang = (p: Page, l: string) => ev(p, `import('/src/ui/lang.ts').then((m) => m.setLang('${l}'))`);
+/** With SHOTS_DE the picture is taken in German; the test itself runs in English. */
+const shot = async (p: Page, name: string) => { if (!SHOTS) return; if (process.env.SHOTS_DE) { await lang(p, 'de'); await p.waitForTimeout(300); } await p.screenshot({ path: `${SHOTS}/${name}.png` }); if (process.env.SHOTS_DE) await lang(p, 'en'); };
 const open = async (path: string, name: string, phone = false) => {
-  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1000, height: 680 } }), p = await ctx.newPage();
+  const ctx = await browser.newContext(phone ? { locale: 'en-US', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { locale: 'en-US', viewport: { width: 1000, height: 680 } }), p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   await p.goto(`http://localhost:${PORT}/${path}`); await p.waitForFunction('window.app'); return p;
 };

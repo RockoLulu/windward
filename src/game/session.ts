@@ -1,3 +1,4 @@
+import { low, t as tr } from '../ui/lang.ts';
 import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
 import type { Outboard } from '../sim/rib.ts';
@@ -162,7 +163,7 @@ export class Session {
     if (cfg.mode === 'race' && cfg.race) {
       const members: { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ai: boolean }[] = net
         ? net.entries.map((m) => ({ ...this.entry(m, net), ai: false }))
-        : [{ id: 'me', name: profile.name || 'You', boat: cfg.boat, up: cfg.upgrades, color: profile.color, ai: false }, ...Array.from({ length: cfg.ai ?? 1 }, (_, i) => ({ id: `ai${i}`, name: AI_NAMES[(i + cfg.env.seed) % AI_NAMES.length], boat: cfg.boat, up: this.aiUpgrades(cfg), color: ['#c8202c', '#138a4b', '#e39a12', '#7a3fa8', '#0f8f9c'][i % 5], ai: true }))];
+        : [{ id: 'me', name: profile.name || tr('You'), boat: cfg.boat, up: cfg.upgrades, color: profile.color, ai: false }, ...Array.from({ length: cfg.ai ?? 1 }, (_, i) => ({ id: `ai${i}`, name: AI_NAMES[(i + cfg.env.seed) % AI_NAMES.length], boat: cfg.boat, up: this.aiUpgrades(cfg), color: ['#c8202c', '#138a4b', '#e39a12', '#7a3fa8', '#0f8f9c'][i % 5], ai: true }))];
       // The coach comes along in the RIB: on the water with the others, but not in the race.
       const sailing = members.filter((m) => !BOATS[m.boat].engine), spec = this.player.spec.engine ? BOATS[sailing[0].boat] : this.player.spec;
       // Boats of several classes sail where the one that needs most water can.
@@ -183,7 +184,7 @@ export class Session {
       view.setCourse(null);
       const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
       const { x, z, dir } = this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
-      this.enter(this.player, cfg.upgrades, ship && mine ? mine.color : profile.color, profile.name || 'You', i);
+      this.enter(this.player, cfg.upgrades, ship && mine ? mine.color : profile.color, profile.name || tr('You'), i);
       const start = cfg.mode === 'show' ? this.mid : { x, z };
       this.env.wind(start.x, start.z, this.player.wind);
       this.spawn(this.player, start.x, start.z, cfg.mode === 'show' ? cfg.env.windFrom - 100 * DEG : this.reach(dir));
@@ -201,7 +202,7 @@ export class Session {
       }
       for (const t of TREASURES) view.world.treasures.get(t.id)!.visible = !profile.found.includes(t.id);
     }
-    if (region === 'schlei' && cfg.mode === 'cruise' && this.player.draft > DEEPEST) toast('She draws too much for the Schlei and starts off its mouth');
+    if (region === 'schlei' && cfg.mode === 'cruise' && this.player.draft > DEEPEST) toast(tr('She draws too much for the Schlei and starts off its mouth'));
     if (cfg.mode === 'show') { this.player.c.autoTrim = this.player.c.autoHike = true; if (this.player.spec.engine) this.player.c.motor = 0.12; this.hold = this.player.heading; }
     if (cfg.room) { cfg.room.onShips = () => this.ships(); cfg.room.onCrew = (from, i) => this.company?.heard(from, i); }
     if (cfg.room) cfg.room.onStates = (l) => { for (const b of l) if (b.id === myId) { if (this.company && b.d && b.s.length === this.player.packLength) { this.company.told(b.d, b.s, b.t, this.env.t, this.env); if (!this.company.owner) this.dock?.heard(this.player, b.m); } } else this.onDeck(b); for (const b of l) if (b.id !== myId && this.boats.some((q) => q.id === b.id)) { const old = this.remote.get(b.id); if (!old || b.t >= old.t) this.remote.set(b.id, { s: b.s, t: b.t, race: b.race, m: b.m }); } };
@@ -315,17 +316,17 @@ export class Session {
     X.update(dt, all); this.hail -= dt;
     for (const b of this.boats) if (!this.remote.has(b.id) && (b === p || !this.cfg.info)) {
       let hit: string = X.block(b); for (const w of this.afloat) if (w.block(b)) hit = WORKBOATS[w.kind].name; if (!hit || b !== p || this.t - this.knocked < 2.5) continue; this.knocked = this.t; this.sound.thump(0.7); this.view.jolt(0.3);
-      this.toast(hit === 'ferry' ? 'You ran into the ferry' : hit === 'pier' ? 'You hit a bridge pier' : hit !== 'mast' ? `You ran into ${hit}` : 'Your mast is against the bridge. Back off and wait for green.', 'bad');
+      this.toast(hit === 'ferry' ? tr('You ran into the ferry') : hit === 'pier' ? tr('You hit a bridge pier') : hit !== 'mast' ? tr('You ran into {boat}', { boat: tr(hit) }) : tr('Your mast is against the bridge. Back off and wait for green.'), 'bad');
     }
     if (this.hail > 0 || this.cfg.mode !== 'cruise' || this.dock?.tie) return; const q = X.ahead(p.x, p.z, p.vx, p.vz, 420); if (!q || p.spec.mast.height < q.b.low) return;
-    if (q.b.state === 'warn' || q.b.state === 'rise') { this.hail = 30; this.toast(`${q.b.name} opens for you: wait for green, then keep to the middle`); } else if (q.b.state === 'open' && q.d < 200) { this.hail = 30; this.toast(`${q.b.name} is open: go through`, 'good'); }
+    if (q.b.state === 'warn' || q.b.state === 'rise') { this.hail = 30; this.toast(tr('{name} opens for you: wait for green, then keep to the middle', { name: tr(q.b.name) })); } else if (q.b.state === 'open' && q.d < 200) { this.hail = 30; this.toast(tr('{name} is open: go through', { name: tr(q.b.name) }), 'good'); }
   }
   /** Ships move on, warn whoever is in their way, take his wind and run him down. */
   private commerce(T: Traffic) {
     const env = this.env, p = this.player; T.update(env.t, env.meanFrom, p.x, p.z, this.boats); T.shadows(env, p.x, p.z); this.sports!.update(env, 2 * DT, this.boats); this.sports!.wakes(T.wash, p.x, p.z);
     // Her own waves start behind her, so that they rock everybody but herself.
     for (const b of this.boats) if (b.engine && b.stw > 2) { const v = b.stw, d = 2.2 * b.spec.hull.loa; T.wash.add(b.x - b.R[0] * d, b.z - b.R[6] * d, b.R[0], b.R[6], v, 0.16 - 0.07 * b.engine.plane, 2.6, -b.wy / v, b.spec.hull.loa * 2, 0.5); }
-    for (const b of this.boats) { if (this.remote.has(b.id) || b !== p && this.cfg.info) continue; const hit = T.strike(b); if (hit > 0.5 && b === p && this.t - this.struck > 4) { this.struck = this.t; this.sound.thump(Math.min(1, 0.4 + hit * 0.15)); this.view.jolt(Math.min(1, 0.2 + hit * 0.12)); this.toast('You were hit by a ship', 'bad'); } }
+    for (const b of this.boats) { if (this.remote.has(b.id) || b !== p && this.cfg.info) continue; const hit = T.strike(b); if (hit > 0.5 && b === p && this.t - this.struck > 4) { this.struck = this.t; this.sound.thump(Math.min(1, 0.4 + hit * 0.15)); this.view.jolt(Math.min(1, 0.2 + hit * 0.12)); this.toast(tr('You were hit by a ship'), 'bad'); } }
   }
 
   private network(dt: number) {
@@ -354,9 +355,9 @@ export class Session {
   roam() { if (this.company || !this.walkable) return; const id = this.cfg.room?.me.id ?? 'me'; this.muster({ owner: id, crew: [id] }); this.company!.leave(); }
   private muster(ship: { owner: string; crew: string[] }) {
     const c = this.company = new Company(this.player, this, this.cfg.room?.me.id ?? 'me', ship, this.env.t); c.say = (s) => this.toast(s); c.onOrder = (o) => this.dock?.order(o as Order);
-    if (!c.alone) { const at = c.station; if (at) this.toast(c.watch.job(c.me.id) === 'helm' ? `You steer. ${c.mates.filter((m) => m !== c.me && m.at?.job !== 'free').map((m) => `${this.person(m.id)}: ${m.at?.name.toLowerCase() ?? 'on deck'}`).join(', ')}.` : `You have the ${at.name.toLowerCase()}. ${this.person(c.watch.who('steer')[0] ?? ship.owner)} steers.`); }
+    if (!c.alone) { const at = c.station; if (at) this.toast(c.watch.job(c.me.id) === 'helm' ? tr('You steer. {crew}.', { crew: c.mates.filter((m) => m !== c.me && m.at?.job !== 'free').map((m) => tr('{who}: {place}', { who: this.person(m.id), place: m.at ? low(tr(m.at.name)) : tr('on deck') })).join(', ') }) : tr('You have the {place}. {who} steers.', { place: low(tr(at.name)), who: this.person(c.watch.who('steer')[0] ?? ship.owner) })); }
   }
-  person(id: string) { return this.cfg.room?.members.find((m) => m.id === id)?.name ?? 'Somebody'; }
+  person(id: string) { return this.cfg.room?.members.find((m) => m.id === id)?.name ?? tr('Somebody'); }
   /** Back at the helm and alone: nothing of all this is needed any more. */
   private settle() { const c = this.company; if (c?.alone && c.owner && c.station?.job === 'helm' && c.me.gait === 2 && !this.cfg.room?.ships.some((s) => s.id === this.player.id && s.crew.length > 1)) { c.end(); this.company = null; } }
   private nameShips() { for (const s of this.cfg.room?.ships ?? []) if (this.names.has(s.id)) this.names.set(s.id, s.crew.map((c) => this.person(c)).join(', ')); }
@@ -379,10 +380,10 @@ export class Session {
     for (const e of b.events.splice(0)) {
       if (!near) continue;
       if (e === 'gybe') { this.sound.whoosh(); if (mine) this.view.jolt(Math.min(0.8, b.aws * 0.05)); }
-      if (e === 'capsize') { this.sound.splash(1.4); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 60, 3.2); this.view.wake.splash(b.x, b.z, 3); if (mine) { this.toast('Capsized', 'bad'); if (this.may('steer')) this.hold = null; } }
-      if (e === 'righted' && mine) { this.toast(b.spec.engine ? 'Back up' : 'Back up. Take the helm and sheet in gently.', 'good'); this.sound.splash(0.6); }
-      if (e === 'knock' && this.t - this.knocked > 1.5) { this.knocked = this.t; this.sound.thump(mine ? 0.7 : 0.3); if (mine) { this.view.jolt(0.3); this.toast('You hit a buoy', 'bad'); } }
-      if (e === 'ground' && mine) { this.sound.thump(1); this.view.jolt(0.7); this.toast(b.spec.engine ? 'You hit the bottom. Use the engine astern.' : b.spec.board.type === 'fixed' ? 'Aground. Ease sheets and use the engine astern.' : b.spec.board.travel ? 'Touching bottom. Raise the board.' : 'Touching bottom. Turn for deep water.', 'bad'); }
+      if (e === 'capsize') { this.sound.splash(1.4); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 60, 3.2); this.view.wake.splash(b.x, b.z, 3); if (mine) { this.toast(tr('Capsized'), 'bad'); if (this.may('steer')) this.hold = null; } }
+      if (e === 'righted' && mine) { this.toast(b.spec.engine ? tr('Back up') : tr('Back up. Take the helm and sheet in gently.'), 'good'); this.sound.splash(0.6); }
+      if (e === 'knock' && this.t - this.knocked > 1.5) { this.knocked = this.t; this.sound.thump(mine ? 0.7 : 0.3); if (mine) { this.view.jolt(0.3); this.toast(tr('You hit a buoy'), 'bad'); } }
+      if (e === 'ground' && mine) { this.sound.thump(1); this.view.jolt(0.7); this.toast(b.spec.engine ? tr('You hit the bottom. Use the engine astern.') : b.spec.board.type === 'fixed' ? tr('Aground. Ease sheets and use the engine astern.') : b.spec.board.travel ? tr('Touching bottom. Raise the board.') : tr('Touching bottom. Turn for deep water.'), 'bad'); }
     }
   }
 
@@ -400,8 +401,8 @@ export class Session {
     if (this.cfg.mode !== 'cruise') return;
     this.seen += 1; if (this.seen % 12) return;
     const p = this.player, P = this.profile;
-    if (this.waypoint && Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z) < p.spec.hull.loa + 30) { this.waypoint = null; this.toast('Waypoint reached', 'good'); this.sound.good(); }
-    for (const q of TREASURES) if (!P.found.includes(q.id) && Math.hypot(q.x - p.x, q.z - p.z) < p.spec.hull.loa * 0.55 + 4) { P.found.push(q.id); this.view.world.treasures.get(q.id)!.visible = false; this.sound.good(); this.view.spray.burst(q.x, 0.6, q.z, 24, 2); this.onReward(q.value, 'Barrel recovered'); }
+    if (this.waypoint && Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z) < p.spec.hull.loa + 30) { this.waypoint = null; this.toast(tr('Waypoint reached'), 'good'); this.sound.good(); }
+    for (const q of TREASURES) if (!P.found.includes(q.id) && Math.hypot(q.x - p.x, q.z - p.z) < p.spec.hull.loa * 0.55 + 4) { P.found.push(q.id); this.view.world.treasures.get(q.id)!.visible = false; this.sound.good(); this.view.spray.burst(q.x, 0.6, q.z, 24, 2); this.onReward(q.value, tr('Barrel recovered')); }
     for (const l of LIGHTHOUSES) if (!P.visited.includes(l.name) && Math.hypot(l.x - p.x, l.z - p.z) < (p.spec.square ? 450 : 170)) { P.visited.push(l.name); this.sound.good(); this.onReward(250, l.name); }
     let at = '';
     // A ship calls by lying in the roads; the boats do the rest.
@@ -419,23 +420,23 @@ export class Session {
     const fl = b.spec.flight;
     if (b.capsized) s = '';
     else if (this.dock?.tie) s = '';
-    else if (b.aground) s = fl ? 'Aground: turn for deep water' : b.spec.board.type === 'fixed' ? 'Aground: engine astern, or heel her to lift the keel' : 'Aground: raise the board and turn for deep water';
-    else if (this.dock?.hint) s = b.spec.square ? 'Take the way off her to drop anchor' : this.dock.hint === 'fast' ? 'Slow down to make fast' : 'Lie parallel to the quay to make fast';
+    else if (b.aground) s = fl ? tr('Aground: turn for deep water') : b.spec.board.type === 'fixed' ? tr('Aground: engine astern, or heel her to lift the keel') : tr('Aground: raise the board and turn for deep water');
+    else if (this.dock?.hint) s = b.spec.square ? tr('Take the way off her to drop anchor') : this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast');
     else if (b.stow) s = '';
-    else if (this.traffic?.threat(b)) s = 'A ship is coming straight at you: get out of the fairway';
-    else if (b.spec.square && twa < 45 && b.stw < 1) s = b.stw < -0.15 ? 'In irons and going astern: put the helm over the other way' : 'In irons: hold the helm over, the fore yards push her head off';
-    else if (b.spec.square && twa < 58 && b.stw < 2.5) s = 'Too close to the wind for a square rig: bear away';
-    else if (twa < 36 && b.stw < 0.7) s = 'In irons: ease the sheet and hold the helm over until she falls off';
-    else if (fl && b.foiling < 0.5 && b.tws * KN < 7) s = 'Not enough wind to fly here: look for a darker patch of water';
-    else if (fl && b.foiling < 0.5 && twa < 65) s = 'Bear away across the wind to build speed for take-off';
-    else if (fl && b.foiling < 0.5 && twa > 125) s = 'Head up across the wind to build speed for take-off';
-    else if (b.kiteUp > 0.5 && b.rudderStall > 0.5 && heel > b.spec.heelTarget) s = 'Rounding up: ease everything and bear away';
-    else if (heel > b.spec.heelTarget + (fl ? 24 : dinghy ? 14 : 9)) s = b.spec.square && b.spec.reefs > b.c.reef ? 'Overpowered: take in sail' : dinghy ? 'Too much heel: ease the sheet, hike, or head up' : b.spec.reefs > b.c.reef ? 'Overpowered: ease, flatten, or take in a reef' : 'Overpowered: ease the sheets';
-    else if (lifts && Math.abs(b.leeway) > 14 * DEG && b.board > 0.4 && twa < 100) s = 'Sliding sideways: put the board down';
-    else if (!b.c.autoTrim && main.luff > 0.6 && twa > 32 && off > 0.06) s = 'Sail is luffing: sheet in';
-    else if (!b.c.autoTrim && al > 32 && off < -0.12 && twa < 150) s = 'Sail is stalled: ease the sheet';
-    else if (twa > 135 && dinghy && lifts && b.board < 0.2 && b.stw > 1) s = 'Running: raise the board to cut drag';
-    else if (b.spec.kite && b.kiteUp < 0.05 && !b.c.kite && twa > 110 && twa < (b.spec.kite.pole ? 176 : 165) && b.tws < 10 && b.stw > 1) s = `Good angle for the ${b.spec.kite.pole ? 'spinnaker' : 'gennaker'}`;
+    else if (this.traffic?.threat(b)) s = tr('A ship is coming straight at you: get out of the fairway');
+    else if (b.spec.square && twa < 45 && b.stw < 1) s = b.stw < -0.15 ? tr('In irons and going astern: put the helm over the other way') : tr('In irons: hold the helm over, the fore yards push her head off');
+    else if (b.spec.square && twa < 58 && b.stw < 2.5) s = tr('Too close to the wind for a square rig: bear away');
+    else if (twa < 36 && b.stw < 0.7) s = tr('In irons: ease the sheet and hold the helm over until she falls off');
+    else if (fl && b.foiling < 0.5 && b.tws * KN < 7) s = tr('Not enough wind to fly here: look for a darker patch of water');
+    else if (fl && b.foiling < 0.5 && twa < 65) s = tr('Bear away across the wind to build speed for take-off');
+    else if (fl && b.foiling < 0.5 && twa > 125) s = tr('Head up across the wind to build speed for take-off');
+    else if (b.kiteUp > 0.5 && b.rudderStall > 0.5 && heel > b.spec.heelTarget) s = tr('Rounding up: ease everything and bear away');
+    else if (heel > b.spec.heelTarget + (fl ? 24 : dinghy ? 14 : 9)) s = b.spec.square && b.spec.reefs > b.c.reef ? tr('Overpowered: take in sail') : dinghy ? tr('Too much heel: ease the sheet, hike, or head up') : b.spec.reefs > b.c.reef ? tr('Overpowered: ease, flatten, or take in a reef') : tr('Overpowered: ease the sheets');
+    else if (lifts && Math.abs(b.leeway) > 14 * DEG && b.board > 0.4 && twa < 100) s = tr('Sliding sideways: put the board down');
+    else if (!b.c.autoTrim && main.luff > 0.6 && twa > 32 && off > 0.06) s = tr('Sail is luffing: sheet in');
+    else if (!b.c.autoTrim && al > 32 && off < -0.12 && twa < 150) s = tr('Sail is stalled: ease the sheet');
+    else if (twa > 135 && dinghy && lifts && b.board < 0.2 && b.stw > 1) s = tr('Running: raise the board to cut drag');
+    else if (b.spec.kite && b.kiteUp < 0.05 && !b.c.kite && twa > 110 && twa < (b.spec.kite.pole ? 176 : 165) && b.tws < 10 && b.stw > 1) s = b.spec.kite.pole ? tr('Good angle for the spinnaker') : tr('Good angle for the gennaker');
     this.coach = s;
   }
 
@@ -444,13 +445,13 @@ export class Session {
     const kn = b.stw * KN;
     if (b.capsized) return '';
     if (this.dock?.tie) return '';
-    if (b.aground) return 'Aground: pull the lever back and go off the way you came';
-    if (this.traffic?.threat(b)) return 'A ship is coming straight at you: get out of the fairway';
-    if (this.dock?.hint) return this.dock.hint === 'fast' ? 'Slow down to make fast' : 'Lie parallel to the quay to make fast';
-    if (this.dock && this.dock.offer < 0 && b.c.motor === 0 && Math.abs(kn) < 1) return 'Push the throttle forward to move off';
-    if (E.slam > 5 && kn > 22) return 'She slams hard: slow down for these waves';
-    if (E.vent > 0.6 && kn > 5) return 'The propeller is drawing air: straighten up or ease the throttle';
-    if (kn > 8 && kn < 13 && b.pitch > 4 * DEG && b.c.motor > 0.3) return 'More throttle brings the bow down and gets her planing';
+    if (b.aground) return tr('Aground: pull the lever back and go off the way you came');
+    if (this.traffic?.threat(b)) return tr('A ship is coming straight at you: get out of the fairway');
+    if (this.dock?.hint) return this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast');
+    if (this.dock && this.dock.offer < 0 && b.c.motor === 0 && Math.abs(kn) < 1) return tr('Push the throttle forward to move off');
+    if (E.slam > 5 && kn > 22) return tr('She slams hard: slow down for these waves');
+    if (E.vent > 0.6 && kn > 5) return tr('The propeller is drawing air: straighten up or ease the throttle');
+    if (kn > 8 && kn < 13 && b.pitch > 4 * DEG && b.c.motor > 0.3) return tr('More throttle brings the bow down and gets her planing');
     return '';
   }
 

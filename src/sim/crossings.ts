@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 import type { BoatSim } from './boat.ts';
 import { clamp } from './math.ts';
 import { FERRIES } from './schlei-data.ts';
@@ -23,8 +24,8 @@ const BELL = 5, RISE = 16, SPEED = 1.7;
 
 /** Opening bridges and cable ferries of the region, and what they do to a boat. */
 export class Crossings {
-  readonly bridges: Bridge[] = [bridge('Lindaunis bridge', -490.2, 155.7, 151, 11.25, 3.4, 3.8, [92, 22]), bridge('New Lindaunis bridge', -386.4, 83.1, 151, 21, 7, 6, [110, 60], true), bridge('Kappeln bridge', 6981.5, -8288, 80, 13.75, 12, 3.5, [112, 92])];
-  readonly ferries: Ferry[] = [ferry('Missunde ferry', FERRIES.missunde, 14, 4.6), ferry('Arnis ferry', FERRIES.arnis, 10, 4)];
+  readonly bridges: Bridge[] = [bridge(txt('Lindaunis bridge'), -490.2, 155.7, 151, 11.25, 3.4, 3.8, [92, 22]), bridge(txt('New Lindaunis bridge'), -386.4, 83.1, 151, 21, 7, 6, [110, 60], true), bridge(txt('Kappeln bridge'), 6981.5, -8288, 80, 13.75, 12, 3.5, [112, 92])];
+  readonly ferries: Ferry[] = [ferry(txt('Missunde ferry'), FERRIES.missunde, 14, 4.6), ferry(txt('Arnis ferry'), FERRIES.arnis, 10, 4)];
 
   update(dt: number, boats: Mover[]) {
     for (const b of this.bridges) {

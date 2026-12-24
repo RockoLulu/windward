@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 /** Who may use which channel. The host keeps the only copy that counts, so two people never talk over each other. */
 
 /** Marine channels used from ship to ship. */
@@ -6,7 +7,7 @@ export const HOME = 72;
 /** Longest single transmission, ms: a jammed key must not block the channel. */
 export const MAX_TALK = 60000;
 /** Calls for those who cannot or do not want to speak. They travel as an index into this list. */
-export const CALLS = ['Starboard!', 'Room at the mark!', 'Protest!', 'Good race!', 'Follow me', 'I need help'];
+export const CALLS = [txt('Starboard!'), txt('Room at the mark!'), txt('Protest!'), txt('Good race!'), txt('Follow me'), txt('I need help')];
 /** A station and the channel it is transmitting on. */
 export type OnAir = [id: string, ch: number];
 

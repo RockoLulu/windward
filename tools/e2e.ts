@@ -14,7 +14,7 @@ const errors: string[] = []; let failed = 0;
 const soon = (p: Page, e: string) => p.waitForFunction(e, null, { timeout: 15000 }).then(() => true, () => false);
 const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  (${info})` : ''}`); if (!pass) failed++; };
 const open = async (path = '', phone = false) => {
-  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1100, height: 720 } }), p = await ctx.newPage();
+  const ctx = await browser.newContext(phone ? { locale: 'en-US', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { locale: 'en-US', viewport: { width: 1100, height: 720 } }), p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(url + path); await p.waitForFunction('window.app'); return p;
 };
@@ -119,6 +119,20 @@ try {
   await click(a, 'Cast off'); await skip(a, 8); ok('cast off with sails up', await ev(a, 'app.session.dock.tie === null && app.session.player.furl < 0.1'));
   await a.locator('.mini').click(); ok('chart opens', await a.locator('.bigchart').isVisible()); await a.mouse.click(200, 400); await a.waitForTimeout(100); ok('waypoint set', await ev(a, '!!app.session.waypoint'));
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
+
+  // German: the browser's language is the default, the choice can be changed in a game and is remembered, and English stays as it was.
+  const dctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), de = await dctx.newPage();
+  de.on('pageerror', (e) => errors.push(e.message)); await de.goto(url); await de.waitForFunction('window.app');
+  ok('a German browser starts in German', (await de.getByRole('button', { name: /^Flottenrennen/ }).count()) === 1 && (await ev<string>(de, 'document.documentElement.lang')) === 'de' && (await ev<string>(de, `${STORED}.settings.lang`)) === null);
+  await click(de, /^Einstellungen/); await click(de, 'English'); ok('English can be chosen and is kept', (await de.getByRole('button', { name: /^Fleet race/ }).count()) === 0 && (await ev<string>(de, `${STORED}.settings.lang`)) === 'en' && (await ev<string>(de, 'document.documentElement.lang')) === 'en');
+  await click(de, 'Back'); ok('the menu is English again', (await de.getByRole('button', { name: /^Fleet race/ }).count()) === 1); await dctx.close();
+  const g = await open('', true); await click(g, /^Match race/); await click(g, 'Go to the start'); await skip(g, 3);
+  await click(g, 'Menu'); await click(g, /^Settings/); await click(g, 'Deutsch');
+  ok('switching to German works during a race', (await g.getByRole('heading', { name: 'Einstellungen' }).count()) === 1 && (await ev<string>(g, 'document.documentElement.lang')) === 'de' && (await ev<string>(g, `${STORED}.settings.lang`)) === 'de');
+  await click(g, 'Zurück'); await click(g, 'Weitersegeln'); await skip(g, 1);
+  ok('the controls on the water are German', (await g.locator('.slider[aria-label=Schot]').count()) === 1 && (await g.locator('.slider[aria-label=Sheet]').count()) === 0 && /Schwert|Kiel/.test(await g.locator('.slider').nth(1).getAttribute('aria-label') ?? ''));
+  await click(g, 'Menü'); await click(g, /^Einstellungen/); await click(g, 'English'); await click(g, 'Back'); await click(g, 'Keep sailing'); await skip(g, 1);
+  ok('and English again without a reload', (await g.locator('.slider[aria-label=Sheet]').count()) === 1 && (await ev<string>(g, 'document.documentElement.lang')) === 'en'); await g.context().close();
 
   // The coach's RIB: engine instead of sails, for exploring only.
   const rb = await open('', true); await click(rb, /^Match race/); ok('the RIB cannot be raced', await rb.getByRole('button', { name: /^Coach RIB/ }).isDisabled()); await click(rb, 'Back');

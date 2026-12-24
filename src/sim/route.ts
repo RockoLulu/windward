@@ -1,3 +1,4 @@
+import { fixed, low, t } from '../ui/lang.ts';
 import type { BoatSpec } from './boats.ts';
 import { DEG, bearingVec, clamp, vecBearing, wrap } from './math.ts';
 import type { Course, Mark, Race, Racer } from './race.ts';
@@ -146,10 +147,11 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
   return { corners: turns, path, bend, aim, dist, mark, next, leave, then, turn: now || corners.has(aim) ? kind : null, now };
 }
 
-const metric = (d: number) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1852).toFixed(1)} nautical miles`), low = (s: string) => s.toLowerCase();
+const metric = (d: number) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : t('{n} nautical miles', { n: fixed(d / 1852, 1) }));
 /** The way ahead in words. */
 export function describe(g: Guide, from: Pt, owes = false, far = metric): string {
-  const to = `the ${low(g.mark.name)}, ${far(Math.hypot(g.mark.x - from.x, g.mark.z - from.z))} away`, turns = g.corners.length;
-  const how = g.now ? ` ${g.turn === 'tack' ? 'Tack' : 'Gybe'} now.` : turns ? ` ${g.corners[0].kind === 'tack' ? 'Tack' : 'Gybe'} in ${far(g.dist)}.` : '';
-  return `${owes ? 'You owe a penalty: sail one full circle first. ' : ''}Next is ${to}.${g.leave ? ` Leave it to ${g.leave}.` : ''}${how}${g.next ? ` Then the ${low(g.next.name)}.` : ''}`;
+  const turns = g.corners.length, tack = g.now ? g.turn === 'tack' : turns > 0 && g.corners[0].kind === 'tack';
+  return [owes && t('You owe a penalty: sail one full circle first.'), t('Next is the {mark}, {dist} away.', { mark: low(t(g.mark.name)), dist: far(Math.hypot(g.mark.x - from.x, g.mark.z - from.z)) }),
+    g.leave && (g.leave === 'port' ? t('Leave it to port.') : t('Leave it to starboard.')), g.now ? (tack ? t('Tack now.') : t('Gybe now.')) : turns > 0 && (tack ? t('Tack in {dist}.', { dist: far(g.dist) }) : t('Gybe in {dist}.', { dist: far(g.dist) })),
+    g.next && t('Then the {mark}.', { mark: low(t(g.next.name)) })].filter(Boolean).join(' ');
 }

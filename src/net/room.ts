@@ -1,6 +1,7 @@
 import { Peer, type DataConnection, type MediaConnection } from 'peerjs';
 import { BOATS, BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
 import type { EnvConfig } from '../sim/weather.ts';
+import { t } from '../ui/lang.ts';
 import type { RegionId } from '../sim/world.ts';
 import type { RaceConfig } from '../sim/race.ts';
 import { BARE } from '../game/dock.ts';
@@ -36,7 +37,7 @@ const config: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.l.google.com
 export const opts = env.VITE_PEER_HOST ? { config, host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : { config };
 /** How long one attempt to reach the host may take, ms, and how long to go on trying. */
 const ATTEMPT = 15000, GIVE_UP = 180000;
-const APART = 'Your friend\u2019s device was found, but these two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.';
+const apart = () => t('Your friend\u2019s device was found, but these two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.');
 
 function cleanMember(m: unknown, id: string): Member {
   const r = (m ?? {}) as Record<string, unknown>;
@@ -100,7 +101,7 @@ export class Room {
       let settled = false, found = false, again = 0, tried: DataConnection | null = null, room: Room | null = null;
       const end = () => { settled = true; clearTimeout(timer); clearTimeout(again); };
       const stop = (why: string) => { if (settled) return; end(); room?.close(); peer.destroy(); fail(new Error(why)); };
-      const timer = setTimeout(() => stop(host ? 'Could not reach the matchmaking server. Check your connection and try again.' : found ? APART : 'No answer from that room. Check the code, and that your friend still has the lobby open.'), host ? 15000 : GIVE_UP);
+      const timer = setTimeout(() => stop(host ? t('Could not reach the matchmaking server. Check your connection and try again.') : found ? apart() : t('No answer from that room. Check the code, and that your friend still has the lobby open.')), host ? 15000 : GIVE_UP);
       cancel?.addEventListener('abort', () => stop(''));
       const later = (ms: number) => { if (settled) return; clearTimeout(again); again = window.setTimeout(knock, ms); };
       // One attempt can fail for many reasons, most often because the host's phone is asleep while they send the link: keep knocking.
@@ -108,7 +109,7 @@ export class Room {
         const r = room; if (settled || !r || !peer.open) return;
         tried?.close(); const c = tried = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
         later(ATTEMPT);
-        const failed = () => { if (tried !== c || settled) return; if (c.peerConnection?.remoteDescription) { found = true; tell(APART + ' Still trying.'); } later(1500); };
+        const failed = () => { if (tried !== c || settled) return; if (c.peerConnection?.remoteDescription) { found = true; tell(t('{apart} Still trying.', { apart: apart() })); } later(1500); };
         const slow = setTimeout(failed, ATTEMPT - 1000);
         c.on('error', () => { clearTimeout(slow); failed(); });
         c.on('open', () => {
@@ -117,13 +118,13 @@ export class Room {
           const ping = () => c.open && c.send({ k: 'ping', a: performance.now() } satisfies Msg);
           for (let i = 0; i < 6; i++) setTimeout(ping, i * 220);
         });
-        c.on('data', (d) => { if (r.hub !== c) return; const k = (d as Msg)?.k; r.fromHost(d as Msg); if (settled) return; if (k === 'members') { end(); ok(r); } else if (k === 'full') stop('That room is full.'); });
-        c.on('close', () => { if (r.hub !== c || r.dead) return; if (!settled) { r.hub = null; later(1500); return; } r.close(); r.onClosed('The host left the room.'); });
+        c.on('data', (d) => { if (r.hub !== c) return; const k = (d as Msg)?.k; r.fromHost(d as Msg); if (settled) return; if (k === 'members') { end(); ok(r); } else if (k === 'full') stop(t('That room is full.')); });
+        c.on('close', () => { if (r.hub !== c || r.dead) return; if (!settled) { r.hub = null; later(1500); return; } r.close(); r.onClosed(t('The host left the room.')); });
       };
       peer.on('error', (e) => {
         const type = (e as { type?: string }).type; if (settled) return;
-        if (!room) stop(type === 'unavailable-id' ? 'That room code is taken. Try again.' : 'Could not connect. Check your internet connection and try again.');
-        else if (type === 'peer-unavailable') { tell('Your friend needs to have the game open on their screen.'); later(2500); }
+        if (!room) stop(type === 'unavailable-id' ? t('That room code is taken. Try again.') : t('Could not connect. Check your internet connection and try again.'));
+        else if (type === 'peer-unavailable') { tell(t('Your friend needs to have the game open on their screen.')); later(2500); }
       });
       // Opens again after every reconnection to the broker, but there is only one room.
       peer.on('open', (id) => {
@@ -148,7 +149,7 @@ export class Room {
     p.reconnect();
   }
   /** For the host's lobby: what is happening at the door. */
-  get door() { return this.knocks.size && !this.apart ? 'A friend found your room and is connecting.' : this.apart ? 'A friend found your room, but your two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.' : ''; }
+  get door() { return this.knocks.size && !this.apart ? t('A friend found your room and is connecting.') : this.apart ? t('A friend found your room, but your two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.') : ''; }
 
   private watch() {
     const n = performance.now(), slept = n - this.beat > 4000; this.beat = n;
@@ -160,7 +161,7 @@ export class Room {
     for (const id of this.host ? [...this.conns.keys()] : this.hub ? ['host'] : []) {
       const last = this.heard.get(id); if (last === undefined) { this.heard.set(id, n); continue; }
       if (n - last < this.patience) continue;
-      if (this.host) { this.conns.get(id)?.close(); this.drop(id); } else { this.close(); this.onClosed('Lost contact with the host.'); return; }
+      if (this.host) { this.conns.get(id)?.close(); this.drop(id); } else { this.close(); this.onClosed(t('Lost contact with the host.')); return; }
     }
   }
 
@@ -251,7 +252,7 @@ export class Room {
     else if (m.k === 'lobby') { this.ships = []; this.onLobby(); }
     else if (m.k === 'air') { this.air = cleanAir(m.on, (id) => this.members.some((x) => x.id === id)); this.onAir(); }
     else if (m.k === 'say') { if (cleanCall(m.c) >= 0 && cleanChannel(m.ch) && this.members.some((x) => x.id === m.id && x.id !== this.me.id)) this.onSay(m.id, m.c, m.ch); }
-    else if (m.k === 'bye') { const q = this.members.find((x) => x.id === m.id); this.onLeave(m.id, q?.name ?? 'A sailor'); }
+    else if (m.k === 'bye') { const q = this.members.find((x) => x.id === m.id); this.onLeave(m.id, q?.name ?? t('A sailor')); }
   }
 
   /** Whom this member sails with, as the host has it. */

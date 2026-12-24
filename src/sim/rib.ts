@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 import type { BoatSim } from './boat.ts';
 import type { HullShape as Shape, UpgradeId, UPGRADES } from './boats.ts';
 import { foil, type FoilOut } from './aero.ts';
@@ -21,12 +22,12 @@ export interface VeeSpec { transom: number; dead: number; chine: number; tube: n
 
 /** What the garage calls the same six steps on a boat without sails. */
 export const RIB_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[UpgradeId], 'name' | 'effect' | 'levels'>> = {
-  sails: { name: 'Engine', effect: 'More power: quicker onto the plane and faster on it', levels: ['115 hp', '125 hp', '140 hp', '150 hp'] },
-  rig: { name: 'Propeller', effect: 'Slips less and holds on longer in air', levels: ['Aluminium, three blades', 'Aluminium, four blades', 'Stainless steel', 'Cupped stainless steel'] },
-  hull: { name: 'Hull laminate', effect: 'Lighter: accelerates and planes sooner', levels: ['Polyester glass', 'Vinylester sandwich', 'Epoxy infusion', 'Carbon and epoxy'] },
-  bottom: { name: 'Bottom finish', effect: 'Less skin friction, which is most of the drag at speed', levels: ['Old antifouling', 'Fresh hard paint', 'Faired and burnished', 'Race-prepped'] },
-  foils: { name: 'Engine leg', effect: 'Less drag and a better grip in turns', levels: ['Stock leg', 'Faired leg', 'Low-water pickup', 'Polished race leg'] },
-  gear: { name: 'Helm and throttle', effect: 'Wheel and lever answer faster', levels: ['Cable steering', 'Hydraulic steering', 'Power steering', 'Steering and throttle by wire'] },
+  sails: { name: txt('Engine'), effect: txt('More power: quicker onto the plane and faster on it'), levels: [txt('115 hp'), txt('125 hp'), txt('140 hp'), txt('150 hp')] },
+  rig: { name: txt('Propeller'), effect: txt('Slips less and holds on longer in air'), levels: [txt('Aluminium, three blades'), txt('Aluminium, four blades'), txt('Stainless steel'), txt('Cupped stainless steel')] },
+  hull: { name: txt('Hull laminate'), effect: txt('Lighter: accelerates and planes sooner'), levels: [txt('Polyester glass'), txt('Vinylester sandwich'), txt('Epoxy infusion'), txt('Carbon and epoxy')] },
+  bottom: { name: txt('Bottom finish'), effect: txt('Less skin friction, which is most of the drag at speed'), levels: [txt('Old antifouling'), txt('Fresh hard paint'), txt('Faired and burnished'), txt('Race-prepped')] },
+  foils: { name: txt('Engine leg'), effect: txt('Less drag and a better grip in turns'), levels: [txt('Stock leg'), txt('Faired leg'), txt('Low-water pickup'), txt('Polished race leg')] },
+  gear: { name: txt('Helm and throttle'), effect: txt('Wheel and lever answer faster'), levels: [txt('Cable steering'), txt('Hydraulic steering'), txt('Power steering'), txt('Steering and throttle by wire')] },
 };
 /** What stands where on deck, in body axes: for feet, bodies and the model alike. Seats: hips over the saddle, or on a tube or the cool box. */
 export const COCKPIT = {

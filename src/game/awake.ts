@@ -1,11 +1,13 @@
+import { t } from '../ui/lang.ts';
+
 /** Keeps the screen on while sailing. The browser drops the lock whenever the page is hidden, so it asks again when the page returns. */
 export type AwakeState = 'off' | 'on' | 'waiting' | 'unsupported' | 'insecure' | 'refused';
 export interface WakeEnv { nav: { wakeLock?: { request(t: 'screen'): Promise<WakeSentinel> } }; doc: Pick<Document, 'addEventListener'> & { hidden: boolean }; secure: boolean }
 export interface WakeSentinel { release(): Promise<void>; addEventListener(t: 'release', f: () => void): void }
 
 export const awakeText = (s: AwakeState) => ({
-  off: 'The screen may go dark.', on: 'The screen stays on.', waiting: 'Waiting for the browser.',
-  unsupported: 'This browser cannot keep the screen on.', insecure: 'The browser only allows this on https pages and on localhost.', refused: 'The browser said no. Battery saver can do that.',
+  off: t('The screen may go dark.'), on: t('The screen stays on.'), waiting: t('Waiting for the browser.'),
+  unsupported: t('This browser cannot keep the screen on.'), insecure: t('The browser only allows this on https pages and on localhost.'), refused: t('The browser said no. Battery saver can do that.'),
 })[s];
 
 export class Awake {

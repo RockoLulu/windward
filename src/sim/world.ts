@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
@@ -106,7 +107,7 @@ export interface Region {
 }
 export const REGIONS: Record<RegionId, Region> = {
   sweden: {
-    id: 'sweden', name: 'Swedish skärgård', blurb: 'Smooth granite, pines and red cottages.', seabed: -32, rough: 0,
+    id: 'sweden', name: txt('Swedish skärgård'), blurb: txt('Smooth granite, pines and red cottages.'), seabed: -32, rough: 0,
     islands: [
       I('Hemön', -2050, 300, 520, 62, 1.5, 0.4),
       I('Björkö', -1500, -2050, 430, 48, 1.3, -0.5),
@@ -133,7 +134,7 @@ export const REGIONS: Record<RegionId, Region> = {
     lights: [['Fyrskär Light', 'Fyrskär', 1.2, 8], ['Svarta Högar Light', 'Svarta Högar', 0, 6], ['Sista Skär Light', 'Sista Skär', 4.7, 7], ['Rödkobb Light', 'Rödkobb', 2.4, 4.5], ['Gråskär Light', 'Gråskär', 1.0, 4]],
   },
   norway: {
-    id: 'norway', name: 'Norwegian fjords', blurb: 'Sheer walls, waterfalls and snow above deep, dark water.', seabed: -90, rough: 1.5, shape: SHORES.norway, quay: [9, 150], sun: [62, 17, 13.4],
+    id: 'norway', name: txt('Norwegian fjords'), blurb: txt('Sheer walls, waterfalls and snow above deep, dark water.'), seabed: -90, rough: 1.5, shape: SHORES.norway, quay: [9, 150], sun: [62, 17, 13.4],
     islands: [
       L('Storøya', -2900, -1250, 1150, 640), L('Langøya', -2700, 1950, 1150, 520), L('Nesdalen', 2450, 480, 700, 60), L('Kvithornet', 2650, -2700, 900, 1100, 0.5), L('Høgenibba', -1600, -4300, 900, 760), L('Skardnuten', 700, 2900, 900, 900, 0.6), L('Blåtinden', 4300, 2900, 800, 1050, 0.4), L('Fjordbotn', 380, -5050, 500, 30), L('Øyrdal', 3900, 4850, 560, 20), L('Raudberget', 3900, -2700, 800, 980, 0.4), L('Ytterlia', -2700, 4300, 900, 480),
       I('Gåsøya', -2550, 420, 135, 24, 1.5, 1.2, 0.7), I('Litleholmen', -1750, 640, 60, 9, 1.4, 0.4, 0), I('Skarvholmen', -4050, 900, 75, 14, 1.3, 0.9, 0), I('Ytreskjeret', -4750, -500, 60, 8, 1.6, 0.3, 0), I('Kobbeskjer', -4600, 1550, 55, 6, 1.4, 1.1, 0), I('Terneholmen', 1950, -820, 52, 7, 1.3, 0.2, 0), I('Notholmen', -1300, 2150, 50, 8, 1.2, 0.8, 0),
@@ -142,7 +143,7 @@ export const REGIONS: Record<RegionId, Region> = {
     lights: [['Skarvholmen Fyr', 'Skarvholmen', 4.9, 8], ['Ytreskjeret Fyr', 'Ytreskjeret', 4.4, 5], ['Litleholmen Fyr', 'Litleholmen', 1, 5], ['Terneholmen Fyr', 'Terneholmen', 5.4, 4], ['Ytterlia Fyr', 'Ytterlia', 5.9, 9]],
   },
   denmark: {
-    id: 'denmark', name: 'Danish coast', blurb: 'Low green fields, dunes, chalk cliffs and thatched roofs.', seabed: -16, rough: 0.14, shape: SHORES.denmark, quay: [5.5, 420], sun: [56, 19, 13.2],
+    id: 'denmark', name: txt('Danish coast'), blurb: txt('Low green fields, dunes, chalk cliffs and thatched roofs.'), seabed: -16, rough: 0.14, shape: SHORES.denmark, quay: [5.5, 420], sun: [56, 19, 13.2],
     islands: [
       L('Vesterland', -3700, -1100, 1100, 26, 0.4), L('Klintø', 3500, -1300, 1000, 95, 0.5), L('Lærkeholm', 200, 3650, 900, 24, 0.4), L('Sandodden', -1500, -3000, 500, 7, 0), L('Fjordland', -3900, 2300, 1000, 24, 0.4), L('Østerland', 5100, 3200, 900, 24, 0.4), L('Nørreø', 2300, -5950, 900, 20, 0.4), L('Hedenæs', -4100, -4500, 700, 24, 0.4), L('Søndermark', 4600, 5900, 900, 24, 0.4),
       I('Sælsand', 1650, -2250, 48, 1.6, 1.8, 0.9, 0), I('Rågeø', -1750, 2650, 150, 7, 1.7, 0.5, 0.3), I('Tangholm', 2350, 2850, 85, 3, 1.9, 2.4, 0), I('Mågeflak', 1500, -3900, 60, 2, 2, 0.3, 0), I('Halmø', -900, -4300, 190, 9, 1.6, 1.9, 0.4), I('Stenrev', 2900, 4300, 45, 2.2, 1.5, 0.2, 0),
@@ -151,7 +152,7 @@ export const REGIONS: Record<RegionId, Region> = {
     lights: [['Klintø Fyr', 'Klintø', 5.35, 74], ['Sandodden Fyr', 'Sandodden', 1.3, 1.8], ['Rågeø Fyr', 'Rågeø', 2.2, 3], ['Tangholm Fyr', 'Tangholm', 0.6, 1.5], ['Hedenæs Fyr', 'Hedenæs', 1.7, 5]],
   },
   caribbean: {
-    id: 'caribbean', name: 'Caribbean', blurb: 'Palms, white sand and turquoise water over coral.', seabed: -45, rough: 0.8, shape: SHORES.caribbean, quay: [6.5, 640], sun: [15, -6, 12.2],
+    id: 'caribbean', name: txt('Caribbean'), blurb: txt('Palms, white sand and turquoise water over coral.'), seabed: -45, rough: 0.8, shape: SHORES.caribbean, quay: [6.5, 640], sun: [15, -6, 12.2],
     islands: [
       L('Saint Elmo', -3700, -100, 1500, 700), L('Morne Vauclair', -2950, 1150, 800, 420), L('Frigate Island', 3300, -2600, 1200, 420), L('Isla Candela', 3400, 2800, 1300, 610), L('Grand Palmiste', 0, -5600, 1100, 480), L('Anse Marron', -4600, 1500, 800, 300),
       L('Sandy Cay', -250, 2520, 260, 3, 0.4), L('Pelican Cay', 1120, 2650, 240, 3, 0.4), L('Turtle Cay', -700, -2600, 260, 3, 0.4), L('Conch Cay', 60, 3560, 200, 3, 0.4), L('Little Palmiste', 1100, -3530, 200, 3, 0.4),
@@ -161,7 +162,7 @@ export const REGIONS: Record<RegionId, Region> = {
     lights: [['Booby Rock Light', 'Booby Rock', 1, 9], ['Sandy Cay Light', 'Sandy Cay', 4.6, 1.4], ['Turtle Cay Light', 'Turtle Cay', 1.5, 1.4], ['Pointe Vauclair Light', 'Morne Vauclair', 1.7, 9], ['Iguana Rock Light', 'Iguana Rock', 5, 8]],
   },
   mediterranean: {
-    id: 'mediterranean', name: 'Mediterranean', blurb: 'White villages, olive terraces and pale cliffs in deep blue.', seabed: -60, rough: 1.2, shape: SHORES.mediterranean, quay: [8, 260], sun: [38, 18, 13.3],
+    id: 'mediterranean', name: txt('Mediterranean'), blurb: txt('White villages, olive terraces and pale cliffs in deep blue.'), seabed: -60, rough: 1.2, shape: SHORES.mediterranean, quay: [8, 260], sun: [38, 18, 13.3],
     islands: [
       L('Aspros', -3050, 3400, 700, 240, 0.4), L('Nea Fotia', -3170, 2440, 260, 34, 0), L('Thirasos', -3300, 1330, 460, 150, 0.2), L('Karavos', 3150, 700, 1000, 330, 0.5), L('Lykanthos', 1250, 3750, 600, 190, 0.5), L('Cap Valère', 150, -3000, 900, 430, 0.6), L('Cala Serrana', -1500, -2900, 700, 420, 0.6), L('Monte Averno', -3600, -3500, 1000, 520, 0.4), L('Pinedda', 2650, -3400, 800, 480, 0.6), L('Sant Orso', 5300, 3300, 800, 420, 0.4), L('Isola Grana', -5700, 100, 600, 260, 0.3),
       I('Glaros', 1750, 1900, 70, 22, 1.4, 0.4, 0), I('Mikros Glaros', 2050, 2150, 45, 12, 1.2, 1.4, 0), I('Les Aiguilles', -350, -1780, 40, 26, 1.2, 0.7, 0), I('Scoglio Nero', -1500, 2500, 50, 13, 1.5, 2.1, 0), I('Formica', 4300, -1100, 60, 14, 1.3, 0.9, 0),
@@ -171,7 +172,7 @@ export const REGIONS: Record<RegionId, Region> = {
   },
   // A real place at its true size; schlei.ts has its shape and says where things are.
   schlei: {
-    id: 'schlei', name: 'Schlei', blurb: 'The real one, from Schleswig to the Baltic: 42 km of narrows, broads and bridges.', seabed: -14, rough: 0.12, shape: schleiGrid, sun: [54.6, 19, 13.4],
+    id: 'schlei', name: txt('Schlei'), blurb: txt('The real one, from Schleswig to the Baltic: 42 km of narrows, broads and bridges.'), seabed: -14, rough: 0.12, shape: schleiGrid, sun: [54.6, 19, 13.4],
     islands: NAMES.map(([n, x, z, r]) => L(n, x, z, r, 20, 0.4)), harbours: QUAYS.map(([n, , , dir]) => [n, n, (dir * Math.PI) / 180]), lights: [],
   },
 };

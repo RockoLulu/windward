@@ -12,7 +12,7 @@ mkdirSync(dirname(out), { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let n = 0;
 for (const o of Array.isArray(many) ? many : [many]) {
-  const mobile = !!o.mobile, page = await browser.newPage({ viewport: { width: Number(o.w ?? 1280), height: Number(o.h ?? 800) }, deviceScaleFactor: mobile ? 2 : 1, hasTouch: mobile, isMobile: mobile });
+  const mobile = !!o.mobile, page = await browser.newPage({ locale: o.lang === 'de' ? 'de-DE' : 'en-US', viewport: { width: Number(o.w ?? 1280), height: Number(o.h ?? 800) }, deviceScaleFactor: mobile ? 2 : 1, hasTouch: mobile, isMobile: mobile });
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log(m.type(), m.text().slice(0, 400)); });
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.goto(url); await page.waitForFunction('window.app');

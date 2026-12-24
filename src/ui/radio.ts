@@ -6,19 +6,20 @@ import type { Room } from '../net/room.ts';
 import { Voice } from '../net/voice.ts';
 import { clamp } from '../sim/math.ts';
 import { h, icon, put } from './dom.ts';
+import { L, t, txt } from './lang.ts';
 
 export interface RadioHooks { /** Metres to a member's boat, null ashore. */ distance(id: string): number | null; save(): void; shown(on: boolean): void }
-const VOLUMES = ['Off', 'Low', 'Mid', 'High'];
-const list = (n: string[]) => (n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
+const VOLUMES = [txt('Off'), txt('Low'), txt('Mid'), txt('High')];
+const list = (n: string[]) => (n.length < 2 ? n.join('') : t('{names} and {last}', { names: n.slice(0, -1).join(', '), last: n[n.length - 1] }));
 
 /** Handheld VHF for rooms with friends: hold the key to talk, tap the display for channels, calls and volume. */
 export class Radio {
   private readonly lamp = { tx: h('i.tx', null, 'TX'), rx: h('i.rx', null, 'RX') }; private readonly bars = h('span.bars', null, h('i'), h('i'), h('i'), h('i'), h('i'));
   private readonly num = h('b'); private readonly line = h('small');
-  private readonly lcd = h('button.lcd', { type: 'button', 'aria-label': 'Radio: channel, calls and volume', 'aria-expanded': 'false', onclick: () => this.toggle() }, h('span.lamps', null, this.lamp.tx, this.lamp.rx), this.num, this.bars, this.line);
-  private readonly word = h('span'); private readonly talk = h('button.ptt', { type: 'button', 'aria-label': 'Hold to talk', 'aria-keyshortcuts': 'B', title: 'Hold to talk (B)' }, icon('mic'), this.word);
+  private readonly lcd = h('button.lcd', { type: 'button', 'aria-label': L('Radio: channel, calls and volume'), 'aria-expanded': 'false', onclick: () => this.toggle() }, h('span.lamps', null, this.lamp.tx, this.lamp.rx), this.num, this.bars, this.line);
+  private readonly word = h('span'); private readonly talk = h('button.ptt', { type: 'button', 'aria-label': L('Hold to talk'), 'aria-keyshortcuts': 'B', title: L('Hold to talk (B)') }, icon('mic'), this.word);
   private readonly who = h('div.who', { hidden: true }); private readonly log = h('div.log', { role: 'status' }, this.who);
-  private readonly sheet = h('div.sheet', { hidden: true }); private readonly ask = h('div.sheet.ask', { hidden: true, role: 'dialog', 'aria-label': 'Radio' });
+  private readonly sheet = h('div.sheet', { hidden: true }); private readonly ask = h('div.sheet.ask', { hidden: true, role: 'dialog', 'aria-label': L('Radio') });
   readonly root = h('div.radio', { hidden: true }, h('i.aerial'), h('div.set', null, this.lcd, this.talk), this.log, this.sheet, this.ask);
   private readonly profile: Profile; private readonly hooks: RadioHooks; private readonly speaker: RadioSound; private readonly sound: Sound;
   private room: Room | null = null; private voice: Voice | null = null; private sent = 0; private agreed = false;
@@ -44,7 +45,7 @@ export class Radio {
   // ------------------------------------------------------------ room and settings
   attach(room: Room | null) {
     this.stop(); this.room = room; this.agreed = false;
-    if (room) { room.onSay = (id, c, ch) => { if (ch === this.voice?.channel) { this.speaker.blip(); this.say(room.members.find((m) => m.id === id)?.name ?? '', CALLS[c]); } }; this.apply(); }
+    if (room) { room.onSay = (id, c, ch) => { if (ch === this.voice?.channel) { this.speaker.blip(); this.say(room.members.find((m) => m.id === id)?.name ?? '', t(CALLS[c])); } }; this.apply(); }
   }
   apply() {
     const S = this.profile.settings; this.speaker.volume(S.radioVolume);
@@ -56,28 +57,31 @@ export class Radio {
   }
   private stop() { this.voice?.close(); this.voice = null; this.speaker.open(null); this.fold(); this.root.hidden = true; this.hooks.shown(false); this.who.hidden = true; this.log.replaceChildren(this.who); }
 
+  /** The language changed. */
+  relang() { this.sheet.dataset.k = ''; if (!this.ask.hidden) this.question(); else if (!this.sheet.hidden) this.fill(); this.render(); }
+
   // ------------------------------------------------------------ the key
   private down() {
     const v = this.voice; if (!v || v.mic === 'asking') return;
     if (v.mic === 'off' && this.agreed) { void v.openMic(); return; }
     if (v.mic !== 'on') { this.question(); return; }
     this.fold();
-    if (!v.press()) this.busy(); else if (!v.others.length) this.say('', `Nobody else is on channel ${v.channel}`);
+    if (!v.press()) this.busy(); else if (!v.others.length) this.say('', t('Nobody else is on channel {ch}', { ch: v.channel }));
   }
   private up() { this.voice?.release(); }
-  private busy() { this.speaker.busy(); this.say('', 'Channel busy'); this.render(); }
+  private busy() { this.speaker.busy(); this.say('', t('Channel busy')); this.render(); }
 
   /** Says who will hear before the browser asks for the microphone. */
   private question() {
     const v = this.voice!, R = this.room!, names = R.members.filter((m) => m.id !== R.me.id).map((m) => m.name), b = (cls: 'primary' | 'plain', text: string, fn: () => void) => h(`button.${cls}` as 'button', { type: 'button', onclick: fn }, text);
-    const go = async () => { this.agreed = true; const w = v.openMic(); this.question(); await w; if (this.voice !== v) return; this.sound.unlock(); if (v.mic === 'on') { this.ask.hidden = true; this.say('', 'Ready. Hold the key to talk.'); } else this.question(); };
+    const go = async () => { this.agreed = true; const w = v.openMic(); this.question(); await w; if (this.voice !== v) return; this.sound.unlock(); if (v.mic === 'on') { this.ask.hidden = true; this.say('', t('Ready. Hold the key to talk.')); } else this.question(); };
     const T: Record<Voice['mic'], string> = {
-      off: `While you hold the key, everyone in this room on the same channel hears you${names.length ? `: ${list(names)}` : ''}. Nobody else does, and nothing is recorded.`, on: '',
-      asking: 'Your browser asks for the microphone now.',
-      blocked: 'Microphone blocked. You can still listen. To talk, allow the microphone for this page in your browser settings.',
-      missing: 'No microphone found. You can still listen.', insecure: 'The microphone needs a secure page (https). You can still listen.' };
+      off: names.length ? t('While you hold the key, everyone in this room on the same channel hears you: {names}. Nobody else does, and nothing is recorded.', { names: list(names) }) : t('While you hold the key, everyone in this room on the same channel hears you. Nobody else does, and nothing is recorded.'), on: '',
+      asking: t('Your browser asks for the microphone now.'),
+      blocked: t('Microphone blocked. You can still listen. To talk, allow the microphone for this page in your browser settings.'),
+      missing: t('No microphone found. You can still listen.'), insecure: t('The microphone needs a secure page (https). You can still listen.') };
     this.sheet.hidden = true; this.ask.hidden = false; this.lcd.setAttribute('aria-expanded', 'false');
-    this.ask.replaceChildren(h('p', null, T[v.mic]), ...(v.mic === 'asking' ? [] : [h('div.row2', null, v.mic !== 'insecure' && b('primary', v.mic === 'off' ? 'Allow microphone' : 'Try again', () => void go()), b('plain', 'Just listen', () => this.fold()))]));
+    this.ask.replaceChildren(h('p', null, T[v.mic]), ...(v.mic === 'asking' ? [] : [h('div.row2', null, v.mic !== 'insecure' && b('primary', v.mic === 'off' ? t('Allow microphone') : t('Try again'), () => void go()), b('plain', t('Just listen'), () => this.fold()))]));
   }
 
   // ------------------------------------------------------------ channels, calls, volume
@@ -88,9 +92,9 @@ export class Radio {
     const sig = [v.channel, S.radioVolume, wait > 0, ...CHANNELS.map(others)].join(); if (this.sheet.dataset.k === sig && !this.sheet.hidden) return; this.sheet.dataset.k = sig;
     const seg = (label: string, cls: string, kids: HTMLElement[]) => h('fieldset', null, h('legend', null, label), h(`div.${cls}` as 'div', null, ...kids));
     this.sheet.replaceChildren(
-      seg('Channel', 'seg', CHANNELS.map((ch) => h('button', { type: 'button', 'aria-pressed': String(ch === v.channel), 'aria-label': `Channel ${ch}, ${others(ch)} others`, onclick: () => { v.tune(ch); this.fill(); } }, String(ch), h('sup', null, '•'.repeat(others(ch)))))),
-      seg('Call without speaking', 'calls', CALLS.map((c, i) => h('button', { type: 'button', disabled: wait > 0, onclick: () => { this.sent = performance.now(); this.room!.say(i, v.channel); this.say('You', c); this.fold(); } }, c))),
-      seg('Volume', 'seg', VOLUMES.map((n, i) => h('button', { type: 'button', 'aria-pressed': String(i === S.radioVolume), onclick: () => { S.radioVolume = i; this.hooks.save(); this.speaker.volume(i); this.fill(); } }, n))));
+      seg(t('Channel'), 'seg', CHANNELS.map((ch) => h('button', { type: 'button', 'aria-pressed': String(ch === v.channel), 'aria-label': t('Channel {ch}, {n} others', { ch, n: others(ch) }), onclick: () => { v.tune(ch); this.fill(); } }, String(ch), h('sup', null, '•'.repeat(others(ch)))))),
+      seg(t('Call without speaking'), 'calls', CALLS.map((c, i) => h('button', { type: 'button', disabled: wait > 0, onclick: () => { this.sent = performance.now(); this.room!.say(i, v.channel); this.say(t('You'), t(c)); this.fold(); } }, t(c)))),
+      seg(t('Volume'), 'seg', VOLUMES.map((n, i) => h('button', { type: 'button', 'aria-pressed': String(i === S.radioVolume), onclick: () => { S.radioVolume = i; this.hooks.save(); this.speaker.volume(i); this.fill(); } }, t(n)))));
     if (wait > 0) setTimeout(() => { if (!this.sheet.hidden) this.fill(); }, wait);
   }
 
@@ -110,9 +114,9 @@ export class Radio {
     const s = v.speaker, n = v.others.length, deaf = v.mic === 'blocked' || v.mic === 'missing' || v.mic === 'insecure';
     this.speaker.open(s?.id ?? null);
     this.root.classList.toggle('sending', v.talking); this.root.classList.toggle('hearing', !!s); this.talk.classList.toggle('deaf', deaf);
-    put(this.num, String(v.channel)); put(this.word, s ? 'Busy' : deaf ? 'Listen' : 'Talk');
-    put(this.line, v.talking ? (n && !v.reach ? 'Linking' : `${v.reach} hear you`) : s ? s.name : n ? (n === 1 ? v.others[0].name : `${n} others`) : 'Nobody here');
-    this.who.hidden = !s; if (s) { put(this.who, v.hears(s.id) ? s.name : `${s.name}: no sound yet`); this.who.style.setProperty('--c', s.color); this.strength(); } else this.lit(0);
+    put(this.num, String(v.channel)); put(this.word, s ? t('Busy') : deaf ? t('Listen') : t('Talk'));
+    put(this.line, v.talking ? (n && !v.reach ? t('Linking') : t('{n} hear you', { n: v.reach })) : s ? s.name : n ? (n === 1 ? v.others[0].name : t('{n} others', { n })) : t('Nobody here'));
+    this.who.hidden = !s; if (s) { put(this.who, v.hears(s.id) ? s.name : t('{name}: no sound yet', { name: s.name })); this.who.style.setProperty('--c', s.color); this.strength(); } else this.lit(0);
     if (!this.sheet.hidden) this.fill();
   }
 }

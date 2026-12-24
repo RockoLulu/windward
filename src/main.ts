@@ -19,6 +19,7 @@ import { Hud } from './ui/hud.ts';
 import { Menus, type RaceSetup } from './ui/menus.ts';
 import { Radio } from './ui/radio.ts';
 import { h } from './ui/dom.ts';
+import { browserLang, initLang, onLang, setLang, t as tr } from './ui/lang.ts';
 
 export interface SavedRoom { code: string; host: boolean; key?: string }
 const ROOM_KEY = 'windward.room.v1', ROOM_AGE = 3 * 3600e3;
@@ -43,6 +44,8 @@ export class App {
   private laid: { cfg: SessionConfig; t: number; name: string } | null = null;
 
   constructor() {
+    // The language is the profile's own; the browser's until one has been chosen.
+    initLang(this.profile.settings.lang ?? browserLang());
     this.view = new View(document.getElementById('sea') as HTMLCanvasElement, this.profile.settings.quality);
     this.view.atm.onThunder = (d: number) => this.sound.thunder(d);
     this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart(), save: () => this.save(), ashore: () => this.enterHarbour() });
@@ -50,7 +53,8 @@ export class App {
     this.radio = new Radio(this.profile, this.sound, { distance: (id) => this.session.apart(id), save: () => this.save(), shown: (on) => this.hud.root.classList.toggle('vhf', on) });
     document.getElementById('ui')!.append(this.hud.root, this.menus.root, this.radio.root);
     this.sound.setEnabled(this.profile.settings.sound); this.awake.onChange = () => this.menus.awakeChanged(); this.saved = savedRoom();
-    this.gestures(); this.showBoat();
+    const page = () => { document.getElementById('sea')?.setAttribute('aria-label', tr('Sailing view')); document.querySelector('meta[name=description]')?.setAttribute('content', tr('Sail a Laser, 49er, J/70, Comfortina 39 or Swan 60. Match races with friends and an archipelago to explore.')); };
+    page(); onLang(() => { page(); this.hud.relang(); this.radio.relang(); }); this.gestures(); this.showBoat();
     const join = cleanCode(new URLSearchParams(location.search).get('join') ?? '');
     // Phones throw a page out while its owner sends the link from another app: a host finds the room open again.
     if (join) this.menus.friends('', join); else if (this.saved?.host) void this.menus.rejoin(this.saved); else this.menus.main();
@@ -60,7 +64,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { this.profiles.save(); }
-  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; setLang(s.lang ?? browserLang()); this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
 
   keepAwake() { this.awake.set(this.sailing && this.profile.settings.keepAwake); }
 
@@ -76,7 +80,7 @@ export class App {
     const s = this.session; this.keepAwake();
     if (cfg.mode === 'show') { this.hud.attach(null); return; }
     this.hud.attach(s); this.menus.hide();
-    s.onReward = (n, why) => { this.profile.credits += n; this.save(); this.hud.toast(`${why}: ${n} credits`, 'good'); };
+    s.onReward = (n, why) => { this.profile.credits += n; this.save(); this.hud.toast(tr('{why}: {n} credits', { why, n }), 'good'); };
     s.onHarbour = () => this.save();
     s.onFinish = () => {
       this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1 && !s.tutor) this.profile.wins++; this.save();
@@ -134,7 +138,7 @@ export class App {
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); };
     room.onStart = (i) => this.netStart(i);
     room.onLobby = () => this.toLobby();
-    room.onLeave = (id, name) => { if (this.session.cfg.room) { this.session.drop(id); this.hud.toast(`${name} left`); } };
+    room.onLeave = (id, name) => { if (this.session.cfg.room) { this.session.drop(id); this.hud.toast(tr('{name} left', { name })); } };
     room.onClosed = (why) => {
       // A host that was only reloaded may come back, so a guest keeps the code unless the host said it was over.
       this.radio.attach(null); this.room = null; if (room.ended || room.host) this.forgetRoom();
@@ -193,5 +197,5 @@ try {
   if (import.meta.env.DEV) Object.assign(window, { app });
 } catch (e) {
   console.error(e);
-  document.getElementById('ui')!.append(h('div.fatal', null, h('h1', null, 'Windward could not start'), h('p', null, 'This browser could not open WebGL 2. Try an up-to-date Safari, Chrome or Firefox, or turn hardware acceleration on.')));
+  document.getElementById('ui')!.append(h('div.fatal', null, h('h1', null, tr('Windward could not start')), h('p', null, tr('This browser could not open WebGL 2. Try an up-to-date Safari, Chrome or Firefox, or turn hardware acceleration on.'))));
 }

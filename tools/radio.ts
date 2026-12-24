@@ -16,9 +16,11 @@ const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? '
 const ev = <T = boolean>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
 const soon = (p: Page, e: string, timeout = 20000) => p.waitForFunction(e, null, { timeout }).then(() => true, () => false);
 const click = (p: Page, name: string | RegExp) => p.getByRole('button', { name }).first().click();
-const shot = async (p: Page, name: string) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const lang = (p: Page, l: string) => ev(p, `import('/src/ui/lang.ts').then((m) => m.setLang('${l}'))`);
+/** With SHOTS_DE the picture is taken in German; the test itself runs in English. */
+const shot = async (p: Page, name: string) => { if (!SHOTS) return; if (process.env.SHOTS_DE) { await lang(p, 'de'); await p.waitForTimeout(300); } await p.screenshot({ path: `${SHOTS}/${name}.png` }); if (process.env.SHOTS_DE) await lang(p, 'en'); };
 const open = async (b: typeof yes, path = '', size: [number, number] | null = null) => {
-  const ctx = await b.newContext(size ? { viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }), p = await ctx.newPage();
+  const ctx = await b.newContext(size ? { locale: 'en-US', viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { locale: 'en-US', viewport: { width: 1280, height: 800 } }), p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.addInitScript(() => { const w = window as any, md = navigator.mediaDevices, get = md.getUserMedia.bind(md); w.mics = []; md.getUserMedia = async (c) => { w.asked = (w.asked ?? 0) + 1; const s = await get(c); w.mics.push(...s.getTracks()); return s; }; });
   await p.goto(`http://localhost:${PORT}/${path}`); await p.waitForFunction('window.app'); return p;

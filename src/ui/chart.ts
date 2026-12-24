@@ -5,6 +5,7 @@ import { CROSSINGS } from '../sim/crossings.ts';
 import { ports, suits } from '../sim/ports.ts';
 import type { Seamark } from '../sim/seamarks.ts';
 import { TAU, clamp, vnoise } from '../sim/math.ts';
+import { t } from './lang.ts';
 
 export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8', YELLOW = '#ffc400';
 let raster: HTMLCanvasElement | null = null, rasterOf = '';
@@ -96,8 +97,8 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   }
   if (big && wide) {
     if (f.k > 0.045) { g.font = `italic 500 ${clamp(150 * f.k + 7, 11, 16)}px "Barlow Condensed", sans-serif`; g.fillStyle = 'rgba(20,80,120,.9)'; for (const [n, x, z] of WATERS) g.fillText(n, X(x), Y(z)); }
-    for (const b of CROSSINGS?.bridges ?? []) { g.strokeStyle = INK; g.lineWidth = Math.max(2, b.deck * 2 * f.k); g.lineCap = 'butt'; g.beginPath(); for (const [p, q] of [[b.clear, b.reach[0]], [-b.clear, -b.reach[1]]]) { g.moveTo(X(b.x + b.ux * p), Y(b.z + b.uz * p)); g.lineTo(X(b.x + b.ux * q), Y(b.z + b.uz * q)); } g.stroke(); g.lineCap = 'round'; if (b.gap) continue; g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.beginPath(); g.arc(X(b.x), Y(b.z), Math.max(6, b.clear * f.k), 0, TAU); g.stroke(); if (f.k > 0.13) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(`${b.name}, opens for you`, X(b.x), Y(b.z) - Math.max(6, b.clear * f.k) - 5); } }
-    g.setLineDash([3, 3]); g.strokeStyle = MAGENTA; g.lineWidth = 1.2; for (const q of CROSSINGS?.ferries ?? []) { g.beginPath(); g.moveTo(X(q.ax), Y(q.az)); g.lineTo(X(q.ax + q.ux * q.run), Y(q.az + q.uz * q.run)); g.stroke(); if (f.k > 0.2) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(q.name, X(q.ax + q.ux * q.run * 0.5), Y(q.az + q.uz * q.run * 0.5) - 6); } } g.setLineDash([]);
+    for (const b of CROSSINGS?.bridges ?? []) { g.strokeStyle = INK; g.lineWidth = Math.max(2, b.deck * 2 * f.k); g.lineCap = 'butt'; g.beginPath(); for (const [p, q] of [[b.clear, b.reach[0]], [-b.clear, -b.reach[1]]]) { g.moveTo(X(b.x + b.ux * p), Y(b.z + b.uz * p)); g.lineTo(X(b.x + b.ux * q), Y(b.z + b.uz * q)); } g.stroke(); g.lineCap = 'round'; if (b.gap) continue; g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.beginPath(); g.arc(X(b.x), Y(b.z), Math.max(6, b.clear * f.k), 0, TAU); g.stroke(); if (f.k > 0.13) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(t('{name}, opens for you', { name: t(b.name) }), X(b.x), Y(b.z) - Math.max(6, b.clear * f.k) - 5); } }
+    g.setLineDash([3, 3]); g.strokeStyle = MAGENTA; g.lineWidth = 1.2; for (const q of CROSSINGS?.ferries ?? []) { g.beginPath(); g.moveTo(X(q.ax), Y(q.az)); g.lineTo(X(q.ax + q.ux * q.run), Y(q.az + q.uz * q.run)); g.stroke(); if (f.k > 0.2) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(t(q.name), X(q.ax + q.ux * q.run * 0.5), Y(q.az + q.uz * q.run * 0.5) - 6); } } g.setLineDash([]);
   }
   const R = big ? 1 : f.k < 0.02 ? 0.55 : 0.8;
   if (!s.race) {
@@ -152,11 +153,11 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     g.textAlign = 'left'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.strokeText(text, q[0], q[1] + one); g.fillStyle = INK; g.fillText(text, q[0], q[1] + one);
     if (sub) { font(true); g.strokeText(sub, q[0], q[1] + th); g.fillStyle = MAGENTA; g.fillText(sub, q[0], q[1] + th); }
   };
-  label('You', ox, oy, r + 6, 18, true);
+  label(t('You'), ox, oy, r + 6, 18, true);
   if (s.race) {
-    const c = s.race.course; for (const m of c.marks) label(m.name, X(m.x), Y(m.z), 12, 16, true, c.legs.slice(s.me?.leg ?? 0).some((i) => c.marks[i] === m) ? `leave to ${c.side > 0 ? 'port' : 'starboard'}` : '');
-    label(s.me?.started ? 'Finish' : 'Start', X((c.pin.x + c.boat.x) / 2), Y((c.pin.z + c.boat.z) / 2), 12, 16, true);
-    for (const o of s.guide?.corners ?? []) label(o.kind === 'tack' ? 'Tack' : 'Gybe', X(o.x), Y(o.z), 10, 15, false);
+    const c = s.race.course; for (const m of c.marks) label(t(m.name), X(m.x), Y(m.z), 12, 16, true, c.legs.slice(s.me?.leg ?? 0).some((i) => c.marks[i] === m) ? (c.side > 0 ? t('leave to port') : t('leave to starboard')) : '');
+    label(s.me?.started ? t('Finish') : t('Start'), X((c.pin.x + c.boat.x) / 2), Y((c.pin.z + c.boat.z) / 2), 12, 16, true);
+    for (const o of s.guide?.corners ?? []) label(o.kind === 'tack' ? t('Tack') : t('Gybe'), X(o.x), Y(o.z), 10, 15, false);
   }
   for (const q of real) label(q.name, X(q.s![0]), Y(q.s![2]), 13, 16, true);
   if (!solo) for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);

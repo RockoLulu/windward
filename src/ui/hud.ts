@@ -11,6 +11,7 @@ import { DEG, TAU, clamp, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
 import { h, icon, put } from './dom.ts';
+import { L, low, t, txt } from './lang.ts';
 import { Righting } from './righting.ts';
 import { Crewboard, lineOf } from './stations.ts';
 import { UNITS, show, unit, type Units } from './units.ts';
@@ -26,13 +27,13 @@ export class Hud {
   readonly root = h('div.hud');
   private s: Session | null = null;
   private readonly profile: Profile; private readonly act: HudActions;
-  private readonly dial = h('canvas.dial', { 'aria-label': 'Wind dial' });
-  private readonly mini = h('canvas.mini', { 'aria-label': 'Chart' });
+  private readonly dial = h('canvas.dial', { 'aria-label': L('Wind dial') });
+  private readonly mini = h('canvas.mini', { 'aria-label': L('Chart') });
   private readonly speed = h('b'); private readonly speedUnit = h('span'); private readonly windName = h('span'); private readonly cells: Record<string, HTMLElement> = {};
-  private readonly race = h('div.racebox'); private readonly clock = h('b.clock'); private readonly leg = h('button.leg', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit('dist') }); private readonly order = h('ol.order');
+  private readonly race = h('div.racebox'); private readonly clock = h('b.clock'); private readonly leg = h('button.leg', { type: 'button', title: L('Change unit'), onclick: () => this.nextUnit('dist') }); private readonly order = h('ol.order');
   /** The trainer's figures: time lost, and own speed and angle beside the best ones. */
   private readonly lost = h('b'); private readonly mine = [h('b'), h('b')]; private readonly ideal = [h('b'), h('b')];
-  private readonly pace = h('div.pace', { hidden: true }, h('p', null, this.lost), h('div', null, h('span'), h('small', null, 'you'), h('small', null, 'best'), h('span', null, 'Speed'), this.mine[0], this.ideal[0], h('span', null, 'Angle'), this.mine[1], this.ideal[1]));
+  private readonly pace = h('div.pace', { hidden: true }, h('p', null, this.lost), h('div', null, h('span'), h('small', null, L('you')), h('small', null, L('best')), h('span', null, L('Speed')), this.mine[0], this.ideal[0], h('span', null, L('Angle')), this.mine[1], this.ideal[1]));
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
   /** Everything the game tells or offers in passing: small, under the instruments, clear of the boat. */
   readonly notices = h('div.notices', null, this.toasts); private readonly dock: Dockbar;
@@ -40,7 +41,7 @@ export class Hud {
   /** Sheet position against the best one, high on the screen where the thumb does not cover it. */
   private readonly trim = h('div.trim'); private readonly trimWord = h('b'); private readonly best = h('i.best'); private readonly now = h('i.now');
   /** Way to the waypoint: an arrow in perspective, and a pin where the point itself is in view. */
-  private readonly navArrow = arrow3d(); private readonly navDist = h('b', { title: 'Change unit', onclick: () => this.nextUnit('dist') }); private readonly navHow = h('small'); private readonly nav = h('div.nav', { hidden: true }, this.navArrow, this.navDist, this.navHow);
+  private readonly navArrow = arrow3d(); private readonly navDist = h('b', { title: L('Change unit'), onclick: () => this.nextUnit('dist') }); private readonly navHow = h('small'); private readonly nav = h('div.nav', { hidden: true }, this.navArrow, this.navDist, this.navHow);
   /** The buoy to round next, seen through sails and waves, with the way to turn round it. The race guide adds the one after. */
   private readonly marks = [0, 1].map((i) => { const t = h('b'); return { e: h(`div.mark${i ? '.then' : ''}`, { hidden: true }, turnIcon(), t), t, wide: 0, low: false }; });
   /** Instruments and texts that a pin has to keep clear of, measured now and then. */
@@ -57,34 +58,34 @@ export class Hud {
 
   constructor(profile: Profile, act: HudActions) {
     this.profile = profile; this.act = act;
-    const cell = (k: string, label: string | HTMLElement, u?: keyof Units) => (u ? h('button.cell', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit(u) }, typeof label === 'string' ? h('span', null, label) : label, (this.cells[k] = h('b'))) : h('div.cell', null, typeof label === 'string' ? h('span', null, label) : label, (this.cells[k] = h('b'))));
-    this.sheet = new Slider('Sheet', 'ease', 'pull in', (v) => { if (this.s) lineOf(this.s).set(1 - v); });
-    this.board = new Slider('Board', 'up', 'down', (v) => { if (this.s) this.s.player.c.board = v; });
-    this.hike = new Slider('Weight', 'hike out', 'inboard', (v) => { this.weight = v; });
-    this.throttle = new Slider('Throttle', 'ahead', 'astern', (v) => { if (this.s) this.s.player.c.motor = leverAt(v); }); this.throttle.root.classList.add('lever');
-    const b = (k: string, label: string, ic: string, fn: () => void) => (this.btn[k] = h('button.tool', { type: 'button', title: label, 'aria-label': label, onclick: () => { fn(); this.refresh(); } }, icon(ic), h('span', null, label)));
+    const cell = (k: string, label: (() => string) | HTMLElement, u?: keyof Units) => (u ? h('button.cell', { type: 'button', title: L('Change unit'), onclick: () => this.nextUnit(u) }, label instanceof HTMLElement ? label : h('span', null, label), (this.cells[k] = h('b'))) : h('div.cell', null, label instanceof HTMLElement ? label : h('span', null, label), (this.cells[k] = h('b'))));
+    this.sheet = new Slider(txt('Sheet'), txt('ease'), txt('pull in'), (v) => { if (this.s) lineOf(this.s).set(1 - v); });
+    this.board = new Slider(txt('Board'), txt('up'), txt('down'), (v) => { if (this.s) this.s.player.c.board = v; });
+    this.hike = new Slider(txt('Weight'), txt('hike out'), txt('inboard'), (v) => { this.weight = v; });
+    this.throttle = new Slider(txt('Throttle'), txt('ahead'), txt('astern'), (v) => { if (this.s) this.s.player.c.motor = leverAt(v); }); this.throttle.root.classList.add('lever');
+    const b = (k: string, label: string, ic: string, fn: () => void) => (this.btn[k] = h('button.tool', { type: 'button', title: L(label), 'aria-label': L(label), onclick: () => { fn(); this.refresh(); } }, icon(ic), h('span', null, L(label))));
     const c = () => this.s!.player.c;
     this.buttons.append(
-      b('auto', 'Auto trim', 'auto', () => lineOf(this.s!).toggle()),
-      b('hold', 'Hold', 'hold', () => this.toggleHold()),
-      b('kite', 'Gennaker', 'kite', () => { c().kite = !c().kite; }),
-      b('flat', 'Flatten', 'flat', () => { c().flat = c().flat > 0.5 ? 0 : 1; }),
-      b('reef', 'Reef', 'reef', () => this.reef()),
-      b('hike', 'Auto hike', 'hike', () => { this.setHike(!this.own().autoHike); }),
-      b('motor', 'Engine', 'motor', () => this.ahead()), b('astern', 'Astern', 'astern', () => this.astern()),
-      b('guide', 'Guide', 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
-      b('fast', 'Speed up', 'fast', () => { if (this.s!.meet) { this.toast('Time cannot be sped up among other players: you all share one clock'); return; } this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }), this.people.button);
+      b('auto', txt('Auto trim'), 'auto', () => lineOf(this.s!).toggle()),
+      b('hold', txt('Hold'), 'hold', () => this.toggleHold()),
+      b('kite', txt('Gennaker'), 'kite', () => { c().kite = !c().kite; }),
+      b('flat', txt('Flatten'), 'flat', () => { c().flat = c().flat > 0.5 ? 0 : 1; }),
+      b('reef', txt('Reef'), 'reef', () => this.reef()),
+      b('hike', txt('Auto hike'), 'hike', () => { this.setHike(!this.own().autoHike); }),
+      b('motor', txt('Engine'), 'motor', () => this.ahead()), b('astern', txt('Astern'), 'astern', () => this.astern()),
+      b('guide', txt('Guide'), 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
+      b('fast', txt('Speed up'), 'fast', () => { if (this.s!.meet) { this.toast(t('Time cannot be sped up among other players: you all share one clock')); return; } this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }), this.people.button);
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.pace, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     // Marks first, so that instruments cover them.
     this.notices.append(this.flags.card); this.root.append(this.flags.root, ...this.marks.map((m) => m.e),
       h('div.top', null,
-        h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', 'Depth', 'depth')), h('div.cells', null, cell('hdg', 'Heading', 'heading'), cell('wind', this.windName, 'wind'), cell('heel', this.heelName), cell('vmg', this.vmgName, 'speed')))),
+        h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: L('Change unit'), onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', L('Depth'), 'depth')), h('div.cells', null, cell('hdg', L('Heading'), 'heading'), cell('wind', this.windName, 'wind'), cell('heel', this.heelName), cell('vmg', this.vmgName, 'speed')))),
         this.race,
         h('div.corner', null, this.mini, h('div.sys', null,
-          h('button.tool', { type: 'button', 'aria-label': 'Change camera', title: 'Camera (C)', onclick: () => this.camera() }, icon('camera')),
-          h('button.tool', { type: 'button', 'aria-label': 'Menu', title: 'Menu (Esc)', onclick: () => this.act.menu() }, icon('menu'))))),
+          h('button.tool', { type: 'button', 'aria-label': L('Change camera'), title: L('Camera (C)'), onclick: () => this.camera() }, icon('camera')),
+          h('button.tool', { type: 'button', 'aria-label': L('Menu'), title: L('Menu (Esc)'), onclick: () => this.act.menu() }, icon('menu'))))),
       this.pin, this.nav, this.trim, this.notices, this.coach, this.righting.root,
       this.people.root, h('div.left', null, this.buttons, this.pad, this.people.stick),
       h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root));
@@ -97,18 +98,25 @@ export class Hud {
     this.s = s; this.frame = null; this.root.hidden = !s; this.keys.clear(); this.padSteer = 0; this.toasts.replaceChildren();
     if (!s) return;
     const p = s.player, sp = p.spec;
-    this.post = ''; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board'; if (sp.square) p.c.autoHike = true; if (sp.square) this.sheet.name('Yards', 'square', 'brace up'); else this.sheet.name('Sheet', 'ease', 'pull in');
+    this.post = ''; if (sp.square) p.c.autoHike = true;
     this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.btn.fast.classList.toggle('off', !!s.meet); this.race.hidden = !s.race; this.btn.guide.hidden = !s.race || !s.me; this.root.classList.toggle('racing', !!s.race);
     // The trainer takes the place of the guide.
     if (s.tutor) this.btn.guide.hidden = true; this.pace.hidden = !s.tutor; this.root.classList.toggle('coached', !!s.tutor); this.order.hidden = !!s.race && s.race.racers.length < 2;
-    const kite = sp.kite?.pole ? 'Spinnaker' : 'Gennaker'; (this.btn.kite.lastChild as HTMLElement).textContent = kite; this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
-    (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
-    put(this.heelName, sp.engine ? 'Revs' : 'Heel'); put(this.vmgName, sp.engine ? 'Over ground' : 'VMG');
-    const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
-    this.people.attach(s);
-    this.pad.setAttribute('aria-label', helm === 'tiller' ? 'Tiller: push it left to turn right, and right to turn left' : helm === 'wheel' ? 'Wheel: drag left or right to steer' : 'Drag left or right to steer');
+    const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel');
+    this.people.attach(s); this.labels();
     this.dock.attach(s); this.righting.attach(s); this.refresh();
   }
+  /** The words that depend on the boat; run again when the language changes. */
+  private labels() {
+    const s = this.s; if (!s) return; const sp = s.player.spec, helm = this.helm();
+    this.board.name(sp.board.type === 'lifting' ? txt('Keel') : txt('Board'), txt('up'), txt('down')); if (sp.square) this.sheet.name(txt('Yards'), txt('square'), txt('brace up')); else this.sheet.name(txt('Sheet'), txt('ease'), txt('pull in'));
+    const kite = sp.kite?.pole ? t('Spinnaker') : t('Gennaker'); put(this.btn.kite.lastChild as HTMLElement, kite); this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
+    put(this.btn.motor.lastChild as HTMLElement, sp.hull.loa < 6 ? t('Paddle') : t('Engine'));
+    put(this.heelName, sp.engine ? t('Revs') : t('Heel')); put(this.vmgName, sp.engine ? t('Over ground') : t('VMG')); put(this.padLabel, t(helm));
+    this.pad.setAttribute('aria-label', helm === 'tiller' ? t('Tiller: push it left to turn right, and right to turn left') : helm === 'wheel' ? t('Wheel: drag left or right to steer') : t('Drag left or right to steer'));
+  }
+  /** The language changed: everything that was written once is written again. */
+  relang() { this.labels(); this.people.relang(); this.righting.relang(); this.dock.relang(); for (const q of [this.sheet, this.board, this.hike, this.throttle]) q.relang(); this.post = ''; this.refresh(); this.slow = 0; }
   toast(text: string, kind = 'info') {
     for (const o of [...this.toasts.children]) if (o.textContent === text) o.remove();
     const e = h(`div.toast.${kind}`, null, text); this.toasts.append(e);
@@ -120,7 +128,7 @@ export class Hud {
   private get units() { return this.profile.settings.units; }
   private nextUnit(k: keyof Units) { const u = this.units; u[k] = (u[k] + 1) % UNITS[k].length; this.slow = 0; (document.activeElement as HTMLElement | null)?.blur(); this.act.save(); }
   private toggleHold() { const s = this.s!; s.hold = s.hold === null ? s.player.heading : null; if (s.hold === null) this.padSteer = 0; }
-  private reef() { const p = this.s!.player, c = p.c; c.reef = (Math.round(c.reef) + 1) % (p.spec.reefs + 1); if (p.spec.square) this.toast(['All sail set', 'Royals and light staysails in', 'Topgallants in', 'Courses in: topsails and lower staysails'][c.reef]); }
+  private reef() { const p = this.s!.player, c = p.c; c.reef = (Math.round(c.reef) + 1) % (p.spec.reefs + 1); if (p.spec.square) this.toast(t([txt('All sail set'), txt('Royals and light staysails in'), txt('Topgallants in'), txt('Courses in: topsails and lower staysails')][c.reef])); }
   /** One notch at a time like an engine lever, always through neutral. A paddle has no slow. */
   private ahead() { const c = this.s!.player.c, slow = this.s!.player.spec.hull.loa < 6 ? 1 : SLOW; c.motor = c.motor < 0 ? 0 : c.motor === 0 ? slow : c.motor < 0.5 ? 1 : 0; }
   private astern() { const c = this.s!.player.c, slow = this.s!.player.spec.hull.loa < 6 ? 0 : SLOW; c.motor = c.motor > 0.5 ? slow : c.motor === 0 ? -0.6 : 0; }
@@ -132,12 +140,12 @@ export class Hud {
   private setHike(auto: boolean) { const p = this.s!.player, o = this.own(); o.autoHike = auto; if (!auto) this.weight = clamp(((o === p.c ? p.hike : o.hike) * (Math.sign(p.twa) || 1) + 0.4) / 1.4, 0, 1); }
   private refresh() {
     const s = this.s; if (!s) return; const c = s.player.c, on = (k: string, v: boolean, label?: string) => { this.btn[k].setAttribute('aria-pressed', String(v)); if (label) put(this.btn[k].lastChild as HTMLElement, label); };
-    on('auto', !!lineOf(s).auto); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? `Reef ${c.reef}` : 'Reef'); on('hike', this.own().autoHike); on('guide', this.profile.settings.guide);
-    const m = s.player.spec.hull.loa < 6 ? 'Paddle' : 'Engine'; on('motor', c.motor > 0, c.motor > 0.5 ? 'Ahead' : c.motor > 0 ? 'Slow' : m); on('astern', c.motor < 0); this.btn.astern.hidden = !!s.race || !!s.player.engine || !s.may('motor') || !this.handy(); on('fast', s.speed > 1, s.speed > 1 ? `${s.speed}× speed` : 'Speed up');
+    on('auto', !!lineOf(s).auto); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? t('Reef {n}', { n: c.reef }) : t('Reef')); on('hike', this.own().autoHike); on('guide', this.profile.settings.guide);
+    const m = s.player.spec.hull.loa < 6 ? t('Paddle') : t('Engine'); on('motor', c.motor > 0, c.motor > 0.5 ? t('Ahead') : c.motor > 0 ? t('Slow') : m); on('astern', c.motor < 0); this.btn.astern.hidden = !!s.race || !!s.player.engine || !s.may('motor') || !this.handy(); on('fast', s.speed > 1, s.speed > 1 ? t('{n}× speed', { n: s.speed }) : t('Speed up'));
     // Everybody finds the controls of their own station; the rest is somebody else's job.
     const bare = s.player.stow, fast = !!s.dock?.tie, may = (...l: Ctl[]) => l.some((q) => s.may(q) && !(bare && SAILING.includes(q)) && !fast), sp = s.player.spec, power = !!sp.engine, line = !power && may('sheet', 'head'), free = s.company?.station?.job !== 'helm' && !!s.company;
     this.pad.hidden = !may('steer') || free; this.sheet.root.hidden = !line; this.btn.auto.hidden = !line; this.btn.hold.hidden = !may('steer'); this.btn.kite.hidden = !sp.kite || !may('kite'); this.btn.flat.hidden = !!sp.square || power || !may('flat'); this.btn.reef.hidden = !sp.reefs || !may('reef'); this.btn.motor.hidden = !!s.race || power || !may('motor'); this.throttle.root.hidden = !power || !may('motor'); this.btn.hike.hidden = !!sp.square || power || !may('hike');
-    this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel || !may('board'); this.root.classList.toggle('onfoot', free); if (!sp.square) this.sheet.name(lineOf(s).head ? (s.player.kiteUp > 0.5 ? 'Kite' : 'Jib') : s.company?.watch.split ? 'Main' : 'Sheet');
+    this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel || !may('board'); this.root.classList.toggle('onfoot', free); if (!sp.square) this.sheet.name(lineOf(s).head ? (s.player.kiteUp > 0.5 ? txt('Kite') : txt('Jib')) : s.company?.watch.split ? txt('Main') : txt('Sheet'));
     const lazy = power || this.own().autoHike || !may('hike'); this.hike.root.hidden = lazy; this.root.classList.toggle('three', !lazy && !this.board.root.hidden);
   }
   private bindPad() {
@@ -204,7 +212,7 @@ export class Hud {
     this.trim.hidden = !hint || p.capsized || p.stow;
     if (!this.trim.hidden) {
       const best = main?.auto ?? 0, off = line.value - best, good = Math.abs(off) < (this.trim.classList.contains('ok') ? 0.1 : 0.07);
-      this.trim.classList.toggle('ok', good); put(this.trimWord, good ? 'Good' : off > 0 ? 'Pull in' : 'Ease');
+      this.trim.classList.toggle('ok', good); put(this.trimWord, good ? t('Good') : off > 0 ? t('Pull in') : t('Ease'));
       this.best.style.top = `${((1 - best) * 100).toFixed(1)}%`; this.now.style.top = `${((1 - line.value) * 100).toFixed(1)}%`;
     }
     this.board.set(c.board, p.board, null); this.hike.set(this.weight, clamp(((own === c ? p.hike : s.company!.me.hike) * wind + 0.4) / 1.4, 0, 1), null);
@@ -212,28 +220,28 @@ export class Hud {
     this.slow -= dt; if (this.slow > 0) return; this.slow = 0.12;
 
     const U = this.units;
-    put(this.speed, show(U, 'speed', Math.abs(p.stw))); put(this.speedUnit, unit(U, 'speed')); put(this.cells.hdg, show(U, 'heading', p.heading)); put(this.windName, `Wind ${unit(U, 'wind')}`); put(this.cells.wind, `${show(U, 'wind', p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
-    if (p.engine) { put(this.cells.heel, s.dock?.tie ? 'Off' : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
+    put(this.speed, show(U, 'speed', Math.abs(p.stw))); put(this.speedUnit, unit(U, 'speed')); put(this.cells.hdg, show(U, 'heading', p.heading)); put(this.windName, t('Wind {unit}', { unit: unit(U, 'wind') })); put(this.cells.wind, `${show(U, 'wind', p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
+    if (p.engine) { put(this.cells.heel, s.dock?.tie ? t('Off') : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
     this.cells.heel.classList.toggle('hot', !p.engine && Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
     put(this.cells.depth, show(U, 'depth', s.sounder.depth)); this.cells.depth.className = ['', 'low', 'danger'][s.sounder.level];
     put(this.coach, this.profile.settings.trimHints || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent || this.righting.open;
     const r = s.race;
     if (r || this.flags.busy) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.toast, .dock, .who, .inst, .mini, .sys, .rightside, .left, .capsize')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
     if (r && s.me) {
-      const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
+      const rt = s.raceT; put(this.clock, rt < 0 ? `−${fmtTime(Math.ceil(-rt))}` : fmtTime(s.me.finish ?? rt)); this.clock.classList.toggle('hot', rt < 0 && rt > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
-      put(this.leg, s.me.finish !== null ? s.me.added ? `Finished, ${s.me.added} s added` : 'Finished' : s.me.penalty > 0 ? `Penalty: ${Math.ceil(360 - Math.abs(s.me.spin) / DEG)}° to turn` : t < 0 ? `Start line ${show(U, 'dist', d)}` : !s.me.started ? 'Cross the line' : `${tg.name} ${show(U, 'dist', d)}`); this.leg.classList.toggle('hot', s.me.penalty > 0);
+      put(this.leg, s.me.finish !== null ? s.me.added ? t('Finished, {n} s added', { n: s.me.added }) : t('Finished') : s.me.penalty > 0 ? t('Penalty: {n}° to turn', { n: Math.ceil(360 - Math.abs(s.me.spin) / DEG) }) : rt < 0 ? t('Start line {dist}', { dist: show(U, 'dist', d) }) : !s.me.started ? t('Cross the line') : t('{mark} {dist}', { mark: t(tg.name), dist: show(U, 'dist', d) })); this.leg.classList.toggle('hot', s.me.penalty > 0);
       if (s.tutor) this.figures(s);
       const rk = r.ranking().slice(0, 6), key2 = rk.map((q) => q.id + (q.finish ?? '')).join();
       if (this.order.dataset.k !== key2) { this.order.dataset.k = key2; this.order.replaceChildren(...rk.map((q) => h('li', { className: q === s.me ? 'me' : '' }, h('i', { style: `background:${s.view.models.get(q.id)?.livery.accent}` }), q.name))); }
     }
-    if (r && !s.me) { const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(t)); put(this.leg, 'You are the coach'); }
+    if (r && !s.me) { const rt = s.raceT; put(this.clock, rt < 0 ? `−${fmtTime(Math.ceil(-rt))}` : fmtTime(rt)); put(this.leg, t('You are the coach')); }
     const el = this.mini, w = el.clientWidth, g = fit(el, w, w);
     drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / 2600 }, false, this.profile.found);
   }
   private figures(s: Session) {
     const T = s.tutor!, l = T.lesson, p = s.player, U = this.units, n = l?.lost === null || !l ? null : Math.round(l.lost);
-    this.pace.hidden = s.me!.finish !== null; put(this.lost, T.state === 'busy' ? 'Working out the best way…' : T.state === 'failed' ? 'No trainer: no way found' : n === null ? 'Follow the yellow line' : n > 0 ? `${n} s lost` : n < 0 ? `${-n} s ahead` : 'Nothing lost');
+    this.pace.hidden = s.me!.finish !== null; put(this.lost, T.state === 'busy' ? t('Working out the best way…') : T.state === 'failed' ? t('No trainer: no way found') : n === null ? t('Follow the yellow line') : n > 0 ? t('{n} s lost', { n }) : n < 0 ? t('{n} s ahead', { n: -n }) : t('Nothing lost'));
     put(this.mine[0], show(U, 'speed', Math.abs(p.stw))); put(this.mine[1], `${Math.round(Math.abs(p.twa) / DEG)}°`); put(this.ideal[0], l ? show(U, 'speed', l.speed) : '–'); put(this.ideal[1], l ? `${Math.round(l.angle / DEG)}°` : '–');
   }
   /** Before the start the chart shows the line and the boats around it close up, then it opens out to the whole course. */
@@ -264,26 +272,26 @@ export class Hud {
     const p = s.player, d = Math.hypot(w.x - p.x, w.z - p.z), brg = this.point(w);
     const speed = p.sog * Math.cos(wrap(p.course - brg)), min = d / Math.max(0.1, speed) / 60, upwind = Math.abs(wrap(p.wind.from - brg)) < (p.spec.upTwa - 4) * DEG;
     this.navArrow.style.visibility = ''; put(this.navDist, this.far(d));
-    put(this.navHow, upwind ? 'upwind: tack' : speed > 0.4 && min < 100 ? `${Math.max(1, Math.round(min))} min` : show(this.units, 'heading', brg));
+    put(this.navHow, upwind ? t('upwind: tack') : speed > 0.4 && min < 100 ? t('{n} min', { n: Math.max(1, Math.round(min)) }) : show(this.units, 'heading', brg));
     this.stick3d(this.pin, this.onScreen(w.x, 1.5, w.z));
   }
   /** Pin on the next mark; with the race guide on also the big arrow, what to do next, and a pin on the mark after. */
   private course(s: Session, g: Guide, full: boolean) {
     const p = s.player, d = Math.hypot(g.mark.x - p.x, g.mark.z - p.z), owes = s.me!.penalty > 0;
     if (full) {
-      const line = Math.abs(s.race!.line(p.x, p.z).up), verb = g.turn === 'tack' ? 'Tack' : 'Gybe';
+      const line = Math.abs(s.race!.line(p.x, p.z).up), tack = g.turn === 'tack';
       this.point(g.aim); this.navArrow.style.visibility = owes ? 'hidden' : '';
-      put(this.navDist, owes ? 'Turn a circle' : g.now ? `${verb} now` : g.turn ? `${verb} in ${this.far(g.dist)}` : this.far(g.leave ? d : line));
-      put(this.navHow, owes ? 'penalty' : s.tutor?.lesson?.why || (g.leave ? `leave to ${g.leave}` : '') || this.early(s, g, line) || g.mark.name.toLowerCase());
+      put(this.navDist, owes ? t('Turn a circle') : g.now ? (tack ? t('Tack now') : t('Gybe now')) : g.turn ? (tack ? t('Tack in {dist}', { dist: this.far(g.dist) }) : t('Gybe in {dist}', { dist: this.far(g.dist) })) : this.far(g.leave ? d : line));
+      put(this.navHow, owes ? t('penalty') : (s.tutor?.lesson?.why ? t(s.tutor.lesson.why) : '') || (g.leave ? (g.leave === 'port' ? t('leave to port') : t('leave to starboard')) : '') || this.early(s, g, line) || low(t(g.mark.name)));
     }
-    const a = g.leave ? this.hang(0, g.mark, g.leave, full ? g.mark.name : this.far(d), null) : null; if (!a) this.marks[0].e.hidden = true;
-    if (!full || !g.next || !this.hang(1, g.next, g.then, `Then: ${g.next.name.toLowerCase()}`, a)) this.marks[1].e.hidden = true;
+    const a = g.leave ? this.hang(0, g.mark, g.leave, full ? t(g.mark.name) : this.far(d), null) : null; if (!a) this.marks[0].e.hidden = true;
+    if (!full || !g.next || !this.hang(1, g.next, g.then, t('Then: {mark}', { mark: low(t(g.next.name)) }), a)) this.marks[1].e.hidden = true;
   }
   /** At the start: does the boat get to the line too soon at this speed? */
   private early(s: Session, g: Guide, line: number) {
-    if (s.me!.started) return ''; if (s.me!.ocs) return 'over early: go back';
+    if (s.me!.started) return ''; if (s.me!.ocs) return t('over early: go back');
     const wait = -s.raceT - g.path.slice(1, g.bend + 1).reduce((d, q, i) => d + Math.hypot(q.x - g.path[i].x, q.z - g.path[i].z), 0) / Math.max(1.2, s.player.stw);
-    return s.raceT < 0 && wait > 4 && line < 400 ? `${Math.round(wait)} s early` : '';
+    return s.raceT < 0 && wait > 4 && line < 400 ? t('{n} s early', { n: Math.round(wait) }) : '';
   }
   /** Hang a pin over a mark, or under it where something is in the way above. Gives the place it takes, null for none. */
   private hang(i: number, m: Pt, side: Guide['leave'], text: string, other: DOMRect | null) {
@@ -348,7 +356,7 @@ class Slider {
   readonly root: HTMLElement; private readonly rail = h('div.rail'); private readonly fill = h('i.fill'); private readonly target = h('i.target'); private readonly handle = h('i.handle');
   constructor(name: string, top: string, bottom: string, set: (v: number) => void) {
     this.rail.append(this.fill, this.target, this.handle);
-    this.root = h('div.slider', { 'aria-label': name }, this.words[0], this.words[1], this.rail, this.words[2]); this.name(name, top, bottom);
+    this.root = h('div.slider', { 'aria-label': t(name) }, this.words[0], this.words[1], this.rail, this.words[2]); this.name(name, top, bottom);
     // 1 is the top of the rail; the sheet passes 1 - v because easing goes up.
     const inv = name === 'Sheet';
     let id = -1; const at = (e: PointerEvent) => { const r = this.rail.getBoundingClientRect(), v = clamp(1 - (e.clientY - r.top - 14) / (r.height - 28), 0, 1); set(inv ? 1 - v : v); };
@@ -358,7 +366,10 @@ class Slider {
     this.inv = inv;
   }
   private readonly inv: boolean; private readonly words = [h('span.name'), h('small'), h('small')];
-  name(...t: string[]) { t.forEach((q, i) => put(this.words[i], q)); this.root.setAttribute('aria-label', t[0]); }
+  /** English texts; written out in the language of the moment. */
+  name(...keys: string[]) { this.keys = keys; this.relang(); }
+  private keys: string[] = [];
+  relang() { this.keys.forEach((q, i) => put(this.words[i], t(q))); this.root.setAttribute('aria-label', t(this.keys[0])); }
   set(v: number, actual: number, target: number | null) {
     const y = (q: number) => (this.inv ? q : 1 - q) * 100;
     this.handle.style.setProperty('--y', y(v).toFixed(1)); this.fill.style.setProperty('--y', y(actual).toFixed(1));

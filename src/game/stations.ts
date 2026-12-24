@@ -1,4 +1,5 @@
 import type { Controls } from '../sim/boat.ts';
+import { txt } from '../ui/lang.ts';
 import type { BoatId, BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
 import { STEP_IN } from '../sim/righting.ts';
@@ -18,33 +19,33 @@ export interface Station {
   /** Way the body faces, radians from the bow, positive to starboard. */
   face?: number; n?: number;
 }
-const HEAD = 'Headsail and gennaker', rail = (id: string, name: string, x: number, z: number): Station => ({ id, job: 'rail', name, stance: 'rail', x, z, lee: -1 }), free = (id: string, name: string, stance: Stance, x: number, z: number, o: Partial<Station> = {}): Station => ({ id, job: 'free', name, stance, x, z, ...o });
+const HEAD = txt('Headsail and gennaker'), rail = (id: string, name: string, x: number, z: number): Station => ({ id, job: 'rail', name, stance: 'rail', x, z, lee: -1 }), free = (id: string, name: string, stance: Stance, x: number, z: number, o: Partial<Station> = {}): Station => ({ id, job: 'free', name, stance, x, z, ...o });
 
 const STATIONS: Record<BoatId, Station[]> = {
-  laser: [{ id: 'helm', job: 'helm', name: 'Helm', stance: 'role', n: 0, x: -0.35, z: 0.5, lee: -1 }],
-  moth: [{ id: 'helm', job: 'helm', name: 'Helm', stance: 'role', n: 0, x: -0.45, z: 0.8, lee: -1 }],
-  skiff49: [{ id: 'helm', job: 'helm', name: 'Helm', stance: 'role', n: 0, x: -0.85, z: 1.2, lee: -1 }, { id: 'main', job: 'main', name: 'Sheets', stance: 'role', n: 1, x: -0.05, z: 1.2, lee: -1 }],
+  laser: [{ id: 'helm', job: 'helm', name: txt('Helm'), stance: 'role', n: 0, x: -0.35, z: 0.5, lee: -1 }],
+  moth: [{ id: 'helm', job: 'helm', name: txt('Helm'), stance: 'role', n: 0, x: -0.45, z: 0.8, lee: -1 }],
+  skiff49: [{ id: 'helm', job: 'helm', name: txt('Helm'), stance: 'role', n: 0, x: -0.85, z: 1.2, lee: -1 }, { id: 'main', job: 'main', name: txt('Sheets'), stance: 'role', n: 1, x: -0.05, z: 1.2, lee: -1 }],
   j70: [
-    { id: 'helm', job: 'helm', name: 'Helm', stance: 'role', n: 0, x: -1.8, z: 0.94, lee: -1 }, { id: 'main', job: 'main', name: 'Mainsheet', stance: 'sheet', x: -1.12, z: 0.86, lee: -1 }, { id: 'head', job: 'head', name: HEAD, stance: 'sheet', x: -0.45, z: 0.88, lee: -1 },
-    { id: 'pit', job: 'pit', name: 'Keel and reef', stance: 'winch', x: -0.72, z: 0, at: [-0.2, 0.18] }, rail('rail', 'Rail', 0.25, 0.98), free('bow', 'Bow', 'stand', 2.55, 0.12, { lee: -1 }), free('mast', 'Mast', 'stand', 0.72, 0.34, { lee: -1 }), free('cockpit', 'Cockpit', 'sit', -1.5, 0.78, { lee: 1 })],
+    { id: 'helm', job: 'helm', name: txt('Helm'), stance: 'role', n: 0, x: -1.8, z: 0.94, lee: -1 }, { id: 'main', job: 'main', name: txt('Mainsheet'), stance: 'sheet', x: -1.12, z: 0.86, lee: -1 }, { id: 'head', job: 'head', name: HEAD, stance: 'sheet', x: -0.45, z: 0.88, lee: -1 },
+    { id: 'pit', job: 'pit', name: txt('Keel and reef'), stance: 'winch', x: -0.72, z: 0, at: [-0.2, 0.18] }, rail('rail', txt('Rail'), 0.25, 0.98), free('bow', txt('Bow'), 'stand', 2.55, 0.12, { lee: -1 }), free('mast', txt('Mast'), 'stand', 0.72, 0.34, { lee: -1 }), free('cockpit', txt('Cockpit'), 'sit', -1.5, 0.78, { lee: 1 })],
   comfortina39: [
-    { id: 'helm', job: 'helm', name: 'Helm', stance: 'wheel', x: -4.22, z: 0 }, { id: 'main', job: 'main', name: 'Mainsheet', stance: 'winch', x: -2.42, z: -0.43, at: [-1.72, -0.62] }, { id: 'head', job: 'head', name: HEAD, stance: 'winch', x: -2.98, z: 0.42, lee: 1, at: [-2.65, 1.37], face: 1.2 },
-    { id: 'pit', job: 'pit', name: 'Reefs and halyards', stance: 'winch', x: -2.42, z: 0.43, at: [-1.72, 0.62] }, rail('rail1', 'Rail, forward', 0.5, 1.5), rail('rail2', 'Rail, aft', -0.45, 1.5),
-    free('cockpit', 'Cockpit seat', 'sit', -3.35, 0.86, { lee: -1 }), free('hatch', 'Companionway', 'stand', -2.52, 0, { at: [-1.6, 0], up: 0.6 }), free('mast', 'Mast', 'stand', 1.45, 0.42, { lee: -1 }), free('bow', 'Bow', 'stand', 4.75, 0.2, { lee: -1 })],
+    { id: 'helm', job: 'helm', name: txt('Helm'), stance: 'wheel', x: -4.22, z: 0 }, { id: 'main', job: 'main', name: txt('Mainsheet'), stance: 'winch', x: -2.42, z: -0.43, at: [-1.72, -0.62] }, { id: 'head', job: 'head', name: HEAD, stance: 'winch', x: -2.98, z: 0.42, lee: 1, at: [-2.65, 1.37], face: 1.2 },
+    { id: 'pit', job: 'pit', name: txt('Reefs and halyards'), stance: 'winch', x: -2.42, z: 0.43, at: [-1.72, 0.62] }, rail('rail1', txt('Rail, forward'), 0.5, 1.5), rail('rail2', txt('Rail, aft'), -0.45, 1.5),
+    free('cockpit', txt('Cockpit seat'), 'sit', -3.35, 0.86, { lee: -1 }), free('hatch', txt('Companionway'), 'stand', -2.52, 0, { at: [-1.6, 0], up: 0.6 }), free('mast', txt('Mast'), 'stand', 1.45, 0.42, { lee: -1 }), free('bow', txt('Bow'), 'stand', 4.75, 0.2, { lee: -1 })],
   swan60: [
-    { id: 'helmP', job: 'helm', name: 'Port wheel', stance: 'wheel', x: -6.12, z: -1.15 }, { id: 'helmS', job: 'helm', name: 'Starboard wheel', stance: 'wheel', x: -6.12, z: 1.15 }, { id: 'main', job: 'main', name: 'Mainsheet', stance: 'winch', x: -4.95, z: 0.92, lee: -1, at: [-5.15, 1.83], face: 1.75 },
-    { id: 'head', job: 'head', name: HEAD, stance: 'winch', x: -2.95, z: 0.95, lee: 1, at: [-2.6, 1.88], face: 1.25 }, { id: 'pit', job: 'pit', name: 'Grinder and reefs', stance: 'grind', x: -3.88, z: 0, at: [-3.35, 0] },
-    rail('rail1', 'Rail, forward', 0.4, 2.2), rail('rail2', 'Rail, middle', -0.6, 2.2), rail('rail3', 'Rail, aft', -1.6, 2.2), free('cockpit', 'Cockpit seat', 'sit', -4.05, 1.32, { lee: 1 }), free('hatch', 'Companionway', 'stand', -2.92, 0, { at: [-2.58, 0], up: 0.05 }), free('mast', 'Mast', 'stand', 1.95, 0.62, { lee: -1 }), free('bow', 'Bow', 'stand', 7.7, 0.25, { lee: -1 })],
+    { id: 'helmP', job: 'helm', name: txt('Port wheel'), stance: 'wheel', x: -6.12, z: -1.15 }, { id: 'helmS', job: 'helm', name: txt('Starboard wheel'), stance: 'wheel', x: -6.12, z: 1.15 }, { id: 'main', job: 'main', name: txt('Mainsheet'), stance: 'winch', x: -4.95, z: 0.92, lee: -1, at: [-5.15, 1.83], face: 1.75 },
+    { id: 'head', job: 'head', name: HEAD, stance: 'winch', x: -2.95, z: 0.95, lee: 1, at: [-2.6, 1.88], face: 1.25 }, { id: 'pit', job: 'pit', name: txt('Grinder and reefs'), stance: 'grind', x: -3.88, z: 0, at: [-3.35, 0] },
+    rail('rail1', txt('Rail, forward'), 0.4, 2.2), rail('rail2', txt('Rail, middle'), -0.6, 2.2), rail('rail3', txt('Rail, aft'), -1.6, 2.2), free('cockpit', txt('Cockpit seat'), 'sit', -4.05, 1.32, { lee: 1 }), free('hatch', txt('Companionway'), 'stand', -2.92, 0, { at: [-2.58, 0], up: 0.05 }), free('mast', txt('Mast'), 'stand', 1.95, 0.62, { lee: -1 }), free('bow', txt('Bow'), 'stand', 7.7, 0.25, { lee: -1 })],
   dragon: [
-    { id: 'helm', job: 'helm', name: 'Helm', stance: 'role', n: 0, x: -1.93, z: 0.75, lee: -1 }, { id: 'main', job: 'main', name: 'Mainsheet', stance: 'role', n: 1, x: -0.98, z: 0.8, lee: -1 }, { id: 'head', job: 'head', name: 'Genoa and spinnaker', stance: 'role', n: 2, x: -0.4, z: 0.8, lee: -1 },
-    free('mast', 'Mast', 'stand', 1.25, 0.42, { lee: -1 }), free('bow', 'Bow', 'stand', 2.5, 0.2, { lee: -1 })],
+    { id: 'helm', job: 'helm', name: txt('Helm'), stance: 'role', n: 0, x: -1.93, z: 0.75, lee: -1 }, { id: 'main', job: 'main', name: txt('Mainsheet'), stance: 'role', n: 1, x: -0.98, z: 0.8, lee: -1 }, { id: 'head', job: 'head', name: txt('Genoa and spinnaker'), stance: 'role', n: 2, x: -0.4, z: 0.8, lee: -1 },
+    free('mast', txt('Mast'), 'stand', 1.25, 0.42, { lee: -1 }), free('bow', txt('Bow'), 'stand', 2.5, 0.2, { lee: -1 })],
   ac75: [
-    { id: 'helmS', job: 'helm', name: 'Starboard helm', stance: 'trench', n: 0, x: -5.33, z: 1.6 }, { id: 'helmP', job: 'helm', name: 'Port helm', stance: 'trench', n: 4, x: -5.33, z: -1.6 }, { id: 'main', job: 'main', name: 'Mainsail', stance: 'trench', n: 1, x: -3.91, z: 1.64 }, { id: 'head', job: 'head', name: 'Jib', stance: 'trench', n: 5, x: -3.91, z: -1.64 },
-    free('grindS', 'Grinder, starboard', 'trench', -2.49, 1.63, { n: 2 }), free('grindP', 'Grinder, port', 'trench', -2.49, -1.63, { n: 6 })],
+    { id: 'helmS', job: 'helm', name: txt('Starboard helm'), stance: 'trench', n: 0, x: -5.33, z: 1.6 }, { id: 'helmP', job: 'helm', name: txt('Port helm'), stance: 'trench', n: 4, x: -5.33, z: -1.6 }, { id: 'main', job: 'main', name: txt('Mainsail'), stance: 'trench', n: 1, x: -3.91, z: 1.64 }, { id: 'head', job: 'head', name: txt('Jib'), stance: 'trench', n: 5, x: -3.91, z: -1.64 },
+    free('grindS', txt('Grinder, starboard'), 'trench', -2.49, 1.63, { n: 2 }), free('grindP', txt('Grinder, port'), 'trench', -2.49, -1.63, { n: 6 })],
   barque: [
-    { id: 'helmS', job: 'helm', name: 'Starboard wheel', stance: 'wheel', x: -30.9, z: 0.72 }, { id: 'helmP', job: 'helm', name: 'Port wheel', stance: 'wheel', x: -30.9, z: -0.72 }, { id: 'main', job: 'main', name: 'Yards', stance: 'haul', x: -3.7, z: 3.5, face: Math.PI }, { id: 'pit', job: 'pit', name: 'Sails', stance: 'stand', x: -2.3, z: 5.05, at: [-2.3, 5.5], up: 1.0, face: Math.PI / 2 },
-    free('poop', 'Poop, weather side', 'stand', -24, 3.6, { lee: -1 }), free('break', 'Break of the poop', 'stand', -13.0, 0, { at: [-12.52, 0], up: 1.15 }), free('waist', 'Lee rail', 'stand', 6, 5.1, { lee: 1, face: 1.2 }), free('bell', 'Bell', 'stand', 26.3, 0.5, { face: 0.3 }), free('bow', 'Lookout', 'stand', 37.2, 0.85, { lee: -1 })],
-  rib: [{ id: 'helm', job: 'helm', name: 'Wheel and throttle', stance: 'role', n: 0, x: -0.78, z: 0 }, free('coach', 'Seat behind the driver', 'role', -1.5, 0, { n: 1 }), free('port', 'Port tube', 'role', -1.12, -0.98, { n: 2, face: 1.3 }), free('starboard', 'Starboard tube', 'role', -1.12, 0.98, { n: 3, face: -1.3 }), free('bow', 'Seat before the console', 'role', 0.66, 0, { n: 4 })],
+    { id: 'helmS', job: 'helm', name: txt('Starboard wheel'), stance: 'wheel', x: -30.9, z: 0.72 }, { id: 'helmP', job: 'helm', name: txt('Port wheel'), stance: 'wheel', x: -30.9, z: -0.72 }, { id: 'main', job: 'main', name: txt('Yards'), stance: 'haul', x: -3.7, z: 3.5, face: Math.PI }, { id: 'pit', job: 'pit', name: txt('Sails'), stance: 'stand', x: -2.3, z: 5.05, at: [-2.3, 5.5], up: 1.0, face: Math.PI / 2 },
+    free('poop', txt('Poop, weather side'), 'stand', -24, 3.6, { lee: -1 }), free('break', txt('Break of the poop'), 'stand', -13.0, 0, { at: [-12.52, 0], up: 1.15 }), free('waist', txt('Lee rail'), 'stand', 6, 5.1, { lee: 1, face: 1.2 }), free('bell', txt('Bell'), 'stand', 26.3, 0.5, { face: 0.3 }), free('bow', txt('Lookout'), 'stand', 37.2, 0.85, { lee: -1 })],
+  rib: [{ id: 'helm', job: 'helm', name: txt('Wheel and throttle'), stance: 'role', n: 0, x: -0.78, z: 0 }, free('coach', txt('Seat behind the driver'), 'role', -1.5, 0, { n: 1 }), free('port', txt('Port tube'), 'role', -1.12, -0.98, { n: 2, face: 1.3 }), free('starboard', txt('Starboard tube'), 'role', -1.12, 0.98, { n: 3, face: -1.3 }), free('bow', txt('Seat before the console'), 'role', 0.66, 0, { n: 4 })],
 };
 export const stationsOf = (id: BoatId) => STATIONS[id];
 /** How many players find room on a boat: her real crew on the small ones, one to a seat on the coach's boat, the whole room on the big ones. */

@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 import type { UpgradeId } from './boats.ts';
 import { ROADS } from './schlei.ts';
 import { REGION, terrainHeight } from './world.ts';
@@ -45,10 +46,10 @@ export function anchorage(h: { x: number; z: number; dir: number }, i: number) {
 
 /** What the upgrades mean on a ship. */
 export const SHIP_UPGRADES: Record<UpgradeId, { name: string; effect: string; levels: [string, string, string, string] }> = {
-  sails: { name: 'Sails', effect: 'More drive, holds its shape in gusts', levels: ['Worn canvas', 'New canvas', 'Close-woven canvas', 'Racing suit'] },
-  rig: { name: 'Spars', effect: 'Less weight and windage aloft, so less heel', levels: ['Riveted steel', 'Welded steel', 'Slim upper yards', 'Aluminium upper yards'] },
-  hull: { name: 'Stores', effect: 'Lighter: gathers way sooner', levels: ['Full stores', 'Stores for a month', 'Half stores', 'Light ship'] },
-  bottom: { name: 'Bottom finish', effect: 'Less skin friction, biggest gain in light air', levels: ['Old antifouling', 'Fresh antifouling', 'Blasted and faired', 'Fresh from dry dock'] },
-  foils: { name: 'Keel and rudder', effect: 'Less drag, stalls later, points higher', levels: ['Old plating', 'Faired rudder', 'Deeper bar keel', 'Balanced rudder'] },
-  gear: { name: 'Braces', effect: 'The yards come round faster', levels: ['Hands on the braces', 'Greased sheaves', 'Brace winches', 'Geared brace winches'] },
+  sails: { name: txt('Sails'), effect: txt('More drive, holds its shape in gusts'), levels: [txt('Worn canvas'), txt('New canvas'), txt('Close-woven canvas'), txt('Racing suit')] },
+  rig: { name: txt('Spars'), effect: txt('Less weight and windage aloft, so less heel'), levels: [txt('Riveted steel'), txt('Welded steel'), txt('Slim upper yards'), txt('Aluminium upper yards')] },
+  hull: { name: txt('Stores'), effect: txt('Lighter: gathers way sooner'), levels: [txt('Full stores'), txt('Stores for a month'), txt('Half stores'), txt('Light ship')] },
+  bottom: { name: txt('Bottom finish'), effect: txt('Less skin friction, biggest gain in light air'), levels: [txt('Old antifouling'), txt('Fresh antifouling'), txt('Blasted and faired'), txt('Fresh from dry dock')] },
+  foils: { name: txt('Keel and rudder'), effect: txt('Less drag, stalls later, points higher'), levels: [txt('Old plating'), txt('Faired rudder'), txt('Deeper bar keel'), txt('Balanced rudder')] },
+  gear: { name: txt('Braces'), effect: txt('The yards come round faster'), levels: [txt('Hands on the braces'), txt('Greased sheaves'), txt('Brace winches'), txt('Geared brace winches')] },
 };

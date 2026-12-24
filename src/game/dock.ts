@@ -1,4 +1,5 @@
 import type { BoatSim } from '../sim/boat.ts';
+import { fixed, t as tr } from '../ui/lang.ts';
 import { anchorage, roads } from '../sim/barque.ts';
 import { SOFT, Tie, halfOf, lie, reach, fend } from '../sim/mooring.ts';
 import { ANCHORED, berthOf, ports, suits, type Berth, type Port } from '../sim/ports.ts';
@@ -29,7 +30,7 @@ export class Dock {
     const { boats, player } = this.host; if ((this.clock -= dt) <= 0) { this.clock = 0.2; this.look(); }
     for (const b of boats) {
       const mine = this.host.local(b), t = this.ties.get(b.id); if (t) t.haul(dt); else this.follow(b); if (!mine) continue;
-      const v = fend(b, dt); if (b === player && v > SOFT && this.host.env.t - this.hit > 2.5) { this.hit = this.host.env.t; this.host.knock(v); this.host.toast(`You hit the quay at ${(v * 1.944).toFixed(1)} kn. Come in slower.`, 'bad'); } t?.pull(b, dt);
+      const v = fend(b, dt); if (b === player && v > SOFT && this.host.env.t - this.hit > 2.5) { this.hit = this.host.env.t; this.host.knock(v); this.host.toast(tr('You hit the quay at {speed} kn. Come in slower.', { speed: fixed((v * 1.944), 1) }), 'bad'); } t?.pull(b, dt);
     }
     // The crew push her off as the lines come in.
     const o = this.off; if (o.s > 0) { o.s -= dt; const f = player.mass * 0.32; if (player.vx * o.x + player.vz * o.z < 0.55) player.nudge(o.x * f, o.z * f, 0, 0, dt); }
@@ -54,7 +55,7 @@ export class Dock {
   /** Lines ashore from where she lies. */
   private make(id: number, quiet = false) {
     const p = this.host.player, t = Tie.at(p, id); if (!t) return; this.ties.set(p.id, t); this.since = performance.now(); p.stow = !p.engine; p.c.motor = 0; this.off.s = 0;
-    if (!quiet) this.host.toast(id === ANCHORED ? 'Anchor down' : t.berth?.kind === 'buoy' ? 'Fast to the buoy' : `Made fast at ${t.berth!.harbour}`, 'good');
+    if (!quiet) this.host.toast(id === ANCHORED ? tr('Anchor down') : t.berth?.kind === 'buoy' ? tr('Fast to the buoy') : tr('Made fast at {harbour}', { harbour: t.berth!.harbour }), 'good');
   }
   /** Straight to a free berth: the nearest one, or at anchor off the harbour when there is none for this boat. */
   easy(id = -1, quiet = false) {
@@ -71,7 +72,7 @@ export class Dock {
   }
   private cast() {
     const p = this.host.player, t = this.tie; if (!t) return; this.ties.delete(p.id); p.stow = false; const b = t.berth; if (b?.kind === 'quay') Object.assign(this.off, { x: b.nx, z: b.nz, s: 2.5 });
-    this.host.toast(b?.kind === 'quay' ? 'Lines are in' : b ? 'Off the buoy' : 'Anchor is up'); this.clock = 0;
+    this.host.toast(b?.kind === 'quay' ? tr('Lines are in') : b ? tr('Off the buoy') : tr('Anchor is up')); this.clock = 0;
   }
 
   /** What the network says about a boat. Two in one berth: the one whose name sorts first stays, unless the host of the dock has another rule. */

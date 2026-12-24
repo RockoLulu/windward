@@ -3,6 +3,7 @@ import type { Station } from '../game/stations.ts';
 import type { CamMode, View } from '../render/view.ts';
 import { clamp, wrap } from '../sim/math.ts';
 import { h, icon, put } from './dom.ts';
+import { L, low, t } from './lang.ts';
 
 /** The sheet this player has in hand: all of them, the main alone, or the sails ahead of the mast. */
 export function lineOf(s: Session) {
@@ -16,9 +17,9 @@ export function lineOf(s: Session) {
 /** Places on board: who has which, how to get there, and the stick to walk with. */
 export class Crewboard {
   private readonly knob = h('i.thumb'); private readonly word = h('span');
-  readonly stick = h('div.walk', { hidden: true, 'aria-label': 'Walk: push the way you want to go' }, this.knob, this.word);
-  readonly button = h('button.tool', { type: 'button', hidden: true, title: 'Places on board (P)', 'aria-label': 'Places on board', 'aria-expanded': 'false', onclick: () => this.toggle() }, icon('crew'), h('span', null, 'On board'));
-  private readonly list = h('div.posts', { hidden: true, role: 'dialog', 'aria-label': 'Places on board' }); private readonly ask = h('div.asks', { role: 'status' });
+  readonly stick = h('div.walk', { hidden: true, 'aria-label': L('Walk: push the way you want to go') }, this.knob, this.word);
+  readonly button = h('button.tool', { type: 'button', hidden: true, title: L('Places on board (P)'), 'aria-label': L('Places on board'), 'aria-expanded': 'false', onclick: () => this.toggle() }, icon('crew'), h('span', null, L('On board')));
+  private readonly list = h('div.posts', { hidden: true, role: 'dialog', 'aria-label': L('Places on board') }); private readonly ask = h('div.asks', { role: 'status' });
   readonly root = h('div.crewboard', null, this.list, this.ask);
   private s: Session | null = null; private pid = -1; private px = 0; private py = 0; private vx = 0; private vy = 0; private sig = ''; private askSig = ''; private before: CamMode | null = null; private walking = false;
   private readonly changed: () => void;
@@ -41,6 +42,7 @@ export class Crewboard {
     const a = s.company?.requests[0]; if (a && (k === 'y' || k === 'u')) { s.company!.answer(a.from, k === 'y'); return true; }
     return false;
   }
+  relang() { this.sig = this.askSig = ''; }
   private fold() { this.list.hidden = true; this.button.setAttribute('aria-expanded', 'false'); }
   private toggle() { const open = this.list.hidden; this.fold(); if (open) { this.sig = ''; this.fill(); this.list.hidden = false; this.button.setAttribute('aria-expanded', 'true'); } }
   private go(st: Station | null) { const s = this.s!; this.fold(); if (!s.company) s.roam(); s.company?.take(st?.id ?? ''); this.changed(); }
@@ -49,7 +51,7 @@ export class Crewboard {
     const sig = s.stations.map((q) => who(q)?.id ?? '').join() + at + (c?.waiting?.station ?? ''); if (sig === this.sig) return; this.sig = sig;
     const row = (name: string, note: string, on: boolean, fn: () => void) => h('button', { type: 'button', 'aria-pressed': String(on), onclick: fn }, h('b', null, name), h('small', null, note));
     const light = s.player.spec.hull.loa < 6;
-    this.list.replaceChildren(...s.stations.map((st) => { const w = who(st), mine = st.id === at; return row(st.name, mine ? 'You' : w ? (c?.waiting?.station === st.id ? 'Asked' : `${s.person(w.id)}: ask`) : 'Free', mine, () => this.go(st)); }), ...(light ? [] : [row('Walk about', at || !me ? 'Leave this place' : 'You', !at && !!c, () => this.go(null))]));
+    this.list.replaceChildren(...s.stations.map((st) => { const w = who(st), mine = st.id === at; return row(t(st.name), mine ? t('You') : w ? (c?.waiting?.station === st.id ? t('Asked') : t('{who}: ask', { who: s.person(w.id) })) : t('Free'), mine, () => this.go(st)); }), ...(light ? [] : [row(t('Walk about'), at || !me ? t('Leave this place') : t('You'), !at && !!c, () => this.go(null))]));
   }
 
   /** Every frame. `keys` is the way the arrow keys point: right, ahead. */
@@ -58,7 +60,7 @@ export class Crewboard {
     this.stick.hidden = helm; this.cameras(s.view, !!c && !helm); if (!this.list.hidden) this.fill(); this.requests();
     if (!c) return;
     const x = clamp(this.vx + keys[0], -1, 1), y = clamp(this.vy + keys[1], -1, 1), v = s.view; this.knob.style.transform = `translate(${(this.vx * 38).toFixed(1)}px, ${(-this.vy * 38).toFixed(1)}px)`;
-    const q = c.station, near = !q ? c.close() : null, held = near ? c.watch.holder(near.id) : undefined; put(this.word, q ? q.name : near && held ? `${near.name}: ${s.person(held.id)}` : near ? near.name : 'Walk'); this.stick.classList.toggle('held', !!held);
+    const q = c.station, near = !q ? c.close() : null, held = near ? c.watch.holder(near.id) : undefined; put(this.word, q ? t(q.name) : near && held ? t('{place}: {who}', { place: t(near.name), who: s.person(held.id) }) : near ? t(near.name) : t('Walk')); this.stick.classList.toggle('held', !!held);
     if (helm) { c.push = [0, 0]; return; }
     if (s.player.spec.hull.loa < 6) { c.push = [y, x]; return; }
     // Ahead is where the camera looks.
@@ -74,8 +76,8 @@ export class Crewboard {
   }
   private requests() {
     const s = this.s!, c = s.company, l = c?.requests ?? [], w = c?.waiting, sig = l.map((a) => a.from + a.station).join() + (w ? `>${w.to}${w.station}` : ''); if (sig === this.askSig) return; this.askSig = sig;
-    const name = (id: string) => c!.watch.station(id)!.name.toLowerCase();
-    this.ask.replaceChildren(...l.map((a) => { const mine = c!.watch.job(a.from) ? c!.watch.station(c!.watch.post(a.from)!.at)!.name.toLowerCase() : ''; return h('div.ask', null, h('p', null, h('b', null, s.person(a.from)), ` asks for the ${name(a.station)}.`, mine && ` You would get the ${mine}.`), h('div', null, h('button.primary', { type: 'button', title: 'Y', onclick: () => c!.answer(a.from, true) }, 'Hand over'), h('button.plain', { type: 'button', title: 'U', onclick: () => c!.answer(a.from, false) }, 'Keep it'))); }),
-      ...(w ? [h('div.ask.quiet', null, h('p', null, `Asked ${s.person(w.to)} for the ${name(w.station)}`), h('button.plain', { type: 'button', onclick: () => c!.take(c!.station?.id ?? '') }, 'Cancel'))] : []));
+    const name = (id: string) => low(t(c!.watch.station(id)!.name));
+    this.ask.replaceChildren(...l.map((a) => { const mine = c!.watch.job(a.from) ? name(c!.watch.post(a.from)!.at) : ''; return h('div.ask', null, h('p', null, h('b', null, s.person(a.from)), ' ' + t('asks for the {place}.', { place: name(a.station) }), mine && ' ' + t('You would get the {place}.', { place: mine })), h('div', null, h('button.primary', { type: 'button', title: 'Y', onclick: () => c!.answer(a.from, true) }, t('Hand over')), h('button.plain', { type: 'button', title: 'U', onclick: () => c!.answer(a.from, false) }, t('Keep it')))); }),
+      ...(w ? [h('div.ask.quiet', null, h('p', null, t('Asked {who} for the {place}', { who: s.person(w.to), place: name(w.station) })), h('button.plain', { type: 'button', onclick: () => c!.take(c!.station?.id ?? '') }, t('Cancel')))] : []));
   }
 }

@@ -1,6 +1,7 @@
 import type { BoatSim } from './boat.ts';
 import type { BoatSpec } from './boats.ts';
 import { DEG, KN, bearingVec, clamp, wrap } from './math.ts';
+import { fixed, low, t as tr, txt } from '../ui/lang.ts';
 
 export type CourseKind = 'wl' | 'tri';
 export interface RaceConfig {
@@ -50,14 +51,14 @@ export function buildCourse(spec: BoatSpec, cfg: RaceConfig, windFrom: number, c
   const s = -D * 0.45;
   // The gate mark sits just above the line so finishing boats stay clear of it.
   const marks: Mark[] = [
-    { name: ship ? 'Far mark' : 'Windward mark', ...at(s + D, ship && cfg.course === 'tri' ? side * D * 0.09 : 0), ox: ux, oz: uz },
-    { name: ship ? 'Near mark' : 'Leeward mark', ...at(s + Math.max(5 * loa, D * 0.14), ship ? side * loa * 1.5 : 0), ox: -ux, oz: -uz },
+    { name: ship ? txt('Far mark') : txt('Windward mark'), ...at(s + D, ship && cfg.course === 'tri' ? side * D * 0.09 : 0), ox: ux, oz: uz },
+    { name: ship ? txt('Near mark') : txt('Leeward mark'), ...at(s + Math.max(5 * loa, D * 0.14), ship ? side * loa * 1.5 : 0), ox: -ux, oz: -uz },
   ];
   // It would only stand in their way when nobody has to go round it.
   if (ship && cfg.laps < 2) marks.pop();
   if (cfg.course === 'tri') {
     const g = ship ? at(s + D * 0.72, -side * D * 0.15) : at(s + D * 0.56, -side * D * 0.45);
-    marks.push({ name: 'Wing mark', ...g, ox: -side * rx, oz: -side * rz });
+    marks.push({ name: txt('Wing mark'), ...g, ox: -side * rx, oz: -side * rz });
   }
   const legs: number[] = [];
   for (let i = 0; i < cfg.laps; i++) {
@@ -95,17 +96,17 @@ export type RaceMsg = { to: string; text: string; kind: 'info' | 'bad' | 'good' 
 export function giveWay(a: BoatSim, b: BoatSim): { boat: BoatSim; rule: string } {
   const tacking = (q: BoatSim) => Math.abs(q.twa) < q.spec.upTwa * 0.6 * DEG && q.stw > 0.4;
   const ta = tacking(a), tb = tacking(b);
-  if (ta !== tb) return { boat: ta ? a : b, rule: 'Rule 13: tacking too close' };
+  if (ta !== tb) return { boat: ta ? a : b, rule: txt('Rule 13: tacking too close') };
   const sa = Math.sign(a.twa) || 1, sb = Math.sign(b.twa) || 1;
   // twa > 0: wind over the starboard side = starboard tack.
-  if (sa !== sb) return { boat: sa < 0 ? a : b, rule: 'Rule 10: port gives way to starboard' };
+  if (sa !== sb) return { boat: sa < 0 ? a : b, rule: txt('Rule 10: port gives way to starboard') };
   const fx = a.R[0], fz = a.R[6];
   const along = (b.x - a.x) * fx + (b.z - a.z) * fz, reach = (a.spec.hull.loa + b.spec.hull.loa) / 2;
-  if (along > reach * 0.92) return { boat: a, rule: 'Rule 12: clear astern keeps clear' };
-  if (along < -reach * 0.92) return { boat: b, rule: 'Rule 12: clear astern keeps clear' };
+  if (along > reach * 0.92) return { boat: a, rule: txt('Rule 12: clear astern keeps clear') };
+  if (along < -reach * 0.92) return { boat: b, rule: txt('Rule 12: clear astern keeps clear') };
   const [ux, uz] = bearingVec(a.wind.from);
   const up = (a.x - b.x) * ux + (a.z - b.z) * uz;
-  return { boat: up > 0 ? a : b, rule: 'Rule 11: windward keeps clear' };
+  return { boat: up > 0 ? a : b, rule: txt('Rule 11: windward keeps clear') };
 }
 
 const SHORT = [-0.38, -0.13, 0.13, 0.38], LONG = Array.from({ length: 14 }, (_, i) => (i / 13 - 0.5) * 0.94);
@@ -177,9 +178,9 @@ export class Race {
 
   penalise(r: Racer, why: string) {
     if (r.finish !== null || r.penalty >= 2) return;
-    if (r.boat.spec.square) { r.added += 60; this.say(r.id, `Penalty. ${why}. One minute is added to your time.`, 'bad'); return; }
+    if (r.boat.spec.square) { r.added += 60; this.say(r.id, tr('Penalty. {why}. One minute is added to your time.', { why: tr(why) }), 'bad'); return; }
     r.penalty++; r.spin = 0; r.spinPeak = 0;
-    this.say(r.id, `Penalty. ${why}. Sail a full 360° turn.`, 'bad');
+    this.say(r.id, tr('Penalty. {why}. Sail a full 360° turn.', { why: tr(why) }), 'bad');
   }
 
   update(t: number) {
@@ -192,22 +193,22 @@ export class Race {
       const now = this.line(bowX, bowZ), was = this.line(r.px, r.pz);
       if (r.local && r.finish === null) {
         // A ship cannot be brought back against the wind in any useful time: she pays and sails on.
-        if (gun && now.up > 0 && b.spec.square) { r.added += 60; r.started = true; this.say(r.id, 'Over early. One minute is added to your time.', 'bad'); }
-        else if (gun && now.up > 0) { r.ocs = true; this.say(r.id, 'Over early. Go back below the line and restart.', 'bad'); }
-        if (r.ocs && now.up < -0.3) { r.ocs = false; this.say(r.id, 'Clear. Now start again.', 'good'); }
+        if (gun && now.up > 0 && b.spec.square) { r.added += 60; r.started = true; this.say(r.id, tr('Over early. One minute is added to your time.'), 'bad'); }
+        else if (gun && now.up > 0) { r.ocs = true; this.say(r.id, tr('Over early. Go back below the line and restart.'), 'bad'); }
+        if (r.ocs && now.up < -0.3) { r.ocs = false; this.say(r.id, tr('Clear. Now start again.'), 'good'); }
         if (!r.started && t >= 0 && !r.ocs && was.up <= 0 && now.up > 0 && now.f > 0 && now.f < 1) {
           r.started = true;
-          this.say(r.id, `Started, ${t.toFixed(1)} s after the gun`, 'good');
+          this.say(r.id, tr('Started, {n} s after the gun', { n: fixed(t, 1) }), 'good');
         }
         if (r.started && r.leg < c.legs.length) {
           const m = c.marks[c.legs[r.leg]];
           if (this.rounded(m, r.px, r.pz, bowX, bowZ)) {
             r.leg++;
-            this.say(r.id, r.leg < c.legs.length ? `Next: ${c.marks[c.legs[r.leg]].name.toLowerCase()}` : 'Last leg. Head for the finish line.', 'good');
+            this.say(r.id, r.leg < c.legs.length ? tr('Next: {mark}', { mark: low(tr(c.marks[c.legs[r.leg]].name)) }) : tr('Last leg. Head for the finish line.'), 'good');
           }
         } else if (r.started && was.up * now.up <= 0 && was.up !== now.up && now.f > 0 && now.f < 1) {
-          if (r.penalty > 0) this.say(r.id, 'You still owe a penalty turn. Take it, then finish.', 'bad');
-          else { r.finish = t + r.added; this.say(r.id, 'Finished!', 'good'); }
+          if (r.penalty > 0) this.say(r.id, tr('You still owe a penalty turn. Take it, then finish.'), 'bad');
+          else { r.finish = t + r.added; this.say(r.id, tr('Finished!'), 'good'); }
         }
         this.spinCheck(r);
         this.markTouch(r);
@@ -232,13 +233,13 @@ export class Race {
     if (Math.abs(r.spinPeak) - Math.abs(r.spin) > 50 * DEG || r.spin * r.spinPeak < 0) { r.spin = 0; r.spinPeak = 0; }
     if (Math.abs(r.spin) > 350 * DEG) {
       r.penalty--; r.spin = 0; r.spinPeak = 0;
-      this.say(r.id, r.penalty ? 'One turn done, one to go' : 'Penalty cleared', 'good');
+      this.say(r.id, r.penalty ? tr('One turn done, one to go') : tr('Penalty cleared'), 'good');
     }
   }
 
   private markTouch(r: Racer) {
     const b = r.boat, h = b.spec.hull;
-    const pts = [...this.course.marks.map((m) => ({ x: m.x, z: m.z, r: 0.9, k: m.name })), { ...this.course.pin, r: 0.9, k: 'Pin' }, { ...this.course.boat, r: 3.2, k: 'Committee boat' }];
+    const pts = [...this.course.marks.map((m) => ({ x: m.x, z: m.z, r: 0.9, k: m.name })), { ...this.course.pin, r: 0.9, k: txt('Pin') }, { ...this.course.boat, r: 3.2, k: txt('Committee boat') }];
     for (const m of pts) {
       const dx = b.x - m.x, dz = b.z - m.z;
       const al = clamp(-(dx * b.R[0] + dz * b.R[6]), -h.loa * 0.48, h.loa * 0.48);
@@ -247,7 +248,7 @@ export class Race {
       const nx = X / (d || 1), nz = Z / (d || 1), vn = b.vx * nx + b.vz * nz;
       b.x += nx * (R - d) * 0.6; b.z += nz * (R - d) * 0.6;
       if (vn < 0) { const f = m.r > 2 ? 1.1 : 0.5; b.vx -= nx * vn * f; b.vz -= nz * vn * f; }
-      if (this.cool(`${r.id}|${m.k}`, 20) && this.t > -this.cfg.countdown * 0.5) this.penalise(r, `Rule 31: touched the ${m.k.toLowerCase()}`);
+      if (this.cool(`${r.id}|${m.k}`, 20) && this.t > -this.cfg.countdown * 0.5) this.penalise(r, tr('Rule 31: touched the {mark}', { mark: low(tr(m.k)) }));
     }
   }
   private cool(key: string, secs: number) {
@@ -269,14 +270,14 @@ export class Race {
       // Each device only judges its own boats, from the same data.
       if (off.local) this.penalise(off, g.rule);
       const other = off === a ? b : a;
-      if (other.local) this.say(other.id, `Contact: ${off.name} is at fault`, 'info');
+      if (other.local) this.say(other.id, tr('Contact: {name} is at fault', { name: off.name }), 'info');
     }
   }
 
   target(r: Racer): { x: number; z: number; name: string } {
     const c = this.course;
     if (r.started && r.leg < c.legs.length) return c.marks[c.legs[r.leg]];
-    return { x: (c.pin.x + c.boat.x) / 2, z: (c.pin.z + c.boat.z) / 2, name: r.started ? 'Finish line' : 'Start line' };
+    return { x: (c.pin.x + c.boat.x) / 2, z: (c.pin.z + c.boat.z) / 2, name: r.started ? txt('Finish line') : txt('Start line') };
   }
 
   private togo(r: Racer) {

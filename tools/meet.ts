@@ -14,9 +14,11 @@ const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? '
 const ev = <T = boolean>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
 const soon = (p: Page, e: string, timeout = 20000) => p.waitForFunction(e, null, { timeout }).then(() => true, () => false);
 const click = (p: Page, name: string | RegExp) => p.getByRole('button', { name }).first().click();
-const shot = async (p: Page, name: string) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const lang = (p: Page, l: string) => ev(p, `import('/src/ui/lang.ts').then((m) => m.setLang('${l}'))`);
+/** With SHOTS_DE the picture is taken in German; the test itself runs in English. */
+const shot = async (p: Page, name: string) => { if (!SHOTS) return; if (process.env.SHOTS_DE) { await lang(p, 'de'); await p.waitForTimeout(300); } await p.screenshot({ path: `${SHOTS}/${name}.png` }); if (process.env.SHOTS_DE) await lang(p, 'en'); };
 const open = async (name: string, color: string, size: [number, number], phone: boolean, broker = true) => {
-  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1 }), p = await ctx.newPage(); sockets.set(p, 0); live.set(p, 0); const add = () => sockets.set(p, sockets.get(p)! + 1);
+  const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: size[0], height: size[1] }, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1 }), p = await ctx.newPage(); sockets.set(p, 0); live.set(p, 0); const add = () => sockets.set(p, sockets.get(p)! + 1);
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); p.on('websocket', (w) => { if (!w.url().includes(`:${PEER}`)) return; add(); live.set(p, live.get(p)! + 1); w.on('close', () => live.set(p, live.get(p)! - 1)); });
   if (!broker) await p.routeWebSocket((u) => u.port === String(PEER), (w) => { add(); void w.close(); });
   // Neither address servers nor relays: everything stays on this machine. PeerJS makes two connection objects on loading, to see what the browser can do; only one that gets a description looks for a way out.

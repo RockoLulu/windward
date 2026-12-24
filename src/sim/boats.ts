@@ -1,3 +1,4 @@
+import { txt } from '../ui/lang.ts';
 import { MASTS, SQUARE_AREA } from './barque.ts';
 import { G, RHO_W, clamp, lerp } from './math.ts';
 import { veeOf, type EngineSpec, type VeeSpec } from './rib.ts';
@@ -130,8 +131,8 @@ export interface BoatSpec {
 
 /** The coach boat. `board` is the leg of the outboard below the hull, `mast` the arch with the lights and the aerial. */
 const RIB: Omit<BoatSpec, 'main'> = {
-  id: 'rib', name: 'Coach RIB', kind: 'Rigid inflatable, 115 hp',
-  blurb: 'The boat that follows the others. Deep-V hull, air tubes and one big outboard: push the lever forward, wait for the bow to drop, and hold on.',
+  id: 'rib', name: 'Coach RIB', kind: txt('Rigid inflatable, 115 hp'),
+  blurb: txt('The boat that follows the others. Deep-V hull, air tubes and one big outboard: push the lever forward, wait for the bow to drop, and hold on.'),
   hull: { loa: 6.3, lwl: 5, beam: 2.5, fBow: 1.0, fStern: 0.56, transom: 1, maxAt: 0.4, full: 2, kStern: -0.3, kBow: 0.62, bowPow: 2.4, vee: { transom: 0.06, dead: 23, chine: 0.86, tube: 0.25, yStern: 0.31, yBow: 0.76 } },
   hullMass: 890, hullCg: 0.3,
   crew: { n: 2, mass: 80, arm: 0.3, y: 1.0, x: -0.72, trapeze: false },
@@ -144,8 +145,8 @@ const RIB: Omit<BoatSpec, 'main'> = {
 
 export const BOATS: Record<BoatId, BoatSpec> = {
   laser: {
-    id: 'laser', name: 'Laser', kind: 'Single-handed dinghy',
-    blurb: 'One sail, one sailor. Hike hard, lift the daggerboard downwind, and expect to swim.',
+    id: 'laser', name: 'Laser', kind: txt('Single-handed dinghy'),
+    blurb: txt('One sail, one sailor. Hike hard, lift the daggerboard downwind, and expect to swim.'),
     hull: { loa: 4.2, lwl: 3.81, beam: 1.39, fBow: 0.36, fStern: 0.22, transom: 0.72, maxAt: 0.42, full: 3.2, kStern: -0.01, kBow: 0.08, bowPow: 2.1 },
     hullMass: 66, hullCg: 0.12,
     crew: { n: 1, mass: 80, arm: 1.12, y: 0.48, x: -0.35, trapeze: false },
@@ -157,8 +158,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#f4f6f5', motorKn: 1.8,
   },
   moth: {
-    id: 'moth', name: 'Moth', kind: 'Single-handed foiler',
-    blurb: 'Thirty kilos of carbon on two T-foils. Wobbly at rest, silent and very fast once the hull lifts clear.',
+    id: 'moth', name: 'Moth', kind: txt('Single-handed foiler'),
+    blurb: txt('Thirty kilos of carbon on two T-foils. Wobbly at rest, silent and very fast once the hull lifts clear.'),
     hull: { loa: 3.355, lwl: 3.3, beam: 0.36, fBow: 0.4, fStern: 0.36, transom: 0.8, maxAt: 0.45, full: 3.4, kStern: 0.0, kBow: 0.02, bowPow: 2.4 },
     hullMass: 26, hullCg: 0.2,
     crew: { n: 1, mass: 76, arm: 1.3, y: 0.62, x: -0.45, trapeze: false },
@@ -171,8 +172,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     flight: { kind: 't', span: 0.98, chord: 0.12, tipChord: 0.07, tailSpan: 0.72, tailChord: 0.09, ride: 0.62, takeoff: 7.5, cd0: 0.006, cda: 0.15, tail: 0.5, grip: 4.4 },
   },
   skiff49: {
-    id: 'skiff49', name: '49er', kind: 'Olympic skiff',
-    blurb: 'Two on trapeze and a huge gennaker. Never flat for long, never slow either.',
+    id: 'skiff49', name: '49er', kind: txt('Olympic skiff'),
+    blurb: txt('Two on trapeze and a huge gennaker. Never flat for long, never slow either.'),
     hull: { loa: 4.99, lwl: 4.75, beam: 1.75, fBow: 0.5, fStern: 0.34, transom: 0.78, maxAt: 0.32, full: 3.6, kStern: 0.0, kBow: 0.0, bowPow: 1.7 },
     hullMass: 112, hullCg: 0.2,
     crew: { n: 2, mass: 82, arm: 2.3, y: 0.62, x: -0.5, trapeze: true },
@@ -186,8 +187,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#f7f7f4', motorKn: 1.8, wingBeam: 2.9,
   },
   j70: {
-    id: 'j70', name: 'J/70', kind: 'Lifting-keel sportsboat',
-    blurb: 'A 7 m keelboat that planes. Lift the keel for shallow water, and lose stiffness with it.',
+    id: 'j70', name: 'J/70', kind: txt('Lifting-keel sportsboat'),
+    blurb: txt('A 7 m keelboat that planes. Lift the keel for shallow water, and lose stiffness with it.'),
     hull: { loa: 6.93, lwl: 6.24, beam: 2.25, fBow: 0.78, fStern: 0.58, transom: 0.76, maxAt: 0.36, full: 3.0, kStern: 0.02, kBow: 0.05, bowPow: 2.0 },
     hullMass: 500, hullCg: 0.32,
     crew: { n: 4, mass: 78, arm: 1.12, y: 0.85, x: -0.7, trapeze: false },
@@ -201,8 +202,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#e9eef2', motorKn: 5,
   },
   dragon: {
-    id: 'dragon', name: 'Dragon', kind: 'Classic one-design keelboat',
-    blurb: 'Drawn in 1929 and still raced everywhere. Narrow, wet and close-winded: she heels early, then leans on a tonne of keel and goes.',
+    id: 'dragon', name: 'Dragon', kind: txt('Classic one-design keelboat'),
+    blurb: txt('Drawn in 1929 and still raced everywhere. Narrow, wet and close-winded: she heels early, then leans on a tonne of keel and goes.'),
     hull: { loa: 8.9, lwl: 5.7, beam: 1.95, fBow: 0.78, fStern: 0.55, transom: 0.34, maxAt: 0.5, full: 2.3, kStern: 0.46, kBow: 0.6, bowPow: 1.75, kPow: [1.75, 2.6], spring: 0.2, grow: 0.3 },
     hullMass: 676, hullCg: -0.1,
     crew: { n: 3, mass: 82, arm: 1.05, y: 0.75, x: -1.5, trapeze: false, seats: [-1.93, -0.98, -0.4] },
@@ -216,8 +217,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#7a3517', motorKn: 4,
   },
   comfortina39: {
-    id: 'comfortina39', name: 'Comfortina 39', kind: 'Swedish cruiser',
-    blurb: 'Eight tonnes of manners. Stiff, dry and steady, happiest reaching between islands.',
+    id: 'comfortina39', name: 'Comfortina 39', kind: txt('Swedish cruiser'),
+    blurb: txt('Eight tonnes of manners. Stiff, dry and steady, happiest reaching between islands.'),
     hull: { loa: 11.85, lwl: 10.2, beam: 3.82, fBow: 1.42, fStern: 1.08, transom: 0.66, maxAt: 0.42, full: 2.35, kStern: 0.14, kBow: 0.2, bowPow: 2.2 },
     hullMass: 4900, hullCg: 0.38,
     crew: { n: 4, mass: 80, arm: 1.75, y: 1.5, x: -2.6, trapeze: false },
@@ -231,8 +232,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#f3f1ea', motorKn: 6.5,
   },
   swan60: {
-    id: 'swan60', name: 'Swan 60', kind: 'Grand-prix cruiser-racer',
-    blurb: 'Nineteen metres of power on a 3.6 m T-keel. Plan ahead: everything here has momentum.',
+    id: 'swan60', name: 'Swan 60', kind: txt('Grand-prix cruiser-racer'),
+    blurb: txt('Nineteen metres of power on a 3.6 m T-keel. Plan ahead: everything here has momentum.'),
     hull: { loa: 18.86, lwl: 17.2, beam: 5.1, fBow: 1.85, fStern: 1.45, transom: 0.78, maxAt: 0.36, full: 2.6, kStern: 0.12, kBow: 0.06, bowPow: 1.9 },
     hullMass: 11200, hullCg: 0.55,
     crew: { n: 10, mass: 84, arm: 2.45, y: 1.95, x: -3.0, trapeze: false },
@@ -246,8 +247,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#10243f', motorKn: 9,
   },
   ac75: {
-    id: 'ac75', name: 'AC75', kind: "America's Cup foiling monohull",
-    blurb: 'Six and a half tonnes flying on one foil the size of a door. Three times the speed of the wind, so look far ahead.',
+    id: 'ac75', name: 'AC75', kind: txt("America's Cup foiling monohull"),
+    blurb: txt('Six and a half tonnes flying on one foil the size of a door. Three times the speed of the wind, so look far ahead.'),
     hull: { loa: 20.6, lwl: 19.6, beam: 4.8, fBow: 1.35, fStern: 1.2, transom: 0.72, maxAt: 0.42, full: 2.9, kStern: 0.0, kBow: 0.04, bowPow: 2.3 },
     hullMass: 3000, hullCg: 0.55,
     crew: { n: 8, mass: 88, arm: 1.9, y: 1.0, x: -3.2, trapeze: false },
@@ -261,8 +262,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     flight: { kind: 'arms', span: 4.0, chord: 0.62, tipChord: 0.3, tailSpan: 2.4, tailChord: 0.3, ride: 1.6, takeoff: 17, cd0: 0.0031, cda: 0.9, tail: 0, grip: 14, arm: { x: 0.9, y: 0.25, z: 2.05, length: 4.6, mass: 1250, down: 32, up: 112 } },
   },
   barque: {
-    id: 'barque', name: 'Tall ship', kind: 'Three-masted barque',
-    blurb: 'Eighty-one metres of steel, twenty-three sails and a hundred people hauling. She will not sail closer than six points to the wind, so think five minutes ahead.',
+    id: 'barque', name: txt('Tall ship'), kind: txt('Three-masted barque'),
+    blurb: txt('Eighty-one metres of steel, twenty-three sails and a hundred people hauling. She will not sail closer than six points to the wind, so think five minutes ahead.'),
     hull: { loa: 81, lwl: 70.4, beam: 12, fBow: 6.7, fStern: 5.7, transom: 0.4, maxAt: 0.48, full: 2.5, kStern: 1.2, kBow: 0.9, bowPow: 1.9 },
     hullMass: 1335000, hullCg: -0.1,
     crew: { n: 200, mass: 75, arm: 0, y: 5.2, x: 0, trapeze: false },
@@ -288,12 +289,12 @@ export type Upgrades = Record<UpgradeId, number>;
 export const noUpgrades = (): Upgrades => ({ sails: 0, rig: 0, hull: 0, bottom: 0, foils: 0, gear: 0 });
 
 export const UPGRADES: Record<UpgradeId, { name: string; effect: string; levels: [string, string, string, string]; cost: number }> = {
-  sails: { name: 'Sails', effect: 'More drive, holds its shape in gusts', levels: ['Woven Dacron', 'Radial laminate', 'Carbon membrane', 'Moulded carbon'], cost: 1.2 },
-  rig: { name: 'Rig', effect: 'Less weight and windage aloft, so less heel', levels: ['Aluminium', 'Tapered aluminium', 'Carbon', 'High-modulus carbon'], cost: 1.3 },
-  hull: { name: 'Hull laminate', effect: 'Lighter: accelerates and planes sooner', levels: ['Polyester glass', 'Vinylester sandwich', 'Epoxy infusion', 'Prepreg carbon'], cost: 1.6 },
-  bottom: { name: 'Bottom finish', effect: 'Less skin friction, biggest gain in light air', levels: ['Old antifouling', 'Fresh hard paint', 'Faired and burnished', 'Race-prepped'], cost: 0.7 },
-  foils: { name: 'Keel and rudder', effect: 'Less drag, stalls later, points higher', levels: ['Stock foils', 'Faired foils', 'CNC epoxy', 'Moulded carbon'], cost: 1.0 },
-  gear: { name: 'Deck gear', effect: 'Sheets and halyards run faster', levels: ['Standard blocks', 'Ball-bearing blocks', 'Two-speed purchase', 'Race hardware'], cost: 0.6 },
+  sails: { name: txt('Sails'), effect: txt('More drive, holds its shape in gusts'), levels: [txt('Woven Dacron'), txt('Radial laminate'), txt('Carbon membrane'), txt('Moulded carbon')], cost: 1.2 },
+  rig: { name: txt('Rig'), effect: txt('Less weight and windage aloft, so less heel'), levels: [txt('Aluminium'), txt('Tapered aluminium'), txt('Carbon'), txt('High-modulus carbon')], cost: 1.3 },
+  hull: { name: txt('Hull laminate'), effect: txt('Lighter: accelerates and planes sooner'), levels: [txt('Polyester glass'), txt('Vinylester sandwich'), txt('Epoxy infusion'), txt('Prepreg carbon')], cost: 1.6 },
+  bottom: { name: txt('Bottom finish'), effect: txt('Less skin friction, biggest gain in light air'), levels: [txt('Old antifouling'), txt('Fresh hard paint'), txt('Faired and burnished'), txt('Race-prepped')], cost: 0.7 },
+  foils: { name: txt('Keel and rudder'), effect: txt('Less drag, stalls later, points higher'), levels: [txt('Stock foils'), txt('Faired foils'), txt('CNC epoxy'), txt('Moulded carbon')], cost: 1.0 },
+  gear: { name: txt('Deck gear'), effect: txt('Sheets and halyards run faster'), levels: [txt('Standard blocks'), txt('Ball-bearing blocks'), txt('Two-speed purchase'), txt('Race hardware')], cost: 0.6 },
 };
 export const upgradePrice = (b: BoatSpec, u: UpgradeId, toLevel: number) =>
   Math.round((UPGRADES[u].cost * [0, 250, 600, 1300][toLevel] * (1 + Math.min(b.hull.loa, 30) / 9)) / 50) * 50;
