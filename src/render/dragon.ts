@@ -71,7 +71,7 @@ class Spinnaker extends SailMesh {
 class Genoa extends SailMesh {
   override update(S: SailState, b: BoatSim, t: number, hoist: number, wind: number) {
     super.update(S, b, t, hoist, wind); if (!this.mesh.visible) return;
-    const f = S.spec.foot, P = this.pos; let q = 1; for (let j = 0; j < this.nv; j++) { const v = j / (this.nv - 1), k = (1 - v) ** 2; for (let i = 0; i < this.nu; i++, q += 3) { const u = i / (this.nu - 1); P[q] -= k * f * (0.055 * u + 0.1 * u * (1 - u)); if (hoist < 1) for (const [o, x0] of [[-1, lerp(S.spec.x, S.spec.xHead, v)], [1, 0]] as const) P[q + o] = x0 + (P[q + o] - x0) * hoist; } }
+    const f = S.spec.foot, P = this.pos; let q = 1; for (let j = 0; j < this.nv; j++) { const v = j / (this.nv - 1), k = (1 - v) ** 2; for (let i = 0; i < this.nu; i++, q += 3) { const u = i / (this.nu - 1); P[q] -= k * f * (0.055 * u + 0.1 * u * (1 - u)) * (1 - b.furl); if (hoist < 1) for (const [o, x0] of [[-1, lerp(S.spec.x, S.spec.xHead, v)], [1, 0]] as const) P[q + o] = x0 + (P[q + o] - x0) * hoist; } }
     this.normals();
   }
 }
@@ -123,7 +123,7 @@ export class DragonModel implements BoatView {
     const lee = b.sails[0].beta > 0 ? 1 : 0; for (const i of [0, 1]) this.run[i] += ((i === lee ? 0 : 1) - this.run[i]) * Math.min(1, dt * 1.6);
     this.set = b.kiteUp; this.setPole(b);
     const near = detail && dist < (quality.high ? 90 : 32); for (const q of this.fine) q.visible = near;
-    this.signs.update(b, t, dt, dist, detail && dist < 75); if (near && (dist < 14 || this.lag++ % (dist < 30 ? 2 : 4) === 0)) this.reeve(b, t);
+    this.signs.update(b, t, dt, dist, detail && dist < 75 && b.furl < 0.2); if (near && (dist < 14 || this.lag++ % (dist < 30 ? 2 : 4) === 0)) this.reeve(b, t);
   }
   get people() { return this.crew; }
   play(b: BoatSim, l: Mate[] | null) { this.crew.play(b, l); }

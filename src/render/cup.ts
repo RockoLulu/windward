@@ -142,7 +142,7 @@ export class CupModel implements BoatView {
     // Clear of the water there is no sea to keep out, and a lid would only punch holes in it.
     this.lid.visible = b.foiling < 0.5;
     for (const w of this.wet) w.visible = detail && dist < 90;
-    this.signs.update(b, t, dt, dist, detail && dist < 110); this.people?.pose(b, t, dt, dist, rain);
+    this.signs.update(b, t, dt, dist, detail && dist < 110 && b.furl < 0.2); this.people?.pose(b, t, dt, dist, rain);
   }
   play(b: BoatSim, l: Mate[] | null) { this.crew.play(l); if (l && !this.people) { this.people = new Crew(b, this.tint, 0); this.root.add(this.people.root); } else if (!l && this.people) { this.people.dispose(); this.people.root.removeFromParent(); this.people = undefined; } this.people?.play(b, l); }
   dispose() {

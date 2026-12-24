@@ -26,6 +26,7 @@ const WEATHERS: [WeatherId, string][] = (Object.keys(WEATHER) as WeatherId[]).ma
 const cr = (n: number) => `${n.toLocaleString('en')} cr`;
 
 /** One panel, many pages. The live sea stays visible beside (or above) it. */
+const HOURS: [number, string][] = [[5.5, 'Dawn'], [14, 'Afternoon'], [19.5, 'Evening'], [23, 'Night']];
 export class Menus {
   readonly root = h('div.menu');
   private readonly panel = h('section.panel');
@@ -195,7 +196,7 @@ export class Menus {
       this.boatRow(me),
       this.pick('Leave from', ports.map((x) => [x.name, x.name] as [string, string]), c.from, (v) => { c.from = v; me(); }),
       this.pick<W>('Weather', [['dynamic', 'Changing'], ...WEATHERS], c.weather, (v) => { c.weather = v; me(); }),
-      this.pick('Time of day', [[5.5, 'Dawn'], [14, 'Afternoon'], [19.5, 'Evening'], [23, 'Night']], c.hour, (v) => { c.hour = v; me(); }),
+      this.pick('Time of day', HOURS, c.hour, (v) => { c.hour = v; me(); }),
       h('p.note', null, 'Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.')],
       [this.go('Cast off', () => this.app.startCruise(c))]);
   }
@@ -263,9 +264,11 @@ export class Menus {
   }
 
   harbour(name: string) {
-    this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Alongside. Change boats or fit new gear here, then sail on from this harbour.'), h('div.rows', null,
-      h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, 'Boats and upgrades'), h('span', null, `Sailing the ${BOATS[this.app.profile.boat].name}`)))],
-      [this.go('Cast off', () => this.app.castOff(name))]);
+    this.app.berthed(); const near = (v: number) => { const d = Math.abs(v - this.app.hour) % 24; return Math.min(d, 24 - d); }, now = HOURS.reduce((a, b) => (near(b[0]) < near(a[0]) ? b : a))[0];
+    this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Change boats or fit new gear here, or wait for another time of day.'), h('div.rows', null,
+      h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, 'Boats and upgrades'), h('span', null, `Sailing the ${BOATS[this.app.profile.boat].name}`))),
+      this.pick('Time of day', HOURS, now, (v) => { this.app.berthed(v); this.harbour(name); })],
+      [this.go('Cast off', () => this.app.castOff()), this.go('Back on board', () => this.app.resume(), 'plain')]);
   }
 
   results() {
@@ -333,7 +336,7 @@ export class Menus {
       h('p', null, 'In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.'),
       h('p', null, 'Exploring on a keelboat, you can leave the helm: tap On board and choose a place, or Walk about. Your crew holds the course. Push the stick the way you want to go, drag to look around, and stop at a free place to take it.'),
       h('p', null, 'With friends, choose Sail together in the lobby, then Own boat or a place on somebody else’s. One steers, one has the sheets, and with three the headsail gets its own hand; on the biggest boats two can steer. Ask for a place that is taken and its holder hands it over with one tap: you change places. Whatever nobody holds, the skipper works, or the crew. If the skipper leaves the room, the boat passes to somebody on board.'),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet; Coach RIB: more / less throttle'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle; Coach RIB: neutral'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart, with the way round the race course'), dt('L', 'racing: guide on the water'), dt('B', 'hold to talk on the radio'), dt('P', 'places on board, then a number'), dt('L', 'exploring: leave your place and walk'), dt('Arrows', 'walk, when not at the helm'), dt('Y / U', 'hand over your place / keep it'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet; Coach RIB: more / less throttle'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle ahead; Coach RIB: neutral'), dt('J', 'astern'), dt('K', 'moor / cast off'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart, with the way round the race course'), dt('L', 'racing: guide on the water'), dt('B', 'hold to talk on the radio'), dt('P', 'places on board, then a number'), dt('L', 'exploring: leave your place and walk'), dt('Arrows', 'walk, when not at the helm'), dt('Y / U', 'hand over your place / keep it'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
   }
 
   chart() {

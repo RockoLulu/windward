@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { patches } from '../sim/cover.ts';
 import { hash2, mulberry, vnoise } from '../sim/math.ts';
+import { fronted, ports, reserved } from '../sim/ports.ts';
 import { BLOCKS, PLACES, TURBINES } from '../sim/schlei-data.ts';
 import { groundAt, HAITHABU, schleiMap } from '../sim/schlei.ts';
 import { terrainHeight } from '../sim/world.ts';
 import { BOARDS, BRICK, PLASTER, STONE, THATCH, TILES, skin, type Builder, type P3 } from './build.ts';
+import { drawPort } from './docks.ts';
 import type { Plant, Planting } from './flora.ts';
 import { daneFarm, daneHouse, gabled, lampPost } from './houses.ts';
 import * as L from './landmarks.ts';
@@ -57,7 +59,7 @@ export function furnishSchlei(q: Site) {
   // Haithabu: seven houses down to the noor, and the landing stage.
   for (let i = 0; i < 7; i++) { const x = HAITHABU.x - 20 + (i % 3) * 20 - (i > 4 ? 14 : 0), z = HAITHABU.z - 22 + Math.floor(i / 3) * 20 + (i % 3) * 3; put(x, z, 78 + (i % 3) * 9, 13, 5, (b, f) => L.longhouse(b, f, 9 + (i % 4) * 2.4, 4.4 + (i % 3) * 0.5, i % 2 === 0)); }
 
-  quays(q); piers(q, r); olpenitz(put, r);
+  quays(q); piers(q, r); for (const p of ports()) drawPort((x, z) => q.square(x, z), p, 0.98); olpenitz(put, r);
   // Pilot island: the pilots' house, a restaurant and sheds among a few wind-bent trees.
   put(13345, -9905, 20, 15, 7, (b, f) => L.pilotHouse(b, f, r)); put(13310, -9935, 100, 11, 7, (b, f) => daneHouse(b, r, f, { w: 11, thatch: false, frame: false })); for (let i = 0; i < 14; i++) tree('thorn', 13330 + (r() - 0.5) * 110, -9930 + (r() - 0.5) * 90, 3 + r() * 3);
 
@@ -84,12 +86,11 @@ function olpenitz(put: (x: number, z: number, deg: number, w: number, d: number,
 
 /** Landing stages, harbour moles and the yachts that lie at them. */
 /** Town waterfronts: a wall of sheet piling with a paved promenade behind it, along the surveyed shore. */
-const FRONTS: [x0: number, x1: number, z0: number, z1: number, east: number][] = [[6870, 7110, -8900, -8095, -1], [-16790, -16480, 8100, 8290, 0], [10520, 10850, -10880, -10770, 0], [6955, 7060, -5330, -4960, 0]];
 function quays(q: Site) {
   const wall = skin(0x6f6a62, STONE), cap = skin(0xb9b4a8, STONE), pave = skin(0xa59a8c, STONE), post = skin(0x2f3334);
   for (const ring of schleiMap().water) { let turn = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; turn += a[0] * b[1] - b[0] * a[1]; } const s = turn > 0 ? 1 : -1;
     for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], c = ring[(i + 1) % ring.length], mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2, S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (S < 1 || S > 400 || !FRONTS.some((f) => mx > f[0] && mx < f[1] && mz > f[2] && mz < f[3] && (!f[4] || mx < 6985 + Math.max(0, -8550 - mz) * 0.42))) continue;
+      const a = ring[i], c = ring[(i + 1) % ring.length], mx = (a[0] + c[0]) / 2, mz = (a[1] + c[1]) / 2, S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (!fronted(mx, mz, S)) continue;
       // Unit vector along the shore and the one towards the water.
       const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * s, nz = ux * s, Y = 1.55, n = Math.max(1, Math.round(S / 12)), b = q.square(mx, mz), p = (t: number, o: number, y: number): P3 => [a[0] + ux * t + nx * o, y, a[1] + uz * t + nz * o]; b.at(0, 0, 0);
       const quad = (u: P3, v: P3, w: P3, z: P3, k: typeof wall) => (s > 0 ? b.quad(u, v, w, z, k) : b.quad(v, u, z, w, k)), back = (t: number) => { const o = p(t, -13, 0); return Math.max(Y, terrainHeight(o[0], o[2]) + 0.12); };
@@ -118,11 +119,11 @@ function piers(q: Site, r: Rnd) {
       for (let t = 2; t < S; t += high ? 7 : 14) for (const s of [-1, 1]) { const o = at(t, s, 0), g = terrainHeight(o[0], o[2]); if (g < 0.4) b.lathe(o[0], Math.max(-3.5, g - 0.5), o[2], [[0.13, 0], [0.12, y + 0.35 - Math.max(-3.5, g - 0.5)], [0, y + 0.4 - Math.max(-3.5, g - 0.5)]], pile, high ? 5 : 4); }
       if (len > 40) for (let t = 6; t < S; t += high ? 26 : 65) if (terrainHeight(a[0] + ux * t, a[1] + uz * t) < 0) { const o = at(t, 0); lampPost(b, o[0], y, o[2], 2.1, 0x4a4f4e); }
       // Boxes between posts, a yacht in most of them.
-      if (len > 28) for (let t = 5; t < S - 2; t += 3.9 + r() * 0.5) for (const s of [-1, 1]) { const L0 = 7.4 + r() * r() * 5.6, o = W + 0.9 + L0 / 2, x = a[0] + ux * t - uz * s * o, z = a[1] + uz * t + ux * s * o, ex = a[0] + ux * t - uz * s * (o + L0 / 2), ez = a[1] + uz * t + ux * s * (o + L0 / 2); if (terrainHeight(x, z) > -0.75 || terrainHeight(ex, ez) > -0.7 || hit(x, z, 3.6) || hit(ex, ez, 3.4) || wayGap(ex, ez) < 34) continue; if (r() < 0.24) continue; add(x, z); add(ex, ez); add((x + a[0] + ux * t) / 2, (z + a[1] + uz * t) / 2); q.berths.push([x, z, Math.atan2(-ux * s, -uz * s) + (r() < 0.8 ? Math.PI : 0), L0]); }
+      if (len > 28) for (let t = 5; t < S - 2; t += 3.9 + r() * 0.5) for (const s of [-1, 1]) { const L0 = 7.4 + r() * r() * 5.6, o = W + 0.9 + L0 / 2, x = a[0] + ux * t - uz * s * o, z = a[1] + uz * t + ux * s * o, ex = a[0] + ux * t - uz * s * (o + L0 / 2), ez = a[1] + uz * t + ux * s * (o + L0 / 2); if (terrainHeight(x, z) > -0.75 || terrainHeight(ex, ez) > -0.7 || hit(x, z, 3.6) || hit(ex, ez, 3.4) || wayGap(ex, ez) < 34 || reserved(x, z)) continue; if (r() < 0.24) continue; add(x, z); add(ex, ez); add((x + a[0] + ux * t) / 2, (z + a[1] + uz * t) / 2); q.berths.push([x, z, Math.atan2(-ux * s, -uz * s) + (r() < 0.8 ? Math.PI : 0), L0]); }
     }
   }
   // Boats at their moorings off the villages, all with their bows to the west wind.
-  for (const [x, z, n, R] of [[6480, -4640, 16, 260], [2250, -1400, 14, 260], [-7050, 7200, 10, 160], [-5200, 2100, 8, 220], [-10250, 9150, 10, 260], [-650, 520, 9, 200], [7250, -5900, 14, 260], [-9050, 9950, 14, 170], [9900, -10350, 12, 300], [-16000, 8650, 12, 260]] as const) for (let i = 0, k = 0; k < n && i < 200; i++) { const px = x + (r() - 0.5) * 2 * R, pz = z + (r() - 0.5) * 2 * R; if (terrainHeight(px, pz) > -1.5 || hit(px, pz, 8) || q.berths.some((o) => Math.hypot(o[0] - px, o[1] - pz) < 24) || wayGap(px, pz) < 60) continue; q.berths.push([px, pz, Math.PI + (r() - 0.5) * 0.3, 7.5 + r() * 4]); k++; }
+  for (const [x, z, n, R] of [[6480, -4640, 16, 260], [2250, -1400, 14, 260], [-7050, 7200, 10, 160], [-5200, 2100, 8, 220], [-10250, 9150, 10, 260], [-650, 520, 9, 200], [7250, -5900, 14, 260], [-9050, 9950, 14, 170], [9900, -10350, 12, 300], [-16000, 8650, 12, 260]] as const) for (let i = 0, k = 0; k < n && i < 200; i++) { const px = x + (r() - 0.5) * 2 * R, pz = z + (r() - 0.5) * 2 * R; if (terrainHeight(px, pz) > -1.5 || hit(px, pz, 8) || q.berths.some((o) => Math.hypot(o[0] - px, o[1] - pz) < 24) || wayGap(px, pz) < 60 || reserved(px, pz)) continue; q.berths.push([px, pz, Math.PI + (r() - 0.5) * 0.3, 7.5 + r() * 4]); k++; }
 }
 /** Rubble mole or low groyne along a line. */
 function mole(b: Builder, l: [number, number][], big: boolean, shut: boolean) {
