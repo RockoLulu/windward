@@ -1,11 +1,12 @@
 import type { App } from '../main.ts';
 import { COLORS } from '../game/profile.ts';
+import { places } from '../game/stations.ts';
 import { cleanCode, MAX_PLAYERS } from '../net/room.ts';
 import { SHIP_UPGRADES } from '../sim/barque.ts';
 import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
 import { fmtTime } from '../sim/race.ts';
 import { WEATHER, type WeatherId } from '../sim/weather.ts';
-import { HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
+import { HALF_X, HALF_Z, HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
 import { describe } from '../sim/route.ts';
@@ -91,9 +92,16 @@ export class Menus {
   }
   private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, 'Boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, BOATS[id].name)))); }
 
+  /** Whose map the Schlei is made from; the licence asks for it wherever it is shown. */
+  private credit(id: RegionId) { return id === 'schlei' ? h('p.note.credit', null, 'Map data ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors')) : null; }
+  /** A look at the waters on the chart. */
+  private preview() {
+    const cv = h('canvas.waters', { 'aria-label': `Chart of ${REGION.name}` });
+    requestAnimationFrame(() => { const w = cv.clientWidth, hh = cv.clientHeight; if (w) drawChart(fit(cv, w, hh), w, hh, this.app.session, { x: 0, z: 0, k: Math.min(w / (2 * HALF_X), hh / (2 * HALF_Z)) }, false, this.app.profile.found); }); return cv;
+  }
   private regionRow(again: () => void) {
     const P = this.app.profile;
-    return h('div', null, this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, REGIONS[P.region].blurb));
+    return h('div', null, this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, REGIONS[P.region].blurb), this.credit(P.region), this.preview());
   }
 
   raceSetup() {
@@ -149,16 +157,26 @@ export class Menus {
     const waiting = R.members.filter((m) => !m.ready && m.id !== R.members[0]?.id).length;
     this.show('lobby', `Room ${R.code}`, () => this.app.leaveRoom(), [
       h('fieldset', null, h('legend', null, 'Invite'), h('div.join', null, out, share), local && h('p.note', null, location.hostname === 'localhost' || location.hostname.startsWith('127.') ? 'This link only works on this computer. Open the game on its network or public address to invite others.' : 'This link only works for people on the same Wi-Fi.')),
-      h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.name + (m.id === R.me.id ? ' (you)' : '')), h('span', null, BOATS[r.boat ?? m.boat].name), h('em', null, i === 0 ? 'Host' : m.ready ? 'Ready' : 'Not ready')))),
-      !r.boat ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
+      h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.name + (m.id === R.me.id ? ' (you)' : '')), h('span', null, r.mode === 'cruise' && m.with ? `with ${R.members.find((q) => q.id === m.with)?.name ?? ''}` : BOATS[r.boat ?? m.boat].name), h('em', null, i === 0 ? 'Host' : m.ready ? 'Ready' : 'Not ready')))),
+      r.mode === 'cruise' && r.share ? this.aboard() : null,
+      !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
       this.pick('Mode', [['race', 'Race'], ['cruise', 'Sail together']], r.mode, set('mode'), !R.host),
-      this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), r.region, set('region'), !R.host),
+      this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), r.region, set('region'), !R.host), this.credit(r.region),
       this.pick<BoatId | null>('Class', [[null, 'Any boat'], ...BOAT_IDS.map((id) => [id, BOATS[id].name] as [BoatId, string])], r.boat, set('boat'), !R.host),
       this.pick('Equipment', [['yes', 'One design'], ['no', 'Own upgrades']], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick('Course', [['wl', 'Windward / leeward'], ['tri', 'Triangle']], r.course, set('course'), !R.host) : null,
       r.mode === 'race' ? this.pick('Laps', [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
       this.pick<W>('Weather', r.mode === 'cruise' ? [['dynamic', 'Changing'], ...WEATHERS] : WEATHERS, r.weather, set('weather'), !R.host)],
       [R.host ? h('button.primary', { type: 'button', disabled: R.members.length < 2, onclick: () => this.app.hostStart() }, R.members.length < 2 ? 'Waiting for a friend' : waiting ? `Start (${waiting} not ready)` : 'Start') : h('button.primary', { type: 'button', 'aria-pressed': String(R.me.ready), onclick: () => { R.setMe({ ready: !R.me.ready }); this.lobby(); } }, R.me.ready ? 'Ready. Waiting for the host' : 'I am ready')]);
+  }
+
+  /** Own boat, or a place on somebody else's. */
+  private aboard() {
+    const R = this.app.room!, r = R.rules, crew = (id: string) => R.members.filter((m) => m.with === id), mine = crew(R.me.id), set = (id: string | undefined) => () => { R.setMe({ with: id }); this.lobby(); };
+    const row = (id: string | undefined, name: string, note: string, off = false) => h('button', { type: 'button', disabled: off, 'aria-pressed': String(R.me.with === id), onclick: set(id) }, h('b', null, name), h('small', null, note));
+    return h('fieldset', null, h('legend', null, 'Sail on'), h('div.seg.aboard', null, row(undefined, 'Own boat', mine.length ? `with ${mine.map((m) => m.name).join(', ')}` : BOATS[r.boat ?? R.me.boat].name),
+      ...R.members.filter((m) => m.id !== R.me.id && m.share && !m.with).map((m) => { const s = BOATS[r.boat ?? m.boat], n = places(s) - 1 - crew(m.id).length, on = R.me.with === m.id; return row(m.id, `With ${m.name}`, `${s.name}, ${n > 0 ? `${n} ${n > 1 ? 'places' : 'place'} free` : places(s) < 2 ? 'room for one' : 'full'}`, n < 1 && !on); })),
+      mine.length ? h('p.note', null, 'If you sail with somebody else, your crew get boats of their own.') : null);
   }
 
   pause() {
@@ -239,7 +257,9 @@ export class Menus {
       h('p', null, 'Switch on the Trainer when you set up a race to see the fastest way this boat could sail from here to the finish. It knows every shift and gust still to come, and what land does to the wind. Follow the yellow line. Under the big arrow you read where to tack or gybe and why; below the clock stand your speed and your angle to the wind next to the best ones, and the seconds lost against a perfect run. After the finish you see where the time went. Other boats are not part of the reckoning: give way when you have to. You can also sail with no opponents at all.'),
       h('p', null, 'Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.'),
       h('p', null, 'In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.'),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart, with the way round the race course'), dt('L', 'race guide on the water'), dt('B', 'hold to talk on the radio'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
+      h('p', null, 'Exploring on a keelboat, you can leave the helm: tap On board and choose a place, or Walk about. Your crew holds the course. Push the stick the way you want to go, drag to look around, and stop at a free place to take it.'),
+      h('p', null, 'With friends, choose Sail together in the lobby, then Own boat or a place on somebody else’s. One steers, one has the sheets, and with three the headsail gets its own hand; on the biggest boats two can steer. Ask for a place that is taken and its holder hands it over with one tap: you change places. Whatever nobody holds, the skipper works, or the crew. If the skipper leaves the room, the boat passes to somebody on board.'),
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart, with the way round the race course'), dt('L', 'racing: guide on the water'), dt('B', 'hold to talk on the radio'), dt('P', 'places on board, then a number'), dt('L', 'exploring: leave your place and walk'), dt('Arrows', 'walk, when not at the helm'), dt('Y / U', 'hand over your place / keep it'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
   }
 
   chart() {
@@ -247,11 +267,11 @@ export class Menus {
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
     const say = h('p.note', { role: 'status' }), tell = () => put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) + (s.tutor?.lesson ? ' The yellow line is the fastest way from here.' : '') : ''); tell();
-    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear], true);
+    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear, this.credit(REGION.id)], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course; Object.assign(f, frameOf([p, c.pin, c.boat, ...c.marks], w0, h0, 44)); }
-    const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; f.k = clamp(f.k * k, Math.min(w, hh) / (WORLD_HALF * 2.1), 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
+    const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; f.k = clamp(f.k * k, Math.min(w / HALF_X, hh / HALF_Z, Math.min(w, hh) / WORLD_HALF) / 2.1, 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
     cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); if (pts.size === 1) moved = 0; span = 0; });
     cv.addEventListener('pointermove', (e) => {
       const o = pts.get(e.pointerId); if (!o) return; const dx = e.offsetX - o[0], dy = e.offsetY - o[1]; moved += Math.hypot(dx, dy); pts.set(e.pointerId, [e.offsetX, e.offsetY]);

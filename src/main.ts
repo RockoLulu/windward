@@ -5,6 +5,7 @@ import { Sound } from './game/audio.ts';
 import { COLORS, loadProfile, saveProfile, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
 import { HOME } from './net/air.ts';
+import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
 import { BOATS, noUpgrades } from './sim/boats.ts';
@@ -43,7 +44,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { saveProfile(this.profile); }
-  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.radio.apply(); if (this.sailing) { this.session.player.c.autoTrim = s.autoTrim; this.session.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.radio.apply(); if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop);
@@ -101,7 +102,7 @@ export class App {
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
   async openRoom(code: string | null, cancel?: AbortSignal) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), code === null, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0 }, cancel);
+    const p = this.profile, room = await Room.open(code ?? newCode(), code === null, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel);
     this.room = room; this.radio.attach(room);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); };
     room.onStart = (i) => this.netStart(i);
@@ -115,14 +116,14 @@ export class App {
   hostStart() {
     // Give everyone a different colour.
     const used = new Set<string>(), paint = (c: string) => { const k = used.has(c) ? COLORS.find((q) => !used.has(q)) ?? c : c; used.add(k); return k; };
-    const R = this.room!, r = R.rules, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10), ship = ids.some((b) => BOATS[b].square);
-    R.start({ mode: r.mode, oneDesign: r.oneDesign, boat: r.boat, at: R.now() + 1200, entries: R.members.map((m) => ({ ...m, color: paint(m.color) })),
+    const R = this.room!, r = R.rules, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10), ship = ids.some((b) => BOATS[b].square), ships = r.mode === 'cruise' ? shipsOf(R.members) : undefined;
+    R.start({ mode: r.mode, oneDesign: r.oneDesign, boat: r.boat, at: R.now() + 1200, ships, entries: R.members.filter((m) => !ships || ships.some((s) => s.id === m.id)).map((m) => ({ ...m, color: paint(m.color) })),
       env: { seed, region: r.region, weather: r.mode === 'race' && r.weather === 'dynamic' ? 'fair' : r.weather, windFrom: (seed % 360) * DEG, hour: 14, dayRate: r.mode === 'cruise' ? 1 / 240 : 0 },
       race: r.mode === 'race' ? { course: r.course, laps: r.laps, length: 1, countdown: ship ? 120 : big ? 90 : 60, match: R.members.length === 2, entries: R.members.length } : null });
   }
   private netStart(i: StartInfo) {
-    const p = this.profile, boat = i.boat ?? this.room!.me.boat; this.view.mode = 'chase'; this.room!.patience = 15000;
-    this.begin({ mode: i.mode, env: i.env, race: i.race ?? undefined, boat, upgrades: i.oneDesign ? noUpgrades() : { ...p.upgrades[boat] }, room: this.room!, info: i });
+    const p = this.profile, me = this.room!.me, id = i.ships ? shipOf(i.ships, me.id)?.id ?? me.id : me.id, her = id === me.id ? undefined : i.entries.find((m) => m.id === id), boat = i.boat ?? (her ?? me).boat; this.view.mode = 'chase'; this.room!.patience = 15000;
+    this.begin({ mode: i.mode, env: i.env, race: i.race ?? undefined, boat, upgrades: i.oneDesign ? noUpgrades() : { ...(her?.up ?? p.upgrades[boat]) }, room: this.room!, info: i });
   }
   private toLobby() { if (!this.room) return; this.room.patience = 90000; this.room.setMe({ ready: false }); this.showBoat(); this.menus.lobby(); }
   leaveRoom() { this.radio.attach(null); this.room?.close(); this.room = null; this.showBoat(); this.menus.main(); }

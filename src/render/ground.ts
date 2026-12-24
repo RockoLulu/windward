@@ -14,6 +14,7 @@ export const LOOK: Record<RegionId, GroundLook> = {
   sweden: look([['granite', W, 7], ['crag', W, 21], ['sand', W, 3.4], ['turf', W, 4.5], ['floor', W, 5.5]]),
   norway: look([['face', [0.72, 0.75, 0.8], 15], ['strata', [0.7, 0.72, 0.76], 34], ['sand', [0.55, 0.57, 0.6], 3.4], ['moss', [1.0, 0.92, 0.8], 19], ['turf', [0.85, 0.95, 0.75], 4.5], ['canopy', [0.42, 0.51, 0.47], 105], ['snow', [1.02, 1.03, 1.06], 30]]),
   denmark: look([['stones', [1.0, 0.86, 0.7], 6], ['lime', [1.5, 1.56, 1.66], 24], ['sand', [1.18, 1.14, 1.05], 3.4], ['turf', [0.95, 1.05, 0.85], 4.5], ['dry', [1.15, 1.08, 0.72], 4], ['canopy', [0.8, 0.95, 0.75], 90]]),
+  schlei: look([['stones', [1.0, 0.86, 0.7], 6], ['stones', [1.0, 0.86, 0.7], 9], ['sand', [1.1, 1.06, 0.97], 3.4], ['turf', [0.95, 1.05, 0.85], 4.5], ['dry', [1.15, 1.08, 0.72], 4], ['canopy', [0.8, 0.95, 0.75], 90]]),
   caribbean: look([['face', [0.55, 0.47, 0.4], 13], ['coral', [0.62, 0.58, 0.52], 9], ['sand', [1.5, 1.52, 1.62], 3.4], ['turf', [0.95, 1.2, 0.75], 5], ['floor', [1, 1, 0.9], 5.5], ['canopy', [0.52, 0.74, 0.42], 100]]),
   mediterranean: look([['lime', [1.12, 1.1, 1.06], 17], ['lime', [1.0, 0.95, 0.88], 41], ['sand', [1.3, 1.24, 1.12], 3.4], ['dry', [0.7, 0.72, 0.62], 5], ['stones', [0.92, 0.86, 0.76], 5], ['canopy', [0.5, 0.56, 0.46], 58]]),
 };
@@ -45,6 +46,9 @@ export function patchTexture() {
 }
 
 const vec = (c: RGB) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
+/** Fields: warped blocks cut in strips, each with its own crop. fr, fs: random numbers of the block and the strip; edge: metres to its border. */
+const FIELDS = `vec2 fp = vWp.xz + 190.0 * vec2(pa, texture(uPatch, vWp.zx / 3100.0).r * 2.0 - 1.0), fq = vec2(fp.x * 0.94 + fp.y * 0.34, fp.y * 0.94 - fp.x * 0.34) / vec2(215.0, 330.0); fq.x += 0.5 * mod(floor(fq.y), 2.0); vec2 fi = floor(fq), ff = fract(fq); float fr = fract(sin(dot(fi, vec2(12.7, 78.2))) * 4371.5), fs = fract(fr * 17.3); if (fr > 0.5) { float s2 = step(0.5, ff.x); fs = fract(fs + s2 * 0.37); ff.x = fract(ff.x * 2.0); fq.x = ff.x; }
+    vec2 ed = min(ff, 1.0 - ff) * vec2(fr > 0.5 ? 107.0 : 215.0, 330.0); float edge = min(ed.x, ed.y);`;
 /** What the land grid's ground looks like, region by region. Fills c, T, rough and `soft` (1 where no rock shows) from slope, height and patches. Mirrored in cover.ts. */
 const COVER: Record<RegionId, string> = {
   sweden: '',
@@ -65,9 +69,9 @@ const COVER: Record<RegionId, string> = {
     float shore = wet * 620.0, cliff = smoothstep(0.5, 0.72, sl + 0.1 * pc), chalk = smoothstep(2150.0, 2450.0, vWp.x) * smoothstep(300.0, 0.0, vWp.z);
     float beach = smoothstep(75.0, 45.0, shore + 14.0 * pc) * smoothstep(3.4, 2.2, y + 0.8 * pc) * (1.0 - cliff), dune = (1.0 - beach) * smoothstep(210.0, 150.0, shore + 60.0 * pb) * (1.0 - cliff);
     // Fields: warped blocks cut in strips, each with its own crop, tramlines and hedges between them.
-    vec2 fp = vWp.xz + 190.0 * vec2(pa, texture(uPatch, vWp.zx / 3100.0).r * 2.0 - 1.0), fq = vec2(fp.x * 0.94 + fp.y * 0.34, fp.y * 0.94 - fp.x * 0.34) / vec2(215.0, 330.0); fq.x += 0.5 * mod(floor(fq.y), 2.0); vec2 fi = floor(fq), ff = fract(fq); float fr = fract(sin(dot(fi, vec2(12.7, 78.2))) * 4371.5), fs = fract(fr * 17.3); if (fr > 0.5) { float s2 = step(0.5, ff.x); fs = fract(fs + s2 * 0.37); ff.x = fract(ff.x * 2.0); fq.x = ff.x; }
-    vec2 ed = min(ff, 1.0 - ff) * vec2(fr > 0.5 ? 107.0 : 215.0, 330.0); float edge = min(ed.x, ed.y), hedge = smoothstep(4.5, 2.5, edge + 1.5 * pc) * step(0.28, fract(fr * 7.7)) * smoothstep(150.0, 230.0, shore);
-    vec3 crop = fs < 0.3 ? vec3(0.86, 1.0, 0.62) : fs < 0.52 ? vec3(1.75, 1.32, 0.62) : fs < 0.66 ? vec3(1.3, 1.25, 0.6) : fs < 0.76 ? vec3(1.05, 0.7, 0.46) : fs < 0.9 ? vec3(0.62, 0.85, 0.5) : vec3(2.2, 1.95, 0.3);
+    ${FIELDS}
+    float hedge = smoothstep(4.5, 2.5, edge + 1.5 * pc) * step(0.28, fract(fr * 7.7)) * smoothstep(150.0, 230.0, shore);
+    vec3 crop = fs < 0.3 ? vec3(0.86, 1.0, 0.62) : fs < 0.52 ? vec3(1.5, 1.28, 0.7) : fs < 0.66 ? vec3(1.3, 1.25, 0.6) : fs < 0.76 ? vec3(1.05, 0.7, 0.46) : fs < 0.9 ? vec3(0.62, 0.85, 0.5) : vec3(2.2, 1.95, 0.3);
     float tram = smoothstep(0.7, 0.2, abs(mod(ff.x * (fr > 0.5 ? 107.0 : 215.0), 21.0) - 10.5)) * smoothstep(900.0, 150.0, dd);
     if (cliff > 0.0) { if (chalk > 0.0) { rockLayer(1.0, 24.0, c, T, rough, hgt); float band = texture(uPatch, vec2((vWp.x + vWp.z) / 2400.0, (y + (vWp.x + vWp.z) * 0.03) / 34.0)).r; c = mix(vec3(dot(c, vec3(0.33))), c, 0.35) * vec3(1.0, 0.99, 0.94); c *= mix(0.74, 1.0, smoothstep(0.34, 0.42, band)); c *= 0.76; c = mix(c, c * vec3(0.62, 0.62, 0.42), smoothstep(0.1, 0.5, pb + 0.6 * pc) * 0.55); T *= 0.6; }
       vec3 c1 = c, T1 = T; float r1 = rough; if (chalk < 1.0) { rockLayer(0.0, 9.0, c, T, rough, hgt); c = mix(c, c1, chalk); T = mix(T, T1, chalk); rough = mix(rough, r1, chalk); } }
@@ -77,6 +81,19 @@ const COVER: Record<RegionId, string> = {
       if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
       c = mix(c1, c, k); T = mix(T1, T, k); rough = mix(r1, rough, k); }
     float copse = smoothstep(0.42, 0.55, pb + 0.1 * pc) * smoothstep(3.0, 7.0, y) * smoothstep(160.0, 240.0, shore) * smoothstep(0.6, 0.4, sl); woods(max(copse, hedge * (1.0 - cliff)), vec3(0.95, 1.05, 0.85), c, T, rough, ao);
+    soft = 1.0 - cliff;`,
+  schlei: `
+    // What grows where is read from the map: woods, streets and gardens, marsh, sand.
+    vec2 mk = vWp.xz + 9.0 * vec2(pc, texture(uPatch, vWp.zx / 150.0).r * 2.0 - 1.0); vec4 K = texture2D(uMask, (mk + uLandH.xy) / (2.0 * uLandH.xy)); float shore = wet * 620.0, cliff = smoothstep(0.5, 0.75, sl + 0.1 * pc);
+    float rim = smoothstep(13.0, 6.0, shore + 6.0 * pb + 3.0 * pc), beach = max(smoothstep(0.4, 0.6, K.a) , rim * step(0.55, fract(sin(floor(vWp.x / 190.0) * 7.1 + floor(vWp.z / 170.0) * 3.3) * 51.7)) * (1.0 - K.b) * (1.0 - K.g)) * smoothstep(3.2, 1.6, y) * (1.0 - cliff), marsh = smoothstep(0.35, 0.65, K.b + 0.15 * pc) * (1.0 - beach);
+    ${FIELDS}
+    float hedge = smoothstep(4.2, 2.2, edge + 1.3 * pc) * step(0.22, fract(fr * 7.7)) * smoothstep(25.0, 45.0, shore) * (1.0 - marsh) * (1.0 - smoothstep(0.2, 0.5, K.r + K.g));
+    vec3 crop = fs < 0.34 ? vec3(0.82, 1.0, 0.6) : fs < 0.52 ? vec3(1.75, 1.32, 0.62) : fs < 0.62 ? vec3(1.3, 1.25, 0.6) : fs < 0.68 ? vec3(1.05, 0.7, 0.46) : fs < 0.82 ? vec3(0.62, 0.85, 0.5) : vec3(2.35, 2.05, 0.24);
+    float tram = smoothstep(0.7, 0.2, abs(mod(ff.x * (fr > 0.5 ? 107.0 : 215.0), 21.0) - 10.5)) * smoothstep(900.0, 150.0, dd), town = smoothstep(0.3, 0.6, K.g), mead = max(max(town, marsh), smoothstep(45.0, 25.0, shore + 12.0 * pb));
+    flat2((1.0 - mead) * step(0.34, fs) * step(fs, 0.52) > 0.5 || (1.0 - mead) * step(0.62, fs) * step(fs, 0.68) > 0.5 ? 4.0 : 3.0, far, c, T, rough); c *= mix(crop * (1.0 - 0.28 * tram), mix(mix(vec3(0.95, 1.05, 0.72), vec3(0.86, 0.94, 0.68), town), vec3(1.02, 1.0, 0.6) * (0.9 + 0.2 * pd), marsh), mead); T *= 0.7;
+    if (cliff > 0.0) { vec3 c2, T2; float r2, h2; rockLayer(0.0, 9.0, c2, T2, r2, h2); c = mix(c, c2 * vec3(1.12, 1.0, 0.8), cliff); T = mix(T, T2, cliff); rough = mix(rough, r2, cliff); }
+    if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
+    woods(max(smoothstep(0.35, 0.6, K.r) * (1.0 - beach), hedge * (1.0 - cliff)), vec3(0.95, 1.05, 0.85), c, T, rough, ao);
     soft = 1.0 - cliff;`,
   caribbean: `
     float wood = smoothstep(2.6, 4.5, y + pc) * smoothstep(2.2, 1.6, sl + 0.3 * pc) * (1.0 - smoothstep(0.3, 0.5, pb + 0.15 * pc) * smoothstep(90.0, 40.0, y) * smoothstep(0.5, 0.3, sl)), beach = smoothstep(3.3, 2.3, y + 0.6 * pc) * smoothstep(0.42, 0.22, sl + 0.12 * pc);
@@ -177,8 +194,8 @@ export class GroundMaterials {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
       s.vertexShader = `varying vec3 vWp;\n${head}\n` + s.vertexShader.replace('#include <begin_vertex>', `${vertex}\nvec3 transformed = vWp;`);
-      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform float uDay;\n${LAND_FNS}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
-        { vec2 mu = (vWp.xz + uLand.z) / (2.0 * uLand.z); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
+      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n${LAND_FNS}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+        { vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * uLandH.z * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
           float ao = M.z, wet = M.w, sl = length(G.xz) / max(G.y, 0.05), y = vWp.y, dd = length(cameraPosition - vWp), far = smoothstep(40.0, 500.0, dd); dPx = dFdx(vWp); dPy = dFdy(vWp);
           float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0; pc += (texture(uPatch, vWp.xz / 53.0 + 0.2).r - 0.5) * 0.9;
           vec3 c = vec3(0.3), T = vec3(0.0); float rough = 0.95, hgt = 0.4, soft = 1.0;

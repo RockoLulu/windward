@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MASTS } from '../sim/barque.ts';
+import type { Mate } from '../game/company.ts';
 import type { BoatSim } from '../sim/boat.ts';
 import { derive } from '../sim/boats.ts';
 import { clamp, smooth, wrap } from '../sim/math.ts';
@@ -7,6 +8,7 @@ import { quality } from './assets.ts';
 import type { BoatView } from './boatModel.ts';
 import { lidGeometry, type Livery } from './boatParts.ts';
 import { BarqueCrew } from './barqueCrew.ts';
+import { Crew } from './crew.ts';
 import { BarqueShape, WHEEL, decks, fittings, hullMaterial, skin, teakDeck, wheels, type Fittings } from './barqueHull.ts';
 import { Canvas, LINE_PX, lineMaterial, lines, mastX, masts, setSlots, slotUniform, yardMaterials, yards } from './barqueRig.ts';
 import { release } from './foilers.ts';
@@ -41,7 +43,7 @@ class Flag {
 const ENSIGN: Record<string, string[]> = { NED: ['#ae1c28', '#ffffff', '#21468b'], FRA: ['#22408c', '#ffffff', '#d8343f'] };
 
 export class BarqueModel implements BoatView {
-  readonly root = new THREE.Group(); readonly livery: Livery;
+  readonly root = new THREE.Group(); readonly livery: Livery; /** Players on board, with bodies of their own. */ people?: Crew;
   private readonly slots = slotUniform(); private readonly canvas = new Canvas(); private readonly crew: BarqueCrew; private readonly wheel: THREE.Mesh; private readonly gear: THREE.Mesh; private readonly flags: Flag[]; private readonly own: THREE.Material[] = []; private tick = Math.floor(Math.random() * 3); private lag = 0;
   constructor(sim: BoatSim, l: Livery) {
     this.livery = l; const g = geometry(sim), sh = g.shape, add = (q: THREE.BufferGeometry, m: THREE.Material, shadow = true) => { const e = new THREE.Mesh(q, m); e.castShadow = shadow; e.receiveShadow = true; e.frustumCulled = false; e.userData.shared = true; this.root.add(e); return e; };
@@ -52,12 +54,13 @@ export class BarqueModel implements BoatView {
     const y = sh.deck(-39.6) + 5, top = MASTS.main.top; this.flags = [new Flag(new THREE.Vector3(mastX('main', top), top - 0.25, 0), 9, 0.55, 0.88, [l.accent]), new Flag(new THREE.Vector3(-41.1, y - 1, 0), 3, 1.8, 0, ENSIGN[l.country] ?? [l.accent, '#f4f4f0', l.accent])]; for (const f of this.flags) this.root.add(f.mesh);
     this.crew = new BarqueCrew(sh); this.root.add(this.crew.root);
   }
-  update(b: BoatSim, t: number, dt: number, dist: number) {
+  update(b: BoatSim, t: number, dt: number, dist: number, rain: number) {
     const R = b.R, cg = b.cg0y; this.root.position.set(b.x - R[1] * cg, b.y - R[4] * cg, b.z - R[7] * cg); this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
     setSlots(b, this.slots.value); this.lag += dt;
     // Two thousand points of cloth: every frame up close, less often far off.
     const every = dist < 260 ? (quality.high ? 1 : 2) : dist < 700 ? 4 : 12; if (this.tick++ % every === 0) { this.canvas.update(b, this.slots.value, t, this.lag); this.lag = 0; }
-    this.wheel.visible = dist < 140; this.wheel.rotation.x = b.rudder * 9; this.gear.castShadow = dist < 260; for (const f of this.flags) { f.mesh.visible = dist < 900; f.update(b, t, dt); } this.crew.update(t, dist);
+    this.wheel.visible = dist < 140; this.wheel.rotation.x = b.rudder * 9; this.gear.castShadow = dist < 260; for (const f of this.flags) { f.mesh.visible = dist < 900; f.update(b, t, dt); } this.crew.update(t, dist); this.people?.pose(b, t, dt, dist, rain);
   }
-  dispose() { this.crew.dispose(); this.canvas.dispose(); this.canvas.mesh.userData.shared = true; for (const m of this.own) m.dispose(); release(this.root); }
+  play(b: BoatSim, l: Mate[] | null) { this.crew.relieve(!!l?.some((m) => m.at?.job === 'helm')); if (l && !this.people) { this.people = new Crew(b, new THREE.Color(this.livery.accent).getHex(), 0); this.root.add(this.people.root); } else if (!l && this.people) { this.people.dispose(); this.people.root.removeFromParent(); this.people = undefined; } this.people?.play(b, l); }
+  dispose() { this.crew.dispose(); this.people?.dispose(); this.canvas.dispose(); this.canvas.mesh.userData.shared = true; for (const m of this.own) m.dispose(); release(this.root); }
 }

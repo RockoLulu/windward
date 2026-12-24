@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. There are five waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean and the Mediterranean.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -26,6 +26,8 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Camera, chart, menu | buttons | C, M, Esc |
 | Race guide on the water | button | L |
 | Talk on the radio (rooms with friends) | hold the key on the handset | hold B |
+| Places on board, leave the helm | *On board* button | P then a number, L |
+| Walk, when not at the helm | stick, bottom left | arrow keys |
 | Look around, zoom | drag, pinch | drag, wheel |
 
 The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
@@ -38,7 +40,7 @@ The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, t
 
 The tall ship is a barque of 81 metres and 1,760 tonnes. She points no higher than about 60 degrees to the wind, needs a minute or two to tack, and in light air misses it: turn away from the wind instead. The sheet slider braces her yards, and *Reef* takes in the royals, then the topgallants, then the courses.
 
-Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
+Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
 In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
 
@@ -47,6 +49,8 @@ The *Trainer* is a choice when you set up a race on your own, with or without op
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
 The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbean real shallows lie around the waterways. The instruments show the depth, yellow when the water under the keel or board gets thin and red just before it touches; the chart has depth contours, soundings when zoomed in, and the buoys. Coming in from sea, leave red cans to port and green cones to starboard; in the Caribbean the colours are the other way round, as they are in the real world. The buoys flash red and green at night.
+
+The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite, keelboats with deep keels and foilers off the mouth.
 
 Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
 
@@ -60,13 +64,19 @@ Players connect directly to each other over WebRTC. Finding each other uses the 
 VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
 ```
 
+### Sharing a boat
+
+When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75 and the tall ship two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
+
+Everybody's weight counts where they stand, a lot on a skiff and little on a maxi. If the skipper leaves, somebody on board takes over; if the host leaves, the room closes. Sailing alone on a keelboat you can also leave the helm and walk about while the autopilot holds the course.
+
 ### VHF radio
 
 In a room, in the lobby as well as on the water, everyone has a handheld VHF. Hold its key and speak; let go to listen. As on a real channel, one person talks at a time and the first to press has it. Tap the display to switch between channels 6, 8, 72 and 77, to set the volume, or to send a short call such as *Starboard!* without speaking. The hiss grows with the distance between the boats. *Settings* turns the radio off altogether.
 
 The browser asks for the microphone when you first press the key. Voice goes from player to player over WebRTC, only within the room and only while the key is down; nothing is recorded, and leaving the room switches the microphone off. Without a microphone you still hear the others. Browsers allow microphones only on `https` pages and on `localhost`.
 
-Each device simulates its own boat and reports its position, so this is for friends, not for ranked play.
+Each boat is simulated on one device, her skipper's, which reports her position, so this is for friends, not for ranked play.
 
 ## How the physics works
 
@@ -90,6 +100,7 @@ Dimensions follow published figures where available and are estimated elsewhere.
 - **Land**: each region is grown from its own recipe of rivers, moraines, volcanoes or limestone, then covered with photo ground, woods and villages. The chart is drawn from the same heights the keel touches.
 - **Boats**: working rigs, with sheets and halyards led through blocks, clutches and winches.
 - **Wildlife**: flocks, pods and whales that keep to the depths they like and give way to boats.
+- **Traffic**: `src/sim/ships.ts` lists per region which ships run on which lanes and how often; `traffic.ts` turns that into a two-hour timetable in which no two ships meet too closely. A ship's place follows from seed and clock alone, so a room needs no messages for it. Ship waves are one formula in `wash.ts`, read by the hulls and by the water shader. `watersports.ts` holds the skiers, windsurfers and jet skis.
 - **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
 - **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
 
@@ -111,14 +122,17 @@ tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics, land, race route, trainer, radio and unit tests
+npm test           # physics, land, waterways, the Schlei, race route, trainer, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run test:radio # voice between three players, with a fake microphone
+npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run build
 ```
 
 Waterways are plain data in `src/sim/seafloor.ts`: centreline points with half width and depth, from sea to harbour. Dredging, buoys, their lights and the chart follow from that.
 
 Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage, roofs, walls and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
+
+The Schlei's outline, channel, buoys, bridges, piers, woods, streets and building positions come from map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `src/sim/schlei-data.ts`, made from it by `tools/bake/schlei.ts`, is a derived database available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). Hills and depths there are modelled on published figures. The game is not for navigation.
 
 Windward is not affiliated with or endorsed by the makers of the boats it depicts.

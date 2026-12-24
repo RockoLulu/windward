@@ -2,6 +2,7 @@ import { hash2, mulberry, smooth, vnoise } from '../sim/math.ts';
 import { ISLANDS, WORLD_HALF, terrainHeight, type RegionId } from '../sim/world.ts';
 import type { Plant, Planting } from './flora.ts';
 import type { Relief } from './relief.ts';
+import { growSchlei } from './schlei.ts';
 
 type Put = (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: number; sink?: number }) => boolean;
 /** Decides what grows at a point: called for each visible land point of a jittered grid. `s` steepness, `d` distance to the water. */
@@ -21,7 +22,7 @@ function skargard(p: Planting, land: Relief, high: boolean) {
   }
 }
 
-const RULES: Record<Exclude<RegionId, 'sweden'>, { step: number; far: number; rule: Rule; coast?: (c: { x: number; z: number; ux: number; uz: number; back: number; rnd: () => number; put: Put; k: number }) => void }> = {
+const RULES: Record<Exclude<RegionId, 'sweden' | 'schlei'>, { step: number; far: number; rule: Rule; coast?: (c: { x: number; z: number; ux: number; uz: number; back: number; rnd: () => number; put: Put; k: number }) => void }> = {
   // Birch by the water and up at the tree line, spruce between, meadows on the flat shelves, bare rock where it is too steep.
   norway: { step: 17, far: 25, rule: ({ x, z, h, s, d, rnd, n, put, k }) => {
     const line = 480 + 110 * vnoise(x * 0.002, z * 0.002, 41) - 130 * smooth(0.7, 1.3, s), up = smooth(line, line - 200, h); if (rnd() > up) return;
@@ -67,11 +68,12 @@ const RULES: Record<Exclude<RegionId, 'sweden'>, { step: number; far: number; ru
 /** Fills the planting for a region. Everything follows the ground itself, so it does not matter whether land is an island or a mainland. */
 export function grow(region: RegionId, p: Planting, land: Relief, high: boolean) {
   if (region === 'sweden') { skargard(p, land, high); return; }
-  const R = RULES[region], rnd = mulberry(91), thin = high ? 1 : 1.5;
+  const rnd = mulberry(91), thin = high ? 1 : 1.5;
   const put: Put = (plant, x, z, s, o = {}) => {
     if (!land.free(x, z, 2.5)) return false; const h = terrainHeight(x, z); if (h < -0.4) return false; const [gx, gz] = land.grad(x, z), l = Math.hypot(gx, gz, 1), st = Math.hypot(gx, gz);
     p.add(plant, x, h - (o.sink ?? Math.min(2.2, 0.12 + st * (s < 3 && p.types.length ? 1.2 : 0.8))), z, s, o.w ?? 0.88 + rnd() * 0.28, o.turn ?? rnd() * 6.283, rnd(), -gx / l, -gz / l); return true;
   };
+  if (region === 'schlei') { growSchlei(put, land, high); return; } const R = RULES[region];
   // Two grids: fine along the water, coarse with bigger groves up the slopes behind.
   for (const [step, near] of [[R.step * thin, true], [R.far * thin, false]] as const) {
     const n = Math.floor((WORLD_HALF * 2 - 80) / step), k = (near ? 1 : R.far / R.step) * (high ? 1 : 1.32);

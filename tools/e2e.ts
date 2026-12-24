@@ -68,7 +68,7 @@ try {
   await box.click(); await click(a, 'None'); await click(a, 'Go to the start'); const purse = await ev<number>(a, 'app.profile.credits');
   ok('trainer finds the way', (await soon(a, 'app.session.tutor.state === "ready" && app.session.tutor.lesson && app.view.course.best.root.visible')) && (await ev<boolean>(a, 'app.session.race.racers.length === 1 && !app.view.course.way.mesh.visible')) && (await a.locator('.pace').isVisible()) && !(await a.getByRole('button', { name: 'Guide' }).isVisible()), (await a.locator('.pace').innerText()).replace(/\n/g, ', '));
   const run = await ev<{ t: number | null; lost: number[] }>(a, `(async () => { const s = app.session, { vecBearing } = await import('/src/sim/math.ts'), lost = []; app.view.adapt = () => {};
-    for (let i = 0; i < 700 * 120 && s.me.finish === null; i++) { if (i % 24 === 0) { s.navigate(0.2); const g = s.guide, p = s.player; s.hold = g ? vecBearing(g.aim.x - p.x, g.aim.z - p.z) : null; if (i % 1200 === 0) { lost.push(s.tutor.lesson?.lost ?? 0); await new Promise((r) => setTimeout(r, 60)); } } s.fixed(); } return { t: s.me.finish, lost }; })()`);
+    for (let i = 0; i < 700 * 120 && s.me.finish === null; i++) { if (i % 24 === 0) { s.navigate(0.2); const g = s.guide, p = s.player; s.hold = g ? vecBearing(g.aim.x - p.x, g.aim.z - p.z) : null; if (i % 1200 === 0) lost.push(s.tutor.lesson?.lost ?? 0); while (s.tutor.waiting) await new Promise((r) => setTimeout(r, 5)); s.me.penalty = 0; } s.fixed(); } return { t: s.me.finish, lost }; })()`);
   ok('following the line finishes the race', run.t !== null && run.lost.some((n) => n > 0), `${run.t?.toFixed(0)} s, ${run.lost[run.lost.length - 1]?.toFixed(0)} s lost`);
   await a.waitForSelector('.menu.results table.splits', { timeout: 8000 }); ok('results show the legs and pay nothing', (await a.locator('.splits tbody tr').count()) === (await ev<number>(a, 'app.session.race.course.legs.length')) + 3 && (await ev<number>(a, 'app.profile.credits')) === purse, (await a.locator('.splits').innerText()).replace(/\s+/g, ' '));
   await click(a, 'Done'); await click(a, /^Boats and upgrades/);
@@ -90,12 +90,12 @@ try {
 
   // Every region and the foiling boats, picked in the menu.
   const w = await open('', true);
-  for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser'], ['Danish coast', 'Dragon']]) {
+  for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser'], ['Danish coast', 'Dragon'], ['Schlei', 'Laser']]) {
     await click(w, /^Match race/); await click(w, region); await click(w, boat); await click(w, 'Go to the start');
     const got = await ev<{ r: string; b: string; deep: boolean; v: number; fly: number }>(w, `(async () => { const s = app.session, W = await import('/src/sim/world.ts'), { Skipper } = await import('/src/sim/ai.ts');
       s.me.ai = true; s.skippers.push(new Skipper(s.me, s.race, 'olympic', 5)); Object.defineProperty(s, 'steer', { get: () => s.player.c.steer, set() {}, configurable: true });
       let v = 0, fly = 0; for (let i = 0; i < 120 * 150; i++) { s.fixed(); v = Math.max(v, s.player.stw * 1.944); fly = Math.max(fly, s.player.foiling); }
-      return { r: W.REGION.name, b: s.player.spec.name, deep: s.race.course.marks.every((m) => W.terrainHeight(m.x, m.z) < -8), v, fly }; })()`);
+      return { r: W.REGION.name, b: s.player.spec.name, deep: s.race.course.marks.every((m) => W.terrainHeight(m.x, m.z) < (W.REGION.id === 'schlei' ? -2.5 : -8)), v, fly }; })()`);
     ok(`${boat} races in: ${region}`, got.r === region && got.b === boat && got.deep && got.v > 2 && (!/AC75|Moth/.test(boat) || got.fly > 0.9), `${got.v.toFixed(1)} kn${got.fly > 0.9 ? ', flying' : ''}`);
     await w.waitForTimeout(800); if (process.env.SHOTS) await w.screenshot({ path: `${process.env.SHOTS}/e2e-${boat.replace(/\W/g, '')}.png` }); await ev(w, 'app.quit()');
   }

@@ -32,6 +32,7 @@ const P: Record<string, string> = {
   fast: 'M4 6l7 6-7 6zM12 6l7 6-7 6z',
   hike: 'M4 18l16-4M8 15l-3-6M5 9a2 2 0 1 0-.1 0',
   mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v4M8.500 21h7',
+  crew: 'M8 4.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5M3 20c0-5 2-8 5-8s5 3 5 8M16.500 6.500a2 2 0 1 0 0 4a2 2 0 1 0 0-4M15.500 13c3 0 5 2.500 5 7',
   close: 'M6 6l12 12M18 6L6 18', back: 'M14 5l-7 7 7 7',
 };
 export function icon(name: string): SVGSVGElement {
