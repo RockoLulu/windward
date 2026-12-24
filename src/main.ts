@@ -18,10 +18,10 @@ import { Menus, type RaceSetup } from './ui/menus.ts';
 import { Radio } from './ui/radio.ts';
 import { h } from './ui/dom.ts';
 
-export interface SavedRoom { code: string; host: boolean }
+export interface SavedRoom { code: string; host: boolean; key?: string }
 const ROOM_KEY = 'windward.room.v1', ROOM_AGE = 3 * 3600e3;
 function savedRoom(): SavedRoom | null {
-  try { const r = JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null'); return r && cleanCode(r.code) === r.code && r.code.length === 5 && Date.now() - r.at < ROOM_AGE ? { code: r.code, host: !!r.host } : null; } catch { return null; }
+  try { const r = JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null'); return r && cleanCode(r.code) === r.code && r.code.length === 5 && Date.now() - r.at < ROOM_AGE ? { code: r.code, host: !!r.host, key: /^\d{3,40}$/.test(r.key) ? r.key : undefined } : null; } catch { return null; }
 }
 const keepRoom = (r: SavedRoom | null) => { try { if (r) sessionStorage.setItem(ROOM_KEY, JSON.stringify({ ...r, at: Date.now() })); else sessionStorage.removeItem(ROOM_KEY); } catch { /* blocked storage: no reopening */ } };
 const rand = () => Math.floor(Math.random() * 1e6);
@@ -50,7 +50,8 @@ export class App {
     this.sound.setEnabled(this.profile.settings.sound); this.awake.onChange = () => this.menus.awakeChanged(); this.saved = savedRoom();
     this.gestures(); this.showBoat();
     const join = cleanCode(new URLSearchParams(location.search).get('join') ?? '');
-    if (join) this.menus.friends('', join); else this.menus.main();
+    // Phones throw a page out while its owner sends the link from another app: a host finds the room open again.
+    if (join) this.menus.friends('', join); else if (this.saved?.host) void this.menus.rejoin(this.saved); else this.menus.main();
     addEventListener('resize', () => this.panelMoved());
     document.addEventListener('visibilitychange', () => { this.last = performance.now(); if (document.hidden && !this.room && this.sailing) this.pause(); this.sound.setEnabled(!document.hidden && this.profile.settings.sound); });
     requestAnimationFrame(this.loop);
@@ -123,10 +124,10 @@ export class App {
 
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
-  async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel, tell);
+  async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void, key?: string) {
+    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel, tell, key);
     this.room = room; this.radio.attach(room);
-    this.saved = { code: room.code, host: room.host }; keepRoom(this.saved);
+    this.saved = { code: room.code, host: room.host, key: room.proof }; keepRoom(this.saved);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); };
     room.onStart = (i) => this.netStart(i);
     room.onLobby = () => this.toLobby();

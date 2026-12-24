@@ -174,8 +174,7 @@ try {
   const h2 = await open(); await click(h2, /^Race friends/); await h2.getByLabel('Your name').fill('Cy'); await click(h2, 'Create room'); await h2.waitForSelector('.menu.lobby');
   const c2 = await ev<string>(h2, 'app.room.code'), g2 = await open(`?join=${c2}`, true); await g2.getByLabel('Your name').fill('Di'); await click(g2, 'Join'); await g2.waitForSelector('.menu.lobby', { timeout: 20000 });
   await ev(g2, 'app.room.patience = 4000'); await h2.reload(); await h2.waitForFunction('window.app');
-  ok('host is offered the room again after a reload', (await h2.getByRole('button', { name: `Reopen room ${c2}` }).count()) === 1 && !(await ev(h2, '!!app.room')));
-  await click(h2, `Reopen room ${c2}`); await h2.waitForSelector('.menu.lobby', { timeout: 80000 }); ok('same code, room open again', (await ev<string>(h2, 'app.room.code')) === c2 && (await ev(h2, 'app.room.host')));
+  await h2.waitForSelector('.menu.lobby', { timeout: 80000 }); ok('same code, room open again', (await ev<string>(h2, 'app.room.code')) === c2 && (await ev(h2, 'app.room.host')));
   await g2.waitForSelector('.menu.friends', { timeout: 30000 }); await click(g2, 'Back'); await click(g2, `Rejoin room ${c2}`); await g2.waitForSelector('.menu.lobby', { timeout: 90000 });
   ok('guest rejoins it', (await g2.locator('.members li').count()) === 2 && (await h2.locator('.members li').count()) === 2);
   await click(h2, 'Back'); await click(h2, 'Leave room'); await click(h2, 'Close room'); await h2.waitForSelector('.menu.main'); await g2.waitForSelector('.menu.friends', { timeout: 20000 }); await click(g2, 'Back');

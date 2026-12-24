@@ -93,10 +93,10 @@ export class Menus {
   }
 
   /** Reopens a room that a reload took away. The broker may hold the old code for a while, so the host keeps trying. */
-  private async rejoin(s: { code: string; host: boolean }) {
+  async rejoin(s: { code: string; host: boolean; key?: string }) {
     const stop = new AbortController(), t0 = Date.now(), note = this.busy(s.host ? `Reopening ${s.code}` : `Joining ${s.code}`, s.host ? 'The matchmaking server may still hold your old room. Trying again for a minute.' : 'Your friend needs to have the game open on their screen.', () => { stop.abort(); this.main(); });
     for (;;) {
-      try { await this.app.openRoom(s.code, stop.signal, s.host, (t) => put(note, t)); return; } catch (e) {
+      try { await this.app.openRoom(s.code, stop.signal, s.host, (t) => put(note, t), s.key); return; } catch (e) {
         if (stop.signal.aborted) return;
         if (!s.host || Date.now() - t0 > 75000) { this.notice = (e as Error).message; this.main(); return; }
         put(note, `Still waiting for the server to let go of ${s.code}. Trying again.`); await new Promise((f) => setTimeout(f, 4000));

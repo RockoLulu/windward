@@ -6,7 +6,8 @@ import { createServer } from 'vite';
 
 const PORT = Number(process.env.PORT ?? 5194), PEER = PORT + 4000;
 Object.assign(process.env, { VITE_PEER_HOST: 'localhost', VITE_PEER_PORT: String(PEER), VITE_PEER_PATH: '/', VITE_PEER_SECURE: 'false' });
-PeerServer({ port: PEER, path: '/' });
+// Like the public broker, and unlike this package, greet a device that takes over its own name.
+PeerServer({ port: PEER, path: '/' }).on('connection', (c) => c.getSocket()?.send(JSON.stringify({ type: 'OPEN' })));
 const vite = await createServer({ cacheDir: `${tmpdir()}/windward-vite-${PORT}`, server: { port: PORT, strictPort: true, host: 'localhost' }, logLevel: 'error' }); await vite.listen();
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 let failed = 0; const errors: string[] = [];
@@ -36,6 +37,11 @@ const close = async (...l: Page[]) => { for (const p of l) await p.context().clo
   await g.waitForTimeout(1500); ok('the friend sees the rules of the host', await ev<string>(g, 'app.room.rules.region') === 'norway');
   await ev(g, 'app.room.peer.disconnect()'); await g.waitForTimeout(5000); await ev(h, 'app.room.setRules({ laps: 3 })');
   ok('the friend stays when their own line breaks', await soon(g, `${two} && app.room.rules.laps === 3`, 4000) && await ev(h, two)); await close(h, g);
+}
+{ // The phone threw the page out, and the broker has not noticed yet.
+  const { p: h, code } = await host(), kept = await ev<string>(h, 'sessionStorage.getItem("windward.room.v1")'), again = await open('', `sessionStorage.setItem('windward.room.v1', ${JSON.stringify(kept)})`);
+  ok('the room is open again by itself, though the server still held it', await soon(again, `app.room?.host && app.room.code === '${code}'`, 6000));
+  const g = await guest(code); ok('and a friend gets in', await soon(g, two) && await soon(again, two)); await close(h, again, g);
 }
 { // The first attempt goes nowhere.
   const { p: h, code } = await host(), g = await guest(code, 'const set = RTCPeerConnection.prototype.setRemoteDescription; let n = 0; RTCPeerConnection.prototype.setRemoteDescription = function (d) { return n++ ? set.call(this, d) : new Promise(() => {}); }');
