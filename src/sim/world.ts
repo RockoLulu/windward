@@ -19,7 +19,7 @@ export interface Island {
 }
 export interface Harbour { name: string; x: number; z: number; /** Bearing the jetty points, from shore out to sea. */ dir: number }
 /** Where the i-th boat of a cruise starts: 110 m off the quay, side by side with the others, to either hand in turn. */
-export function berth(h: Harbour, i: number, draught = 0): { x: number; z: number; dir: number } { if (REGION.id === 'schlei') return schleiBerth(h, i, draught, terrainHeight); const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2); return { x: h.x + Math.sin(h.dir) * 110 - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * 110 - Math.sin(h.dir) * s, dir: h.dir }; }
+export function berth(h: Harbour, i: number, draught = 0): { x: number; z: number; dir: number } { if (REGION.id === 'schlei') return schleiBerth(h, i, draught, terrainHeight); const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2), out = REGION.id === 'denmark' || REGION.id === 'mediterranean' ? 150 : 110 /* outside the breakwaters */; return { x: h.x + Math.sin(h.dir) * out - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * out - Math.sin(h.dir) * s, dir: h.dir }; }
 export interface Lighthouse { name: string; x: number; z: number }
 export interface Treasure { id: number; x: number; z: number; value: number }
 
@@ -283,6 +283,8 @@ export class DepthMap {
         }
         this.shelter[k] = (0.12 + 0.88 * smooth(0, 7, -depth[k])) * open;
       }
+    // Harbours are built where the sea does not reach, and their moles and pontoons take the edge off what does.
+    if (!wide) for (const h of HARBOURS) { const ux = Math.sin(h.dir), uz = -Math.cos(h.dir), R = Math.ceil(130 / this.texel), I = Math.floor((h.x + this.halfX) / this.texel), J = Math.floor((h.z + this.halfZ) / this.texel); for (let j = Math.max(0, J - R); j <= Math.min(M - 1, J + R); j++) for (let i = Math.max(0, I - R); i <= Math.min(N - 1, I + R); i++) { const dx = (i + 0.5) * this.texel - this.halfX - h.x, dz = (j + 0.5) * this.texel - this.halfZ - h.z; this.shelter[j * N + i] *= 1 - 0.7 * smooth(120, 88, dx * ux + dz * uz) * smooth(80, 52, Math.abs(dz * ux - dx * uz)); } }
   }
   private bilinear(a: Float32Array, x: number, z: number, outside: number) {
     const N = this.nx;

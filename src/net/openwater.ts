@@ -6,6 +6,7 @@ import type { RegionId } from '../sim/world.ts';
 import { Bucket } from './air.ts';
 import type { Broker, Door, Line } from './broker.ts';
 import { cleanName } from './names.ts';
+import { BARE } from '../game/dock.ts';
 
 /**
  * Open water: strangers who explore the same waters at the same time. There is no server that knows them all. A few names on
@@ -35,7 +36,7 @@ export const commonHour = (region: RegionId, ms: number) => { const d = dayOf(ms
 
 export interface Sailor { id: string; name: string; boat: BoatId; color: string }
 /** Another player, as last heard of. */
-export interface Seen extends Sailor { /** Last report, or null before the first. */ s: number[] | null; /** Common clock when it was made, and when it came in here. */ t: number; at: number }
+export interface Seen extends Sailor { /** Last report, or null before the first. */ s: number[] | null; /** Common clock when it was made, and when it came in here. */ t: number; at: number; /** Made fast or sails down, as in rooms. */ m?: number }
 
 const ID = /^[a-z0-9]{10}$/, COLOR = /^#[0-9a-f]{6}$/i;
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (v) => 'abcdefghijklmnopqrstuvwxyz234567'[v % 32]).join('');
@@ -85,7 +86,7 @@ export class OpenWater {
   private door: Door | null = null; private hub: Line | null = null; private heard = 0; private order: string[] = []; private list: unknown[] = []; private grace = 0;
   private readonly guests = new Set<Guest>(); private readonly pending = new Set<Line>(); private readonly bans = new Set<string>(); private refused: number[] = [];
   private readonly mute = new Map<number, number>(); private rate = new Bucket(40, 80);
-  private mine: { s: number[]; t: number; at: number } | null = null; private said = 0; private asked = 0; private beat = 0; private last = 0;
+  private mine: { s: number[]; t: number; at: number; m?: number } | null = null; private said = 0; private asked = 0; private beat = 0; private last = 0;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   constructor(o: OpenSetup) { this.o = o; this.me = { ...o.me, name: cleanName(o.me.name) }; this.rnd = o.random ?? Math.random; }
 
@@ -212,7 +213,7 @@ export class OpenWater {
       g.who = w; this.guests.add(g); this.enter(w); this.tellAll(); return true;
     }
     if (m.k === 'p') { if (typeof m.a !== 'number' || !Number.isFinite(m.a)) return false; g.line.send(JSON.stringify({ k: 'q', a: m.a, b: Math.round(this.now() * 10) / 10 })); return true; }
-    if (m.k === 'at') return this.report(g.who.id, m.t, m.s); if (m.k === 'bye') { this.dismiss(g); g.line.close(); return true; } return false;
+    if (m.k === 'at') return this.report(g.who.id, m.t, m.s, m.m); if (m.k === 'bye') { this.dismiss(g); g.line.close(); return true; } return false;
   }
   private dismiss(g: Guest) { if (!this.guests.delete(g)) return; if (g.who) { for (const q of this.guests) { q.next.delete(g.who.id); q.had.delete(g.who.id); } this.gone(g.who.id); } this.tellAll(); if (!this.guests.size && this.state === 'host') this.lookout(this.rounds = 0); }
   private tellAll() { const l = [this.me, ...[...this.guests].map((g) => g.who!)]; this.order = l.map((w) => w.id); const t = JSON.stringify({ k: 'who', l }); for (const g of this.guests) g.line.send(t); }
@@ -221,10 +222,10 @@ export class OpenWater {
       if (n - g.heard > GUEST_PATIENCE) { this.dismiss(g); g.line.close(); continue; }
       // Somebody whose line is jammed gets nothing more until it is clear, and is let go if it stays so.
       if (g.line.backlog > 60000) { if (++g.jam > 100) { this.dismiss(g); g.line.close(); } continue; } g.jam = 0;
-      const at = this.seen.get(g.who!.id)?.s, out: [string, number, number[]][] = [];
-      for (const q of [{ id: this.me.id, s: this.mine?.s, t: this.mine?.t ?? 0, at: this.mine?.at ?? 0 }, ...this.seen.values()]) {
+      const at = this.seen.get(g.who!.id)?.s, out: [string, number, number[], number?][] = [];
+      for (const q of [{ id: this.me.id, m: this.mine?.m, s: this.mine?.s, t: this.mine?.t ?? 0, at: this.mine?.at ?? 0 }, ...this.seen.values()]) {
         if (!q.s || q.id === g.who!.id || (g.next.get(q.id) ?? 0) > n || g.had.get(q.id) === q.at) continue; g.had.set(q.id, q.at);
-        g.next.set(q.id, n + pace(at ? Math.hypot(at[0] - q.s[0], at[2] - q.s[2]) : 0) * 1000 - 40); out.push([q.id, q.t, q.s]);
+        g.next.set(q.id, n + pace(at ? Math.hypot(at[0] - q.s[0], at[2] - q.s[2]) : 0) * 1000 - 40); out.push(q.m === undefined ? [q.id, q.t, q.s] : [q.id, q.t, q.s, q.m]);
       }
       if (out.length) g.line.send(JSON.stringify({ k: 'all', b: out }));
     }
@@ -235,7 +236,7 @@ export class OpenWater {
     const n = performance.now(); if (!this.rate.take('', n)) return false; const m = read(x, LONG); if (!m) return false; this.heard = n;
     if (m.k === 'q') { if (m.a !== Math.round(this.asked)) return typeof m.a === 'number'; this.clock.hear(m.b, n - this.asked, Date.now(), n); return true; }
     if (m.k === 'who') { if (!Array.isArray(m.l)) return false; this.roster(m.l); return true; }
-    if (m.k === 'all') { if (!Array.isArray(m.b) || m.b.length > CREW) return false; let ok = true; for (const b of m.b) if (!Array.isArray(b) || !this.report(b[0], b[1], b[2])) ok = false; return ok; }
+    if (m.k === 'all') { if (!Array.isArray(m.b) || m.b.length > CREW) return false; let ok = true; for (const b of m.b) if (!Array.isArray(b) || !this.report(b[0], b[1], b[2], b[3])) ok = false; return ok; }
     if (m.k === 'bye') { this.orphan(false); return true; } return false;
   }
   private roster(l: unknown[]) {
@@ -246,17 +247,17 @@ export class OpenWater {
   // ------------------------------------------------------------ both
   private enter(w: Sailor) { const o = this.seen.get(w.id); if (o && o.boat === w.boat && o.name === w.name && o.color === w.color) return; if (!o && this.seen.size >= CREW - 1) { const old = [...this.seen.keys()].find((id) => !this.order.includes(id)); if (!old) return; this.seen.delete(old); } this.seen.set(w.id, { ...w, s: null, t: 0, at: performance.now() }); this.onChange(); }
   private gone(id: string) { if (this.seen.delete(id)) this.onChange(); }
-  private report(id: unknown, t: unknown, s: unknown): boolean {
+  private report(id: unknown, t: unknown, s: unknown, m: unknown): boolean {
     const q = typeof id === 'string' ? this.seen.get(id) : undefined; if (!q) return typeof id === 'string' && ID.test(id); const p = cleanPack(q.boat, s, this.o.half); if (!p || typeof t !== 'number' || !Number.isFinite(t)) return false;
     // A time that cannot be right is replaced by now.
-    const now = this.time; q.s = p; q.t = t > now + 0.5 || t < now - 4 ? now : t; q.at = performance.now(); return true;
+    const now = this.time; q.m = Number.isInteger(m) && (m as number) >= 0 && (m as number) <= BARE ? m as number : undefined; q.s = p; q.t = t > now + 0.5 || t < now - 4 ? now : t; q.at = performance.now(); return true;
   }
   /** Those left over from before a change of host who never turned up again. */
   private trim() { this.after(9000, () => { if (this.state !== 'host') return; const on = new Set([...this.guests].map((g) => g.who!.id)); for (const id of [...this.seen.keys()]) if (!on.has(id)) this.gone(id); }); }
   /** Where this player's boat is; called with every picture, sent as often as somebody near needs it. */
-  tell(s: number[], t: number) {
+  tell(s: number[], t: number, m?: number) {
     const n = performance.now(); let near = 1e9; for (const q of this.seen.values()) if (q.s) near = Math.min(near, Math.hypot(q.s[0] - s[0], q.s[2] - s[2]));
-    if (n - this.said < pace(near) * 1000 - 8) return; this.said = n; t = Math.round(t * 1000) / 1000; this.mine = { s, t, at: n }; if (this.hub && this.hub.backlog < 60000) this.hub.send(JSON.stringify({ k: 'at', t, s }));
+    if (n - this.said < pace(near) * 1000 - 8) return; this.said = n; t = Math.round(t * 1000) / 1000; this.mine = { s, t, at: n, m }; if (this.hub && this.hub.backlog < 60000) this.hub.send(JSON.stringify({ k: 'at', t, s, m }));
   }
   /** Is anybody listening? Spares the work of a report. */
   get company() { return this.seen.size > 0; }

@@ -2,6 +2,7 @@ import type { Session } from '../game/session.ts';
 import { DepthMap, HALF_X, HALF_Z, HARBOURS, ISLANDS, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF } from '../sim/world.ts';
 import { WATERS, schleiMap } from '../sim/schlei.ts';
 import { CROSSINGS } from '../sim/crossings.ts';
+import { ports, suits } from '../sim/ports.ts';
 import type { Seamark } from '../sim/seamarks.ts';
 import { TAU, clamp, vnoise } from '../sim/math.ts';
 
@@ -57,6 +58,19 @@ export function frameOf(a: { x: number; z: number }[], w: number, hh: number, pa
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, k: Math.min((w - 2 * pad) / Math.max(40, x1 - x0), (hh - 2 * pad) / Math.max(40, z1 - z0)) };
 }
 
+/** Moles, jetties and guest pontoons, and the berths: solid where this boat can lie, hollow where it is taken or not for her. */
+function harbours(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, X: (x: number) => number, Y: (z: number) => number) {
+  const p = s.player, bar = (x: number, z: number, h: number, l: number) => { g.beginPath(); g.moveTo(X(x - Math.sin(h) * l), Y(z + Math.cos(h) * l)); g.lineTo(X(x + Math.sin(h) * l), Y(z - Math.cos(h) * l)); g.stroke(); };
+  for (const q of ports()) {
+    if (Math.abs(X(q.harbour.x) - w / 2) > w / 2 + 500 * f.k || Math.abs(Y(q.harbour.z) - hh / 2) > hh / 2 + 500 * f.k) continue; g.strokeStyle = INK; for (const o of q.solids) { g.lineWidth = Math.max(1.2, 2 * o.w * f.k); bar(o.x, o.z, Math.atan2(o.ux, -o.uz), o.half); }
+    for (const b of q.berths) {
+      const open = suits(b, p.spec, p.draft) && !s.dock!.taken(b), mine = s.dock!.tie?.berth === b; g.strokeStyle = g.fillStyle = MAGENTA; if (!open && !mine) { g.strokeStyle = g.fillStyle = 'rgba(20,38,58,.4)'; }
+      if (b.kind === 'buoy') { g.lineWidth = 1.5; g.beginPath(); g.arc(X(b.x), Y(b.z), Math.max(2.5, 3 * f.k), 0, TAU); if (open) g.fill(); else g.stroke(); continue; }
+      const o = Math.max(2.4, 2.6 * f.k); g.lineWidth = open ? Math.max(2.5, 3 * f.k) : 1; bar(b.x + (b.nx * o) / f.k, b.z + (b.nz * o) / f.k, b.h, b.len * 0.4);
+    }
+  }
+}
+
 /** Draw the chart into `g` (CSS px units) centred on frame. North is always up. */
 export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, big: boolean, found: number[]) {
   const X = (x: number) => (x - f.x) * f.k + w / 2, Y = (z: number) => (z - f.z) * f.k + hh / 2;
@@ -87,6 +101,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   }
   const R = big ? 1 : f.k < 0.02 ? 0.55 : 0.8;
   if (!s.race) {
+    if (s.dock && f.k > 0.1) harbours(g, w, hh, s, f, X, Y);
     for (const l of LIGHTHOUSES) { // Magenta flare, the chart symbol for a light.
       g.save(); g.translate(X(l.x), Y(l.z)); g.rotate(0.7); g.fillStyle = MAGENTA; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(5 * R, 9 * R, 0, 17 * R); g.quadraticCurveTo(-5 * R, 9 * R, 0, 0); g.fill(); g.restore();
       g.fillStyle = INK; g.beginPath(); g.arc(X(l.x), Y(l.z), 2.2 * R, 0, TAU); g.fill();

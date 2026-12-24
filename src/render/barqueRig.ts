@@ -207,16 +207,16 @@ export class Canvas {
     this.k = 0; const wind = clamp(b.aws / 6, 0.12, 1), [main, fore, spanker, jib] = b.sails;
     for (const [S, base, m, o] of [[fore, SLOT.fore, 'fore', 0], [main, SLOT.main, 'main', YARDS.length]] as const) YARDS.forEach((_, i) => this.square(b, S, sl, base, m, i, o + i, t, dt, wind));
     this.stays.forEach((q, i) => this.triangle(b, jib, q, i, t, wind)); this.fresh = false;
-    const ang = (s: number) => sl[s].y, mz = (y: number) => mastX('mizzen', y) - 0.5, R = b.reef, edge = (y: number, r: number, a: number): [number, number, number] => [mz(y) - r * Math.cos(a), y, r * Math.sin(a)], g0 = gaffPoint(0, 0.97), g1 = gaffPoint(1, 0.97), aB = ang(SLOT.boom), a0 = ang(SLOT.lower), a1 = ang(SLOT.upper);
+    const ang = (s: number) => sl[s].y, mz = (y: number) => mastX('mizzen', y) - 0.5, R = b.canvas, edge = (y: number, r: number, a: number): [number, number, number] => [mz(y) - r * Math.cos(a), y, r * Math.sin(a)], g0 = gaffPoint(0, 0.97), g1 = gaffPoint(1, 0.97), aB = ang(SLOT.boom), a0 = ang(SLOT.lower), a1 = ang(SLOT.upper);
     const up = (i: number, r: number, y: number, a: number): [number, number, number] => [mz(GAFF[i].y) - r * Math.cos(a), y, r * Math.sin(a)];
-    this.quad(spanker, edge(8.75, 0, 0), edge(9.1, BOOM.len * 0.95, aB), [mz(16.2), 16.2, 0], up(0, g0[0], g0[1] - 0.15, a0), 1, t, wind, 0);
+    this.quad(spanker, edge(8.75, 0, 0), edge(9.1, BOOM.len * 0.95, aB), [mz(16.2), 16.2, 0], up(0, g0[0], g0[1] - 0.15, a0), Math.max(0.04, 1 - b.furl), t, wind, 0);
     this.quad(spanker, edge(16.75, 0, 0), up(0, g0[0] * 0.97, g0[1] + 0.35, a0), [mz(23.6), 23.6, 0], up(1, g1[0], g1[1] - 0.15, a1), setAt(R, 2), t, wind, 2);
     this.quad(spanker, edge(24.6, 0, 0), up(1, g1[0] * 0.95, g1[1] + 0.35, a1), [mz(34.6), 34.6, 0], edge(35, 0.25, a1), setAt(R, 1), t, wind, 4);
     this.normals(); this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true;
   }
   /** Set between two yards: head laced to its own, clews hauled out to the one below. */
   private square(b: BoatSim, S: SailState, sl: THREE.Vector4[], base: number, m: MastId, i: number, id: number, t: number, dt: number, wind: number) {
-    const q = YARDS[i], on = setAt(b.reef, q.reef), { nu, nv, pos } = this, s = sl[base + i], under = i ? sl[base + i - 1] : s, c0 = Math.cos(s.y), s0 = Math.sin(s.y), c1 = Math.cos(under.y), s1 = Math.sin(under.y), x0 = mastX(m, q.y), yh = q.y + s.z - 0.12;
+    const q = YARDS[i], on = setAt(b.canvas, q.reef), { nu, nv, pos } = this, s = sl[base + i], under = i ? sl[base + i - 1] : s, c0 = Math.cos(s.y), s0 = Math.sin(s.y), c1 = Math.cos(under.y), s1 = Math.sin(under.y), x0 = mastX(m, q.y), yh = q.y + s.z - 0.12;
     const yl = i ? YARDS[i - 1].y + under.z + 0.32 : yh - q.drop + 0.12, foot = lerp(yh, yl, on), drive = clamp(Math.abs(S.alpha) / (12 * DEG), 0, 1) * Math.sign(S.alpha * Math.sign(S.beta) || 1) * smooth(0.6, 5, b.aws), f = this.full[id] += (drive - this.full[id]) * (this.fresh ? 1 : Math.min(1, dt * (0.9 + 0.12 * i)));
     // Clewed up, the slack cloth hangs in bights under the yard.
     const slack = 1 - on, belly = (f > 0 ? 0.255 : 0.1) * q.drop * f * (0.72 + 0.28 * wind) + slack * 0.5, loose = clamp(1 - Math.abs(f) * 1.5, 0, 1) * wind, hide = on < 0.015;
@@ -232,7 +232,7 @@ export class Canvas {
   }
   /** Jib or staysail, sheeted to the angle the physics gives. */
   private triangle(b: BoatSim, S: SailState, q: Stay, id: number, t: number, wind: number) {
-    const { nu, nv, pos } = this, on = setAt(b.reef, q.reef), side = Math.sign(S.beta) || 1, a = clamp(Math.abs(S.beta), 9 * DEG, 48 * DEG) * side, t0 = q.t0, t1 = lerp(t0 + 0.05, q.t1, on), lx = q.b.x - q.a.x, ly = q.b.y - q.a.y, L = Math.hypot(lx, ly), foot = q.foot * lerp(0.75, 1, on), tx = q.a.x + lx * t0, ty = q.a.y + ly * t0, cx = tx - foot * Math.cos(a), cy = ty + q.clew * on, cz = foot * Math.sin(a), fl = S.luff * wind, hide = on < 0.015;
+    const { nu, nv, pos } = this, on = setAt(b.canvas, q.reef), side = Math.sign(S.beta) || 1, a = clamp(Math.abs(S.beta), 9 * DEG, 48 * DEG) * side, t0 = q.t0, t1 = lerp(t0 + 0.05, q.t1, on), lx = q.b.x - q.a.x, ly = q.b.y - q.a.y, L = Math.hypot(lx, ly), foot = q.foot * lerp(0.75, 1, on), tx = q.a.x + lx * t0, ty = q.a.y + ly * t0, cx = tx - foot * Math.cos(a), cy = ty + q.clew * on, cz = foot * Math.sin(a), fl = S.luff * wind, hide = on < 0.015;
     for (let j = 0; j < nv; j++) {
       const v = 1 - j / (nv - 1), w = lerp(t0, t1, v), x0 = q.a.x + lx * w, y0 = q.a.y + ly * w, hx = q.a.x + lx * t1, hy = q.a.y + ly * t1, e = v, lee = Math.pow(e, 1.0);
       const x1 = lerp(cx, hx, lee), y1 = lerp(cy, hy, lee), z1 = lerp(cz, 0, Math.pow(e, 1.35)), ch = Math.hypot(x1 - x0, z1);
@@ -265,8 +265,8 @@ export class Canvas {
 /** Where every slot stands for the present trim. */
 export function setSlots(b: BoatSim, sl: THREE.Vector4[]) {
   const [main, fore, spanker] = b.sails; for (const [S, base, m] of [[fore, SLOT.fore, 'fore'], [main, SLOT.main, 'main']] as const) {
-    const th = -braceOf(S.beta); YARDS.forEach((q, i) => { const on = setAt(b.reef, q.reef), inn = 1 - smooth(0, 0.35, on); sl[base + i].set(mastX(m, q.y), th * (1 - 0.035 * i), (q.low - q.y) * (1 - on), inn); });
-    const c = sl[m === 'fore' ? SLOT.clewF : SLOT.clewM]; c.set(mastX(m, YARDS[0].y), th, (1 - setAt(b.reef, YARDS[0].reef)) * (YARDS[0].drop - 0.4), 0);
+    const th = -braceOf(S.beta); YARDS.forEach((q, i) => { const on = setAt(b.canvas, q.reef), inn = 1 - smooth(0, 0.35, on); sl[base + i].set(mastX(m, q.y), th * (1 - 0.035 * i), (q.low - q.y) * (1 - on), inn); });
+    const c = sl[m === 'fore' ? SLOT.clewF : SLOT.clewM]; c.set(mastX(m, YARDS[0].y), th, (1 - setAt(b.canvas, YARDS[0].reef)) * (YARDS[0].drop - 0.4), 0);
   }
   const a = spanker.beta, side = Math.sign(a) || 1; [[SLOT.boom, BOOM.y, 0], [SLOT.lower, GAFF[0].y, 5], [SLOT.upper, GAFF[1].y, 10]].forEach(([s, y, tw]) => sl[s].set(mastX('mizzen', y) - 0.45, a + side * tw * DEG, 0, 0));
 }

@@ -89,7 +89,7 @@ export class MothModel implements BoatView {
     // The wand trails with its tip on the water, or hangs back when there is none within reach.
     const w = this.wandAt, y = w.y - cg, h = b.y + R[3] * w.x + R[4] * y - b.waterY; this.wand.rotation.z = -Math.acos(clamp(h / this.wandLen, 0.12, 0.985)) + 0.02 * Math.sin(t * 19);
     for (const q of this.wet) q.visible = detail && dist < 40;
-    const near = detail && dist < (quality.high ? 80 : 45); for (const q of this.fine) q.visible = near; this.signs.update(b, t, dt, dist, detail && dist < 75); if (!detail) return; const rp = this.ropes;
+    const near = detail && dist < (quality.high ? 80 : 45); for (const q of this.fine) q.visible = near; this.signs.update(b, t, dt, dist, detail && dist < 75 && b.furl < 0.2); if (!detail) return; const rp = this.ropes;
     const bm = s.main, cb = Math.cos(M.beta), sb = Math.sin(M.beta), by = s.mast.deckY + 0.36, at = (f: number, o: THREE.Vector3) => o.set(s.mast.x - bm.foot * f * cb, by, bm.foot * f * sb);
     rp.set('vang', at(0.24, AA), BB.set(s.mast.x - 0.03, s.mast.deckY + 0.04, 0)); rp.set('cun', at(0.02, AA), BB.set(s.mast.x - 0.06, s.mast.deckY + 0.04, 0.035));
     for (let i = 0; i < 3; i++) { at(0.86, AA); AA.y -= 0.07; AA.z += (i - 1) * 0.012; rp.set(`sheet${i}`, AA, BB.set(clamp(s.mast.x - bm.foot * 0.86, -L * 0.45, 0), sh.sheer(0.16) + 0.05, (i - 1) * 0.012)); }

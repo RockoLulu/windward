@@ -1,5 +1,6 @@
 import type { BoatSim } from './boat.ts';
 import { TAU, clamp, mulberry } from './math.ts';
+import { reserved } from './ports.ts';
 import { HARBOURS, LIGHTHOUSES, ROUTES, berth, type DepthMap } from './world.ts';
 
 /** Where people sail to on a day out, and how to get there with water under the keel. */
@@ -17,7 +18,7 @@ export class Roads {
   readonly stops: Stop[] = []; private readonly to: { i: number; d: number; narrow: boolean }[][]; private readonly map: DepthMap; private readonly need: number;
   constructor(map: DepthMap, draught: number, rnd: () => number) {
     this.map = map; this.need = draught + 2.2; const S = this.stops, ways: [number, number][] = [];
-    for (const h of HARBOURS) { const p = berth(h, 0, draught), u = 60; const x = p.x + Math.sin(h.dir) * u, z = p.z - Math.cos(h.dir) * u; if (this.deep(x, z)) S.push({ x, z, kind: 'harbour' }); }
+    for (const h of HARBOURS) { const p = berth(h, 0, draught); for (let u = 60; u < 300; u += 40) { const x = p.x + Math.sin(h.dir) * u, z = p.z - Math.cos(h.dir) * u; if (!this.deep(x, z) || reserved(x, z)) continue; S.push({ x, z, kind: 'harbour' }); break; } }
     for (const l of LIGHTHOUSES) { // Rounded at a respectful distance, on the side with the most water.
       let best = -this.need - 1, at: Stop | null = null; for (let a = 0; a < TAU; a += TAU / 12) for (const r of [190, 280]) { const x = l.x + Math.sin(a) * r, z = l.z + Math.cos(a) * r, h = Math.max(map.heightAt(x, z), map.heightAt(x + 40, z), map.heightAt(x - 40, z), map.heightAt(x, z + 40), map.heightAt(x, z - 40)); if (h < best) { best = h; at = { x, z, kind: 'sight' }; } }
       if (at) S.push(at);

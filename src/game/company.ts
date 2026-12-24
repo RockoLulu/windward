@@ -19,7 +19,7 @@ export class Mate {
   hike = 0;
   readonly hand: Hand = { x: 0, y: 0, z: 0 };
   /** Last word from their device, and the requests from it already dealt with. */
-  heard = 0; n = -1; w = 0; y: number | null = 0; h: number | null = 0; c: number[] | null = null; auto = true; out = 0;
+  heard = 0; n = -1; w = 0; y: number | null = 0; h: number | null = 0; o: number | null = 0; c: number[] | null = null; auto = true; out = 0;
   private tx = 0; private tz = 0; private tyaw = 0; private fresh = true;
   constructor(id: string) { this.id = id; }
   aim(p: Place | [number, number, number, number, number]) { this.tx = p[0]; this.tz = p[1]; this.tyaw = p[2]; this.gait = Math.round(clamp(p[3], 0, 2)); this.u = clamp(p[4], -1, 1); }
@@ -41,10 +41,10 @@ export class Company {
   push: [number, number] = [0, 0];
   /** This player's own weight on light boats, worked by the same slider as the crew's. */
   readonly body = { autoHike: true, hike: 0 };
-  say: (text: string) => void = () => {};
+  say: (text: string) => void = () => {}; onOrder: (o: number) => void = () => {};
   readonly walker: Walker; readonly follow = new Follower();
   private readonly helm: Helm; private wind = 1; private turned = 0; private t = 0; private near = 0; private shun = ''; private strolled = false; private lastHold: number | null; private quiet = 0; private had = false; private manual: boolean; private asked = ''; private deck: DeckState | null = null; private count = 0;
-  private readonly out: { w: [number, string]; y: [number, string, number]; h: [number, number | null] } = { w: [0, ''], y: [0, '', 0], h: [0, null] };
+  private readonly out: { w: [number, string]; y: [number, string, number]; h: [number, number | null]; m: [number, number] } = { w: [0, ''], y: [0, '', 0], h: [0, null], m: [0, 0] };
 
   constructor(b: BoatSim, helm: Helm, me: string, ship: Pick<Ship, 'owner' | 'crew'>, t: number) {
     this.b = b; this.helm = helm; this.watch = new Watch(b.spec); this.owner = ship.owner === me; this.t = t; this.lastHold = helm.hold; this.manual = !b.c.autoTrim; this.wind = b.twa < 0 ? -1 : 1;
@@ -72,13 +72,15 @@ export class Company {
     if (this.owner) this.watch.want(this.me.id, station, this.t);
   }
   leave() { this.shun = this.me.at?.id ?? ''; this.strolled = false; this.walker.stop(); this.take(''); }
+  /** Make fast, cast off, sails: done here by the owner, asked of the owner by whoever steers. */
+  order(o: number) { this.out.m = [this.out.m[0] + 1, o]; }
   answer(from: string, yes: boolean) { this.out.y = [this.out.y[0] + 1, from, yes ? 1 : 0]; if (this.owner) this.watch.answer(this.me.id, from, yes); else this.watch.asks = this.watch.asks.filter((a) => a.from !== from || a.to !== this.me.id); }
 
   // ------------------------------------------------------------ network
   /** For the owner's device, some twenty times a second. */
   input(): CrewInput {
     const m = this.me, r = (v: number) => Math.round(v * 100) / 100, c = encode(this.b.c, this.helm.steer); if (ownWeight(this.b.spec)) { c[5] = +this.body.autoHike; c[6] = r(this.body.hike); }
-    return { n: ++this.count, s: m.at?.id ?? '', w: this.out.w, y: this.out.y, h: this.out.h, c, p: [r(m.x), r(m.z), r(m.yaw), m.gait, r(this.watch.may(m.id, 'steer') ? clamp(this.helm.steer, -1, 1) : 0)] };
+    return { n: ++this.count, s: m.at?.id ?? '', w: this.out.w, y: this.out.y, h: this.out.h, m: this.out.m, c, p: [r(m.x), r(m.z), r(m.yaw), m.gait, r(this.watch.may(m.id, 'steer') ? clamp(this.helm.steer, -1, 1) : 0)] };
   }
   /** For everybody else, with every report of the boat. */
   report(): DeckState {
@@ -94,6 +96,7 @@ export class Company {
     if (i.y[0] > m.y) { m.y = i.y[0]; this.watch.answer(from, i.y[1], i.y[2] > 0); }
     if (i.w[0] > m.w) { m.w = i.w[0]; this.watch.want(from, i.w[1], this.t); }
     if (i.h[0] > m.h) { m.h = i.h[0]; if (this.watch.may(from, 'steer') && i.s === p.at) this.helm.hold = this.lastHold = i.h[1] === null ? null : wrap(i.h[1]); }
+    if (i.m) { if (m.o === null) m.o = i.m[0]; else if (i.m[0] > m.o) { m.o = i.m[0]; if (this.watch.may(from, 'steer')) this.onOrder(i.m[1]); } }
     // What somebody did at the last station says nothing about the new one.
     m.c = i.s === p.at && p.at ? i.c : null; const H = this.b.spec.hull; m.auto = i.c[5] > 0; m.out = clamp(i.c[6], -1, 1);
     m.aim([clamp(i.p[0], -H.loa / 2, H.loa / 2), clamp(i.p[1], -H.beam, H.beam), wrap(i.p[2]), i.p[3], m.c && this.watch.job(from) === 'helm' ? i.p[4] : 0]);
@@ -115,7 +118,7 @@ export class Company {
     for (const m of this.mates.slice()) if (!ship.crew.includes(m.id)) { this.watch.leave(m.id); this.mates.splice(this.mates.indexOf(m), 1); }
     for (const id of ship.crew) if (!this.mate(id)) { this.watch.join(id); this.board(id); }
     const was = this.owner; this.owner = ship.owner === this.me.id;
-    if (this.owner && !was) { this.deck = null; this.me.w = this.out.w[0]; for (const m of this.mates) { m.heard = this.t; m.y = m.h = null; m.n = -1; } this.say('You are the skipper now'); }
+    if (this.owner && !was) { this.deck = null; this.me.w = this.out.w[0]; for (const m of this.mates) { m.heard = this.t; m.y = m.h = m.o = null; m.n = -1; } this.say('You are the skipper now'); }
     if (!this.owner && was) this.follow.forget();
   }
 

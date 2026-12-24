@@ -3,6 +3,7 @@ import '@fontsource/barlow-condensed/500.css'; import '@fontsource/barlow-conden
 import './style.css';
 import { Sound } from './game/audio.ts';
 import { Awake } from './game/awake.ts';
+import { CAST } from './game/dock.ts';
 import { openSea } from './game/meet.ts';
 import { COLORS, Profiles, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
@@ -37,16 +38,16 @@ export class App {
   session!: Session; room: Room | null = null; lastReward = 0;
   /** A room of this tab that a reload or a lost host left behind, to open or join again. */
   saved: SavedRoom | null = null;
-  private last = performance.now(); private harbour = '';
-  private readonly dock = h('button.dock', { type: 'button', hidden: true, onclick: () => this.enterHarbour() });
+  private last = performance.now();
+  /** Where the player's boat lies while the harbour page is open: how to put her back there. */
+  private laid: { cfg: SessionConfig; t: number; name: string } | null = null;
 
   constructor() {
     this.view = new View(document.getElementById('sea') as HTMLCanvasElement, this.profile.settings.quality);
     this.view.atm.onThunder = (d: number) => this.sound.thunder(d);
-    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart(), save: () => this.save() });
+    this.hud = new Hud(this.profile, { menu: () => this.pause(), chart: () => this.openChart(), save: () => this.save(), ashore: () => this.enterHarbour() });
     this.menus = new Menus(this);
     this.radio = new Radio(this.profile, this.sound, { distance: (id) => this.session.apart(id), save: () => this.save(), shown: (on) => this.hud.root.classList.toggle('vhf', on) });
-    this.hud.notices.prepend(this.dock);
     document.getElementById('ui')!.append(this.hud.root, this.menus.root, this.radio.root);
     this.sound.setEnabled(this.profile.settings.sound); this.awake.onChange = () => this.menus.awakeChanged(); this.saved = savedRoom();
     this.gestures(); this.showBoat();
@@ -68,14 +69,14 @@ export class App {
     if (dt <= 0) return;
     this.hud.update(dt); this.session.frame(dt); this.hud.guide();
   };
-  private begin(cfg: SessionConfig) {
+  private begin(cfg: SessionConfig, t = 0) {
     this.session?.dispose();
-    this.session = new Session(cfg, this.view, this.sound, this.profile, (t, k) => this.hud.toast(t, k));
-    const s = this.session; this.harbour = ''; this.dock.hidden = true; this.keepAwake();
+    this.session = new Session(cfg, this.view, this.sound, this.profile, (t, k) => this.hud.toast(t, k), t);
+    const s = this.session; this.keepAwake();
     if (cfg.mode === 'show') { this.hud.attach(null); return; }
     this.hud.attach(s); this.menus.hide();
     s.onReward = (n, why) => { this.profile.credits += n; this.save(); this.hud.toast(`${why}: ${n} credits`, 'good'); };
-    s.onHarbour = (n) => { this.harbour = n; this.dock.hidden = !n || !!this.room; this.dock.textContent = `Go alongside at ${n}`; this.save(); };
+    s.onHarbour = () => this.save();
     s.onFinish = () => {
       this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1 && !s.tutor) this.profile.wins++; this.save();
       setTimeout(() => { if (this.session === s && (!this.menus.page || this.menus.page === 'chart')) this.menus.results(); }, 1800);
@@ -89,7 +90,7 @@ export class App {
   }
   /** Keep the boat centred in whatever the menu leaves free. */
   panelMoved() {
-    const el = this.menus.root.querySelector('.panel') as HTMLElement, open = !this.menus.root.hidden && !this.sailing, r = el.getBoundingClientRect(), side = innerWidth > innerHeight || innerWidth > 760;
+    const el = this.menus.root.querySelector('.panel') as HTMLElement, open = !this.menus.root.hidden && (!this.sailing || this.menus.page === 'harbour'), r = el.getBoundingClientRect(), side = innerWidth > innerHeight || innerWidth > 760;
     this.view.inset = open ? (side ? { left: r.right, bottom: 0 } : { left: 0, bottom: innerHeight - r.top }) : { left: 0, bottom: this.sailing && !side ? 170 : 0 };
     this.view.resize();
   }
@@ -102,8 +103,16 @@ export class App {
     const p = this.profile, seed = rand(), sea = p.settings.openWater && !this.room ? openSea(peerBroker, p.region, p) : null; this.view.mode = 'chase';
     this.begin({ mode: 'cruise', from: c.from, open: sea?.open, env: sea?.env ?? { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
   }
-  castOff(name: string) { this.menus.cruise.from = name; this.startCruise(this.menus.cruise); }
-  private enterHarbour() { const n = this.harbour; if (!n) return; this.menus.cruise.hour = this.session.env.hour; this.showBoat(); this.menus.harbour(n); }
+  /** Harbour page. The boat stays in her berth; the world waits. */
+  private enterHarbour() { const s = this.session, t = s.dock?.tie; if (!t || this.menus.page) return; const name = s.dock!.harbour; this.laid = { cfg: { ...s.cfg, from: name, berth: t.id }, t: s.env.t, name }; s.paused = true; this.menus.harbour(name); }
+  /** Back in the same berth after a look at the boats, or at another hour of the day. */
+  berthed(hour?: number) {
+    const l = this.laid!, p = this.profile, e = l.cfg.env; if (hour !== undefined) e.hour = (((hour - l.t * e.dayRate) % 24) + 24) % 24; else if (this.sailing) return;
+    const sea = l.cfg.open && p.settings.openWater ? openSea(peerBroker, p.region, p) : null;
+    this.begin({ ...l.cfg, open: sea?.open, env: sea?.env ?? e, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } }, l.t); this.session.paused = true; this.panelMoved();
+  }
+  get hour() { return this.session.env.hour; }
+  castOff() { this.resume(); this.session.order(CAST); }
 
   pause() { if (!this.sailing || this.menus.page) return; this.session.paused = true; this.menus.pause(); }
   resume() { this.menus.hide(); this.session.paused = false; }

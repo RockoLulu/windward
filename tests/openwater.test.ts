@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Broker, Door, Line } from '../src/net/broker.ts';
+import { BARE } from '../src/game/dock.ts';
+import { lying } from '../src/game/meet.ts';
+import { ANCHORED, ports } from '../src/sim/ports.ts';
+import { setRegion } from '../src/sim/world.ts';
 import { cleanName, decent } from '../src/net/names.ts';
 import { CREW, Clock, OpenWater, SLOTS, cleanPack, cleanSailor, commonHour, commonSea, commonTime, dayOf, newId, pace, read, slotName } from '../src/net/openwater.ts';
 import { BoatSim } from '../src/sim/boat.ts';
@@ -88,6 +92,11 @@ describe('open water: what strangers send', () => {
     expect(bad(11, 99)![11]).toBe(3); expect(bad(17, -5)![17]).toBe(0);
   });
   it('reads short objects only', () => { for (const v of [5, null, '', '[]', '1', '{}', '{"k":1}', `{"k":"${'x'.repeat(2000)}"}`, '{"k":']) expect(read(v, 1400)).toBeNull(); expect(read('{"k":"p"}', 1400)).toEqual({ k: 'p' }); });
+  it('passes on who is made fast, and a berth only for a boat that lies in it', async () => {
+    const b = new Fake(), a = player(b), c = player(b); a.start(); await run(500); c.start(); await run(2000); const at = async (m: unknown) => { c.tell(pack(10, 10), c.time, m as number); await run(1200); return a.seen.get(c.me.id)!.m; };
+    expect(await at(7)).toBe(7); for (const m of [-1, 1.5, BARE + 1, '7', null, {}]) expect(await at(m)).toBeUndefined();
+    setRegion('sweden'); const q = ports()[0].berths[0], s = pack(q.x + 2, q.z); s[7] = s[9] = 0; expect(lying({ s, m: q.id })).toBe(q.id); expect(lying({ s: pack(q.x + 300, q.z), m: q.id })).toBe(BARE); expect(lying({ s, m: ANCHORED - 1 })).toBe(BARE); expect(lying({ s, m: ANCHORED })).toBe(ANCHORED); expect(lying({ s })).toBeUndefined();
+  });
   it('sends less to those far away', () => { expect([100, 800, 3000].map(pace)).toEqual([0.1, 0.25, 1]); });
 });
 
