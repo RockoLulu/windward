@@ -38,7 +38,7 @@ try {
   // Steer with the touch pad.
   const pad = (await a.locator('.tiller').boundingBox())!, h0 = await ev<number>(a, 'app.session.player.heading');
   await a.mouse.move(pad.x + pad.width / 2, pad.y + 40); await a.mouse.down(); await a.mouse.move(pad.x + pad.width * 0.85, pad.y + 40, { steps: 4 }); await a.waitForTimeout(1200);
-  const steer = await ev<number>(a, 'app.session.steer'); await a.mouse.up(); await a.waitForTimeout(200);
+  const steer = await ev<number>(a, 'app.session.steer'); await a.mouse.up(); await a.waitForTimeout(600);
   const turn = await ev<number>(a, `((app.session.player.heading - ${h0} + 9.4248) % 6.2832) - 3.1416`);
   ok('tiller pad turns to starboard', steer > 0.5 && turn > 0.05, `steer ${steer.toFixed(2)}, turned ${(turn * 57.3).toFixed(0)}°`);
   ok('tiller centres on release', Math.abs(await ev<number>(a, 'app.session.steer')) < 0.01);
@@ -46,6 +46,12 @@ try {
   await a.mouse.move(pad.x + pad.width / 2, pad.y + 40); await a.mouse.down(); await a.mouse.move(pad.x + pad.width * 0.75, pad.y + 40, { steps: 3 }); await a.waitForTimeout(150); const held = await ev<number>(a, 'app.session.steer');
   await ev(a, 'app.session.player.stow = true'); await a.waitForTimeout(150); const kept = await ev<number>(a, 'app.session.steer'); await ev(a, 'app.session.player.stow = false'); await a.waitForTimeout(100); await a.mouse.up(); await a.waitForTimeout(100);
   ok('helm stays put under a resting finger', held > 0.4 && Math.abs(kept - held) < 0.01, `${held.toFixed(2)} and ${kept.toFixed(2)}`);
+  // A thumb that rolls loses contact for a moment; taking over from the autopilot starts where the helm stands.
+  await a.waitForTimeout(500); await a.mouse.move(pad.x + pad.width / 2, pad.y + 40); await a.mouse.down(); await a.mouse.move(pad.x + pad.width * 0.75, pad.y + 40, { steps: 3 }); await a.waitForTimeout(150);
+  const slip = await ev<number[]>(a, `new Promise((done) => { const e = document.querySelector('.tiller'), b = e.getBoundingClientRect(), x = b.x + b.width * 0.75, fire = (t, id) => e.dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: b.y + 40, bubbles: true })), was = app.session.steer; let low = 9; const look = () => { low = Math.min(low, app.session.steer); if (low < 9) requestAnimationFrame(look); }; look(); fire('pointerup', app.hud.padId); setTimeout(() => done([was, low]), 60); })`); await a.mouse.up(); await a.waitForTimeout(600);
+  ok('helm waits out a short loss of contact', slip[0] > 0.4 && Math.abs(slip[0] - slip[1]) < 0.01, slip.map((v) => v.toFixed(2)).join(' and '));
+  await ev(a, 'app.session.hold = app.session.player.heading + 1.2'); await a.waitForTimeout(200); const auto = await ev<number>(a, 'app.session.steer'); await a.mouse.down(); await a.waitForTimeout(60); const mine = await ev<number>(a, 'app.session.steer'); await a.mouse.up(); await a.waitForTimeout(600);
+  ok('helm is taken over where the autopilot had it', auto > 0.3 && Math.abs(auto - mine) < 0.15, `${auto.toFixed(2)} and ${mine.toFixed(2)}`);
   // With the real rudder the same push on a tiller turns the boat to port; a wheel still turns her to starboard.
   await click(a, 'Menu'); await click(a, /^Settings/); await click(a, 'Real rudder'); ok('real rudder is saved', (await ev<string>(a, `${STORED}.settings.steering`)) === 'real'); await ev(a, 'app.resume()');
   const push = async () => { const h1 = await ev<number>(a, 'app.session.player.heading'); await a.mouse.move(pad.x + pad.width / 2, pad.y + 40); await a.mouse.down(); await a.mouse.move(pad.x + pad.width * 0.85, pad.y + 40, { steps: 4 }); await a.waitForTimeout(1200); const s1 = await ev<number>(a, 'app.session.steer'), knob = (await a.locator('.knob').boundingBox())!; if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/helm-${s1 < 0 ? 'tiller' : 'wheel'}.png` }); await a.mouse.up(); await a.waitForTimeout(200); return { s1, right: knob.x + knob.width / 2 > pad.x + pad.width * 0.6, turn: await ev<number>(a, `((app.session.player.heading - ${h1} + 9.4248) % 6.2832) - 3.1416`) }; };

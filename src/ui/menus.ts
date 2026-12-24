@@ -321,7 +321,7 @@ export class Menus {
   }
 
   feedback(back: () => void) {
-    const D = this.draft, details = gameDetails(this.app.session, this.app.profile, this.app.sailing, this.app.sound.report);
+    const D = this.draft, details = gameDetails(this.app.session, this.app.profile, this.app.sailing, this.app.sound.report, this.app.hud.helmReport);
     const text = h('textarea', { value: D.text, rows: 5, maxLength: 2000, placeholder: D.kind === 'Problem' ? t('What happened, and what did you expect?') : D.kind === 'Idea' ? t('What would make the game better?') : t('What is on your mind?'), 'aria-label': t('Your feedback') });
     const send = this.go(t('Continue on GitHub'), () => { window.open(issueUrl(D.kind, D.text, D.details ? details : []), '_blank', 'noopener'); });
     const list = h('ul.details', { hidden: !D.details }, ...details.map((d) => h('li', null, d)));

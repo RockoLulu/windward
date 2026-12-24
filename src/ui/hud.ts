@@ -19,6 +19,8 @@ import { UNITS, show, unit, type Units } from './units.ts';
 export interface HudActions { menu(): void; chart(): void; save(): void; ashore(): void }
 /** Slow ahead, as a share of full power. */
 const SLOW = 0.35;
+/** How long the helm waits for a thumb that lost contact, in seconds. */
+const SLIP = 0.15;
 /** What there is nothing to do with once the sails are down. */
 const SAILING: Ctl[] = ['sheet', 'head', 'kite', 'flat', 'reef', 'hike'];
 
@@ -54,7 +56,7 @@ export class Hud {
   private readonly righting = new Righting();
   private readonly keys = new Set<string>();
   /** Manual crew weight, 0 to leeward of centre .. 1 fully hiked to windward. */
-  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = ''; /** A key has brought the lever to neutral and is still down. */ private stop = false;
+  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; /** Every contact on the helm and where it is; a rolling thumb can be two. */ private touches = new Map<number, number>(); /** Seconds until a helm that was let go centres. */ private slip = 0; private left = -1e9; /** What the thumb did, for feedback: a jump that stays can then be told apart. */ private grip = { grabs: 0, splits: 0, cancels: 0, gaps: [] as number[], step: 0 }; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = ''; /** A key has brought the lever to neutral and is still down. */ private stop = false;
 
   constructor(profile: Profile, act: HudActions) {
     this.profile = profile; this.act = act;
@@ -150,13 +152,20 @@ export class Hud {
   }
   private bindPad() {
     const p = this.pad;
-    p.addEventListener('pointerdown', (e) => { e.preventDefault(); if (this.padId >= 0) return; this.padId = e.pointerId; p.setPointerCapture(e.pointerId); this.padX = e.clientX - this.padSteer * this.reach(); if (this.s) this.s.hold = null; p.classList.add('on'); this.refresh(); });
-    p.addEventListener('pointermove', (e) => { if (e.pointerId !== this.padId) return; const v = clamp((e.clientX - this.padX) / this.reach(), -1, 1); this.padSteer = v; });
-    const up = (e: PointerEvent) => { if (e.pointerId === this.padId) this.letGo(); };
+    // The helm is taken up where it stands, also from the autopilot.
+    const grab = (id: number, x: number) => { this.padId = id; this.padX = x - this.padSteer * this.reach(); };
+    p.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); p.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, e.clientX); if (this.padId >= 0) return;
+      const s = this.s; if (s && s.hold !== null) { this.padSteer = clamp(s.steer * (this.helm() === 'tiller' ? -1 : 1), -1, 1); s.hold = null; }
+      const gap = e.timeStamp - this.left; this.grip.grabs++; if (gap < 600) this.grip.gaps.push(Math.round(gap)); grab(e.pointerId, e.clientX); p.classList.add('on'); this.refresh();
+    });
+    p.addEventListener('pointermove', (e) => { if (!this.touches.has(e.pointerId)) return; this.grip.step = Math.max(this.grip.step, Math.abs(e.clientX - this.touches.get(e.pointerId)!)); this.touches.set(e.pointerId, e.clientX); if (e.pointerId === this.padId) this.padSteer = clamp((e.clientX - this.padX) / this.reach(), -1, 1); });
+    const up = (e: PointerEvent) => { if (!this.touches.delete(e.pointerId) || e.pointerId !== this.padId) return; if (e.type === 'pointercancel') this.grip.cancels++; const [next] = this.touches; if (next) { this.grip.splits++; grab(...next); } else { this.left = e.timeStamp; this.letGo(); } };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) p.addEventListener(t, up);
   }
-  /** The hand leaves the helm. Nothing else may move it while a finger is on it. */
-  private letGo(centre = !this.profile.settings.holdHelm) { this.padId = -1; this.pad.classList.remove('on'); if (centre) this.padSteer = 0; }
+  get helmReport() { const g = this.grip; return `${g.grabs} grabs, ${g.splits} split, ${g.cancels} cancelled, biggest step ${g.step.toFixed(0)} px${g.gaps.length ? `, gaps ${g.gaps.slice(-8).join(' ')} ms` : ''}`; }
+  /** The hand leaves the helm. A thumb that rolls loses contact for a moment, so the helm waits a little before it centres. */
+  private letGo(now = false) { this.padId = -1; this.pad.classList.remove('on'); this.slip = now ? 0 : SLIP; if (now) { this.touches.clear(); this.padSteer = 0; } }
   /** What the hand is on: with real steering, boats under nine metres have a tiller. */
   private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.hull.loa < 9 && !this.s!.player.spec.engine ? 'tiller' : 'wheel'; }
   private reach() { return this.pad.clientWidth * 0.4; }
@@ -191,7 +200,7 @@ export class Hud {
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
     if (this.padId < 0) { // Keys ramp like a hand on the tiller.
       if (key) this.padSteer = clamp(this.padSteer + key * dt * (Math.sign(key) !== Math.sign(this.padSteer) ? 5 : 2.2), -1, 1);
-      else if (!this.profile.settings.holdHelm) this.padSteer *= Math.exp(-dt * 9);
+      else if (this.slip > 0) { if ((this.slip -= dt) <= 0 && !this.profile.settings.holdHelm) this.padSteer = 0; } else if (!this.profile.settings.holdHelm) this.padSteer *= Math.exp(-dt * 9);
     }
     // A tiller points the opposite way to the rudder blade.
     const helm = this.helm(), dir = helm === 'tiller' ? -1 : 1; if (s.hold === null && steers) s.steer = this.padSteer * dir;
