@@ -109,7 +109,7 @@ try {
 
   // The coach's RIB: engine instead of sails, for exploring only.
   const rb = await open('', true); await click(rb, /^Match race/); ok('the RIB cannot be raced', await rb.getByRole('button', { name: /^Coach RIB/ }).isDisabled()); await click(rb, 'Back');
-  await click(rb, /^Explore/); await click(rb, /^Coach RIB/); await click(rb, 'Cast off'); await skip(rb, 2);
+  await click(rb, /^Explore/); await click(rb, /^Coach RIB/); await click(rb, 'Cast off'); await click(rb, 'No'); await skip(rb, 2);
   ok('throttle takes the place of the sheet', (await rb.locator('.slider[aria-label=Throttle]').isVisible()) && !(await rb.locator('.slider[aria-label=Sheet]').isVisible()) && (await ev<number>(rb, 'Math.abs(app.session.player.engine.lever)')) < 0.01);
   const th = (await rb.locator('.slider[aria-label=Throttle]').locator('.rail').boundingBox())!; await rb.mouse.click(th.x + 20, th.y + 6); const full = await ev<number>(rb, 'app.session.player.c.motor');
   // Open water ahead, so that nothing but the engine decides.
