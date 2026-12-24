@@ -29,7 +29,7 @@ export const cleanCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, ''
 
 // Point at your own broker with VITE_PEER_HOST/PORT/PATH; the default is the public PeerJS one.
 const env = import.meta.env;
-const opts = env.VITE_PEER_HOST ? { host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : {};
+export const brokerOptions = env.VITE_PEER_HOST ? { host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : {};
 
 function cleanMember(m: unknown, id: string): Member {
   const r = (m ?? {}) as Record<string, unknown>;
@@ -84,7 +84,7 @@ export class Room {
   /** `cancel` lets the caller give up while a guest is still waiting for the host. */
   static open(code: string, host: boolean, me: Omit<Member, 'id'>, cancel?: AbortSignal): Promise<Room> {
     return new Promise((ok, fail) => {
-      const peer = host ? new Peer(PREFIX + code, opts) : new Peer(opts);
+      const peer = host ? new Peer(PREFIX + code, brokerOptions) : new Peer(brokerOptions);
       const timer = setTimeout(() => { peer.destroy(); fail(new Error(host ? 'Could not reach the matchmaking server. Check your connection and try again.' : 'No answer from that room. Check the code, and that your friend still has the lobby open.')); }, host ? 15000 : 90000);
       cancel?.addEventListener('abort', () => { clearTimeout(timer); peer.destroy(); fail(new Error('')); });
       let settled = false;

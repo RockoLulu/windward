@@ -3,9 +3,11 @@ import '@fontsource/barlow-condensed/500.css'; import '@fontsource/barlow-conden
 import './style.css';
 import { Sound } from './game/audio.ts';
 import { Awake } from './game/awake.ts';
+import { openSea } from './game/meet.ts';
 import { COLORS, Profiles, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
 import { HOME } from './net/air.ts';
+import { peerBroker } from './net/broker.ts';
 import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
@@ -56,7 +58,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { this.profiles.save(); }
-  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
 
   keepAwake() { this.awake.set(this.sailing && this.profile.settings.keepAwake); }
 
@@ -97,8 +99,8 @@ export class App {
     this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: n - 1, skill: r.skill, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].square ? 120 : BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: n === 2, entries: n } });
   }
   startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string }) {
-    const p = this.profile, seed = rand(); this.view.mode = 'chase';
-    this.begin({ mode: 'cruise', from: c.from, env: { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
+    const p = this.profile, seed = rand(), sea = p.settings.openWater && !this.room ? openSea(peerBroker, p.region, p) : null; this.view.mode = 'chase';
+    this.begin({ mode: 'cruise', from: c.from, open: sea?.open, env: sea?.env ?? { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
   }
   castOff(name: string) { this.menus.cruise.from = name; this.startCruise(this.menus.cruise); }
   private enterHarbour() { const n = this.harbour; if (!n) return; this.menus.cruise.hour = this.session.env.hour; this.showBoat(); this.menus.harbour(n); }

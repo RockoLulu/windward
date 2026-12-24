@@ -23,7 +23,9 @@ export class Passage {
   readonly b: BoatSim; readonly track: Track; private readonly gates: Crossings | null; /** Towards the end of the line (1) or back to its start (-1). */ dir: 1 | -1;
   /** Metres along the line. */
   s = 0; private clock = 0; private want = 0; private halt = false; private slow = false;
-  constructor(b: BoatSim, track: Track, dir: 1 | -1, gates: Crossings | null) { this.b = b; this.track = track; this.dir = dir; this.gates = gates; this.find(); }
+  /** Now and then nobody on board is in a hurry. */
+  private readonly rnd: (() => number) | null; private mood = 0; private easy = 0;
+  constructor(b: BoatSim, track: Track, dir: 1 | -1, gates: Crossings | null, rnd: (() => number) | null = null) { this.rnd = rnd; if (rnd) this.mood = 60 + rnd() * 300; this.b = b; this.track = track; this.dir = dir; this.gates = gates; this.find(); }
   find(near = false) { const [s, off] = this.track.find(this.b.x, this.b.z, near ? this.s : undefined); this.s = s; return off; }
   turn() { this.dir = -this.dir as 1 | -1; }
   update(dt: number, others: Mover[]) {
@@ -35,9 +37,10 @@ export class Passage {
       const stop = 14 + L + b.sog * b.sog * 2.4; this.halt = (!!gate && gate.b.open < 0.95 && gate.d < gate.b.deck + stop) || !!this.gates?.ferryAhead(b.x, b.z, Math.sin(b.heading), -Math.cos(b.heading), stop + 10);
       const [x, z] = T.point(this.s + this.dir * look, this.dir, off); this.want = vecBearing(x - b.x, z - b.z);
     }
-    const c = b.c, rel = Math.abs(wrap(b.wind.from - this.want)), kn = b.spec.motorKn / 1.944, sails = !this.halt && rel > (b.spec.upTwa + 9) * DEG; c.kite = false; c.reef = b.tws > 9 && b.spec.reefs ? 1 : 0;
-    c.autoTrim = sails; if (!sails) c.sheet = 1;
-    c.motor = this.halt ? clamp(-b.stw * 1.3, -1, 0.25) : this.slow ? 0 : b.stw < kn * 0.85 ? 1 : b.stw < kn * 1.05 && !sails ? 0.7 : 0;
+    if (this.rnd) { this.easy = Math.max(0, this.easy - dt); if ((this.mood -= dt) < 0) { this.mood = 200 + this.rnd() * 400; this.easy = 40 + this.rnd() * 80; } }
+    const c = b.c, easy = this.easy > 0 && !this.halt, rel = Math.abs(wrap(b.wind.from - this.want)), kn = b.spec.motorKn / 1.944, sails = !this.halt && rel > (b.spec.upTwa + 9) * DEG; c.kite = false; c.reef = b.tws > 9 && b.spec.reefs ? 1 : 0;
+    c.autoTrim = sails && !easy; if (!c.autoTrim) c.sheet = sails ? clamp((b.sails[0].auto ?? 0.4) + 0.28, 0, 1) : 1;
+    c.motor = this.halt ? clamp(-b.stw * 1.3, -1, 0.25) : this.slow || easy && b.stw > kn * 0.45 ? 0 : b.stw < kn * 0.85 ? 1 : b.stw < kn * 1.05 && !sails ? 0.7 : 0;
     steerTo(b, this.want);
   }
 }

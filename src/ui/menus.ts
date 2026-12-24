@@ -13,6 +13,8 @@ import { clamp } from '../sim/math.ts';
 import { describe } from '../sim/route.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
 import { h, icon, put } from './dom.ts';
+import { clockTime, company } from './strangers.ts';
+import { commonHour } from '../net/openwater.ts';
 import { show } from './units.ts';
 import { gameDetails, issueUrl, type FeedbackKind } from './feedback.ts';
 
@@ -188,10 +190,18 @@ export class Menus {
       this.regionRow(me),
       this.boatRow(me),
       this.pick('Leave from', ports.map((x) => [x.name, x.name] as [string, string]), c.from, (v) => { c.from = v; me(); }),
-      this.pick<W>('Weather', [['dynamic', 'Changing'], ...WEATHERS], c.weather, (v) => { c.weather = v; me(); }),
-      this.pick('Time of day', [[5.5, 'Dawn'], [14, 'Afternoon'], [19.5, 'Evening'], [23, 'Night']], c.hour, (v) => { c.hour = v; me(); }),
+      P.settings.openWater === null ? null : this.toggle('Sail among other players', 'Your name and your device\u2019s internet address become visible to them', P.settings.openWater, (v) => { P.settings.openWater = v; this.app.save(); me(); }),
+      ...(P.settings.openWater ? [h('p.note', null, `Weather and time of day are the same for everyone here. It is ${clockTime(commonHour(P.region, Date.now()))} now, and the weather changes.`)] : [
+        this.pick<W>('Weather', [['dynamic', 'Changing'], ...WEATHERS], c.weather, (v) => { c.weather = v; me(); }),
+        this.pick('Time of day', [[5.5, 'Dawn'], [14, 'Afternoon'], [19.5, 'Evening'], [23, 'Night']], c.hour, (v) => { c.hour = v; me(); })]),
       h('p.note', null, 'Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.')],
-      [this.go('Cast off', () => this.app.startCruise(c))]);
+      [this.go('Cast off', () => this.ask(me, () => this.app.startCruise(c)))]);
+  }
+  /** Once per player, before the first trip: nothing is connected unless the answer is yes. */
+  private ask(back: () => void, on: () => void) {
+    const S = this.app.profile.settings; if (S.openWater !== null || this.app.room) { on(); return; }
+    const say = (v: boolean) => { S.openWater = v; this.app.save(); on(); if (v) this.app.hud.toast('Weather and time of day are now the same for everyone'); };
+    this.show('confirm', 'Other players', back, [h('p.blurb', null, 'Sail among other players? Your name and your device\u2019s internet address become visible to them.'), h('p.note', null, 'You can change this in Settings at any time.')], [this.go('Yes', () => say(true), 'plain'), this.go('No', () => say(false), 'plain')]);
   }
 
   friends(err = '', code = '') {
@@ -257,7 +267,7 @@ export class Menus {
   harbour(name: string) {
     this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Alongside. Change boats or fit new gear here, then sail on from this harbour.'), h('div.rows', null,
       h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, 'Boats and upgrades'), h('span', null, `Sailing the ${BOATS[this.app.profile.boat].name}`)))],
-      [this.go('Cast off', () => this.app.castOff(name))]);
+      [this.go('Cast off', () => this.ask(() => this.harbour(name), () => this.app.castOff(name)))]);
   }
 
   results() {
@@ -283,6 +293,7 @@ export class Menus {
       this.toggle('Sound', 'Wind, water, sails and signals', S.sound, (v) => set('sound', v)),
       this.toggle('VHF radio', 'Talk to friends in a room: hold the key and speak', S.radio, (v) => set('radio', v)),
       this.pick('Radio volume', [[0, 'Off'], [1, 'Low'], [2, 'Mid'], [3, 'High']], S.radioVolume, (v) => { set('radioVolume', v); this.settings(back); }),
+      this.toggle('Sail among other players', this.app.sailing && this.app.session.cfg.mode === 'cruise' && !this.app.room && !this.app.session.meet ? 'When exploring, from the next time you cast off. Your name and your device\u2019s internet address become visible to them.' : 'When exploring. Your name and your device\u2019s internet address become visible to them.', !!S.openWater, (v) => set('openWater', v)),
       this.pick('Graphics (applies after reload)', [['auto', 'Automatic'], ['low', 'Low'], ['high', 'High']], S.quality, (v) => { set('quality', v); this.settings(back); })]);
   }
 
@@ -320,12 +331,23 @@ export class Menus {
       kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? 'tiller or wheel left / right' : 'steer'), dt('W / S', 'ease / pull in sheet'), dt('R / F', 'board up / down'), dt('Q / E', 'weight in / out'), dt('G', 'gennaker or spinnaker'), dt('X', 'flatten sails'), dt('V', 'reef'), dt('T', 'auto trim'), dt('H', 'hold course'), dt('N', 'engine or paddle'), dt('Space', 'right the boat'), dt('C', 'camera'), dt('M', 'chart, with the way round the race course'), dt('L', 'racing: guide on the water'), dt('B', 'hold to talk on the radio'), dt('P', 'places on board, then a number'), dt('L', 'exploring: leave your place and walk'), dt('Arrows', 'walk, when not at the helm'), dt('Y / U', 'hand over your place / keep it'), dt('Drag', 'look around')) : h('p', null, 'Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.')]);
   }
 
+  /** Who is about, real players and computer boats kept apart. */
+  private players() {
+    const s = this.app.session, M = s.meet; if (!M) { this.chart(); return; } const list = h('div.rows'); let key = '';
+    const far = (x: number, z: number) => show(this.app.profile.settings.units, 'dist', Math.hypot(x - s.player.x, z - s.player.z));
+    const draw = () => {
+      const all = M.everyone, k = all.map((q) => q.id + q.hidden + q.name).join() + s.cruisers.length; if (k === key) return; key = k;
+      list.replaceChildren(...all.map((q) => h('button.row', { type: 'button', onclick: () => { M.hide(q.id, !q.hidden); draw(); } }, h('b', null, h('i.swatch', { style: `background:${q.color}` }), q.name), h('span', null, q.hidden ? 'Hidden. Tap to show again.' : `${BOATS[q.boat].name}. Tap to hide this player.`))),
+        ...s.cruisers.map((c) => h('div.row.quiet', null, h('b', null, s.names.get(c.b.id) ?? ''), h('span', null, `Computer, ${BOATS[c.b.spec.id].name}, ${far(c.b.x, c.b.z)} away`))));
+    };
+    draw(); this.show('players', 'On the water', () => this.chart(), [h('p.note', null, company(M)), list]); this.timer = window.setInterval(draw, 1000);
+  }
   chart() {
     const s = this.app.session, cv = h('canvas.bigchart', { 'aria-label': 'Chart. Tap to set a waypoint.' });
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
-    const say = h('p.note', { role: 'status' }), tell = () => put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) : ''); tell();
-    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear, this.credit(REGION.id)], true);
+    const say = h('p.note', { role: 'status' }), here = s.meet && h('button.here', { type: 'button', onclick: () => this.players() }), tell = () => { if (here && s.meet) put(here, company(s.meet)); put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) : ''); }; tell();
+    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), here, clear, this.credit(REGION.id)], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course; Object.assign(f, frameOf([p, c.pin, c.boat, ...c.marks], w0, h0, 44)); }

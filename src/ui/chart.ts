@@ -115,7 +115,10 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   // Ships to scale when that is large enough to see, small craft as dots.
   for (const v of s.traffic?.ships ?? []) if (v.here && v.under < 0.6) shipMark(g, X(v.x), Y(v.z), Math.atan2(v.hx, -v.hz), Math.max(v.spec.loa * f.k, big ? 13 : 7), Math.max(v.spec.beam * f.k, big ? 5 : 3));
   if (big) for (const q of s.sports?.parties ?? []) if (q.out) for (const r of q.riders) { g.fillStyle = INK; g.beginPath(); g.arc(X(r.x), Y(r.z), 1.8, 0, TAU); g.fill(); }
-  for (const b of s.boats) if (b !== p) boatMark(g, X(b.x), Y(b.z), b.heading, big ? 7 : 5, col(b.id));
+  // While exploring alone the other boats are the computer's: a plain grey outline without a name. Real players have colour, a pennant and a name.
+  const real = s.meet?.players.filter((q) => q.s) ?? [], solo = s.cfg.mode === 'cruise' && !s.cfg.room;
+  for (const b of s.boats) if (b !== p && !s.meet?.name(b.id)) if (solo) plainMark(g, X(b.x), Y(b.z), b.heading, big ? 6 : 4); else boatMark(g, X(b.x), Y(b.z), b.heading, big ? 7 : 5, col(b.id));
+  for (const q of real) realMark(g, X(q.s![0]), Y(q.s![2]), big ? 9 : 6, q.color);
   const e = edge(px, py, w, hh, 15), r = big ? 12 : 9;
   if (e) awayMark(g, e.x, e.y, e.a, col(p.id)); else ownMark(g, px, py, p.heading, r, col(p.id));
   if (!big) return;
@@ -137,7 +140,8 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     label(s.me?.started ? 'Finish' : 'Start', X((c.pin.x + c.boat.x) / 2), Y((c.pin.z + c.boat.z) / 2), 12, 16, true);
     for (const o of s.guide?.corners ?? []) label(o.kind === 'tack' ? 'Tack' : 'Gybe', X(o.x), Y(o.z), 10, 15, false);
   }
-  for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);
+  for (const q of real) label(q.name, X(q.s![0]), Y(q.s![2]), 13, 16, true);
+  if (!solo) for (const b of s.boats) if (b !== p) label(s.names.get(b.id) ?? '', X(b.x), Y(b.z), 9, 13, false);
 }
 type Px = (v: number) => number;
 function shipMark(g: CanvasRenderingContext2D, x: number, y: number, a: number, l: number, b: number) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -l / 2); g.quadraticCurveTo(b / 2, -l * 0.34, b / 2, -l * 0.15); g.lineTo(b / 2, l / 2); g.lineTo(-b / 2, l / 2); g.lineTo(-b / 2, -l * 0.15); g.quadraticCurveTo(-b / 2, -l * 0.34, 0, -l / 2); g.fillStyle = '#5a6672'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.stroke(); g.fill(); g.restore(); }
@@ -176,6 +180,12 @@ function edge(x: number, y: number, w: number, hh: number, pad: number, rim = 0)
 function hull(g: CanvasRenderingContext2D, r: number) { g.beginPath(); g.moveTo(0, -r); g.quadraticCurveTo(r * 0.7, 0, r * 0.42, r * 0.8); g.lineTo(-r * 0.42, r * 0.8); g.quadraticCurveTo(-r * 0.7, 0, 0, -r); g.closePath(); }
 function boatMark(g: CanvasRenderingContext2D, x: number, y: number, h: number, r: number, c: string) {
   g.save(); g.translate(x, y); g.rotate(h); g.fillStyle = c; g.strokeStyle = '#fff'; g.lineWidth = 1.4; hull(g, r); g.stroke(); g.fill(); g.restore();
+}
+/** A computer boat. */
+function plainMark(g: CanvasRenderingContext2D, x: number, y: number, h: number, r: number) { g.save(); g.translate(x, y); g.rotate(h); hull(g, r); g.fillStyle = 'rgba(255,255,255,.75)'; g.fill(); g.strokeStyle = '#5a6672'; g.lineWidth = 1.3; g.stroke(); g.restore(); }
+/** A real player: a filled disc flying the same pennant as over the masthead, upright whatever the course. */
+function realMark(g: CanvasRenderingContext2D, x: number, y: number, r: number, c: string) {
+  g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, r * 0.62, 0, TAU); g.moveTo(0, -r * 0.5); g.lineTo(0, -r * 2.1); g.lineTo(r * 1.5, -r * 1.55); g.lineTo(0, -r); for (const [q, lw] of [['#fff', 4.5], [INK, 1.8]] as const) { g.strokeStyle = q; g.lineWidth = lw; g.stroke(); } g.fillStyle = c; g.fill(); g.restore();
 }
 /** The player: a hull inside a ring drawn out to a point over the bow. The shape alone tells it from the
  *  round ring of the next mark and from the bare hulls, whatever colour the boat has. */
