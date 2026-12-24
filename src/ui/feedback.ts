@@ -9,13 +9,13 @@ const REPO = 'https://github.com/RockoLulu/windward';
 declare const __BUILD__: string;
 
 /** What was going on in the game. Issues are public, so no names, room codes or positions. */
-export function gameDetails(s: Session, p: Profile, sailing: boolean) {
+export function gameDetails(s: Session, p: Profile, sailing: boolean, sound: string) {
   const S = p.settings, b = s.player, on = (v: boolean) => (v ? 'on' : 'off'), out = [`Version: ${__BUILD__}`];
   if (sailing) {
     out.push(`Sailing: ${BOATS[b.spec.id].name}, ${s.race ? `${s.boats.length}-boat race` : 'exploring'}${s.cfg.room ? ' with friends' : ''}, weather ${s.cfg.env.weather}`, `Waters: ${REGION.name}`,
       `Boat: ${(b.stw * KN).toFixed(1)} kn, wind ${(b.tws * KN).toFixed(0)} kn at ${Math.abs(b.twa / DEG).toFixed(0)}°, heel ${Math.abs(b.heel / DEG).toFixed(0)}°${b.capsized ? ', capsized' : ''}${b.aground ? ', aground' : ''}`);
   } else out.push(`Boat: ${BOATS[p.boat].name}`);
-  out.push(`Settings: ${S.steering === 'real' ? 'real rudder' : 'simple'} steering, auto trim ${on(b.c.autoTrim)}, auto hiking ${on(b.c.autoHike)}, graphics ${S.quality}`,
+  out.push(`Settings: ${S.steering === 'real' ? 'real rudder' : 'simple'} steering, auto trim ${on(b.c.autoTrim)}, auto hiking ${on(b.c.autoHike)}, graphics ${S.quality}`, `Sound: ${sound}`,
     `Screen: ${innerWidth} × ${innerHeight} at ${+devicePixelRatio.toFixed(2)}×${matchMedia('(pointer: coarse)').matches ? ', touch' : ''}`, `Browser: ${navigator.userAgent}`);
   return out;
 }

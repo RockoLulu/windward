@@ -50,11 +50,11 @@ export class Radio {
     const S = this.profile.settings; this.speaker.volume(S.radioVolume);
     if (this.room && S.radio && !this.voice) {
       this.sound.unlock(); const v = this.voice = new Voice(this.room, this.speaker);
-      v.onChange = () => this.render(); v.onCut = () => this.busy(); if (this.room.me.ch !== HOME) this.room.setMe({ ch: HOME });
+      v.onChange = () => { this.sound.setMic(v.mic === 'asking' || v.mic === 'on'); this.render(); }; v.onCut = () => this.busy(); if (this.room.me.ch !== HOME) this.room.setMe({ ch: HOME });
     } else if (this.voice && !S.radio) { this.stop(); this.room?.setMe({ ch: 0 }); }
     this.root.hidden = !this.voice; this.hooks.shown(!!this.voice); this.render();
   }
-  private stop() { this.voice?.close(); this.voice = null; this.speaker.open(null); this.fold(); this.root.hidden = true; this.hooks.shown(false); this.who.hidden = true; this.log.replaceChildren(this.who); }
+  private stop() { this.voice?.close(); this.voice = null; this.sound.setMic(false); this.speaker.open(null); this.fold(); this.root.hidden = true; this.hooks.shown(false); this.who.hidden = true; this.log.replaceChildren(this.who); }
 
   // ------------------------------------------------------------ the key
   private down() {

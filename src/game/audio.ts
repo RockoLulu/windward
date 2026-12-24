@@ -30,6 +30,8 @@ function clothInto(d: Float32Array, rate: number) {
   }
 }
 
+/** Safari's say over how a page's sound mixes with the rest of the phone. */
+export const audioSession = () => (navigator as Navigator & { audioSession?: { type: string } }).audioSession ?? null;
 /** Synthesised, with recordings of gulls and water laid over it once they have loaded. */
 export class Sound {
   private ctx: BaseAudioContext | null = null;
@@ -90,7 +92,14 @@ export class Sound {
       f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f).connect(g).connect(this.master); s.start(0, Math.random() * 3); this.ch[name] = { g, f, s };
     }
   }
-  setEnabled(v: boolean) { this.enabled = v; if (this.ctx) this.master.gain.setTargetAtTime(v ? VOL : 0, this.ctx.currentTime, 0.1); }
+  /** The game's place among the sounds of the phone. By default an iPhone in silent mode mutes a web page; as `playback` it is heard, but stops the music of other apps. An open microphone needs the choice left to the browser. */
+  private claim() { const a = audioSession(); if (!a) return; const t = this.loud && this.enabled && !this.mic ? 'playback' : 'auto'; if (a.type !== t) try { a.type = t; } catch { /* stays as it is */ } }
+  private loud = false; private mic = false;
+  setLoud(v: boolean) { this.loud = v; this.claim(); }
+  setMic(on: boolean) { this.mic = on; this.claim(); }
+  /** For feedback: what the browser says about the sound, and whether its clock moves. */
+  get report() { const c = this.context; return c ? `${this.enabled ? 'on' : 'off'}, ${this.broken(c) ? 'stuck' : c.state}${audioSession() ? `, ${audioSession()!.type}` : ''}` : `${this.enabled ? 'on' : 'off'}, not started`; }
+  setEnabled(v: boolean) { this.enabled = v; this.claim(); if (this.ctx) this.master.gain.setTargetAtTime(v ? VOL : 0, this.ctx.currentTime, 0.1); }
   private set(n: string, v: number, f?: number, rate?: number) { const c = this.ch[n], t = this.ctx!.currentTime; c.g.gain.setTargetAtTime(v, t, 0.12); if (f) c.f.frequency.setTargetAtTime(f, t, 0.15); if (rate) c.s.playbackRate.setTargetAtTime(rate, t, 0.2); }
 
   update(b: BoatSim, env: Env, t: number) {

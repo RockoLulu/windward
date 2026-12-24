@@ -49,4 +49,9 @@ describe('Sound unlock', () => {
     const s = new Sound(); s.unlock(); made[0].live = false; made[0].state = 'suspended'; tick(100); s.unlock(); s.unlock(); tick(100); s.unlock();
     expect(made.length).toBe(1);
   });
+  it('is heard in silent mode only when asked for, and never while the microphone is open', () => {
+    const a = { type: 'auto' }; vi.stubGlobal('navigator', { audioSession: a }); const s = new Sound(); s.setEnabled(true); expect(a.type).toBe('auto');
+    s.setLoud(true); expect(a.type).toBe('playback'); s.setMic(true); expect(a.type).toBe('auto'); s.setMic(false); expect(a.type).toBe('playback');
+    s.setEnabled(false); expect(a.type).toBe('auto');
+  });
 });
