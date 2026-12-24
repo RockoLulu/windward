@@ -2,6 +2,7 @@ import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth } from '../sim/math.ts';
 import { SeaSound } from './seaSound.ts';
+import { clockStuck, type ClockMark } from './audioClock.ts';
 
 /** Ears: where the listener is and which way they look (bearing). */
 export interface Ear { x: number; z: number; az: number }
@@ -39,12 +40,31 @@ export class Sound {
   readonly ear: Ear = { x: 0, z: 0, az: 0 };
   enabled = true;
 
-  /** Browsers only allow audio after a tap or key press. */
+  private stale = false; private mark: ClockMark = { t: -1, at: 0 }; private builtAt = -1e9; private checkedAt = -1e9;
+  /** Browsers only allow audio after a tap or key press. A context that cannot be woken is replaced, which is only allowed inside such a gesture. */
   unlock() {
-    if (this.ctx) { if (this.ctx.state !== 'running') void (this.ctx as AudioContext).resume().catch(() => {}); return; }
-    const c = new AudioContext(); this.build(c);
+    const c = this.ctx as AudioContext | null;
+    if (c && !this.broken(c)) { if (c.state !== 'running') void c.resume().catch(() => {}); if (c.state !== 'running' || performance.now() - this.checkedAt > 2000) this.verify(c, true); return; }
+    if (c && performance.now() - this.builtAt < 1500) void c.resume().catch(() => {}); else this.replace();
+  }
+  /** Builds a fresh context and everything on it; whatever hangs on the old one sees the change in `context` and follows. */
+  private replace() {
+    const old = this.ctx as AudioContext | null; if (old) void old.close().catch(() => {});
+    const c = new AudioContext(); this.stale = false; this.builtAt = performance.now(); this.mark = { t: c.currentTime, at: this.builtAt }; this.build(c);
     // iOS stops the context when a call comes in or the microphone starts or stops.
-    c.addEventListener('statechange', () => this.wake());
+    c.addEventListener('statechange', () => { if (c === this.ctx) this.wake(); });
+    void c.resume().catch(() => {}); this.verify(c, true);
+  }
+  private broken(c: AudioContext) { return this.stale || c.state === 'closed' || (c.state === 'running' && this.frozen(c)); }
+  private frozen(c: AudioContext) { const r = clockStuck(this.mark, c.currentTime, performance.now()); this.mark = r.mark; return r.stuck; }
+  /** Shortly after a wake-up the clock must move. If not, the next tap replaces the context, and so does this one if its tap is still fresh (Safari lets a timer under a second inherit it). */
+  private verify(c: AudioContext, retry: boolean) {
+    const t = c.currentTime; this.checkedAt = performance.now();
+    setTimeout(() => {
+      if (c !== this.ctx || document.hidden) return;
+      if (c.state === 'running' && c.currentTime > t) { this.stale = false; return; }
+      this.stale = true; if (retry && performance.now() - this.builtAt > 1500) this.replace();
+    }, 600);
   }
   wake() { const c = this.ctx as AudioContext | null; if (c && c.state !== 'running' && c.state !== 'closed' && !document.hidden) void c.resume().catch(() => {}); }
   /** The radio plays beside the sea, not through it. */
@@ -74,7 +94,7 @@ export class Sound {
   private set(n: string, v: number, f?: number, rate?: number) { const c = this.ch[n], t = this.ctx!.currentTime; c.g.gain.setTargetAtTime(v, t, 0.12); if (f) c.f.frequency.setTargetAtTime(f, t, 0.15); if (rate) c.s.playbackRate.setTargetAtTime(rate, t, 0.2); }
 
   update(b: BoatSim, env: Env, t: number) {
-    if (!this.ctx || !this.enabled) return;
+    if (!this.ctx || !this.enabled) return; if (this.ctx.state === 'running') this.frozen(this.ctx as AudioContext);
     const a = b.aws, v = Math.abs(b.stw), loa = b.spec.hull.loa, L = Math.sqrt(loa / 5), fly = b.foiling, hs = env.waves.hs, main = b.sails[0] as BoatSim['sails'][number] | undefined, now = this.ctx.currentTime;
     this.set('wind', clamp(a * a * 0.0011, 0, 0.3), 260 + Math.min(a, 30) * 34); const wires = b.spec.square ? 0.6 : 1; this.set('whistle', smooth(10 * wires, 24, a) * 0.05 / wires, (1100 + Math.min(a, 30) * 45) * wires);
 
