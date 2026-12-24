@@ -9,6 +9,7 @@ import { BLACK, DYNEEMA, JIBSHEET, LINE, Ropes, SATIN, SHEET, hardwareMaterial, 
 import { TEAK, gearOf, mastRadius, zonesOf, type Gear } from './rigging.ts';
 import { glowMaterial, loadTexture, quality } from './assets.ts';
 import { WindSigns, type Dressed } from './windSigns.ts';
+import { stowed } from './stow.ts';
 
 export const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
 
@@ -86,6 +87,7 @@ export class SailMesh {
         this.pos[k++] = d * sb + off * cb;
       }
     }
+    if (b.furl > 0 && !kite) stowed(this.pos, NU, NV, b.furl, main && b.spec.jib ? 'drop' : 'roll');
     this.normals();
   }
   protected normals() {
@@ -334,7 +336,7 @@ export class BoatModel implements BoatView {
     if (dist < 70 || this.tick++ % 3 === 0) b.sails.forEach((S, i) => this.sails[i].update(S, b, t, S.kind === 'kite' ? b.kiteUp : 1, b.aws));
     this.crew.pose(b, t, dt, dist, rain);
     const near = detail && dist < (quality.high ? 90 : 32); for (const q of this.fine) q.visible = near;
-    this.signs.update(b, t, dt, dist, detail && dist < 75); if (!near) return;
+    this.signs.update(b, t, dt, dist, detail && dist < 75 && b.furl < 0.2); if (!near) return;
 
     // The lines ride along with the hull, so on boats further off they may lag a frame or two behind the boom.
     if (dist < 14 || this.lag++ % (dist < 30 ? 2 : 4) === 0) this.reeve(b, t);

@@ -84,6 +84,8 @@ export class BoatSim {
   pole = 0;
   readonly sails: SailState[] = [];
   crewWet = false;
+  /** Sails come down: wanted, and how far that has got, 0 set .. 1 stowed. */
+  stow = false; furl = 0;
   /** 0 hull floating .. 1 hull clear of the water on the foils. */
   foiling = 0;
   /** Canting foil arms, port and starboard: 0 lowered .. 1 raised. */
@@ -189,6 +191,16 @@ export class BoatSim {
     this.FX += fx; this.FY += fy; this.FZ += fz;
     this.TX += ry * fz - rz * fy; this.TY += rz * fx - rx * fz; this.TZ += rx * fy - ry * fx;
   }
+
+  /** A pull or push from outside, level, at a point given from the centre in world axes. */
+  nudge(fx: number, fz: number, rx: number, rz: number, dt: number) {
+    const R = this.R, a = ((R[0] * fx + R[6] * fz) / this.mx) * dt, c = ((R[2] * fx + R[8] * fz) / this.mz) * dt;
+    this.vx += R[0] * a + R[2] * c; this.vz += R[6] * a + R[8] * c; this.wy += ((rz * fx - rx * fz) / this.iy) * dt;
+  }
+  /** Changes the speed of a point on the hull by `v` along the level direction (nx, nz), as a blow would. */
+  strike(v: number, nx: number, nz: number, rx: number, rz: number) { const l = rz * nx - rx * nz, m = this.mz; this.nudge((v * nx * m) / (1 + (l * l * m) / this.iy), (v * nz * m) / (1 + (l * l * m) / this.iy), rx, rz, 1); }
+  /** Held upright by hand. */
+  steady(dt: number) { this.wx += (this.R[5] * 14 - this.wx * 4) * dt; }
 
   step(dt: number, env: Env) {
     const { R, spec: s, d, mods: k, c } = this;
@@ -379,7 +391,9 @@ export class BoatSim {
     // --- paddle / engine
     if (c.motor && this.sub > 0.3) {
       const vm = s.motorKn / 1.944, T = this.m * G * (s.thrust ?? 0.03) * Math.min(1, vm / 2.2);
-      this.add(s.rudder.x * 0.7, -d.shape.tc - cg, 0, T * c.motor * clamp(1 - (u * Math.sign(c.motor)) / vm, 0, 1.4), 0, 0);
+      const F = T * c.motor * clamp(1 - (u * Math.sign(c.motor)) / vm, 0, 1.4);
+      // The propeller throws water at the rudder, which turns the boat before she has way on. Going astern it throws it the other way.
+      this.add(s.rudder.x * 0.7, -d.shape.tc - cg, 0, F, 0, 0); if (F > 0) this.add(s.rudder.x, -d.shape.tc - cg, 0, 0, 0, -0.55 * F * Math.sin(this.rudder));
     }
     this.ground(dt);
 
@@ -588,7 +602,7 @@ export class BoatSim {
       if (kite) blanket = 1 - (pole ? 0.12 : 0.55) * smooth(150 * DEG, 178 * DEG, abAwa);
       const rl = S.kind === 'main' ? reefL : S.kind === 'jib' && s.reefs ? 1 - 0.13 * this.reef : 1;
       const luff = p.luff * rl, stiff = !!p.stiff;
-      const aArea = p.area * rl * rl * up;
+      const aArea = p.area * rl * rl * up * (1 - this.furl);
       const lim = lerp(p.min, p.max, S.pos) * DEG;
       const twist = (kite ? 10 : stiff ? 3 + 13 * this.flat + 6 * S.pos : 7 + 9 * this.flat + 6 * S.pos) * DEG;
       let tq = 0, load = 0, alpha = 0;
@@ -693,7 +707,7 @@ export class BoatSim {
     const cb = Math.cos(S.beta), sb = Math.sin(S.beta), blanket = fore ? 1 - 0.45 * smooth(145 * DEG, 178 * DEG, abAwa) : 1;
     let load = 0, alpha = 0;
     for (let i = 0; i < YARDS.length; i++) {
-      const Yd = YARDS[i], on = setAt(this.reef, Yd.reef); if (on < 0.02) continue;
+      const Yd = YARDS[i], on = setAt(this.canvas, Yd.reef); if (on < 0.02) continue;
       const ch = 2 * Yd.half, A = yardArea(Yd) * on * on, Y = Yd.y - Yd.drop * (0.5 * on) - cg, X = S.spec.x + 0.08 * ch * cb, Z = -0.08 * ch * sb;
       const yw = this.y + R[3] * X + R[4] * Y + R[5] * Z; if (yw < this.waterY) continue;
       const shear = Math.pow(clamp((yw - this.waterY) / 10, 0.05, 4), 0.09);
@@ -714,8 +728,11 @@ export class BoatSim {
     this.pole = approach(this.pole, -lee * clamp(Math.abs(this.awa) - 88 * DEG, 4 * DEG, 74 * DEG), 0.9 * dt);
   }
 
+  /** Reef level with the sails that are being stowed counted in. */
+  get canvas() { return this.reef + (9 - this.reef) * this.furl; }
+  private haul(dt: number) { this.furl = approach(this.furl, this.stow ? 1 : 0, dt / (3 + this.spec.hull.loa * 0.22)); }
   private actuate(dt: number) {
-    const { c, spec: s, mods: k } = this;
+    const { c, spec: s, mods: k } = this; this.haul(dt); if (this.stow) c.kite = false;
     const r = s.rudder;
     let helm = clamp(c.steer, -1, 1) * r.max * DEG, quick = r.rate * DEG * dt;
     if (s.flight) {
@@ -749,7 +766,8 @@ export class BoatSim {
 
     // In flight the sailor aims past the angle the sheet is trimmed for, so weight goes out before power comes off.
     const h = this.heel - (this.lean + 2.5 * DEG * this.foiling) * Math.sign(this.twa) - this.bank;
-    if (c.autoHike) {
+    if (this.stow) c.hike = 0;
+    else if (c.autoHike) {
       const w = this.sails[0].beta;
       let t: number;
       if (s.flight?.arm) t = Math.sign(this.twa) * smooth(2, 5, this.stw);
@@ -892,7 +910,7 @@ export class BoatSim {
     this.reef = p[17]; this.flat = p[18]; this.crewWet = p[19] > 0; this.climb = p[20]; this.capsized = p[21] > 0;
     this.sails.forEach((S, i) => { const o = 22 + i * 4; if (S.kind === 'square') { const c = braceOf(S.beta); S.beta = betaOf(c + (braceOf(p[o]) - c) * k); } else S.beta += (p[o] - S.beta) * k; S.pos = p[o + 1]; S.luff += (p[o + 2] - S.luff) * k; S.alpha = p[o + 3]; });
     if (this.spec.flight) { const o = 22 + this.sails.length * 4; this.foiling += (p[o] - this.foiling) * k; for (let i = 0; i < 2; i++) this.arms[i] += (p[o + 1 + i] - this.arms[i]) * k; }
-    env.wind(this.x, this.z, this.wind, this.id);
+    this.haul(dt); env.wind(this.x, this.z, this.wind, this.id);
     this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut) + (env.wash?.height(this.x, this.z) ?? 0);
     this.updateRot(); this.telemetry(); if (this.spec.kite?.pole) this.swingPole(dt);
   }

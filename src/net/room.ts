@@ -3,6 +3,7 @@ import { BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
 import type { EnvConfig } from '../sim/weather.ts';
 import type { RegionId } from '../sim/world.ts';
 import type { RaceConfig } from '../sim/race.ts';
+import { BARE } from '../game/dock.ts';
 import { cleanUpgrades } from '../game/profile.ts';
 import { Air, Bucket, cleanAir, cleanCall, cleanChannel, type OnAir } from './air.ts';
 import { cleanDeck, cleanInput, cleanShips, owns, settle, without, type CrewInput, type DeckState, type Ship } from './crewlink.ts';
@@ -13,7 +14,7 @@ import { cleanDeck, cleanInput, cleanShips, owns, settle, without, type CrewInpu
  */
 export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number; /** Member whose boat to sail on when exploring. */ with?: string; /** Set by versions that can share a boat. */ share?: number }
 export interface StartInfo { mode: 'race' | 'cruise'; env: EnvConfig; race: RaceConfig | null; oneDesign: boolean; boat: BoatId | null; at: number; entries: Member[]; /** Who is on which boat, when boats can be shared; `entries` then lists the skippers only. */ ships?: Ship[] }
-export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number]; /** People on deck of a shared boat. */ d?: DeckState }
+export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number]; /** People on deck of a shared boat. */ d?: DeckState; /** Made fast: berth number, at anchor, or sails down, see game/dock.ts. */ m?: number }
 export interface RoomRules { mode: 'race' | 'cruise'; region: RegionId; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null; share?: boolean }
 
 type Msg =
@@ -42,7 +43,7 @@ const okState = (b: unknown): b is BoatState => {
   const s = b as BoatState;
   return !!s && typeof s.id === 'string' && Number.isFinite(s.t) && Array.isArray(s.s) && s.s.length <= 40 && s.s.every((v) => Number.isFinite(v));
 };
-const cleanStates = (l: BoatState[]) => l.slice(0, MAX_PLAYERS).filter(okState).map((b) => (b.d ? { ...b, d: cleanDeck(b.d) } : b));
+const cleanStates = (l: BoatState[]) => l.slice(0, MAX_PLAYERS).filter(okState).map((b) => (b.d || b.m !== undefined ? { ...b, d: b.d && cleanDeck(b.d), m: Number.isInteger(b.m) && b.m! >= 0 && b.m! <= BARE ? b.m : undefined } : b));
 
 export class Room {
   readonly code: string; readonly host: boolean;

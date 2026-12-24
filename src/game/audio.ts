@@ -94,7 +94,7 @@ export class Sound {
     this.set('surf', this.shore ** 1.5 * (0.18 + 0.25 * Math.min(1.5, hs)) * (0.45 + 0.55 * Math.max(0, Math.sin(t * 0.75) * 0.7 + Math.sin(t * 0.47) * 0.5)), 420 + 900 * this.shore);
 
     // Sails: a lazy leech rattles, a luffing sail thunders. Big cloth moves slower and sounds deeper.
-    let luff = 0, area = 0; for (const s of b.sails) { const up = s.kind === 'kite' ? b.kiteUp : 1; if (up > 0.2 && s.luff > luff) luff = s.luff; area += s.spec.area * up; }
+    let luff = 0, area = 0; for (const s of b.sails) { const up = (s.kind === 'kite' ? b.kiteUp : 1) * (1 - b.furl); if (up > 0.2 && s.luff > luff) luff = s.luff; area += s.spec.area * up; }
     const big = Math.pow(Math.max(4, area) / 12, 0.25), press = clamp(a * a * 0.007, 0, 1);
     this.set('flog', smooth(0.3, 0.95, luff) * press * 1.2, 2200 + 120 * a, clamp(0.72 + a * 0.028, 0.7, 1.5) / big);
     this.set('leech', smooth(0.05, 0.35, luff) * (1 - 0.5 * luff) * press * 0.5, 0, 1.7 / big);

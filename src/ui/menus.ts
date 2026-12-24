@@ -21,6 +21,7 @@ const WEATHERS: [WeatherId, string][] = (Object.keys(WEATHER) as WeatherId[]).ma
 const cr = (n: number) => `${n.toLocaleString('en')} cr`;
 
 /** One panel, many pages. The live sea stays visible beside (or above) it. */
+const HOURS: [number, string][] = [[5.5, 'Dawn'], [14, 'Afternoon'], [19.5, 'Evening'], [23, 'Night']];
 export class Menus {
   readonly root = h('div.menu');
   private readonly panel = h('section.panel');
@@ -123,7 +124,7 @@ export class Menus {
       this.boatRow(me),
       this.pick('Leave from', ports.map((x) => [x.name, x.name] as [string, string]), c.from, (v) => { c.from = v; me(); }),
       this.pick<W>('Weather', [['dynamic', 'Changing'], ...WEATHERS], c.weather, (v) => { c.weather = v; me(); }),
-      this.pick('Time of day', [[5.5, 'Dawn'], [14, 'Afternoon'], [19.5, 'Evening'], [23, 'Night']], c.hour, (v) => { c.hour = v; me(); }),
+      this.pick('Time of day', HOURS, c.hour, (v) => { c.hour = v; me(); }),
       h('p.note', null, 'Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.')],
       [this.go('Cast off', () => this.app.startCruise(c))]);
   }
@@ -187,9 +188,11 @@ export class Menus {
   }
 
   harbour(name: string) {
-    this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Alongside. Change boats or fit new gear here, then sail on from this harbour.'), h('div.rows', null,
-      h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, 'Boats and upgrades'), h('span', null, `Sailing the ${BOATS[this.app.profile.boat].name}`)))],
-      [this.go('Cast off', () => this.app.castOff(name))]);
+    this.app.berthed(); const near = (v: number) => { const d = Math.abs(v - this.app.hour) % 24; return Math.min(d, 24 - d); }, now = HOURS.reduce((a, b) => (near(b[0]) < near(a[0]) ? b : a))[0];
+    this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Alongside. Change boats or fit new gear here, wait for another time of day, then sail on.'), h('div.rows', null,
+      h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, 'Boats and upgrades'), h('span', null, `Sailing the ${BOATS[this.app.profile.boat].name}`))),
+      this.pick('Time of day', HOURS, now, (v) => { this.app.berthed(v); this.harbour(name); })],
+      [this.go('Cast off', () => this.app.castOff()), this.go('Back on board', () => this.app.resume(), 'plain')]);
   }
 
   results() {
