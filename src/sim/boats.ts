@@ -202,7 +202,7 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     hullColor: '#e9eef2', motorKn: 5,
   },
   dragon: {
-    id: 'dragon', name: 'Dragon', kind: txt('Classic one-design keelboat'),
+    id: 'dragon', name: txt('Dragon'), kind: txt('Classic one-design keelboat'),
     blurb: txt('Drawn in 1929 and still raced everywhere. Narrow, wet and close-winded: she heels early, then leans on a tonne of keel and goes.'),
     hull: { loa: 8.9, lwl: 5.7, beam: 1.95, fBow: 0.78, fStern: 0.55, transom: 0.34, maxAt: 0.5, full: 2.3, kStern: 0.46, kBow: 0.6, bowPow: 1.75, kPow: [1.75, 2.6], spring: 0.2, grow: 0.3 },
     hullMass: 676, hullCg: -0.1,
