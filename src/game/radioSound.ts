@@ -1,7 +1,7 @@
 import type { Sound } from './audio.ts';
 
 interface Rig { c: AudioContext; mix: GainNode; hiss: GainNode; top: BiquadFilterNode; vol: GainNode; key: GainNode }
-interface Station { gate: GainNode; src: MediaStreamAudioSourceNode; el: HTMLAudioElement }
+interface Station { gate: GainNode; src: MediaStreamAudioSourceNode; el: HTMLAudioElement; stream: MediaStream }
 
 /** Time the speaker's last word needs through the network buffers after the word that the key went up. */
 const TAIL = 0.24;
@@ -15,8 +15,9 @@ export class RadioSound {
   constructor(sound: Sound) { this.sound = sound; }
 
   private build(): Rig | null {
-    if (this.rig) return this.rig;
-    const c = this.sound.context; if (!c) return null;
+    const c = this.sound.context; if (this.rig && this.rig.c === c) return this.rig; if (!c) return null;
+    // The context was replaced: the stations are heard again on the new one.
+    if (this.rig) { this.rig = null; for (const [id, s] of [...this.stations]) { this.waiting.set(id, s.stream); this.forget(id, true); } }
     const mix = c.createGain(), hiss = c.createGain(), vol = c.createGain(), key = c.createGain(), comp = c.createDynamicsCompressor(), up = c.createGain(), tear = c.createWaveShaper(), out = c.createGain();
     const f = (type: BiquadFilterType, freq: number, q = 0.7) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = freq; b.Q.value = q; return b; };
     // Two steep edges and the honk of a small speaker.
@@ -37,9 +38,9 @@ export class RadioSound {
     // Chrome feeds a remote stream to Web Audio only while a media element plays it too.
     const el = new Audio(); el.muted = true; el.srcObject = stream; void el.play().catch(() => {});
     const src = r.c.createMediaStreamSource(stream), gate = r.c.createGain(); gate.gain.value = id === this.from ? 1 : 0; src.connect(gate).connect(r.mix);
-    this.stations.set(id, { gate, src, el });
+    this.stations.set(id, { gate, src, el, stream });
   }
-  forget(id: string) { this.waiting.delete(id); const s = this.stations.get(id); if (!s) return; s.src.disconnect(); s.gate.disconnect(); s.el.srcObject = null; this.stations.delete(id); }
+  forget(id: string, keep = false) { if (!keep) this.waiting.delete(id); const s = this.stations.get(id); if (!s) return; s.src.disconnect(); s.gate.disconnect(); s.el.srcObject = null; this.stations.delete(id); }
 
   /** Lets one station through, or none. */
   open(id: string | null) {

@@ -10,7 +10,7 @@ type Engine = typeof DIESEL;
 
 /** Engines within earshot, three at most, and the horns of ships. */
 export class TrafficSound {
-  private readonly sound: Sound; private voices: Voice[] | null = null; private at = 0;
+  private readonly sound: Sound; private voices: Voice[] | null = null; private on: AudioContext | null = null; private at = 0;
   private readonly best = Array.from({ length: 3 }, () => ({ id: '', e: DIESEL as Engine, k: 0, rev: 0, x: 0, z: 0 }));
   constructor(sound: Sound) { this.sound = sound; }
   private build(c: AudioContext, out: AudioNode): Voice[] {
@@ -26,7 +26,7 @@ export class TrafficSound {
     const b = this.best; for (let i = 0; i < 3; i++) if (k > b[i].k) { for (let j = 2; j > i; j--) Object.assign(b[j], b[j - 1]); b[i].id = id; b[i].e = e; b[i].k = k; b[i].rev = rev; b[i].x = x; b[i].z = z; break; }
   }
   update(T: Traffic, S: Watersports) {
-    const c = this.sound.context, out = this.sound.out; if (!c || !out) { T.horns.length = 0; return; } for (const h of T.horns.splice(0)) this.horn(c, out, h); const now = c.currentTime; if (now < this.at) return; this.at = now + 0.08;
+    const c = this.sound.context, out = this.sound.out; if (!c || !out) { T.horns.length = 0; return; } if (c !== this.on) { this.on = c; this.voices = null; this.at = 0; } for (const h of T.horns.splice(0)) this.horn(c, out, h); const now = c.currentTime; if (now < this.at) return; this.at = now + 0.08;
     for (const b of this.best) { b.k = 0; b.id = ''; }
     for (const s of T.ships) if (s.here && s.under < 0.5 && !s.anchor) this.offer(s.id, s.spec.loa > 30 ? DIESEL : SMALL, s.x, s.z, s.spec.loa * 0.3, clamp(Math.abs(s.v) / 9, 0.1, 1));
     for (const p of S.parties) if (p.out && p.w.kind !== 'surf') for (const r of p.riders) if (r.kind !== 'skier') this.offer(`${p.w.x}${r.phase}`, r.kind === 'ski' ? V8 : JET, r.x, r.z, 0, clamp(r.v / 12, 0.2, 1.2));

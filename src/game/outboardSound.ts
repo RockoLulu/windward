@@ -30,11 +30,12 @@ class Motor {
 
 /** The outboards of all RIBs on the water. */
 export class OutboardSound {
-  private readonly sound: Sound; private motors: Motor[] = []; private noise: AudioBuffer | null = null;
+  private readonly sound: Sound; private motors: Motor[] = []; private noise: AudioBuffer | null = null; private on: BaseAudioContext | null = null;
   constructor(sound: Sound) { this.sound = sound; }
   /** `off`: made fast, engine stopped. */
   update(boats: BoatSim[], off: (b: BoatSim) => boolean) {
     const c = this.sound.context, out = this.sound.out; if (!c || !out) return;
+    if (c !== this.on) { this.on = c; this.motors = []; this.noise = null; }
     for (const m of this.motors.slice()) if (!boats.includes(m.b) || off(m.b)) { m.end(c); this.motors.splice(this.motors.indexOf(m), 1); }
     for (const b of boats) {
       if (!b.engine || off(b)) continue; let m = this.motors.find((q) => q.b === b); if (!m) { if (!this.noise) { const n = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); let p = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; p = p * 0.94 + w * 0.06; d[i] = w * 0.4 + p * 2; } } this.motors.push(m = new Motor(c, out, b, this.noise)); }
