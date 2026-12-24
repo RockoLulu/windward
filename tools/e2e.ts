@@ -21,6 +21,8 @@ const open = async (path = '', phone = false) => {
 const ev = <T>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
 const click = (p: Page, name: string | RegExp) => p.getByRole('button', { name }).first().click();
 /** Advance the simulation without waiting for real time. */
+/** The active profile as stored on disk. */
+const STORED = `(() => { const d = JSON.parse(localStorage['windward.profiles.v2']); return d.list.find((p) => p.id === d.active); })()`;
 const skip = (p: Page, s: number) => ev(p, `for (let i = 0; i < ${s * 120}; i++) app.session.fixed()`);
 
 try {
@@ -41,7 +43,7 @@ try {
   ok('tiller pad turns to starboard', steer > 0.5 && turn > 0.05, `steer ${steer.toFixed(2)}, turned ${(turn * 57.3).toFixed(0)}°`);
   ok('tiller centres on release', Math.abs(await ev<number>(a, 'app.session.steer')) < 0.01);
   // With the real rudder the same push on a tiller turns the boat to port; a wheel still turns her to starboard.
-  await click(a, 'Menu'); await click(a, /^Settings/); await click(a, 'Real rudder'); ok('real rudder is saved', (await ev<string>(a, `JSON.parse(localStorage.getItem('windward.profile.v1')).settings.steering`)) === 'real'); await ev(a, 'app.resume()');
+  await click(a, 'Menu'); await click(a, /^Settings/); await click(a, 'Real rudder'); ok('real rudder is saved', (await ev<string>(a, `${STORED}.settings.steering`)) === 'real'); await ev(a, 'app.resume()');
   const push = async () => { const h1 = await ev<number>(a, 'app.session.player.heading'); await a.mouse.move(pad.x + pad.width / 2, pad.y + 40); await a.mouse.down(); await a.mouse.move(pad.x + pad.width * 0.85, pad.y + 40, { steps: 4 }); await a.waitForTimeout(1200); const s1 = await ev<number>(a, 'app.session.steer'), knob = (await a.locator('.knob').boundingBox())!; if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/helm-${s1 < 0 ? 'tiller' : 'wheel'}.png` }); await a.mouse.up(); await a.waitForTimeout(200); return { s1, right: knob.x + knob.width / 2 > pad.x + pad.width * 0.6, turn: await ev<number>(a, `((app.session.player.heading - ${h1} + 9.4248) % 6.2832) - 3.1416`) }; };
   const t = await push(); ok('tiller pushed right turns the boat to port', t.s1 < -0.5 && t.right && t.turn < -0.03, `steer ${t.s1.toFixed(2)}, turned ${(t.turn * 57.3).toFixed(0)}°`);
   await ev(a, `app.profile.settings.steering = 'simple'; app.applySettings()`);
@@ -51,7 +53,7 @@ try {
   const br = (await a.locator('.slider[aria-label=Board]').locator('.rail').boundingBox())!;
   await a.mouse.click(br.x + 20, br.y + 8); await skip(a, 3); ok('daggerboard lifts', (await ev<number>(a, 'app.session.player.board')) > 0.9);
   // The race guide is an option, and the chart shows the way without it.
-  const arrows = 'app.view.course.way.mesh', saved = () => ev<boolean>(a, `JSON.parse(localStorage['windward.profile.v1']).settings.guide`); ok('race guide is off at first', !(await ev<boolean>(a, `app.profile.settings.guide || ${arrows}.visible`)) && !(await a.locator('.nav').isVisible()));
+  const arrows = 'app.view.course.way.mesh', saved = () => ev<boolean>(a, `${STORED}.settings.guide`); ok('race guide is off at first', !(await ev<boolean>(a, `app.profile.settings.guide || ${arrows}.visible`)) && !(await a.locator('.nav').isVisible()));
   await click(a, 'Guide'); ok('race guide shows arrows and what to do', (await soon(a, `${arrows}.visible && ${arrows}.count > 5`)) && /\d+ m|now/.test(await a.locator('.nav').innerText()) && (await saved()), (await a.locator('.nav').innerText()).replace(/\n/g, ', '));
   await a.keyboard.press('l'); ok('race guide switches off', (await soon(a, `!${arrows}.visible && document.querySelector('.nav').hidden`)) && !(await saved()));
   await a.locator('.mini').click(); ok('chart shows the way round the course', (await a.locator('.bigchart').isVisible()) && /^Next is the start line.*Then the windward mark\.$/.test(await a.locator('.menu.chart .note').innerText()) && (await ev<boolean>(a, 'app.session.guide.path.length > 4')), await a.locator('.menu.chart .note').innerText());
@@ -64,8 +66,12 @@ try {
   await a.waitForSelector('.menu.results', { timeout: 8000 }); ok('results pay out', (await ev<number>(a, 'app.profile.credits')) > 400);
   await click(a, 'Done'); await click(a, /^Boats and upgrades/);
   const before = await ev<number>(a, 'app.profile.credits'); await a.locator('.up button:not([disabled])').first().click();
-  ok('upgrade bought and saved', (await ev<number>(a, 'app.profile.credits')) < before && (await ev<boolean>(a, `Object.values(JSON.parse(localStorage['windward.profile.v1']).upgrades.laser).some((v) => v === 1)`)));
+  ok('upgrade bought and saved', (await ev<number>(a, 'app.profile.credits')) < before && (await ev<boolean>(a, `Object.values(${STORED}.upgrades.laser).some((v) => v === 1)`)));
   await click(a, 'Back'); await click(a, /^Explore/); await click(a, 'Cast off'); await skip(a, 5);
+  // Keep screen on: held while sailing, switched off from the pause menu, saved.
+  ok('screen is held while sailing', await soon(a, `app.awake.state !== 'off' && app.awake.state !== 'waiting'`), await ev(a, 'app.awake.state'));
+  await click(a, 'Menu'); await click(a, /^Keep screen on: on/); ok('screen lock switches off from the pause menu', (await a.getByRole('button', { name: /^Keep screen on: off/ }).count()) === 1 && (await ev<string>(a, 'app.awake.state')) === 'off' && !(await ev<boolean>(a, `${STORED}.settings.keepAwake`)));
+  await click(a, /^Keep screen on: off/); ok('and on again', (await ev<boolean>(a, `${STORED}.settings.keepAwake`)) && (await soon(a, `app.awake.state !== 'off'`))); await ev(a, 'app.resume()');
   ok('explore starts with traffic', await ev(a, 'app.session.boats.length === 4 && app.session.cfg.mode === "cruise"'));
   await ev(a, '(() => { const s = app.session, p = s.player, h = p.heading; s.waypoint = { x: p.x + Math.sin(h) * 600, z: p.z - Math.cos(h) * 600 }; app.view.yaw = 0; })()'); await a.waitForTimeout(400);
   ok('waypoint shows an arrow and a pin', (await a.locator('.nav').isVisible()) && /^(5|6)\d0 m$/.test(await a.locator('.nav b').innerText()) && !(await ev<boolean>(a, 'document.querySelector(".pin").hidden')), await a.locator('.nav').innerText());
@@ -92,6 +98,20 @@ try {
   await a.locator('.mini').click(); ok('chart opens', await a.locator('.bigchart').isVisible()); await a.mouse.click(200, 400); await a.waitForTimeout(100); ok('waypoint set', await ev(a, '!!app.session.waypoint'));
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
 
+  // Players on one device.
+  const pr = await open('', true), P = (code: string) => ev<unknown>(pr, code);
+  ok('main menu shows who is playing', (await pr.locator('.player').innerText()).includes('Sailor'));
+  await ev(pr, 'app.profile.credits = 777; app.profile.name = "Ann"; app.profile.settings.sound = false; app.save()'); await click(pr, 'Settings'); await click(pr, 'Back');
+  await pr.locator('.player').click(); await pr.getByLabel('Name of the new profile').fill('Bo'); await click(pr, 'Create');
+  ok('a new player starts fresh', (await P('app.profile.name')) === 'Bo' && (await P('app.profile.credits')) === 400 && (await P('app.profile.settings.sound')) === true && (await P(`JSON.parse(localStorage['windward.profiles.v2']).list.length`)) === 2);
+  await ev(pr, 'app.profile.credits = 55; app.profile.boat = "moth"; app.save(); app.showBoat()'); await click(pr, /^Play as Ann/);
+  ok('switching brings the other player back, sound included', (await P('app.profile.name')) === 'Ann' && (await P('app.profile.credits')) === 777 && (await P('app.profile.boat')) === 'laser' && (await P('app.session.cfg.boat')) === 'laser' && (await P('app.sound.enabled')) !== true);
+  await click(pr, 'Rename'); await pr.getByLabel('New name').fill('Anna'); await click(pr, 'Save'); ok('rename', (await P('app.profile.name')) === 'Anna');
+  await pr.reload(); await pr.waitForFunction('window.app'); ok('players survive a reload', (await P('app.profile.name')) === 'Anna' && (await P('app.profiles.all.length')) === 2 && (await P('app.profile.credits')) === 777);
+  await pr.locator('.player').click(); await click(pr, 'Delete Bo'); await pr.waitForSelector('.menu.confirm'); await click(pr, 'Keep'); ok('delete asks first', (await P('app.profiles.all.length')) === 2);
+  await click(pr, 'Delete Bo'); await click(pr, /^Delete$/); ok('delete removes the player', (await P('app.profiles.all.length')) === 1 && (await pr.getByRole('button', { name: /^Delete/ }).count()) === 0);
+  await pr.context().close();
+
   // Every region and the foiling boats, picked in the menu.
   const w = await open('', true);
   for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser'], ['Danish coast', 'Dragon'], ['Schlei', 'Laser']]) {
@@ -108,7 +128,16 @@ try {
   const link = await host.getByLabel('Invite link').inputValue(); ok('invite link', /\?join=[A-Z0-9]{5}$/.test(link), link);
   const guest = await open(new URL(link).search, true); await guest.getByLabel('Your name').fill('Bo'); await click(guest, 'Join'); await guest.waitForSelector('.menu.lobby', { timeout: 20000 });
   ok('guest joins from the link', (await guest.locator('.members li').count()) === 2 && (await host.locator('.members li').count()) === 2);
-  await guest.waitForTimeout(1500); await click(guest, 'I am ready'); await host.getByText('Ready', { exact: true }).waitFor(); await click(host, 'Start');
+  // Going back to the main menu keeps the room open for host and guest.
+  const code = await ev<string>(host, 'app.room.code'), roomBtn = (p: Page, n = 2) => p.getByRole('button', { name: `Back to your room ${code} (${n} players)` });
+  await click(host, 'Back'); await host.waitForSelector('.menu.main'); await click(guest, 'Back'); await guest.waitForSelector('.menu.main');
+  ok('both see their room in the main menu', (await roomBtn(host).count()) === 1 && (await roomBtn(guest).count()) === 1 && !!(await ev(host, '!!app.room')) && !!(await ev(guest, '!!app.room')));
+  ok('solo play is not offered inside a room', (await host.getByRole('button', { name: /^Match race/ }).isDisabled()) && (await host.getByRole('button', { name: /^Explore/ }).isDisabled()) && (await host.getByRole('button', { name: /^Race friends/ }).count()) === 0);
+  await host.locator('.player').click(); ok('players cannot change inside a room', (await host.locator('fieldset:disabled').count()) > 0 && /Leave your room/.test(await host.locator('.menu.profiles .note').first().innerText())); await click(host, 'Back');
+  await click(host, 'Leave room'); await host.waitForSelector('.menu.confirm'); await click(host, 'Keep room'); ok('closing the room asks the host first', await ev(host, '!!app.room && app.menus.page === "main"'));
+  await click(guest, /^Back to your room/); await click(guest, 'I am ready'); await host.waitForFunction(`app.room.members.every((m) => m.ready || m.id === app.room.me.id)`);
+  await click(guest, 'Back'); await click(host, /^Back to your room/); await host.waitForSelector('.menu.lobby'); ok('host is back in the lobby with the guest still in', (await host.locator('.members li').count()) === 2);
+  await click(host, 'Start');
   for (const p of [host, guest]) await p.waitForFunction('app.session.race && app.session.t > 1', undefined, { timeout: 15000 });
   await host.waitForTimeout(6000);
   const st = (p: Page) => ev<{ t: number; now: number; b: Record<string, [number, number]>; w: number; me: string }>(p, `(() => { const s = app.session, o = {}; for (const b of s.boats) o[b.id] = [b.x, b.z]; return { t: s.env.t, now: app.room.now(), b: o, w: s.env.waves.height(3, 4, 1, 0), me: s.player.id }; })()`);
@@ -119,6 +148,18 @@ try {
   await host.screenshot({ path: 'shots/e2e-host.png' }); await guest.screenshot({ path: 'shots/e2e-guest.png' });
   await ev(host, 'app.quit()'); await guest.waitForSelector('.menu.lobby', { timeout: 5000 }); ok('host brings everyone back to the lobby', true);
   await ev(guest, 'app.room.patience = 4000'); await host.context().close(); await guest.waitForSelector('.menu.friends', { timeout: 30000 }); ok('guest is told when the host leaves', (await guest.locator('.err').innerText()).length > 5);
+  await click(guest, 'Back'); ok('a guest can rejoin when the host just vanished', (await guest.getByRole('button', { name: `Rejoin room ${code}` }).count()) === 1); await guest.context().close();
+
+  // A reload takes the host's room away: reopen it with the same code, and the guest joins again.
+  const h2 = await open(); await click(h2, /^Race friends/); await h2.getByLabel('Your name').fill('Cy'); await click(h2, 'Create room'); await h2.waitForSelector('.menu.lobby');
+  const c2 = await ev<string>(h2, 'app.room.code'), g2 = await open(`?join=${c2}`, true); await g2.getByLabel('Your name').fill('Di'); await click(g2, 'Join'); await g2.waitForSelector('.menu.lobby', { timeout: 20000 });
+  await ev(g2, 'app.room.patience = 4000'); await h2.reload(); await h2.waitForFunction('window.app');
+  ok('host is offered the room again after a reload', (await h2.getByRole('button', { name: `Reopen room ${c2}` }).count()) === 1 && !(await ev(h2, '!!app.room')));
+  await click(h2, `Reopen room ${c2}`); await h2.waitForSelector('.menu.lobby', { timeout: 80000 }); ok('same code, room open again', (await ev<string>(h2, 'app.room.code')) === c2 && (await ev(h2, 'app.room.host')));
+  await g2.waitForSelector('.menu.friends', { timeout: 30000 }); await click(g2, 'Back'); await click(g2, `Rejoin room ${c2}`); await g2.waitForSelector('.menu.lobby', { timeout: 90000 });
+  ok('guest rejoins it', (await g2.locator('.members li').count()) === 2 && (await h2.locator('.members li').count()) === 2);
+  await click(h2, 'Back'); await click(h2, 'Leave room'); await click(h2, 'Close room'); await h2.waitForSelector('.menu.main'); await g2.waitForSelector('.menu.friends', { timeout: 20000 }); await click(g2, 'Back');
+  ok('closing the room ends the offer to rejoin', !(await ev(h2, '!!app.room || !!app.saved')) && (await g2.getByRole('button', { name: /^Rejoin room/ }).count()) === 0 && (await h2.getByRole('button', { name: /^Reopen room/ }).count()) === 0);
 } catch (e) { ok('run', false, (e as Error).message); }
 ok('no page errors', errors.length === 0, [...new Set(errors)].slice(0, 5).join(' | '));
 await browser.close(); await vite.close(); process.exit(failed ? 1 : 0);

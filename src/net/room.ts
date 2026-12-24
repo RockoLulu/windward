@@ -19,7 +19,7 @@ export interface RoomRules { mode: 'race' | 'cruise'; region: RegionId; weather:
 
 type Msg =
   | { k: 'hello'; m: Member } | { k: 'members'; list: Member[]; rules: RoomRules } | { k: 'ping'; a: number } | { k: 'pong'; a: number; b: number }
-  | { k: 'start'; info: StartInfo } | { k: 'st'; b: BoatState[] } | { k: 'bye'; id: string } | { k: 'full' } | { k: 'lobby' }
+  | { k: 'start'; info: StartInfo } | { k: 'st'; b: BoatState[] } | { k: 'bye'; id: string } | { k: 'full' } | { k: 'lobby' } | { k: 'end' }
   | { k: 'cr'; b: string; f?: string; i: CrewInput } | { k: 'ships'; list: Ship[] }
   | { k: 'key'; on: boolean; ch: number } | { k: 'air'; on: OnAir[] } | { k: 'say'; id: string; c: number; ch: number };
 
@@ -67,6 +67,8 @@ export class Room {
   onSay: (id: string, call: number, ch: number) => void = () => {};
   onCall: (c: MediaConnection) => void = (c) => c.close();
   air: OnAir[] = [];
+  /** Set on a guest when the host closed the room on purpose, as against vanishing. */
+  ended = false;
   private readonly desk = new Air(); private readonly keyPace = new Bucket(4, 8); private readonly callPace = new Bucket(0.5, 2);
   private readonly crewPace = new Bucket(45, 60); private readonly told = new Map<string, number>();
   private readonly peer: Peer;
@@ -212,6 +214,7 @@ export class Room {
     else if (m.k === 'st') this.onStates(cleanStates(m.b));
     else if (m.k === 'ships') { this.ships = cleanShips(m.list); this.onShips(); }
     else if (m.k === 'cr') { const s = this.ships.find((q) => q.id === m.b), i = cleanInput(m.i); if (i && m.f && s?.owner === this.me.id && s.crew.includes(m.f)) this.onCrew(m.f, i); }
+    else if (m.k === 'end') this.ended = true;
     else if (m.k === 'lobby') { this.ships = []; this.onLobby(); }
     else if (m.k === 'air') { this.air = cleanAir(m.on, (id) => this.members.some((x) => x.id === id)); this.onAir(); }
     else if (m.k === 'say') { if (cleanCall(m.c) >= 0 && cleanChannel(m.ch) && this.members.some((x) => x.id === m.id && x.id !== this.me.id)) this.onSay(m.id, m.c, m.ch); }
@@ -239,5 +242,10 @@ export class Room {
   /** Voice goes straight from one member to another; only the introduction passes through the broker. */
   call(id: string, voice: MediaStream): MediaConnection | undefined { return this.peer.disconnected || this.peer.destroyed ? undefined : this.peer.call(id, voice); }
   get peers() { return this.members.filter((m) => m.id !== this.me.id).length; }
-  close() { this.dead = true; clearInterval(this.pinger); clearTimeout(this.asking); for (const c of this.conns.values()) c.close(); this.hub?.close(); setTimeout(() => this.peer.destroy(), 200); }
+  /** `final`: the host ends the room for good and says so, which sets it apart from a host that has merely gone. */
+  close(final = false) {
+    this.dead = true; clearInterval(this.pinger); clearTimeout(this.asking);
+    const wait = final && this.host ? 400 : 0; if (wait) this.fan({ k: 'end' });
+    setTimeout(() => { for (const c of this.conns.values()) c.close(); this.hub?.close(); }, wait); setTimeout(() => this.peer.destroy(), wait + 200);
+  }
 }
