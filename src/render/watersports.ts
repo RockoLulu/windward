@@ -80,7 +80,7 @@ export class Beach {
       for (const r of p.riders) {
         const look = r.look % 3, body = new THREE.Mesh(this.shape(r.kind, look), this.paint.material), root = new THREE.Group(), crew = new THREE.Group(); root.rotation.order = 'YZX'; root.visible = false; body.castShadow = body.receiveShadow = high; root.add(body, crew); this.root.add(root);
         // The wake only looks at place, speed and size of a boat.
-        const [hl, hb] = SIZE[r.kind], track = { id: `${p.w.x}${p.w.z}${r.kind}${r.phase}`, x: 0, z: 0, stw: 0, heel: 0, foiling: 0, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], spec: { hull: { loa: hl * 2, beam: hb * 2, lwl: hl * 1.7 } } } as unknown as BoatSim;
+        const [hl, hb] = SIZE[r.kind], track = { id: `${p.w.x}${p.w.z}${r.kind}${r.phase}`, x: 0, z: 0, shX: 0, shZ: 0, stw: 0, heel: 0, foiling: 0, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], spec: { hull: { loa: hl * 2, beam: hb * 2, lwl: hl * 1.7 } } } as unknown as BoatSim;
         const q: Prop = { r, root, body, crew, heave: 0, roll: 0, pitch: 0, acc: { track } }; mine.push(q); this.props.push(q);
         CREWED[r.kind].forEach((s, i) => { const name = NAMES[(r.look + i) % NAMES.length], key = name + s; let f = figures.get(key); if (!f) figures.set(key, f = figure(name, STANCE[s], high ? 1 : 2).then(({ geo, mat }) => { hazed(mat, atm); if (this.dead) { geo.dispose(); mat.dispose(); } else this.people.push({ geo, mat }); return new THREE.Mesh(geo, mat); })); void f.then((m) => { if (this.dead) return; const c = m.clone(); c.castShadow = high; crew.add(c); }).catch((e: unknown) => console.warn('Riders could not be loaded', e)); });
       }
