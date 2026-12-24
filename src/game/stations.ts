@@ -5,7 +5,7 @@ import { clamp } from '../sim/math.ts';
 /** Who does what on board. Pure rules, no rendering and no network: the owner's device keeps the only copy that counts. */
 export type Job = 'helm' | 'main' | 'head' | 'pit' | 'rail' | 'free';
 /** How the body is placed. `role` leaves it to the crew's own poses, `n` says as which of them. */
-export type Stance = 'role' | 'wheel' | 'trench' | 'winch' | 'grind' | 'sheet' | 'sit' | 'rail' | 'stand';
+export type Stance = 'role' | 'wheel' | 'trench' | 'winch' | 'grind' | 'haul' | 'sheet' | 'sit' | 'rail' | 'stand';
 export interface Station {
   id: string; job: Job; name: string; stance: Stance; x: number; z: number;
   /** Changes sides with the wind: 1 to leeward, -1 to windward. `z` is then the distance from the middle. */
@@ -40,6 +40,9 @@ const STATIONS: Record<BoatId, Station[]> = {
   ac75: [
     { id: 'helmS', job: 'helm', name: 'Starboard helm', stance: 'trench', n: 0, x: -5.33, z: 1.6 }, { id: 'helmP', job: 'helm', name: 'Port helm', stance: 'trench', n: 4, x: -5.33, z: -1.6 }, { id: 'main', job: 'main', name: 'Mainsail', stance: 'trench', n: 1, x: -3.91, z: 1.64 }, { id: 'head', job: 'head', name: 'Jib', stance: 'trench', n: 5, x: -3.91, z: -1.64 },
     free('grindS', 'Grinder, starboard', 'trench', -2.49, 1.63, { n: 2 }), free('grindP', 'Grinder, port', 'trench', -2.49, -1.63, { n: 6 })],
+  barque: [
+    { id: 'helmS', job: 'helm', name: 'Starboard wheel', stance: 'wheel', x: -30.9, z: 0.72 }, { id: 'helmP', job: 'helm', name: 'Port wheel', stance: 'wheel', x: -30.9, z: -0.72 }, { id: 'main', job: 'main', name: 'Yards', stance: 'haul', x: -3.7, z: 3.5, face: Math.PI }, { id: 'pit', job: 'pit', name: 'Sails', stance: 'stand', x: -2.3, z: 5.05, at: [-2.3, 5.5], up: 1.0, face: Math.PI / 2 },
+    free('poop', 'Poop, weather side', 'stand', -24, 3.6, { lee: -1 }), free('break', 'Break of the poop', 'stand', -13.0, 0, { at: [-12.52, 0], up: 1.15 }), free('waist', 'Lee rail', 'stand', 6, 5.1, { lee: 1, face: 1.2 }), free('bell', 'Bell', 'stand', 26.3, 0.5, { face: 0.3 }), free('bow', 'Lookout', 'stand', 37.2, 0.85, { lee: -1 })],
 };
 export const stationsOf = (id: BoatId) => STATIONS[id];
 /** How many players find room on a boat: her real crew on the small ones, the whole room on the big ones. */

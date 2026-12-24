@@ -2,6 +2,7 @@ import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
 import { layBuoys, type Fairway, type Seamark } from './seamarks.ts';
+import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, moleHeight, places, schleiBerth, schleiGrid } from './schlei.ts';
 import { SHORES } from './shores.ts';
 
 /** Cruising grounds. Fixed seeds, so every player and every session shares the same charts. */
@@ -18,7 +19,7 @@ export interface Island {
 }
 export interface Harbour { name: string; x: number; z: number; /** Bearing the jetty points, from shore out to sea. */ dir: number }
 /** Where the i-th boat of a cruise starts: 110 m off the quay, side by side with the others, to either hand in turn. */
-export function berth(h: Harbour, i: number) { const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2); return { x: h.x + Math.sin(h.dir) * 110 - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * 110 - Math.sin(h.dir) * s }; }
+export function berth(h: Harbour, i: number, draught = 0): { x: number; z: number; dir: number } { if (REGION.id === 'schlei') return schleiBerth(h, i, draught, terrainHeight); const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2); return { x: h.x + Math.sin(h.dir) * 110 - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * 110 - Math.sin(h.dir) * s, dir: h.dir }; }
 export interface Lighthouse { name: string; x: number; z: number }
 export interface Treasure { id: number; x: number; z: number; value: number }
 
@@ -30,6 +31,10 @@ const I = (name: string, x: number, z: number, r: number, h: number, asp = 1, ro
 const L = (name: string, x: number, z: number, r: number, h: number, trees = 1): Island => ({ ...I(name, x, z, r, h, 1, 0, trees), kind: 'island', land: true });
 
 export const WORLD_HALF = 5120;
+/** Half the width and height of the region being sailed; all but the Schlei are squares. */
+export let HALF_X = WORLD_HALF, HALF_Z = WORLD_HALF;
+/** Middle of the water for racing and showing boats, which can depend on the boat. */
+export const arena = (draught: number, flies: boolean): { x: number; z: number } => (REGION.id === 'schlei' ? arenaOf(draught, flies) : { x: 0, z: 0 });
 /** Depth where nothing else says otherwise. */
 let SEABED = -32;
 
@@ -65,6 +70,7 @@ export function terrainHeight(x: number, z: number): number {
   }
   // Rock runs on below the water for a few metres, then the bed takes over.
   if (BED && h < 0) h = lerp(h, BED.at(x, z, at).h, smooth(0, -2.6, h) * smooth(WORLD_HALF, WORLD_HALF - 60, Math.max(Math.abs(x), Math.abs(z))));
+  if (REGION.id === 'schlei') { const m = moleHeight(x, z); if (m > h) h = m; }
   return h;
 }
 
@@ -78,7 +84,7 @@ function shorePoint(name: string, bearing: number, elev: number): { x: number; z
   return { x: i.x, z: i.z };
 }
 
-export type RegionId = 'sweden' | 'norway' | 'denmark' | 'caribbean' | 'mediterranean';
+export type RegionId = 'sweden' | 'norway' | 'denmark' | 'caribbean' | 'mediterranean' | 'schlei';
 export interface Region {
   id: RegionId; name: string; blurb: string;
   /** Usual depth of open water, metres, negative. */
@@ -162,6 +168,11 @@ export const REGIONS: Record<RegionId, Region> = {
     harbours: [['Port Valère', 'Cap Valère', 2.75], ['Aspros', 'Aspros', 0.55], ['Karavos', 'Karavos', 4.5], ['Lykanthos', 'Lykanthos', 0.2], ['Porto Pinedda', 'Pinedda', 2.7]],
     lights: [['Glaros Light', 'Glaros', 1, 10], ['Scoglio Nero Light', 'Scoglio Nero', 1.2, 6], ['Cap Valère Light', 'Cap Valère', 3.6, 22], ['Karavos Light', 'Karavos', 3.2, 12], ['Formica Light', 'Formica', 4, 7]],
   },
+  // A real place at its true size; schlei.ts has its shape and says where things are.
+  schlei: {
+    id: 'schlei', name: 'Schlei', blurb: 'The real one, from Schleswig to the Baltic: 42 km of narrows, broads and bridges.', seabed: -14, rough: 0.12, shape: schleiGrid, sun: [54.6, 19, 13.4],
+    islands: NAMES.map(([n, x, z, r]) => L(n, x, z, r, 20, 0.4)), harbours: QUAYS.map(([n, , , dir]) => [n, n, (dir * Math.PI) / 180]), lights: [],
+  },
 };
 export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 
@@ -178,8 +189,9 @@ let HUMPS: Island[] = [];
 
 const built = new Map<RegionId, { land: Grid | null; bed: Grid | null; places: [Harbour[], Lighthouse[], Treasure[], Seamark[], Fairway['pts'][]] }>();
 export function setRegion(id: RegionId) {
-  REGION = REGIONS[id] ?? REGIONS.sweden; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land);
+  REGION = REGIONS[id] ?? REGIONS.sweden; const real = REGION.id === 'schlei'; HALF_X = real ? SCHLEI_X : WORLD_HALF; HALF_Z = real ? SCHLEI_Z : WORLD_HALF; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land);
   let b = built.get(REGION.id);
+  if (!b && real) { BED = null; LAND = REGION.shape!(); b = { land: LAND, bed: null, places: places(terrainHeight, REGION_IDS.indexOf(REGION.id) * 100) }; makeRoom(); built.set(REGION.id, b); }
   if (!b) {
     LAND = REGION.shape?.() ?? null; BED = null; const g = LAND ?? new Grid(400, WORLD_HALF).fill(SEABED);
     // Only the rim of an ellipse needs its true height here; the noise on it moves the shore by 0.37 radii at most.
@@ -189,14 +201,15 @@ export function setRegion(id: RegionId) {
     // Racing needs room for five metres of foil, whatever the wind.
     for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (h[j * n + k] > -12) { const x = g.pos(k), z = g.pos(j), r = Math.sqrt(x * x + z * z); if (r < 1640) h[j * n + k] = Math.min(h[j * n + k], lerp(-12, -3, smooth(1480, 1640, r))); }
     const harbours = () => REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), quays = harbours();
-    const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60 }[REGION.id], shore); if (!LAND) BED = g;
+    const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60, schlei: 0 }[REGION.id], shore); if (!LAND) BED = g;
     b = { land: LAND, bed: BED, places: [harbours(), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id)), layBuoys(WATERWAYS[REGION.id], ways, terrainHeight), ways] };
-    // Two grids are plenty to keep on a phone.
-    if (LAND) for (const [k, v] of built) if (v.land && [...built.values()].filter((q) => q.land).length > 1) { built.delete(k); break; }
+    if (LAND) makeRoom();
     built.set(REGION.id, b);
   }
   LAND = b.land; BED = b.bed; [HARBOURS, LIGHTHOUSES, TREASURES, SEAMARKS, ROUTES] = b.places;
 }
+/** Two grids are plenty to keep on a phone. */
+function makeRoom() { for (const [k, v] of built) if (v.land && [...built.values()].filter((q) => q.land).length > 1) { built.delete(k); break; } }
 /** Drifting barrels; ids are unique across regions because the profile remembers them. */
 function scatter(region: number): Treasure[] {
   const rnd = mulberry(4711 + region), out: Treasure[] = [];
@@ -215,24 +228,25 @@ setRegion('sweden');
  * the water shader, so what you see is what the hull feels.
  */
 export class DepthMap {
-  static readonly N = 512;
   readonly region = REGION.id;
-  readonly texel = (WORLD_HALF * 2) / DepthMap.N;
-  readonly depth = new Float32Array(DepthMap.N * DepthMap.N);
-  readonly shelter = new Float32Array(DepthMap.N * DepthMap.N);
+  /** Cells across and down, metres per cell. */
+  readonly nx = HALF_X > WORLD_HALF ? 1536 : 512; readonly texel = (HALF_X * 2) / this.nx; readonly nz = Math.round((HALF_Z * 2) / this.texel);
+  readonly halfX = HALF_X; readonly halfZ = HALF_Z;
+  readonly depth = new Float32Array(this.nx * this.nz);
+  readonly shelter = new Float32Array(this.nx * this.nz);
   /** Double-angle direction of the valleys times how much they steer the wind, null in open country. */
   private axis: Float32Array[] | null = null;
   constructor(windFrom: number) {
-    const N = DepthMap.N;
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) this.depth[j * N + i] = terrainHeight((i + 0.5) * this.texel - WORLD_HALF, (j + 0.5) * this.texel - WORLD_HALF);
+    const N = this.nx, wide = N > this.nz;
+    for (let j = 0; j < this.nz; j++)
+      for (let i = 0; i < N; i++) { const x = (i + 0.5) * this.texel - HALF_X, z = (j + 0.5) * this.texel - HALF_Z; this.depth[j * N + i] = wide ? Math.max(LAND!.at(x, z, at).h, moleHeight(x, z)) : terrainHeight(x, z); }
     this.computeShelter(windFrom);
     if (REGION.id === 'norway') this.axis = this.valleys();
   }
   /** Which way the fjords run: main direction of the slopes in the neighbourhood, turned a quarter. */
   private valleys() {
-    const n = 64, q = DepthMap.N / n, land = new Float32Array(n * n), f = [0, 1, 2, 3].map(() => new Float32Array(n * n));
-    for (let j = 0; j < DepthMap.N; j++) for (let i = 0; i < DepthMap.N; i++) land[((j / q) | 0) * n + ((i / q) | 0)] += smooth(0, 160, this.depth[j * DepthMap.N + i]) / (q * q);
+    const N = this.nx, n = 64, q = N / n, land = new Float32Array(n * n), f = [0, 1, 2, 3].map(() => new Float32Array(n * n));
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) land[((j / q) | 0) * n + ((i / q) | 0)] += smooth(0, 160, this.depth[j * N + i]) / (q * q);
     const at = (i: number, j: number) => land[clamp(j, 0, n - 1) * n + clamp(i, 0, n - 1)];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = at(i + 1, j) - at(i - 1, j), z = at(i, j + 1) - at(i, j - 1), k = j * n + i; f[0][k] = x * x - z * z; f[1][k] = 2 * x * z; f[2][k] = x * x + z * z; f[3][k] = land[k]; }
     const [a, b, c, d] = f.map((v) => { const o = new Float32Array(n * n), R = 4; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let t = 0, w = 0; for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const g = Math.exp(-(x * x + y * y) / 6); w += g; t += g * v[clamp(j + y, 0, n - 1) * n + clamp(i + x, 0, n - 1)]; } o[j * n + i] = t / w; } return o; });
@@ -250,9 +264,11 @@ export class DepthMap {
   }
   /** Waves need fetch: water in the lee of an island is flatter. */
   computeShelter(windFrom: number) {
-    const N = DepthMap.N, steps = 14, reach = 1700, ox: number[] = [], oz: number[] = [], left: number[] = [], land = new Uint8Array(N * N), depth = this.depth; for (let k = 0; k < N * N; k++) land[k] = depth[k] > 0 ? 1 : 0;
-    for (let a = -1; a <= 1; a++) for (let s = 1; s <= steps; s++) { const d = (s / steps) * reach; ox.push((Math.sin(windFrom + a * 0.45) / this.texel) * d); oz.push((-Math.cos(windFrom + a * 0.45) / this.texel) * d); left.push(lerp(0.22, 1, d / reach)); }
-    for (let j = 0; j < N; j++)
+    const N = this.nx, M = this.nz, wide = N > M, steps = 14, reach = wide ? 5200 : 1700, ox: number[] = [], oz: number[] = [], left: number[] = [], land = new Uint8Array(N * M), depth = this.depth; for (let k = 0; k < N * M; k++) land[k] = depth[k] > 0 ? 1 : 0;
+    for (let a = -1; a <= 1; a++) for (let s = 1; s <= steps; s++) { const d = (wide ? (s / steps) ** 2 : s / steps) * reach; ox.push((Math.sin(windFrom + a * 0.45) / this.texel) * d); oz.push((-Math.cos(windFrom + a * 0.45) / this.texel) * d); left.push(lerp(0.22, 1, d / reach)); }
+    // Real water has its fetch: waves grow with the root of it.
+    if (wide) for (let k = 0; k < left.length; k++) left[k] = 0.1 + 0.9 * Math.sqrt(((k % steps) + 1) ** 2 / steps ** 2);
+    for (let j = 0; j < M; j++)
       for (let i = 0; i < N; i++) {
         const k = j * N + i; if (land[k]) { this.shelter[k] = 0.1; continue; }
         let open = 0;
@@ -260,7 +276,7 @@ export class DepthMap {
           let f = 1;
           for (let s = a; s < a + steps; s++) {
             const x = Math.floor(i + ox[s] + 0.5), z = Math.floor(j + oz[s] + 0.5);
-            if (x < 0 || z < 0 || x >= N || z >= N) break;
+            if (x < 0 || z < 0 || x >= N || z >= M) break;
             if (land[z * N + x]) { f = left[s]; break; }
           }
           open += f / 3;
@@ -269,9 +285,9 @@ export class DepthMap {
       }
   }
   private bilinear(a: Float32Array, x: number, z: number, outside: number) {
-    const N = DepthMap.N;
-    const u = (x + WORLD_HALF) / this.texel - 0.5, v = (z + WORLD_HALF) / this.texel - 0.5;
-    if (u < 0 || v < 0 || u >= N - 1 || v >= N - 1) return outside;
+    const N = this.nx;
+    const u = (x + this.halfX) / this.texel - 0.5, v = (z + this.halfZ) / this.texel - 0.5;
+    if (u < 0 || v < 0 || u >= N - 1 || v >= this.nz - 1) return outside;
     const i = u | 0, j = v | 0, fu = u - i, fv = v - j, k = j * N + i;
     return lerp(lerp(a[k], a[k + 1], fu), lerp(a[k + N], a[k + N + 1], fu), fv);
   }

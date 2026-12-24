@@ -7,6 +7,7 @@ import type { BoatSim } from '../sim/boat.ts';
 import { stationsOf, type Station } from '../game/stations.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { wheelAt } from './boatParts.ts';
+import { WHEEL } from './barqueHull.ts';
 import { TRENCH, facing, trench, type Sailor } from './crew.ts';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), X = v3(1, 0, 0), Y = v3(0, 1, 0);
@@ -51,16 +52,28 @@ class Gait {
     const arms = going ? (this.swing[0] < 1 ? 1 : -1) * Math.sin(ph * Math.PI) : 0; this.torso(S, 0.55, arms * 0.12);
     this.look.copy(this.F).addScaledVector(this.up, going ? -0.12 : -0.02).addScaledVector(this.L, going ? 0 : 0.5 * Math.sin(t * 0.31 + seed) * smooth(0.2, 0.8, Math.sin(t * 0.17 + seed * 2))); this.eyes(S, this.look);
     w.fixed[0] = w.fixed[1] = false; for (const i of [0, 1]) { const k = i ? -1 : 1, a = arms * k; w.hand[i].set(k * lerp(0.27, 0.2, low), lerp(-0.47, -0.12, low) + 0.05 * Math.abs(a), 0.06 - 0.17 * a + low * 0.32); }
-    if (ropes) this.hold(S, b, m, fl);
+    if (ropes) this.hold(S, b, d, m, fl);
   }
   /** One hand for the boat: the lifeline or the mast, if it is within reach. */
-  private hold(S: Sailor, b: BoatSim, m: { x: number; z: number; yaw: number }, fl: number) {
+  private hold(S: Sailor, b: BoatSim, d: Deck, m: { x: number; z: number; yaw: number }, fl: number) {
     const s = b.spec, L = s.hull.loa, w = S.want, st = clamp(m.x / L + 0.5, 0.02, 0.98), half = b.d.shape.half(st) * 0.96, sg = Math.sign(m.z) || 1;
     const grab = (x: number, y: number, z: number) => { const left = (x - m.x) * Math.sin(m.yaw) - (z - m.z) * Math.cos(m.yaw), i = left > 0 ? 0 : 1; w.fixed[i] = true; w.hand[i].set(x, y, z); };
+    if (d.rail) { const [h, y] = d.rail(m.x); if (h - Math.abs(m.z) < 0.75) grab(m.x + 0.14 * Math.cos(m.yaw), y, sg * h); return; }
     if (Math.hypot(m.x - s.mast.x, m.z) < 0.85) { const a = Math.atan2(m.z, m.x - s.mast.x), r = 0.05 + L * 0.0055; grab(s.mast.x + Math.cos(a) * r, fl + lerp(1.32, 0.85, this.low), Math.sin(a) * r); return; }
     if (L > 9 && !s.flight && half - Math.abs(m.z) < 0.72) grab(m.x + 0.14 * Math.cos(m.yaw), b.d.shape.sheer(st) + 0.63, sg * (half - 0.01));
   }
 
+  /** Beside one of the ship's wheels, both hands on the near half of the rim. */
+  shipWheel(S: Sailor, b: BoatSim, d: Deck, m: Mate, dt: number, t: number, seed: number) {
+    const w = S.want, sg = Math.sign(m.z) || 1, y = d.floor(WHEEL.x, 0) + 1.12, r = WHEEL.r * 0.78, x = WHEEL.x + 0.75, turn = clamp(b.rudder * 1.6, -0.5, 0.5); this.stand(S, b, d, { x: m.x, z: m.z, yaw: 0, v: 0 }, dt, t, seed, 0, 0.06, false);
+    for (const [i, a] of [[sg > 0 ? 0 : 1, 0.42 + turn * 0.6 * sg], [sg > 0 ? 1 : 0, 1.5 + turn * 0.6 * sg]] as const) { w.fixed[i] = true; w.hand[i].set(x - 0.05, y + Math.cos(a) * r, sg * Math.sin(a) * r); }
+  }
+  /** Leaning back on a rope, hand over hand while it comes in. */
+  haul(S: Sailor, b: BoatSim, d: Deck, m: Mate, dt: number, t: number, seed: number, work: number) {
+    const w = S.want; this.act += (clamp(work * 9, 0, 1) - this.act) * Math.min(1, dt * 5); this.pull += dt * 5 * this.act; const q = Math.sin(this.pull) * 0.12 * this.act;
+    this.stand(S, b, d, { x: m.x, z: m.z, yaw: m.yaw, v: 0 }, dt, t, seed, 0.1, -0.16 - 0.16 * this.act, false); w.hip.addScaledVector(this.F, -0.1 - 0.1 * this.act); w.fixed[0] = w.fixed[1] = true;
+    for (const i of [0, 1]) w.hand[i].set(m.x, this.ground + 1.04, m.z).addScaledVector(this.F, (i ? 0.2 : 0.42) + (i ? -q : q));
+  }
   wheel(S: Sailor, b: BoatSim, m: Mate, t: number, seed: number) {
     const w = S.want, sh = b.d.shape, wh = wheelAt(b.spec, (q) => sh.sheer(q)), z = m.at!.z, r = wh.r, turn = clamp(b.rudder * 1.6, -0.5, 0.5), wob = Math.sin(t * 0.37 + seed) * 0.6 + Math.sin(t * 0.83 + seed * 2) * 0.4;
     this.frame(b, 0, 0.1); const y = wh.floor + S.ankle; w.hip.set(m.x + 0.02, y, m.z).addScaledVector(this.up, S.leg * 0.985 + 0.004 * Math.sin(t * 1.5 + seed)); this.torso(S, 0.4, -0.12 * wob);
@@ -170,13 +183,13 @@ export class Cast {
     if (!m) { if (!w) return false; w.step(Math.min(dt, 0.1), 0, 0); G.stand(S, b, d, w, dt, t, seed, 0, 0); if (!w.busy) this.walks[j] = null; S.solve(dt, 16); return true; }
     const s = m.gait === 2 ? m.at : null, k = !s ? 0 : s.job === 'main' ? this.work[0] : s.job === 'head' ? this.work[1] : s.job === 'pit' ? this.work[2] : 0;
     if (!s || s.stance === 'stand') { G.stand(S, b, d, m, dt, t, seed, 0, 0); if (s?.at) this.lean(S, s); S.solve(dt, 16); return true; }
-    if (s.stance === 'wheel') G.wheel(S, b, m, t, seed); else if (s.stance === 'grind') G.grind(S, b, d, m, dt, t, seed, s.at![0], k); else if (s.stance === 'rail') G.rail(S, b, m, t, seed); else if (s.stance === 'trench') G.trench(S, b, m, dt, t, seed, k);
+    if (s.stance === 'wheel') { if (b.spec.square) G.shipWheel(S, b, d, m, dt, t, seed); else G.wheel(S, b, m, t, seed); } else if (s.stance === 'haul') G.haul(S, b, d, m, dt, t, seed, k); else if (s.stance === 'grind') G.grind(S, b, d, m, dt, t, seed, s.at![0], k); else if (s.stance === 'rail') G.rail(S, b, m, t, seed); else if (s.stance === 'trench') G.trench(S, b, m, dt, t, seed, k);
     else if (s.stance === 'winch') { const z = s.at![1] * (s.lee ? Math.sign(m.z) || 1 : 1); this.at.set(s.at![0], d.floor(s.at![0], z) + (s.up ?? 0.15), z); G.winch(S, b, d, m, dt, t, seed, this.at, s.job === 'pit' && b.spec.hull.loa < 9 ? null : this.handle(j, root), k); }
     else G.sit(S, b, d, m, dt, t, seed, s.stance === 'sheet', k);
     S.solve(dt, s.stance === 'winch' || s.stance === 'grind' ? 14 : 7); return true;
   }
   /** Both hands on an edge in front. */
-  private lean(S: Sailor, s: Station) { const [x, z] = s.at!, y = this.deck.floor(x, z) + (s.up ?? 0); S.want.fixed[0] = S.want.fixed[1] = true; S.want.hand[0].set(x, y, z - 0.27); S.want.hand[1].set(x, y, z + 0.27); }
+  private lean(S: Sailor, s: Station) { const [x, z] = s.at!, y = this.deck.floor(x, z) + (s.up ?? 0); S.want.fixed[0] = S.want.fixed[1] = true; const f = s.face ?? 0, c = 0.27 * Math.cos(f), q = 0.27 * Math.sin(f); S.want.hand[0].set(x + q, y, z - c); S.want.hand[1].set(x - q, y, z + c); }
   private handle(j: number, root: THREE.Object3D) {
     let h = this.handles[j]; if (h) return h; const bar = new THREE.CylinderGeometry(0.011, 0.014, 0.24, 8).rotateZ(Math.PI / 2).translate(0.11, 0.02, 0), g = grip ??= merged([bar, new THREE.CylinderGeometry(0.019, 0.019, 0.13, 10).translate(0.21, 0.085, 0), new THREE.CylinderGeometry(0.024, 0.024, 0.05, 10)]);
     h = this.handles[j] = new THREE.Mesh(g, steel ??= new THREE.MeshStandardMaterial({ color: 0x8f969b, metalness: 0.8, roughness: 0.35 })); h.castShadow = true; h.userData.shared = true; root.add(h); return h;

@@ -18,7 +18,7 @@ const BIG = BOAT_IDS.filter((id) => !deckOf(BOATS[id]).dinghy);
 
 describe('stations', () => {
   it('two people on a big boat get helm and sheets at once', () => {
-    for (const id of ['comfortina39', 'swan60', 'j70', 'ac75'] as const) { const w = new Watch(BOATS[id]); w.deal(['ann', 'bo']); expect(w.job('ann')).toBe('helm'); expect(w.job('bo')).toBe('main'); expect(w.who('steer')).toEqual(['ann']); for (const c of ['sheet', 'head', 'kite'] as const) expect(w.who(c)).toEqual(['bo']); expect(w.split).toBe(false); }
+    for (const id of ['comfortina39', 'swan60', 'j70', 'ac75', 'barque'] as const) { const w = new Watch(BOATS[id]); w.deal(['ann', 'bo']); expect(w.job('ann')).toBe('helm'); expect(w.job('bo')).toBe('main'); expect(w.who('steer')).toEqual(['ann']); for (const c of ['sheet', 'head', 'kite'] as const) expect(w.who(c)).toEqual(['bo']); expect(w.split).toBe(false); }
   });
   it('one alone works everything, and the crew takes over whatever nobody holds', () => {
     const w = new Watch(BOATS.swan60); w.deal(['ann']); for (const c of ['steer', 'sheet', 'head', 'reef', 'kite'] as const) expect(w.may('ann', c)).toBe(true);
@@ -102,7 +102,7 @@ function pair(id: BoatId, o: { delay?: number; loss?: number; twa?: number; wind
 }
 
 describe('two devices, one boat', () => {
-  it.each(['skiff49', 'dragon', 'j70', 'comfortina39', 'swan60', 'ac75'] as const)('%s: both screens show the same boat with 120 ms of delay and every fifth message lost', (id) => {
+  it.each(['skiff49', 'dragon', 'j70', 'comfortina39', 'swan60', 'ac75', 'barque'] as const)('%s: both screens show the same boat with 120 ms of delay and every fifth message lost', (id) => {
     const p = pair(id, { delay: 120, loss: 0.2 }); let worst = 0, jump = 0, last = [p.B.x, p.B.z]; p.helms[0].hold = p.A.heading;
     p.run(25, (t) => { if (t > 3) { worst = Math.max(worst, p.gap()); jump = Math.max(jump, Math.abs(Math.hypot(p.B.x - last[0], p.B.z - last[1]) - Math.hypot(p.B.vx, p.B.vz) * DT)); } last = [p.B.x, p.B.z]; if (Math.abs(t - 8) < DT) p.helms[0].hold = wrap(p.A.heading + 0.5); });
     expect(worst).toBeLessThan(0.6); expect(jump).toBeLessThan(0.12); expect(Math.abs(wrap(p.A.heading - p.B.heading))).toBeLessThan(3 * DEG); expect(p.B.stw).toBeGreaterThan(1);

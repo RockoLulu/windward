@@ -61,9 +61,9 @@ try {
 
   // Bo eases the main with a finger, Cy the headsail.
   const drag = async (p: Page, sel: string, y: number) => { const r = (await p.locator(sel).locator('.rail').boundingBox())!; await p.mouse.click(r.x + r.width / 2, r.y + r.height * y); };
-  await drag(b, '.slider[aria-label=Sheet]', 0.1); ok('main sheet in Bo\'s hand works the boat on Ann\'s device', await soon(a, 'app.session.player.c.sheet > 0.85 && !app.session.player.c.autoTrim'));
+  await drag(b, '.slider[aria-label=Main]', 0.1); ok('main sheet in Bo\'s hand works the boat on Ann\'s device', await soon(a, 'app.session.player.c.sheet > 0.85 && !app.session.player.c.autoTrim'));
   const before = await ev<number>(a, 'app.session.player.stw'); await a.waitForTimeout(5000); ok('and she slows down', (await ev<number>(a, 'app.session.player.stw')) < before, `${(before * 1.944).toFixed(1)} to ${((await ev<number>(a, 'app.session.player.stw')) * 1.944).toFixed(1)} kn`);
-  await drag(c, '.slider[aria-label=Sheet]', 0.15); ok('headsail in Cy\'s hand', await soon(a, 'typeof app.session.player.c.head === "number" && app.session.player.c.head > 0.8 && app.session.player.sails[1].pos > 0.6') && await ev(a, 'app.session.player.c.sheet > 0.85'));
+  await drag(c, '.slider[aria-label=Jib]', 0.15); ok('headsail in Cy\'s hand', await soon(a, 'typeof app.session.player.c.head === "number" && app.session.player.c.head > 0.8 && app.session.player.sails[1].pos > 0.6') && await ev(a, 'app.session.player.c.sheet > 0.85'));
   await click(b, 'Auto trim'); await click(c, 'Auto trim'); ok('automatic trim hands back', await soon(a, 'app.session.player.c.autoTrim && app.session.player.c.head === "auto"'));
   ok('only the helm may steer', await ev(b, '(() => { app.session.steer = 1; return true; })()') && (await a.waitForTimeout(600), Math.abs(await ev<number>(a, 'app.session.player.c.steer')) < 0.6) && await b.locator('.tiller').isHidden());
 

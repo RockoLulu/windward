@@ -101,12 +101,12 @@ try {
 
   // Every region and the foiling boats, picked in the menu.
   const w = await open('', true);
-  for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser'], ['Danish coast', 'Dragon']]) {
+  for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser'], ['Danish coast', 'Dragon'], ['Schlei', 'Laser']]) {
     await click(w, /^Match race/); await click(w, region); await click(w, boat); await click(w, 'Go to the start');
     const got = await ev<{ r: string; b: string; deep: boolean; v: number; fly: number }>(w, `(async () => { const s = app.session, W = await import('/src/sim/world.ts'), { Skipper } = await import('/src/sim/ai.ts');
       s.me.ai = true; s.skippers.push(new Skipper(s.me, s.race, 'olympic', 5)); Object.defineProperty(s, 'steer', { get: () => s.player.c.steer, set() {}, configurable: true });
       let v = 0, fly = 0; for (let i = 0; i < 120 * 150; i++) { s.fixed(); v = Math.max(v, s.player.stw * 1.944); fly = Math.max(fly, s.player.foiling); }
-      return { r: W.REGION.name, b: s.player.spec.name, deep: s.race.course.marks.every((m) => W.terrainHeight(m.x, m.z) < -8), v, fly }; })()`);
+      return { r: W.REGION.name, b: s.player.spec.name, deep: s.race.course.marks.every((m) => W.terrainHeight(m.x, m.z) < (W.REGION.id === 'schlei' ? -2.5 : -8)), v, fly }; })()`);
     ok(`${boat} races in: ${region}`, got.r === region && got.b === boat && got.deep && got.v > 2 && (!/AC75|Moth/.test(boat) || got.fly > 0.9), `${got.v.toFixed(1)} kn${got.fly > 0.9 ? ', flying' : ''}`);
     await w.waitForTimeout(800); if (process.env.SHOTS) await w.screenshot({ path: `${process.env.SHOTS}/e2e-${boat.replace(/\W/g, '')}.png` }); await ev(w, 'app.quit()');
   }
