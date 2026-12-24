@@ -113,7 +113,7 @@ export class Hud {
     for (const o of [...this.toasts.children]) if (o.textContent === text) o.remove();
     const e = h(`div.toast.${kind}`, null, text); this.toasts.append(e);
     while (this.toasts.children.length > 2) this.toasts.firstChild!.remove();
-    setTimeout(() => e.classList.add('gone'), 3600); setTimeout(() => e.remove(), 4100);
+    const ms = Math.min(4200, 1800 + text.length * 45); setTimeout(() => e.classList.add('gone'), ms); setTimeout(() => e.remove(), ms + 500);
   }
 
   // ------------------------------------------------------------ input
@@ -290,12 +290,14 @@ export class Hud {
     const q = this.marks[i], at = this.onScreen(m.x, 2.6, m.z); if (!at) return null;
     if (q.t.textContent !== text) { put(q.t, text); if (!q.e.hidden) q.wide = q.t.offsetWidth; }
     q.e.classList.toggle('port', side === 'port'); q.e.classList.toggle('line', !side);
-    const w = Math.max(44, q.wide || 90) + 8, tall = side ? 72 : 32, box = (low: boolean) => new DOMRect(at[0] - w / 2, low ? at[1] + 4 : at[1] - tall, w, tall);
+    const w = Math.max(44, q.wide || 90) + 8, tall = side ? 52 : 26, box = (low: boolean) => new DOMRect(at[0] - w / 2, low ? at[1] + 4 : at[1] - tall, w, tall);
     const hit = (b: DOMRect) => [...this.walls, ...(other ? [other] : [])].find((o) => b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top);
     let low = hit(box(q.low)) ? !q.low : q.low, b = box(low), o: DOMRect | undefined;
     // An instrument lies over the mark itself: hang the pin below that, still in the direction of the mark.
     for (let k = 0; k < 4 && (o = hit(b)); k++) { low = true; if (i || k > 2 || o.bottom - at[1] > innerHeight * 0.3) return null; at[1] = o.bottom - 2; b = box(true); }
-    q.low = low; q.e.classList.toggle('low', low); this.stick3d(q.e, at); return b;
+    q.low = low; q.e.classList.toggle('low', low); this.stick3d(q.e, at);
+    // Quieter in the middle of the view and near by, gone when she is almost there.
+    const p = this.s!.player, near = Math.hypot(m.x - p.x, m.z - p.z); q.e.style.opacity = near < 30 ? '0' : near < 90 || Math.hypot(at[0] - innerWidth / 2, at[1] - innerHeight / 2) < innerHeight * 0.2 ? '.5' : ''; return b;
   }
 
   /** Boat-up wind dial: true and apparent wind, sail angles, close-hauled and running sectors, bearing to mark. */

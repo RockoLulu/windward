@@ -18,7 +18,7 @@ export class Dockbar {
     const s = this.s, d = s?.dock; if (!s || !d || !s.may('steer') || s.player.capsized) { this.root.hidden = true; return; }
     const t = d.tie, name = d.near?.harbour.name ?? '', at = s.harbour, p = s.player, bare = p.stow; let main = '';
     if (t) main = t.id === ANCHORED ? 'Weigh anchor' : t.berth!.kind === 'buoy' ? 'Let go the buoy' : 'Cast off'; else if (d.offer === ANCHORED) main = 'Drop anchor'; else if (d.offer >= 0) main = 'Moor';
-    else if (at) main = d.free.length ? (p.spec.flight?.arm ? `Go to a buoy at ${at}` : `Go alongside at ${at}`) : `Anchor off ${at}`;
+    else if (at) main = d.free.length ? (p.spec.flight?.arm ? `Buoy at ${at}` : `Berth at ${at}`) : `Anchor off ${at}`;
     const page = !!t && !s.cfg.room, sails = !t && !p.engine && (!!name && !!(at || d.close) || bare), sig = `${main}|${page}|${sails}|${bare}`; if (sig === this.kind) return; this.kind = sig;
     put(this.main, main); this.main.hidden = !main; put(this.ashore, 'Harbour'); this.ashore.hidden = !page; put(this.sails, bare ? 'Set sails' : 'Lower sails'); this.sails.hidden = !sails; this.root.hidden = !main && !page && !sails;
   }
