@@ -177,7 +177,8 @@ export class App {
     el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); span = 0; v.held = true; });
     el.addEventListener('pointermove', (e) => {
       const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); v.idle = 0;
-      if (pts.size === 1) { v.yaw += dx * 0.006; v.tilt = v.showroom ? clamp(v.tilt + dy * 0.004, -0.6, 1.1) : clamp(v.tilt - dy * 0.006, -1.6, 1.1); }
+      // From outside, the boat turns with the finger; through the sailor's eyes, the sea does.
+      if (pts.size === 1) { v.yaw += dx * (v.mode === 'helm' && !v.showroom ? 0.006 : -0.006); v.tilt = v.showroom ? clamp(v.tilt + dy * 0.004, -0.6, 1.1) : clamp(v.tilt - dy * 0.006, -1.6, 1.1); }
       else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (span) v.zoom = clamp((v.zoom * span) / d, 0.4, 4); span = d; }
     });
     const up = (e: PointerEvent) => { pts.delete(e.pointerId); span = 0; v.held = pts.size > 0; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
