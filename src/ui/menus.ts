@@ -257,7 +257,7 @@ export class Menus {
 
   harbour(name: string) {
     this.app.berthed(); const near = (v: number) => { const d = Math.abs(v - this.app.hour) % 24; return Math.min(d, 24 - d); }, now = HOURS.reduce((a, b) => (near(b[0]) < near(a[0]) ? b : a))[0];
-    this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Alongside. Change boats or fit new gear here, wait for another time of day, then sail on.'), h('div.rows', null,
+    this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, 'Change boats or fit new gear here, or wait for another time of day.'), h('div.rows', null,
       h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, 'Boats and upgrades'), h('span', null, `Sailing the ${BOATS[this.app.profile.boat].name}`))),
       this.pick('Time of day', HOURS, now, (v) => { this.app.berthed(v); this.harbour(name); })],
       [this.go('Cast off', () => this.app.castOff()), this.go('Back on board', () => this.app.resume(), 'plain')]);

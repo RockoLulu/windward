@@ -6,7 +6,7 @@ import { h, put } from './dom.ts';
 /** What can be done in a harbour just now, in one short row where the notices are. */
 export class Dockbar {
   private s: Session | null = null; private readonly page: () => void; private kind = '';
-  private readonly main = h('button.dock', { type: 'button', onclick: () => { const s = this.s!; s.order(s.dock!.tie ? CAST : MOOR); (document.activeElement as HTMLElement | null)?.blur(); } });
+  private readonly main = h('button.dock', { type: 'button', onclick: () => { const s = this.s!; if (s.paused) return; s.order(s.dock!.tie ? CAST : MOOR); (document.activeElement as HTMLElement | null)?.blur(); } });
   private readonly ashore = h('button.dock.quiet', { type: 'button', onclick: () => this.page() });
   private readonly sails = h('button.dock.quiet', { type: 'button', onclick: () => { this.s!.order(SAILS); (document.activeElement as HTMLElement | null)?.blur(); } });
   readonly root = h('div.dockbar', { hidden: true }, this.main, this.ashore, this.sails);

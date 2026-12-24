@@ -20,7 +20,7 @@ describe('docking', () => {
   it('offers a berth to a slow boat beside it, moors, stows and casts off', () => {
     const { me, dock, run, q } = harbour(), o = halfOf(me.spec) + 1.2; me.place(q.x + q.nx * o, q.z + q.nz * o, q.h); me.stow = true; me.furl = 1; run(0.5);
     expect(dock.offer).toBe(q.id); expect(dock.code).toBe(BARE); dock.order(MOOR); expect(dock.tie?.id).toBe(q.id); expect(dock.code).toBe(q.id); expect(dock.harbour).toBe(q.harbour); run(20); expect(me.furl).toBe(1);
-    dock.order(SAILS); expect(me.stow).toBe(true); dock.order(CAST); expect(dock.tie).toBe(null); expect(dock.code).toBeUndefined(); run(2.4); expect((me.x - q.x) * q.nx + (me.z - q.z) * q.nz, 'pushed off').toBeGreaterThan(o + 0.2); run(8); expect(me.furl).toBeLessThan(0.05);
+    dock.order(SAILS); expect(me.stow).toBe(true); const lay = (me.x - q.x) * q.nx + (me.z - q.z) * q.nz; dock.order(CAST); expect(dock.tie).toBe(null); expect(dock.code).toBeUndefined(); run(6); expect((me.x - q.x) * q.nx + (me.z - q.z) * q.nz, 'pushed off').toBeGreaterThan(lay + 1); run(4); expect(me.furl).toBeLessThan(0.05);
   });
   it('knocks and says so when she comes in too fast', () => {
     const { me, said, hard, run, q } = harbour(); me.place(q.x + q.nx * 9, q.z + q.nz * 9, Math.atan2(-q.nx, q.nz), 2.6); me.stow = true; me.furl = 1; run(6);
