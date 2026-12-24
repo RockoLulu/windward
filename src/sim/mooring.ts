@@ -63,7 +63,7 @@ export class Tie {
     const p = lie(q, b), t = new Tie(id, q, p.side, p.x, p.z, p.h), L = b.spec.hull.loa, sh = b.d.shape, fx = Math.sin(p.h), fz = -Math.cos(p.h), sx = -fz * p.side, sz = fx * p.side, cl = cleats(q);
     // The cleat nearest to the one wanted, on the way the line has to pull.
     const add = (x: number, want: number) => {
-      const z = sh.half(clamp(x / L + 0.5, 0, 1)) * 0.93, px = p.x + fx * x + sx * z, pz = p.z + fz * x + sz * z; let best = 1e9, c = cl[0]; for (const k of cl) { const a = (k[0] - p.x) * fx + (k[1] - p.z) * fz, d = Math.abs(a - want) + ((a - x) * (want - x) < 0 ? 6 : 0); if (d < best) { best = d; c = k; } }
+      const z = sh.half(clamp(x / L + 0.5, 0, 1)) * 0.93, px = p.x + fx * x + sx * z, pz = p.z + fz * x + sz * z; let best = 1e9, c = cl[0]; for (const k of cl) { const a = (k[0] - p.x) * fx + (k[1] - p.z) * fz, d = Math.abs(a - want) + ((a - x) * Math.sign(want - x) < 0.6 ? 6 : 0); if (d < best) { best = d; c = k; } }
       const aim = Math.hypot(c[0] - px, c[1] - pz), l: Line = { x, z: z * p.side, qx: c[0], qz: c[1], aim, rest: aim, bow: x > 0, load: 0 }, w = ends(b, l); l.rest = Math.max(aim, Math.hypot(c[0] - w[0], c[1] - w[1])); t.lines.push(l);
     };
     add(L * 0.4, L * 0.52 + 0.8); add(-L * 0.45, -L * 0.52 - 0.8); if (L > 6) { add(L * 0.3, -L * 0.02); add(-L * 0.3, L * 0.02); } return t;

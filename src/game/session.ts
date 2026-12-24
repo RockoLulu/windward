@@ -104,7 +104,7 @@ export class Session {
   coach = '';
   /** The way round the race course from here, for the chart and the race guide. */
   guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
-  private readonly skippers: Skipper[] = []; private readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly mid: { x: number; z: number };
+  private readonly skippers: Skipper[] = []; private readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly waiting: Mover[] = []; private readonly mid: { x: number; z: number };
   private readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race']; m?: number }>();
   private acc = 0; private sendClock = 0; private tick = 0; private lastCount = 99; private coachClock = 0; private seen = 0;
   private readonly toast: Toast; private readonly sound: Sound; private readonly profile: Profile;
@@ -275,12 +275,13 @@ export class Session {
 
   /** Bridges and ferries: they work for whoever comes along, and are solid. */
   private cross(dt: number) {
-    const X = CROSSINGS!, p = this.player; X.update(dt, this.afloat.length ? this.movers : this.boats); this.hail -= dt;
+    const X = CROSSINGS!, p = this.player, ties = this.dock?.ties; let all: Mover[] = this.afloat.length ? this.movers : this.boats; if (ties?.size) { const w = this.waiting; w.length = 0; for (const b of all) if (!(b instanceof BoatSim && ties.has(b.id))) w.push(b); all = w; } // No bridge opens for a boat on her lines.
+    X.update(dt, all); this.hail -= dt;
     for (const b of this.boats) if (!this.remote.has(b.id) && (b === p || !this.cfg.info)) {
       let hit: string = X.block(b); for (const w of this.afloat) if (w.block(b)) hit = WORKBOATS[w.kind].name; if (!hit || b !== p || this.t - this.knocked < 2.5) continue; this.knocked = this.t; this.sound.thump(0.7); this.view.jolt(0.3);
       this.toast(hit === 'ferry' ? 'You ran into the ferry' : hit === 'pier' ? 'You hit a bridge pier' : hit !== 'mast' ? `You ran into ${hit}` : 'Your mast is against the bridge. Back off and wait for green.', 'bad');
     }
-    if (this.hail > 0 || this.cfg.mode !== 'cruise') return; const q = X.ahead(p.x, p.z, p.vx, p.vz, 420); if (!q || p.spec.mast.height < q.b.low) return;
+    if (this.hail > 0 || this.cfg.mode !== 'cruise' || this.dock?.tie) return; const q = X.ahead(p.x, p.z, p.vx, p.vz, 420); if (!q || p.spec.mast.height < q.b.low) return;
     if (q.b.state === 'warn' || q.b.state === 'rise') { this.hail = 30; this.toast(`${q.b.name} opens for you: wait for green, then keep to the middle`); } else if (q.b.state === 'open' && q.d < 200) { this.hail = 30; this.toast(`${q.b.name} is open: go through`, 'good'); }
   }
   /** Ships move on, warn whoever is in their way, take his wind and run him down. */

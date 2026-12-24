@@ -101,12 +101,12 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   }
   const R = big ? 1 : f.k < 0.02 ? 0.55 : 0.8;
   if (!s.race) {
+    if (s.dock && f.k > 0.1) harbours(g, w, hh, s, f, X, Y);
     for (const l of LIGHTHOUSES) { // Magenta flare, the chart symbol for a light.
       g.save(); g.translate(X(l.x), Y(l.z)); g.rotate(0.7); g.fillStyle = MAGENTA; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(5 * R, 9 * R, 0, 17 * R); g.quadraticCurveTo(-5 * R, 9 * R, 0, 0); g.fill(); g.restore();
       g.fillStyle = INK; g.beginPath(); g.arc(X(l.x), Y(l.z), 2.2 * R, 0, TAU); g.fill();
     }
     for (const h of HARBOURS) { g.fillStyle = MAGENTA; g.beginPath(); g.arc(X(h.x), Y(h.z), 5.5 * R, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = `700 ${8 * R}px "Barlow Condensed", sans-serif`; g.fillText('H', X(h.x), Y(h.z) + 3 * R); if (big) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(h.name, X(h.x), Y(h.z) + 18); } }
-    if (s.dock && f.k > 0.1) harbours(g, w, hh, s, f, X, Y);
     g.fillStyle = '#e39a12'; g.strokeStyle = INK; g.lineWidth = 1;
     if (f.k > 0.02) for (const t of TREASURES) if (!found.includes(t.id)) { g.beginPath(); g.rect(X(t.x) - 3 * R, Y(t.z) - 3 * R, 6 * R, 6 * R); g.fill(); g.stroke(); }
     if (s.waypoint) { g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s.player.x), Y(s.player.z)); g.lineTo(X(s.waypoint.x), Y(s.waypoint.z)); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(X(s.waypoint.x), Y(s.waypoint.z), 5, 0, TAU); g.stroke(); }
