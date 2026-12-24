@@ -213,7 +213,7 @@ export class Hud {
 
     const U = this.units;
     put(this.speed, show(U, 'speed', Math.abs(p.stw))); put(this.speedUnit, unit(U, 'speed')); put(this.cells.hdg, show(U, 'heading', p.heading)); put(this.windName, `Wind ${unit(U, 'wind')}`); put(this.cells.wind, `${show(U, 'wind', p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
-    if (p.engine) { put(this.cells.heel, String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
+    if (p.engine) { put(this.cells.heel, s.dock?.tie ? 'Off' : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
     this.cells.heel.classList.toggle('hot', !p.engine && Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
     put(this.cells.depth, show(U, 'depth', s.sounder.depth)); this.cells.depth.className = ['', 'low', 'danger'][s.sounder.level];
     put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;

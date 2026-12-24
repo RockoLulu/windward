@@ -231,7 +231,7 @@ export class Session {
     this.navigate(dt);
     this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.tutor || this.profile.settings.guide ? this.guide : null, !!this.tutor?.lesson);
     const cam = this.view.camera, e = cam.matrixWorld.elements; Object.assign(this.sound.ear, { x: cam.position.x, z: cam.position.z, az: Math.atan2(-e[8], e[10]) });
-    this.sound.update(this.player, this.env, this.env.t); if (this.cfg.mode !== 'show') this.motors.update(this.paused && !net ? [] : this.boats); this.nature(); if (this.traffic) this.heard.update(this.traffic, this.sports!);
+    this.sound.update(this.player, this.env, this.env.t); if (this.cfg.mode !== 'show') this.motors.update(this.paused && !net ? [] : this.boats, (b) => !!this.dock?.ties.has(b.id)); this.nature(); if (this.traffic) this.heard.update(this.traffic, this.sports!);
   }
 
   private navigate(dt: number) {

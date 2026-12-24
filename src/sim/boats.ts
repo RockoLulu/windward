@@ -131,7 +131,7 @@ export interface BoatSpec {
 /** The coach boat. `board` is the leg of the outboard below the hull, `mast` the arch with the lights and the aerial. */
 const RIB: Omit<BoatSpec, 'main'> = {
   id: 'rib', name: 'Coach RIB', kind: 'Rigid inflatable, 115 hp',
-  blurb: 'The boat that follows the others. Deep-V hull, air tubes and one big outboard: push the lever down, wait for the bow to drop, and hold on.',
+  blurb: 'The boat that follows the others. Deep-V hull, air tubes and one big outboard: push the lever forward, wait for the bow to drop, and hold on.',
   hull: { loa: 6.3, lwl: 5, beam: 2.5, fBow: 1.0, fStern: 0.56, transom: 1, maxAt: 0.4, full: 2, kStern: -0.3, kBow: 0.62, bowPow: 2.4, vee: { transom: 0.06, dead: 23, chine: 0.86, tube: 0.25, yStern: 0.31, yBow: 0.76 } },
   hullMass: 890, hullCg: 0.3,
   crew: { n: 2, mass: 80, arm: 0.3, y: 1.0, x: -0.72, trapeze: false },
