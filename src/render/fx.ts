@@ -139,9 +139,39 @@ class Way {
   }
 }
 
+/** The trainer's way: a yellow band on the water, with a ring where the next turn is due. */
+class Band {
+  readonly root = new THREE.Group(); private readonly N = 110; private readonly mesh: THREE.Mesh; private readonly ring: THREE.Mesh; private readonly pos: THREE.BufferAttribute; private readonly col: THREE.BufferAttribute;
+  constructor() {
+    const g = new THREE.BufferGeometry(), idx: number[] = []; for (let i = 0; i < this.N - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+    g.setIndex(idx); g.setAttribute('position', this.pos = new THREE.BufferAttribute(new Float32Array(this.N * 6), 3)); g.setAttribute('color', this.col = new THREE.BufferAttribute(new Float32Array(this.N * 8).fill(1), 4));
+    const mat = (o: number) => glowMaterial({ color: 0xffcf1a, vertexColors: o === 1, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.mesh = new THREE.Mesh(g, mat(1)); this.ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 40).rotateX(-Math.PI / 2), mat(0.95)); this.root.add(this.mesh, this.ring); this.root.visible = false;
+    for (const m of [this.mesh, this.ring]) { m.frustumCulled = false; m.renderOrder = 14; }
+  }
+  update(env: Env, g: Guide | null, b: BoatSim, eye: THREE.Vector3) {
+    this.root.visible = !!g; if (!g) return; const loa = b.spec.hull.loa, unit = clamp(loa * 0.05, 0.28, 0.8), P = g.path; let n = 0, gone = 0;
+    // Close by it rides on the waves; further off it lies a little higher and gets wider, to stay in sight.
+    const lift = (x: number, z: number, away: number) => (away < 140 ? env.waves.height(x, z, env.map.shelterAt(x, z), 3) : 0.3) + 0.22 + away * 0.006;
+    for (let i = 1; i < P.length && n < this.N; i++) {
+      const p = P[i - 1], q = P[i], L = Math.hypot(q.x - p.x, q.z - p.z); if (L < 1e-3) continue; const o = P[i + 1] ?? q, ux = (q.x - p.x) / L, uz = (q.z - p.z) / L;
+      for (let d = i === 1 ? Math.min(loa * 0.6, L * 0.5) : 0; n < this.N;) {
+        const end = d >= L, f = Math.min(d, L), x = p.x + ux * f, z = p.z + uz * f, away = Math.hypot(x - eye.x, z - eye.z), s = unit * clamp(away / (loa * 5), 1, 7), y = lift(x, z, away); let nx = -uz, nz = ux;
+        if (end) { const M = Math.hypot(o.x - q.x, o.z - q.z); if (M > 1e-3) { const mx = nx - (o.z - q.z) / M, mz = nz + (o.x - q.x) / M, m = Math.hypot(mx, mz); if (m > 0.4) { nx = mx / m; nz = mz / m; } } }
+        this.pos.setXYZ(2 * n, x + nx * s, y, z + nz * s); this.pos.setXYZ(2 * n + 1, x - nx * s, y, z - nz * s); const a = Math.min(0.92, (gone + f) / (loa * 1.5)) * (i > g.bend ? 0.45 : 1); this.col.setW(2 * n, a); this.col.setW(2 * n + 1, a); n++;
+        if (end) break; d = Math.min(L, d + Math.max(loa * 0.3, 1.2, away * 0.09));
+      }
+      gone += L;
+    }
+    this.mesh.geometry.setDrawRange(0, Math.max(0, n - 1) * 6); this.pos.needsUpdate = this.col.needsUpdate = true;
+    const c = g.corners[0]; this.ring.visible = !!c; if (c) { const away = Math.hypot(c.x - eye.x, c.z - eye.z), s = Math.max(loa * 0.35, unit * 3 * clamp(away / (loa * 5), 1, 7)); this.ring.position.set(c.x, lift(c.x, c.z, away) + 0.05, c.z); this.ring.scale.set(s, 1, s); }
+  }
+  dispose() { this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) ((o as THREE.Mesh).material as THREE.Material).dispose(); }); }
+}
+
 /** Race marks, committee boat, start line. */
 export class CourseProps {
-  readonly way = new Way();
+  readonly way = new Way(); readonly best = new Band();
   readonly root = new THREE.Group();
   private readonly floats: { o: THREE.Object3D; x: number; z: number; k: number }[] = [];
   /** Ring on the water around the next mark, and a post of light over it that shows from far off. */
@@ -171,7 +201,7 @@ export class CourseProps {
     this.arrow = new THREE.Mesh(ag, glowMaterial({ color: 0xd6248f, transparent: true, opacity: 0.9, fog: false })); this.arrow.renderOrder = 25; this.root.add(this.arrow);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2), glowMaterial({ color: 0xff3fae, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.ring.renderOrder = 14;
     const bg = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0), fade = new Float32Array(bg.attributes.position.count * 4); for (let i = 0; i < bg.attributes.position.count; i++) fade.set([1, 1, 1, bg.attributes.position.getY(i) > 0.5 ? 0 : 1], i * 4);
-    bg.setAttribute('color', new THREE.BufferAttribute(fade, 4)); this.beam = new THREE.Mesh(bg, glowMaterial({ color: 0xff3fae, vertexColors: true, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.beam.renderOrder = 14; this.root.add(this.ring, this.beam, this.way.mesh);
+    bg.setAttribute('color', new THREE.BufferAttribute(fade, 4)); this.beam = new THREE.Mesh(bg, glowMaterial({ color: 0xff3fae, vertexColors: true, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.beam.renderOrder = 14; this.root.add(this.ring, this.beam, this.way.mesh, this.best.root);
   }
   update(env: Env, t: number, target: { x: number; z: number }, showLine: boolean, camDist: number) {
     for (const f of this.floats) {
@@ -184,5 +214,5 @@ export class CourseProps {
     if (mark) { const w = Math.max(3, s * 2.4) * (1 + 0.12 * Math.sin(t * 3)), b = 0.5 * Math.max(1, s); this.ring.scale.set(w, 1, w); this.ring.position.set(target.x, hw + 0.35, target.z); this.beam.scale.set(b, 9 + 9 * s, b); this.beam.position.set(target.x, hw, target.z); }
     this.arrow.scale.setScalar(s); this.arrow.position.set(target.x, 4 + 3 * s + Math.sin(t * 2.4) * 0.6 * s, target.z); this.arrow.rotation.y = t;
   }
-  dispose() { this.way.mesh.dispose(); this.root.removeFromParent(); this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); }); }
+  dispose() { this.way.mesh.dispose(); this.best.dispose(); this.root.removeFromParent(); this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); }); }
 }
