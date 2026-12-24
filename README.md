@@ -24,7 +24,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Auto trim, hold course | buttons | T, H |
 | Engine or paddle: ahead, astern (exploring) | buttons | N, J |
 | Moor, cast off | button at the top | K |
-| Right a capsized dinghy | hold the button | hold Space |
+| Right a capsized dinghy | large button, tap or hold | Space, tap or hold |
 | Camera, chart, menu | buttons | C, M, Esc |
 | Race guide on the water | button | L |
 | Talk on the radio (rooms with friends) | hold the key on the handset | hold B |

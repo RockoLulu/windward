@@ -10,6 +10,7 @@ import { DEG, TAU, clamp, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
 import { h, icon, put } from './dom.ts';
+import { Righting } from './righting.ts';
 import { Crewboard, lineOf } from './stations.ts';
 import { UNITS, show, unit, type Units } from './units.ts';
 
@@ -48,7 +49,7 @@ export class Hud {
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
   private readonly people = new Crewboard(() => this.refresh());
   private readonly heelName = h('span'); private readonly vmgName = h('span');
-  private readonly righting = h('button.right', { type: 'button' }, 'Hold to right the boat');
+  private readonly righting = new Righting();
   private readonly keys = new Set<string>();
   /** Manual crew weight, 0 to leeward of centre .. 1 fully hiked to windward. */
   private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = ''; /** A key has brought the lever to neutral and is still down. */ private stop = false;
@@ -83,13 +84,11 @@ export class Hud {
         h('div.corner', null, this.mini, h('div.sys', null,
           h('button.tool', { type: 'button', 'aria-label': 'Change camera', title: 'Camera (C)', onclick: () => this.camera() }, icon('camera')),
           h('button.tool', { type: 'button', 'aria-label': 'Menu', title: 'Menu (Esc)', onclick: () => this.act.menu() }, icon('menu'))))),
-      this.pin, this.nav, this.trim, this.notices, this.coach, this.righting,
+      this.pin, this.nav, this.trim, this.notices, this.coach, this.righting.root,
       this.people.root, h('div.left', null, this.buttons, this.pad, this.people.stick),
       h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root));
     this.mini.addEventListener('click', () => this.act.chart());
     this.bindPad(); this.bindKeys();
-    const hold = (v: boolean) => (e: Event) => { e.preventDefault(); if (this.s) this.s.player.c.righting = v; };
-    this.righting.addEventListener('pointerdown', hold(true)); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) this.righting.addEventListener(e, hold(false));
     this.dock = new Dockbar(act.ashore); this.notices.prepend(this.dock.root); this.root.hidden = true;
   }
 
@@ -107,7 +106,7 @@ export class Hud {
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
     this.people.attach(s);
     this.pad.setAttribute('aria-label', helm === 'tiller' ? 'Tiller: push it left to turn right, and right to turn left' : helm === 'wheel' ? 'Wheel: drag left or right to steer' : 'Drag left or right to steer');
-    this.dock.attach(s); this.refresh();
+    this.dock.attach(s); this.righting.attach(s); this.refresh();
   }
   toast(text: string, kind = 'info') {
     for (const o of [...this.toasts.children]) if (o.textContent === text) o.remove();
@@ -164,10 +163,10 @@ export class Hud {
       else if (k === 'x' && s.may('flat') && !s.player.spec.square) c.flat = c.flat > 0.5 ? 0 : 1;
       else if (k === 'v' && s.player.spec.reefs && s.may('reef')) this.reef();
       else if (k === 'c') this.camera(); else if (k === 'h' && s.may('steer')) this.toggleHold(); else if (k === 'm') this.act.chart(); else if (k === 'l' && s.race && !s.tutor) this.btn.guide.click();
-      else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === ' ') c.righting = true;
+      else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === ' ') this.righting.press();
       this.refresh();
     });
-    addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys.delete(k); if (k === ' ' && this.s) this.s.player.c.righting = false; });
+    addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys.delete(k); if (k === ' ') this.righting.release(); });
     addEventListener('blur', () => { this.keys.clear(); });
   }
 
@@ -177,7 +176,7 @@ export class Hud {
     const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
     const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}`; if (sig !== this.post) { this.post = sig; this.padSteer = 0; this.refresh(); }
     const line = lineOf(s), trims = p.engine ? s.may('motor') && !s.dock?.tie : s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
-    this.dock.update(); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
+    this.dock.update(); this.righting.update(dt); this.root.classList.toggle('swim', this.righting.open); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
     if (this.padId < 0) { // Keys ramp like a hand on the tiller.
       if (key) this.padSteer = clamp(this.padSteer + key * dt * (Math.sign(key) !== Math.sign(this.padSteer) ? 5 : 2.2), -1, 1);
@@ -216,10 +215,9 @@ export class Hud {
     if (p.engine) { put(this.cells.heel, s.dock?.tie ? 'Off' : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
     this.cells.heel.classList.toggle('hot', !p.engine && Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
     put(this.cells.depth, show(U, 'depth', s.sounder.depth)); this.cells.depth.className = ['', 'low', 'danger'][s.sounder.level];
-    put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
-    this.righting.hidden = !p.capsized || !!p.engine || !!p.spec.flight?.arm;
+    put(this.coach, this.profile.settings.trimHints || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent || this.righting.open;
     const r = s.race;
-    if (r) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.toast, .dock, .inst, .mini, .sys, .rightside, .left')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
+    if (r) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.toast, .dock, .inst, .mini, .sys, .rightside, .left, .capsize')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
     if (r && s.me) {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);

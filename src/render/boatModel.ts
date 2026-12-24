@@ -5,6 +5,7 @@ import { DEG, clamp, lerp, mulberry } from '../sim/math.ts';
 import { V, box, deckGeometry, foilGeometry, hullGeometry, hullTexture, lidGeometry, merge, sailTexture, tube, wheelAt, type Livery } from './boatParts.ts';
 import type { Mate } from '../game/company.ts';
 import { Crew } from './crew.ts';
+import { hauling } from './rescue.ts';
 import { BLACK, DYNEEMA, JIBSHEET, LINE, Ropes, SATIN, SHEET, hardwareMaterial, rope } from './hardware.ts';
 import { TEAK, gearOf, mastRadius, zonesOf, type Gear } from './rigging.ts';
 import { glowMaterial, loadTexture, quality } from './assets.ts';
@@ -249,7 +250,7 @@ export class BoatModel implements BoatView {
     fixed(G.deck, root); fixed(G.boom, this.boom);
     this.ropes = new Ropes([...Array.from({ length: G.sheet.parts }, (_, i) => ({ id: `sheet${i}`, r: rr, f: SHEET })), ...(L > 9 ? [{ id: 'vang0', r: 0.022 + L * 0.0008, f: SATIN }, { id: 'vang1', r: 0.016 + L * 0.0005, f: BLACK }] : [0, 1, 2].map((i) => ({ id: `vang${i}`, r: rr * 0.85, f: LINE[2] }))),
       ...(G.bridle ? [{ id: 'bridleP', r: rr, f: LINE[2] }, { id: 'bridleS', r: rr, f: LINE[2] }] : []), ...(s.jib ? [{ id: 'jib', r: rr * 1.15, f: JIBSHEET }, { id: 'lazy', r: rr * 1.15, f: JIBSHEET, n: 12 }] : []),
-      ...(s.kite ? [{ id: 'tack', r: rr, f: DYNEEMA }, { id: 'kite', r: rr, f: rope(0xe4dfcf, 3), n: 6 }] : []), ...(s.crew.trapeze ? [{ id: 'trap0', r: 0.004, f: SATIN }, { id: 'trap1', r: 0.004, f: SATIN }] : []), ...(L < 9 ? [{ id: 'ext', r: 0.012, f: BLACK }] : []), ...(G.ratchet ? [{ id: 'tail', r: rr, f: SHEET, n: 6 }] : [])]);
+      ...(s.kite ? [{ id: 'tack', r: rr, f: DYNEEMA }, { id: 'kite', r: rr, f: rope(0xe4dfcf, 3), n: 6 }] : []), ...(s.board.type === 'daggerboard' ? [...Array(s.crew.n).keys()].map((i) => ({ id: `pull${i}`, r: 0.006, f: rope(0xf2c230, 3) })) : []), ...(s.crew.trapeze ? [{ id: 'trap0', r: 0.004, f: SATIN }, { id: 'trap1', r: 0.004, f: SATIN }] : []), ...(L < 9 ? [{ id: 'ext', r: 0.012, f: BLACK }] : []), ...(G.ratchet ? [{ id: 'tail', r: rr, f: SHEET, n: 6 }] : [])]);
     root.add(this.ropes.mesh); this.fine.push(this.ropes.mesh);
     this.fittings(sh, add, { steel, dark, white, spar }, S);
 
@@ -367,6 +368,7 @@ export class BoatModel implements BoatView {
       const at = this.crew.wire(i)?.belt;
       if (at && this.crew.hangs(i, b.hike) && !b.crewWet) rp.set(`trap${i}`, A.set(s.main.xHead + 0.05, s.jib!.y + s.jib!.luff, 0), at); else rp.hide(`trap${i}`);
     }
+    if (s.board.type === 'daggerboard') for (let i = 0; i < s.crew.n; i++) { const w = this.crew.wire(i); if (w && hauling(w, b, i, A)) rp.set(`pull${i}`, A, B.addVectors(w.grip[0], w.grip[1]).multiplyScalar(0.5)); else rp.hide(`pull${i}`); }
     const hs = this.crew.helm, held = !!hs && !b.crewWet, tail = this.crew.tail;
     if (L < 9 && held) { const y = sh.sheer(0) + 0.13, len = L * 0.2; rp.set('ext', A.set(s.rudder.x + Math.cos(b.rudder) * len, y, -Math.sin(b.rudder) * len), hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
     if (G.ratchet && held && tail) rp.set('tail', G.ratchet, tail.grip[b.hike >= 0 ? 1 : 0], 0.03); else rp.hide('tail');

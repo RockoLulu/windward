@@ -274,6 +274,8 @@ export class BoatSim {
       if (this.down > 2) this.TX -= Math.sign(this.heel) * this.m * 9 * smooth(2, 5, this.down) + this.wx * this.ix * 0.9;
     }
     if (this.crewWet) { const a = crewRight(this, dt); this.TY += a * R[4] * this.iy; this.TZ += a * R[5] * this.iz; this.TX -= this.wx * mc * DRAIN; } else { c.righting = false; c.heave = 0; this.loose = Math.max(0, this.loose - (Math.abs(c.steer) > 0.25 && this.loose < LOOSE - 2 ? LOOSE : dt)); }
+    // Back aboard they sit still and keep her flat until she is under way.
+    if (this.loose > 0) this.TX += (R[5] * 9 - this.wx * 3) * this.ix * smooth(0, 2, this.loose);
     if (!this.crewWet) {
       const own = this.hands.length, rest = own ? Math.max(0, s.crew.n - own) * s.crew.mass : mc, p = s.crew.mass;
       if (rest) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * rest, gy * rest, gz * rest);

@@ -50,7 +50,7 @@ export function crewRight(b: BoatSim, dt: number): number {
     b.climb = Math.min(Math.abs(b.heel) < 20 * DEG && Math.abs(b.wx) < 0.5 ? 2 : 1.95, b.climb + dt / (b.hasty ? 1.3 : 2.4)); b.hike *= Math.exp(-dt * 3);
   } else {
     if (h < LATE || (h < STEP && b.climb >= 0.8 && c.heave >= STEP_IN)) { b.hasty = h >= LATE; b.climb = 1.001; return 0; }
-    const swim = h > 120 * DEG ? 10 : 5.5; b.climb = clamp(b.climb + (c.righting ? dt / swim : -dt / 0.6), 0, 1);
+    const swim = h > 120 * DEG ? 11 : 7; b.climb = clamp(b.climb + (c.righting ? dt / swim : -dt / 0.6), 0, 1);
     b.hike += clamp((b.climb === 1 && c.righting ? Math.min(1, c.heave) : 0) - b.hike, -1.4 * dt, 1.4 * dt);
   }
   if (c.heave < STEP_IN) c.heave = Math.max(0, c.heave - dt / 2.2);
@@ -61,4 +61,4 @@ export function crewRight(b: BoatSim, dt: number): number {
 /** Share of their weight the crew have out of the water. */
 export const aboard = (b: BoatSim) => smooth(0.12, 0.45, b.spec.board.span * (1 - b.board * b.spec.board.travel)) * smooth(0.6, 1, b.climb);
 /** Climbing in, they keep her level: weight across the boat, + to starboard. */
-export const balance = (b: BoatSim) => -clamp(b.heel * 2.6 + b.wx * 1.1, -1, 1) * b.spec.crew.arm * 0.75;
+export const balance = (b: BoatSim) => -clamp(b.heel * 2.6 + b.wx * 1.1, -1, 1) * b.spec.crew.arm * 0.95;

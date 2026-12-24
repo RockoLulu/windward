@@ -41,7 +41,7 @@ export class Follower {
     b.x += ex * g; b.y += ey * g; b.z += ez * g; [b.qx, b.qy, b.qz, b.qw] = turn(b.qx, b.qy, b.qz, b.qw); b.vx += vx; b.vy += vy; b.vz += vz; b.wx += sx; b.wy += sy; b.wz += sz;
     // The past moves along, or the next report would find the same difference again.
     for (let i = 0; i < this.count; i++) { const o = ((this.head - i + N) % N) * W; h[o + POS] += ex * g; h[o + 2] += ey * g; h[o + 3] += ez * g; [h[o + 4], h[o + 5], h[o + 6], h[o + 7]] = turn(h[o + 4], h[o + 5], h[o + 6], h[o + 7]); h[o + 8] += vx; h[o + 9] += vy; h[o + 10] += vz; h[o + 11] += sx; h[o + 12] += sy; h[o + 13] += sz; }
-    b.rudder += (p[13] - b.rudder) * g; b.board += (p[14] - b.board) * g; b.hike += (p[15] - b.hike) * g; b.kiteUp += (p[16] - b.kiteUp) * g; b.reef += (p[17] - b.reef) * g; b.flat += (p[18] - b.flat) * g;
+    b.rudder += (p[13] - b.rudder) * g; b.board += (p[14] - b.board) * g; b.hike += (p[15] - b.hike) * g; if (b.crewWet && p[19]) b.climb = Math.abs(p[20] - b.climb) > 0.5 ? p[20] : b.climb + (p[20] - b.climb) * g; b.kiteUp += (p[16] - b.kiteUp) * g; b.reef += (p[17] - b.reef) * g; b.flat += (p[18] - b.flat) * g;
     b.sails.forEach((S, i) => { const o = 22 + i * 4; if (S.kind === 'main' || S.kind === 'jib' || S.kind === 'kite') { if (Math.abs(p[o] - S.beta) < 1) S.beta += (p[o] - S.beta) * g; else S.beta = p[o]; } else if (S.kind === 'square') { const c = braceOf(S.beta); S.beta = betaOf(c + (braceOf(p[o]) - c) * g); } S.pos += (p[o + 1] - S.pos) * g; });
     if (b.spec.flight) { const o = 22 + b.sails.length * 4; b.foiling += (p[o] - b.foiling) * g; for (let i = 0; i < 2; i++) b.arms[i] += (p[o + 1 + i] - b.arms[i]) * g; }
   }

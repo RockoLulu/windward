@@ -158,7 +158,7 @@ export class Skipper {
     this.sinceTack += dt; this.think -= dt;
     this.heelAvg += (Math.abs(b.heel) - this.heelAvg) * dt * 0.2;
     if (b.capsized) {
-      c.autoTrim = false; c.sheet = 1; c.board = 0; c.kite = false; c.righting = true; c.steer = 0;
+      c.autoTrim = false; c.sheet = 1; c.board = 0; c.kite = false; c.righting = true; c.heave = 1; c.steer = 0;
       return;
     }
     c.autoTrim = true; c.righting = false;
