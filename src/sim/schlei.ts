@@ -85,7 +85,7 @@ export function schleiGrid(): Grid {
       }
       continue;
     }
-    flow[k] = d; const o = ground[k], b = up(bold, i, j), step = smooth(150, 40, cliff[k]), rise = lerp(620, 210, smooth(-0.25, 0.45, b)); let t = up(hills, i, j) * smooth(20, rise, d) + 14 * smooth(500, 2200, d) + 0.03 * Math.min(d, 70) + 0.35;
+    flow[k] = d; const o = ground[k], step = smooth(150, 40, cliff[k]), b = d < 620 || step > 0 ? up(bold, i, j) : 0, rise = lerp(620, 210, smooth(-0.25, 0.45, b)); let t = up(hills, i, j) * smooth(20, rise, d) + 14 * smooth(500, 2200, d) + 0.03 * Math.min(d, 70) + 0.35;
     for (const q of here) { const e = ((x - q[0]) * (x - q[0]) + (z - q[1]) * (z - q[1])) / q[4]; if (e < 2.6) t = lerp(t, Math.min(q[3], 0.5 + 0.13 * d), smooth(2.6, 0, e)); }
     // A bluff keeps its height almost to the edge.
     if (step > 0) t = Math.max(t, step * (7 + 4 * b) * smooth(8, 34, d)); if (o === 3) t = Math.min(t, 0.45 + 0.006 * d + 0.25 * vnoise(x / 60, z / 60, 313)); else if (o === 4) t = Math.min(t, 0.3 + 0.035 * d);
