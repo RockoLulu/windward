@@ -7,7 +7,7 @@ import { steerTo } from '../src/sim/pilot.ts';
 import { Race, buildCourse, collide, newRacer } from '../src/sim/race.ts';
 import { plan } from '../src/sim/route.ts';
 import { Env } from '../src/sim/weather.ts';
-import { DepthMap, HARBOURS, REGION_IDS, setRegion, terrainHeight } from '../src/sim/world.ts';
+import { DepthMap, HARBOURS, REGION_IDS, arena, setRegion, terrainHeight } from '../src/sim/world.ts';
 
 const map = new DepthMap(0), DT = 1 / 120, S = BOATS.barque;
 function sea(knots: number) {
@@ -68,9 +68,9 @@ describe('tall ship', () => {
   });
   it('races and lies at anchor in deep water in every region', () => {
     for (const id of REGION_IDS) {
-      setRegion(id);
+      setRegion(id); const mid = arena(5.2, false);
       for (const h of HARBOURS) { const q = roads(h); expect(openWater(q.x, q.z, 7, 200), `${id} ${h.name}`).toBe(true); }
-      for (let w = 0; w < 360; w += 30) { const c = buildCourse(S, { course: 'tri', laps: 1, length: 1, countdown: 120, match: false, entries: 6 }, w * DEG); for (const m of [c.pin, c.boat, ...c.marks]) expect(terrainHeight(m.x, m.z), `${id} ${w}`).toBeLessThan(-7); }
+      for (let w = 0; w < 360; w += 30) { const c = buildCourse(S, { course: 'tri', laps: 1, length: 1, countdown: 120, match: false, entries: 6 }, w * DEG, mid.x, mid.z); for (const m of [c.pin, c.boat, ...c.marks]) expect(terrainHeight(m.x, m.z), `${id} ${w}`).toBeLessThan(-7); }
     }
     setRegion(REGION_IDS[0]);
   });

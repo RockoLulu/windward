@@ -6,7 +6,7 @@ const pick = <T>(r: Rnd, l: readonly T[]) => l[Math.floor(r() * l.length)];
 const WHITE = 0xe6e3da, DARK = 0x2a2623, GREY = 0x8b877d, WOOD = 0x8a7c69;
 
 /** Openings are placed per side: 0 front, 1 right, 2 back, 3 left, seen from outside. */
-function side(b: Builder, i: number, w: number, d: number) {
+export function side(b: Builder, i: number, w: number, d: number) {
   const L = i % 2 ? d : w, n: P3 = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]][i] as P3, t: P3 = [n[2], 0, -n[0]], o = (i % 2 ? w : d) / 2;
   const at = (u: number, y: number, off = 0): P3 => [t[0] * u + n[0] * (o + off), y, t[2] * u + n[2] * (o + off)];
   return { L, at, t, plate(u: number, y: number, pw: number, ph: number, k: Skin, off = 0.03) { b.quad(at(u - pw / 2, y, off), at(u + pw / 2, y, off), at(u + pw / 2, y + ph, off), at(u - pw / 2, y + ph, off), k); }, win(u: number, y: number, pw: number, ph: number, frame: number, nu = 2, nv = 3) { b.window(at(u, y), t, pw, ph, frame, nu, nv); } };
@@ -33,7 +33,7 @@ export function gabled(b: Builder, g: Gable) {
 }
 export function chimney(b: Builder, x: number, y: number, z: number, h: number, k: Skin, s = 0.6) { b.box(x, y, z, s, h, s, k); b.box(x, y + h, z, s + 0.14, 0.12, s + 0.14, skin(0x6d675d)); b.box(x, y + h + 0.12, z, s * 0.5, 0.25, s * 0.5, skin(0x7a3b28)); }
 /** Windows at a regular beat on all four sides, with a door in the front. */
-function openings(b: Builder, w: number, d: number, floors: number, o: { fh: number; ww: number; wh: number; every: number; frame: number; sill?: number; nu?: number; nv?: number; door?: Skin; shutters?: Skin; backs?: boolean; doorH?: number; gableY?: number; surround?: number; skip?: number }, r: Rnd) {
+export function openings(b: Builder, w: number, d: number, floors: number, o: { fh: number; ww: number; wh: number; every: number; frame: number; sill?: number; nu?: number; nv?: number; door?: Skin; shutters?: Skin; backs?: boolean; doorH?: number; gableY?: number; surround?: number; skip?: number }, r: Rnd) {
   for (const i of o.backs === false ? [0, 1, 3] : [0, 1, 2, 3]) {
     const s = side(b, i, w, d), n = Math.max(1, Math.floor((s.L - 0.9) / o.every)), doorAt = i === 0 && o.door ? Math.floor(r() * n) : -1;
     for (let f = 0; f < floors; f++) for (let k = 0; k < n; k++) {

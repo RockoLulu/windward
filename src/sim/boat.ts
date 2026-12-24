@@ -25,9 +25,13 @@ export interface Controls {
   motor: number;
   autoTrim: boolean;
   autoHike: boolean;
+  /** Headsail sheets on their own: 0 in .. 1 out, `auto`, or null when they go with the main. */
+  head: number | 'auto' | null;
 }
+/** Somebody on board who is not part of the crew that moves as one: where their weight is, in body axes. */
+export interface Hand { x: number; y: number; z: number }
 export const newControls = (): Controls => ({
-  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, motor: 0, autoTrim: false, autoHike: true,
+  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, motor: 0, autoTrim: false, autoHike: true, head: null,
 });
 
 export interface SailState {
@@ -56,7 +60,7 @@ const DIHEDRAL = 12 * DEG;
 const f: FoilOut = { cl: 0, cd: 0, stall: 0 };
 /** Turn of a yard from square, + with its port end forward. Unlike `beta` it runs on smoothly when the ship wears round. */
 export const braceOf = (beta: number) => (beta < 0 ? -1 : 1) * (Math.PI / 2 - Math.abs(beta));
-const betaOf = (brace: number) => (brace < 0 ? -1 : 1) * (Math.PI / 2 - Math.abs(brace));
+export const betaOf = (brace: number) => (brace < 0 ? -1 : 1) * (Math.PI / 2 - Math.abs(brace));
 
 export class BoatSim {
   readonly id: string;
@@ -64,6 +68,8 @@ export class BoatSim {
   readonly d: Derived;
   mods: Mods;
   readonly c: Controls = newControls();
+  /** Players with a place of their own on board. Each takes the place of one of the crew, or comes on top once there are more of them. */
+  hands: Hand[] = [];
   // Pose of the reference point (centre of gravity at rest).
   x = 0; y = 0; z = 0;
   /** Body->world rotation, row-major. */
@@ -212,7 +218,7 @@ export class BoatSim {
       this.hNow[id] = H; this.hPrev[id] = H;
     }
     this.fresh = false;
-    this.waterY = wv.h;
+    this.waterY = wv.h + (env.wash?.height(this.x, this.z) ?? 0);
 
     // --- gravity, applied where each mass really is
     const gx = -G * R[3], gy = -G * R[4], gz = -G * R[5];
@@ -240,7 +246,11 @@ export class BoatSim {
       if (this.down > 3) this.TX -= Math.sign(this.heel) * this.m * G * 1.8 * smooth(3, 6, this.down) + this.wx * this.ix * 0.8;
     }
     this.climb = approach(this.climb, this.crewWet && c.righting ? 1 : 0, dt / (this.crewWet ? 6 : 0.5));
-    if (!this.crewWet) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * mc, gy * mc, gz * mc);
+    if (!this.crewWet) {
+      const own = this.hands.length, rest = own ? Math.max(0, s.crew.n - own) * s.crew.mass : mc, p = s.crew.mass;
+      if (rest) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * rest, gy * rest, gz * rest);
+      for (const o of this.hands) this.add(o.x, o.y - cg, o.z, gx * p, gy * p, gz * p);
+    }
     else if (c.righting) {
       // Standing on the board: leverage is however much of it sticks out of the hull.
       // With the board up there is nothing to climb onto and most of the sailor stays in the water.
@@ -413,7 +423,7 @@ export class BoatSim {
     const w = env.waves, A = this.ampCut;
     let h = 0;
     for (let i = 0; i < WAVES; i++) if (A[i] > 1e-4) h += A[i] * Math.cos(w.kx[i] * (x + this.shX) + w.kz[i] * (z + this.shZ) + w.phase[i]);
-    return h * att;
+    return h * att + (env.wash?.n ? env.wash.height(x, z) : 0);
   }
   private readonly ampCut = new Float64Array(WAVES); /** Shift from here to the rest position of the water. */ shX = 0; shZ = 0;
 
@@ -729,7 +739,7 @@ export class BoatSim {
     this.trimClock -= dt;
     if (this.trimClock <= 0) { this.trimClock = 0.1; this.autoTrim(); }
     for (const S of this.sails) {
-      const tgt = c.autoTrim ? S.auto ?? S.pos : clamp(c.sheet, 0, 1);
+      const own = S.kind === 'jib' || S.kind === 'kite' ? c.head : null, tgt = own === null ? (c.autoTrim ? S.auto ?? S.pos : clamp(c.sheet, 0, 1)) : own === 'auto' ? S.auto ?? S.pos : clamp(own, 0, 1);
       // Easing runs freely; trimming in is work.
       const rate = s.trimRate * k.rate * (tgt > S.pos ? 2.2 : 1);
       S.pos = approach(S.pos, tgt, rate * dt);
@@ -883,7 +893,7 @@ export class BoatSim {
     this.sails.forEach((S, i) => { const o = 22 + i * 4; if (S.kind === 'square') { const c = braceOf(S.beta); S.beta = betaOf(c + (braceOf(p[o]) - c) * k); } else S.beta += (p[o] - S.beta) * k; S.pos = p[o + 1]; S.luff += (p[o + 2] - S.luff) * k; S.alpha = p[o + 3]; });
     if (this.spec.flight) { const o = 22 + this.sails.length * 4; this.foiling += (p[o] - this.foiling) * k; for (let i = 0; i < 2; i++) this.arms[i] += (p[o + 1 + i] - this.arms[i]) * k; }
     env.wind(this.x, this.z, this.wind, this.id);
-    this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut);
+    this.waterY = env.waves.height(this.x, this.z, env.map.shelterAt(this.x, this.z), this.cut) + (env.wash?.height(this.x, this.z) ?? 0);
     this.updateRot(); this.telemetry(); if (this.spec.kite?.pole) this.swingPole(dt);
   }
 

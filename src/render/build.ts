@@ -93,7 +93,7 @@ export function buildingMaterial(atm: Atmosphere, photos: boolean): { material: 
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = 'attribute vec4 aCol; attribute vec2 aSh; varying vec4 vCl; varying vec2 vSh, vT; varying vec3 vWn, vWq;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCl = vec4(aCol.rgb / 255.0, aCol.a); vSh = aSh; vT = uv; vWn = mat3(modelMatrix) * normal; vWq = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.vertexShader = 'attribute vec4 aCol; attribute vec2 aSh; varying vec4 vCl; varying vec2 vSh, vT; varying vec3 vWn, vWq;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCl = vec4(aCol.rgb / 255.0, aCol.a); vSh = aSh; vT = uv; vWn = mat3(modelMatrix) * normal; vec4 wq = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nvWn = mat3(instanceMatrix) * vWn; wq = instanceMatrix * wq;\n#endif\nvWq = (modelMatrix * wq).xyz;');
     s.fragmentShader = /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uWc, uWn; uniform float uGlow; varying vec4 vCl; varying vec2 vSh, vT; varying vec3 vWn, vWq; vec3 gN, gE; float gR;
       float hb(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); }
       float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hb(i), hb(i + vec2(1, 0)), f.x), mix(hb(i + vec2(0, 1)), hb(i + vec2(1, 1)), f.x), f.y); }

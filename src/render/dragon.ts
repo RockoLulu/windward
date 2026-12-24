@@ -4,6 +4,7 @@ import type { BoatSpec, Upgrades } from '../sim/boats.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { V, lidGeometry, merge, tube, type Livery } from './boatParts.ts';
 import { SailMesh, std, type BoatView } from './boatModel.ts';
+import type { Mate } from '../game/company.ts';
 import { Crew } from './crew.ts';
 import { BLACK, DYNEEMA, JIBSHEET, LINE, Ropes, SATIN, SHEET, hardwareMaterial, rope } from './hardware.ts';
 import { SPREAD, STOCK, deckMaterial, dragonBlade, dragonCloth, dragonDeck, dragonGear, dragonHull, dragonKeel, dragonKite, dragonTiller, hullMaterial, linesOf, type DragonGear } from './dragonParts.ts';
@@ -124,6 +125,8 @@ export class DragonModel implements BoatView {
     const near = detail && dist < (quality.high ? 90 : 32); for (const q of this.fine) q.visible = near;
     this.signs.update(b, t, dt, dist, detail && dist < 75); if (near && (dist < 14 || this.lag++ % (dist < 30 ? 2 : 4) === 0)) this.reeve(b, t);
   }
+  get people() { return this.crew; }
+  play(b: BoatSim, l: Mate[] | null) { this.crew.play(b, l); }
   /** On the mast and out to the corner of the spinnaker, or lashed down on the foredeck. */
   private setPole(b: BoatSim) {
     const s = this.spec, sh = b.d.shape, up = smooth(0.02, 0.3, this.set), A = this.a, B = this.b, L = s.kite!.pole!, y = (x: number) => sh.sheer(x / s.hull.loa + 0.5) + 0.075;
@@ -149,7 +152,7 @@ export class DragonModel implements BoatView {
     // Runners: wire to a block, tackle below. The slack one is carried forward out of the way of the boom.
     for (const i of [0, 1]) { const z = i ? 1 : -1, k = this.run[i], e = A.set(G.runner.x, G.runner.y, G.runner.z * z); B.copy(e).lerp(G.hounds, 0.09); B.x = lerp(G.chain.x - 0.25, B.x, k); B.y = lerp(G.chain.y + 0.1, B.y, k); B.z = lerp(G.chain.z * 0.86 * z, B.z, k); rp.set(`run${i}`, G.hounds, B, 0, C.lerpVectors(G.hounds, B, 0.5).add(this.d.set(-0.1 * (1 - k), 0, 0.06 * z * (1 - k)))); rp.set(`tail${i}`, B, A); }
     // Extension from the end of the tiller to the hand.
-    const hs = this.crew.sailors[0]; if (hs && !b.crewWet) { const e = Q[0].copy(this.k.tiller.end).applyQuaternion(this.helm.quaternion).applyQuaternion(this.stock.quaternion).add(this.stock.position); rp.set('ext', e, hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
+    const hs = this.crew.helm; if (hs && !b.crewWet) { const e = Q[0].copy(this.k.tiller.end).applyQuaternion(this.helm.quaternion).applyQuaternion(this.stock.quaternion).add(this.stock.position); rp.set('ext', e, hs.grip[b.hike >= 0 ? 0 : 1]); } else rp.hide('ext');
     rp.flush();
   }
   private readonly d = V(0, 0, 0);

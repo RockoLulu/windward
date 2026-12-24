@@ -1,5 +1,6 @@
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, wrap } from './math.ts';
 import { DepthMap, REGIONS, type RegionId } from './world.ts';
+import type { Wash } from './wash.ts';
 import { WaveField } from './waves.ts';
 
 export interface Weather {
@@ -55,6 +56,8 @@ export class Env {
   /** Displacement of the gust pattern. */
   driftX = 0; driftZ = 0;
   shadowers: Shadower[] = [];
+  /** Waves of passing ships. */
+  wash: Wash | null = null;
   private readonly ph: number[];
   private readonly dir0: [number, number];
 

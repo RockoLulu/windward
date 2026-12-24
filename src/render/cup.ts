@@ -5,7 +5,8 @@ import { HullShape, derive, type BoatSpec } from '../sim/boats.ts';
 import { DEG, clamp, lerp, smooth } from '../sim/math.ts';
 import { V, box, deckGeometry, lidGeometry, tube, type Livery } from './boatParts.ts';
 import type { BoatView } from './boatModel.ts';
-import { CupCrew, TRENCH, trench } from './crew.ts';
+import type { Mate } from '../game/company.ts';
+import { Crew, CupCrew, TRENCH, trench } from './crew.ts';
 import { DARK_UV, SIDE, contrast, cupHullTexture, cupJibTexture, cupMainTexture } from './foilerArt.ts';
 import { FoilSail, armAngle, armPoint, bake, carbon, ghost, loft, release, torpedo, wing, type Part } from './foilers.ts';
 import { WindSigns } from './windSigns.ts';
@@ -100,7 +101,7 @@ export class CupModel implements BoatView {
   readonly root = new THREE.Group(); readonly livery: Livery;
   private readonly s: BoatSpec;
   private readonly mast = new THREE.Group(); private readonly arms: THREE.Group[] = []; private readonly rudder = new THREE.Group(); private readonly rake = new THREE.Quaternion();
-  private readonly main: FoilSail; private readonly jib: FoilSail; private readonly crew: CupCrew; private readonly lid: THREE.Mesh; private readonly wet: THREE.Mesh[] = [];
+  private readonly main: FoilSail; private readonly jib: FoilSail; private readonly crew: CupCrew; /** Players on board, with bodies of their own. */ people?: Crew; private readonly tint: number; private readonly lid: THREE.Mesh; private readonly wet: THREE.Mesh[] = [];
   private readonly signs: WindSigns; private tick = Math.floor(Math.random() * 3); private readonly q = new THREE.Quaternion();
 
   constructor(sim: BoatSim, l: Livery) {
@@ -125,10 +126,10 @@ export class CupModel implements BoatView {
     this.main = new FoilSail('main', cupMainTexture(l), true, { foot: foot(s.main.x), half: (v) => mastHalf(v) * 0.96, close: 1.5, draft: 0.085, twist: 5, roach: 0.1, flutter: 0.35, peak: 0.05 }); this.jib = new FoilSail('jib', cupJibTexture(l), true, { foot: foot(s.jib!.x), half: () => 0.012, close: 6, draft: 0.095, twist: 5, roach: 0.035, flutter: 0.7, peak: 0 });
     this.root.add(this.main.mesh, this.jib.mesh);
     this.signs = new WindSigns(this.root, L, new THREE.Vector3(s.main.xHead, m.deckY + m.height + 0.4, 0), [{ sail: 1, cloth: this.jib, luff: [0.15, 0.36, 0.58], leech: [], dark: true }, { sail: 0, cloth: this.main, luff: [], leech: [0.33, 0.57, 0.81] }]);
-    const c = contrast(l); this.crew = new CupCrew(s, sh, c.hot, c.lite); this.root.add(this.crew.root);
+    const c = contrast(l); this.tint = c.hot; this.crew = new CupCrew(s, sh, c.hot, c.lite); this.root.add(this.crew.root);
   }
 
-  update(b: BoatSim, t: number, dt: number, dist: number, _rain: number, detail: boolean) {
+  update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean) {
     const R = b.R, cg = b.cg0y, A = this.s.flight!.arm!, [M, J] = b.sails;
     this.root.position.set(b.x - R[1] * cg, b.y - R[4] * cg, b.z - R[7] * cg); this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
     // The spar over-rotates a little so that the leeward skin runs on smoothly.
@@ -141,10 +142,11 @@ export class CupModel implements BoatView {
     // Clear of the water there is no sea to keep out, and a lid would only punch holes in it.
     this.lid.visible = b.foiling < 0.5;
     for (const w of this.wet) w.visible = detail && dist < 90;
-    this.signs.update(b, t, dt, dist, detail && dist < 110);
+    this.signs.update(b, t, dt, dist, detail && dist < 110); this.people?.pose(b, t, dt, dist, rain);
   }
+  play(b: BoatSim, l: Mate[] | null) { this.crew.play(l); if (l && !this.people) { this.people = new Crew(b, this.tint, 0); this.root.add(this.people.root); } else if (!l && this.people) { this.people.dispose(); this.people.root.removeFromParent(); this.people = undefined; } this.people?.play(b, l); }
   dispose() {
-    this.crew.dispose(); for (const o of [this.main.mesh, this.jib.mesh]) { o.geometry.dispose(); const m = o.material as THREE.MeshStandardMaterial; m.map?.dispose(); m.dispose(); o.userData.shared = true; }
+    this.crew.dispose(); this.people?.dispose(); for (const o of [this.main.mesh, this.jib.mesh]) { o.geometry.dispose(); const m = o.material as THREE.MeshStandardMaterial; m.map?.dispose(); m.dispose(); o.userData.shared = true; }
     this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.userData.keep) { const k = m.material as THREE.MeshStandardMaterial; k.map?.dispose(); k.dispose(); m.userData.shared = true; } });
     release(this.root);
   }
