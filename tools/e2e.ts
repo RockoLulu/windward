@@ -76,6 +76,19 @@ try {
   const cap = await ev<boolean>(a, 'app.session.player.capsized'); 
   const btn = await a.getByRole('button', { name: 'Hold to right the boat' }).waitFor({ timeout: 8000 }).then(() => true, () => false); await ev(a, 'app.session.player.c.righting = true'); await skip(a, 45);
   const up = !(await ev<boolean>(a, 'app.session.player.capsized')); ok('capsize and recovery', cap && btn && up, `capsized ${cap}, button ${btn}, upright again ${up}, ${await ev(a, 'JSON.stringify([app.session.player.heel, app.session.player.climb, app.session.player.aground, app.session.player.c.righting])')}`);
+  // Bring a J/70 to a pontoon under engine, moor, look at the harbour page, change the hour, cast off.
+  await ev(a, `app.quit()`); await click(a, /^Explore/); await click(a, 'J/70'); await click(a, 'Cast off'); await skip(a, 1);
+  const berth = await ev<number>(a, `(async () => { const P = await import('/src/sim/ports.ts'), s = app.session, p = s.player, d = s.dock; d.update(0); await new Promise((r) => setTimeout(r, 300)); const q = d.free.find((b) => b.kind === 'quay'), f = [Math.sin(q.h), -Math.cos(q.h)];
+    p.place(q.x + q.nx * 3 - f[0] * 26, q.z + q.nz * 3 - f[1] * 26, q.h, 1); p.stow = true; p.furl = 1; s.hold = q.h; return q.id; })()`);
+  await a.keyboard.press('n'); ok('engine starts slow ahead', (await ev<number>(a, 'app.session.player.c.motor')) === 0.35);
+  const by = await ev<number>(a, `(async () => { const { berthOf } = await import('/src/sim/ports.ts'), s = app.session, p = s.player, q = berthOf(${berth}), to = () => (q.x - p.x) * Math.sin(q.h) - (q.z - p.z) * Math.cos(q.h); for (let i = 0; i < 120 * 90; i++) { p.c.motor = to() > 6 ? 0.35 : p.stw > 0.35 ? -0.6 : to() > 1 ? 0.35 : 0; s.fixed(); if (to() < 1.5 && p.stw < 0.6) break; } p.c.motor = 0; return to(); })()`);
+  ok('she can be stopped beside the berth', Math.abs(by) < 3 && (await soon(a, 'app.session.dock.offer === ' + berth)), `${by.toFixed(1)} m off`);
+  await click(a, 'Moor'); await skip(a, 5); ok('made fast with sails down', await ev(a, `app.session.dock.tie.id === ${berth} && app.session.player.furl > 0.9`)); if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/e2e-moored.png` });
+  const same = () => ev<boolean>(a, `(async () => { const { berthOf } = await import('/src/sim/ports.ts'), q = berthOf(${berth}), p = app.session.player; return app.session.dock.tie?.id === ${berth} && Math.hypot(p.x - q.x, p.z - q.z) < 8; })()`);
+  await click(a, 'Harbour'); ok('harbour page opens beside the moored boat', (await a.locator('.menu.harbour').isVisible()) && (await same()) && (await ev<boolean>(a, 'app.session.paused')));
+  await click(a, 'Evening'); ok('the hour changes in the same berth', Math.abs((await ev<number>(a, 'app.session.env.hour')) - 19.5) < 0.1 && (await same()));
+  await click(a, 'Boats and upgrades'); await click(a, 'Back'); ok('back from the boats she lies in the same berth', await same()); await click(a, 'Back on board'); ok('and the world goes on', (await ev<boolean>(a, '!app.session.paused')) && (await same()));
+  await click(a, 'Cast off'); await skip(a, 8); ok('cast off with sails up', await ev(a, 'app.session.dock.tie === null && app.session.player.furl < 0.1'));
   await a.locator('.mini').click(); ok('chart opens', await a.locator('.bigchart').isVisible()); await a.mouse.click(200, 400); await a.waitForTimeout(100); ok('waypoint set', await ev(a, '!!app.session.waypoint'));
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
 

@@ -10,7 +10,7 @@ import { DepthMap, HARBOURS, setRegion } from '../src/sim/world.ts';
 
 const DT = 1 / 120, sea = (weather: WeatherId, windFrom: number, map: DepthMap) => new Env({ seed: 3, weather, windFrom, hour: 12, dayRate: 0, region: map.region }, map);
 const boat = (id: BoatId) => { const b = new BoatSim('a', id); b.place(0, 0, 0); return b; };
-const step = (b: BoatSim, env: Env, i: number, t: Tie | null) => { let hit = 0; if (i % 2 === 0) { env.setTime(i * DT); hit = fend(b, DT * 2); t?.pull(b, DT * 2); } b.step(DT, env); return hit; };
+const step = (b: BoatSim, env: Env, i: number, t: Tie | null) => { let hit = 0; if (i % 2 === 0) { env.setTime(i * DT); hit = fend(b, DT * 2); t?.haul(DT * 2); t?.pull(b, DT * 2); } b.step(DT, env); return hit; };
 /** Put a boat off a berth, `out` metres between the hull and the edge. */
 const off = (b: BoatSim, q: Berth, out: number, turn = 0) => { const o = halfOf(b.spec) + out; b.place(q.x + q.nx * o, q.z + q.nz * o, q.h + turn); };
 
@@ -18,12 +18,13 @@ describe('lines and fenders', () => {
   setRegion('denmark'); const map = new DepthMap(2);
   it.each(BOAT_IDS.filter((id) => id !== 'ac75' && id !== 'barque'))('hold a %s at the pontoon in calm, storm and wash', (id) => {
     for (const [weather, from] of [['light', 2], ['gale', 0.4], ['gale', 3.5], ['gale', 5]] as const) {
-      map.computeShelter(from); const env = sea(weather, from, map), b = boat(id), q = ports()[1].berths.find((o) => suits(o, b.spec, b.draft))!, w = env.wash = new Wash(); off(b, q, 1.6, 0.2); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, q.id)!; b.stow = true; let was = 0, slip = 0; const x0 = t.x, z0 = t.z;
+      map.computeShelter(from); const env = sea(weather, from, map), b = boat(id), q = ports()[1].berths.find((o) => suits(o, b.spec, b.draft))!, w = env.wash = new Wash(); off(b, q, 1.6, 0.2); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, q.id)!; b.stow = true; let was = 0, slip = 0, jerk = 0, fast = 0, least = 9, most = 0, turn = 0, heel = 0; const x0 = t.x, z0 = t.z;
       for (let i = 0; i < 120 * 60; i++) {
         if (i === 120 * 35) w.add(b.x + q.nx * 60, b.z + q.nz * 60, Math.sin(q.h), -Math.cos(q.h), 7, 0.5, 20, i * DT - 12, 140, 1); step(b, env, i, t); if (i < 120 * 20) continue;
-        const v = Math.hypot(b.vx, b.vz); expect(Math.abs(v - was) / DT, 'no jerks').toBeLessThan(i === 120 * 20 ? 1e9 : 12); was = v; expect(v).toBeLessThan(1.3); slip = Math.max(slip, Math.hypot(b.x - x0, b.z - z0));
-        const gap = (b.x - q.x) * q.nx + (b.z - q.z) * q.nz - halfOf(b.spec); expect(gap, 'not in the quay').toBeGreaterThan(-0.05); expect(gap, 'not adrift').toBeLessThan(0.75); expect(Math.abs(Math.sin(b.heading - q.h))).toBeLessThan(0.24); expect(Math.abs(b.heel)).toBeLessThan(0.5);
+        const v = Math.hypot(b.vx, b.vz), gap = (b.x - q.x) * q.nx + (b.z - q.z) * q.nz - halfOf(b.spec); if (i > 120 * 20) jerk = Math.max(jerk, Math.abs(v - was) / DT); was = v; fast = Math.max(fast, v); slip = Math.max(slip, Math.hypot(b.x - x0, b.z - z0));
+        least = Math.min(least, gap); most = Math.max(most, gap); turn = Math.max(turn, Math.abs(Math.sin(b.heading - q.h))); heel = Math.max(heel, Math.abs(b.heel));
       }
+      const when = `${weather} from ${from}`; expect(jerk, `jerks, ${when}`).toBeLessThan(12); expect(fast, `speed, ${when}`).toBeLessThan(1.3); expect(least, `in the quay, ${when}`).toBeGreaterThan(-0.05); expect(most, `adrift, ${when}`).toBeLessThan(0.75); expect(turn, `angle, ${when}`).toBeLessThan(0.24); expect(heel, `heel, ${when}`).toBeLessThan(0.5);
       expect(slip, `${weather} from ${from}`).toBeLessThan(1.2); expect(b.furl).toBe(1); expect(t.lines.length).toBe(b.spec.hull.loa > 6 ? 4 : 2);
       // Every line ends on a cleat of the berth, and the bow line leads forward.
       for (const l of t.lines) expect(cleats(q).some((c) => c[0] === l.qx && c[1] === l.qz)).toBe(true); const lead = (l: (typeof t.lines)[number]) => { const e = ends(b, l); return (l.qx - e[0]) * Math.sin(b.heading) - (l.qz - e[1]) * Math.cos(b.heading); }; expect(lead(t.lines[0])).toBeGreaterThan(0); expect(lead(t.lines[1])).toBeLessThan(0);
@@ -32,8 +33,9 @@ describe('lines and fenders', () => {
   it('hold the big boats to a buoy and to an anchor, head to wind', () => {
     map.computeShelter(2); const env = sea('gale', 2, map);
     for (const [id, anchor] of [['ac75', false], ['swan60', true], ['barque', true]] as const) {
-      const b = boat(id), q = ports()[1].berths.find((o) => o.kind === 'buoy')!, h = HARBOURS[1]; if (anchor) b.place(h.x + Math.sin(h.dir) * 400, h.z - Math.cos(h.dir) * 400, 2.6); else b.place(q.x + 12, q.z, 1.6); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, anchor ? ANCHORED : q.id)!; b.stow = true; let far = 0, was = 0;
-      for (let i = 0; i < 120 * 150; i++) { step(b, env, i, t); if (i < 120 * 60) continue; far = Math.max(far, Math.hypot(b.x - t.x, b.z - t.z)); const v = Math.hypot(b.vx, b.vz); if (i > 120 * 60) expect(Math.abs(v - was) / DT).toBeLessThan(6); was = v; }
+      const b = boat(id), q = ports()[1].berths.find((o) => o.kind === 'buoy')!, h = HARBOURS[1]; if (anchor) b.place(h.x + Math.sin(h.dir) * 400, h.z - Math.cos(h.dir) * 400, 2.6); else b.place(q.x + 12, q.z, 1.6); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, anchor ? ANCHORED : q.id)!; b.stow = true; let far = 0, was = 0, jerk = 0;
+      for (let i = 0; i < 120 * 150; i++) { step(b, env, i, t); if (i < 120 * 60) continue; far = Math.max(far, Math.hypot(b.x - t.x, b.z - t.z)); const v = Math.hypot(b.vx, b.vz); if (i > 120 * 60) jerk = Math.max(jerk, Math.abs(v - was) / DT); was = v; }
+      expect(jerk, id).toBeLessThan(6);
       expect(far, id).toBeLessThan(t.lines[0].aim + b.spec.hull.loa * 0.6 + 4); expect(Math.abs(wrap(b.heading - b.wind.from)), id).toBeLessThan(1.1);
     }
   }, 60_000);

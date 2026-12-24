@@ -15,6 +15,8 @@ import { UNITS, show, unit, type Units } from './units.ts';
 export interface HudActions { menu(): void; chart(): void; save(): void; ashore(): void }
 /** Slow ahead, as a share of full power. */
 const SLOW = 0.35;
+/** What there is nothing to do with once the sails are down. */
+const SAILING: Ctl[] = ['sheet', 'head', 'kite', 'flat', 'reef', 'hike'];
 
 /** Instruments, touch controls and keyboard for the boat being sailed. */
 export class Hud {
@@ -124,8 +126,8 @@ export class Hud {
     on('auto', lineOf(s).auto); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? `Reef ${c.reef}` : 'Reef'); on('hike', this.own().autoHike); on('guide', this.profile.settings.guide);
     const m = s.player.spec.hull.loa < 6 ? 'Paddle' : 'Engine'; on('motor', c.motor > 0, c.motor > 0.5 ? 'Ahead' : c.motor > 0 ? 'Slow' : m); on('astern', c.motor < 0); this.btn.astern.hidden = !!s.race || !s.may('motor') || !this.handy(); on('fast', s.speed > 1, s.speed > 1 ? `${s.speed}× speed` : 'Speed up');
     // Everybody finds the controls of their own station; the rest is somebody else's job.
-    const may = (...l: Ctl[]) => l.some((q) => s.may(q)), sp = s.player.spec, line = may('sheet', 'head'), free = s.company?.station?.job !== 'helm' && !!s.company;
-    this.pad.hidden = !may('steer') || free; this.sheet.root.hidden = !line; this.btn.auto.hidden = !line; this.btn.hold.hidden = !may('steer'); this.btn.kite.hidden = !sp.kite || !may('kite'); this.btn.flat.hidden = !!sp.square || !may('flat'); this.btn.reef.hidden = !sp.reefs || !may('reef'); this.btn.motor.hidden = !!s.race || !may('motor') || !!s.dock?.tie; this.btn.hike.hidden = !!sp.square || !may('hike');
+    const bare = s.player.stow, fast = !!s.dock?.tie, may = (...l: Ctl[]) => l.some((q) => s.may(q) && !(bare && SAILING.includes(q)) && !fast), sp = s.player.spec, line = may('sheet', 'head'), free = s.company?.station?.job !== 'helm' && !!s.company;
+    this.pad.hidden = !may('steer') || free; this.sheet.root.hidden = !line; this.btn.auto.hidden = !line; this.btn.hold.hidden = !may('steer'); this.btn.kite.hidden = !sp.kite || !may('kite'); this.btn.flat.hidden = !!sp.square || !may('flat'); this.btn.reef.hidden = !sp.reefs || !may('reef'); this.btn.motor.hidden = !!s.race || !may('motor'); this.btn.hike.hidden = !!sp.square || !may('hike');
     this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel || !may('board'); this.root.classList.toggle('onfoot', free); if (!sp.square) this.sheet.name(lineOf(s).head ? (s.player.kiteUp > 0.5 ? 'Kite' : 'Jib') : s.company?.watch.split ? 'Main' : 'Sheet');
     const lazy = this.own().autoHike || !may('hike'); this.hike.root.hidden = lazy; this.root.classList.toggle('three', !lazy && !this.board.root.hidden);
   }
@@ -163,7 +165,7 @@ export class Hud {
   update(dt: number) {
     const s = this.s; if (!s) return;
     const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
-    const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}`; if (sig !== this.post) { this.post = sig; this.padSteer = 0; this.refresh(); }
+    const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}`; if (sig !== this.post) { this.post = sig; this.padSteer = 0; this.refresh(); }
     const line = lineOf(s), trims = s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
     this.dock.update(); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
@@ -185,7 +187,7 @@ export class Hud {
     const main = line.sail, hint = trims && this.profile.settings.trimHints && main.auto !== undefined && !line.auto;
     this.sheet.set(1 - (line.auto ? main.pos : line.value), 1 - main.pos, hint ? 1 - (main.auto ?? 0) : null);
     // The scale runs the same way as the slider: easing goes up.
-    this.trim.hidden = !hint || p.capsized;
+    this.trim.hidden = !hint || p.capsized || p.stow;
     if (!this.trim.hidden) {
       const best = main.auto ?? 0, off = line.value - best, good = Math.abs(off) < (this.trim.classList.contains('ok') ? 0.1 : 0.07);
       this.trim.classList.toggle('ok', good); put(this.trimWord, good ? 'Good' : off > 0 ? 'Pull in' : 'Ease');

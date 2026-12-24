@@ -756,7 +756,7 @@ export class BoatSim {
     this.trimClock -= dt;
     if (this.trimClock <= 0) { this.trimClock = 0.1; this.autoTrim(); }
     for (const S of this.sails) {
-      const own = S.kind === 'jib' || S.kind === 'kite' ? c.head : null, tgt = own === null ? (c.autoTrim ? S.auto ?? S.pos : clamp(c.sheet, 0, 1)) : own === 'auto' ? S.auto ?? S.pos : clamp(own, 0, 1);
+      const own = S.kind === 'jib' || S.kind === 'kite' ? c.head : null, tgt = this.stow && !s.square ? 0 : own === null ? (c.autoTrim ? S.auto ?? S.pos : clamp(c.sheet, 0, 1)) : own === 'auto' ? S.auto ?? S.pos : clamp(own, 0, 1);
       // Easing runs freely; trimming in is work.
       const rate = s.trimRate * k.rate * (tgt > S.pos ? 2.2 : 1);
       S.pos = approach(S.pos, tgt, rate * dt);

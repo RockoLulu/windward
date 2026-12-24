@@ -43,7 +43,7 @@ const okState = (b: unknown): b is BoatState => {
   const s = b as BoatState;
   return !!s && typeof s.id === 'string' && Number.isFinite(s.t) && Array.isArray(s.s) && s.s.length <= 40 && s.s.every((v) => Number.isFinite(v));
 };
-const cleanStates = (l: BoatState[]) => l.slice(0, MAX_PLAYERS).filter(okState).map((b) => (b.d || b.m !== undefined ? { ...b, d: b.d && cleanDeck(b.d), m: Number.isInteger(b.m) && b.m! >= 0 && b.m! <= BARE ? b.m : undefined } : b));
+export const cleanStates = (l: BoatState[]) => l.slice(0, MAX_PLAYERS).filter(okState).map((b) => (b.d || b.m !== undefined ? { ...b, d: b.d && cleanDeck(b.d), m: Number.isInteger(b.m) && b.m! >= 0 && b.m! <= BARE ? b.m : undefined } : b));
 
 export class Room {
   readonly code: string; readonly host: boolean;

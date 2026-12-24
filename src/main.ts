@@ -73,7 +73,7 @@ export class App {
   }
   /** Keep the boat centred in whatever the menu leaves free. */
   panelMoved() {
-    const el = this.menus.root.querySelector('.panel') as HTMLElement, open = !this.menus.root.hidden && !this.sailing, r = el.getBoundingClientRect(), side = innerWidth > innerHeight || innerWidth > 760;
+    const el = this.menus.root.querySelector('.panel') as HTMLElement, open = !this.menus.root.hidden && (!this.sailing || this.menus.page === 'harbour'), r = el.getBoundingClientRect(), side = innerWidth > innerHeight || innerWidth > 760;
     this.view.inset = open ? (side ? { left: r.right, bottom: 0 } : { left: 0, bottom: innerHeight - r.top }) : { left: 0, bottom: this.sailing && !side ? 170 : 0 };
     this.view.resize();
   }

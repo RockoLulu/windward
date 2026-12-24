@@ -8,13 +8,13 @@ import type { Dock } from '../game/dock.ts';
 import { glowMaterial } from './assets.ts';
 import { std } from './boatModel.ts';
 import { V } from './boatParts.ts';
-import { BOARDS, STONE, skin, type Builder } from './build.ts';
+import { BOARDS, skin, type Builder } from './build.ts';
 import { Ropes, SATIN, rope } from './hardware.ts';
 import { lamp } from './houses.ts';
 
 /** Guest pontoons with their gangways, and cleats or bollards at every berth. `y` is the height of what the gangway leads from. */
 export function drawPort(square: (x: number, z: number) => Builder, p: Port, y: number) {
-  const steel = skin(0x77736a), iron = skin(0x2b2e30), hull = skin(0x7e7d77, STONE), deck = skin(0xb3a68c, BOARDS), rail = skin(0xc9cdcd), post = skin(0xe3e5e2);
+  const steel = skin(0x77736a), iron = skin(0x2b2e30), hull = skin(0x8b8a84), deck = skin(0xb3a68c, BOARDS), rail = skin(0xc9cdcd), post = skin(0xe3e5e2);
   for (const s of p.stages) {
     const b = square(s.x, s.z), n = Math.max(2, Math.round(s.len / 12.5)), l = s.len / n; b.at(s.x, 0, s.z, Math.atan2(Math.sin(s.h), -Math.cos(s.h)));
     for (let i = 0; i < n; i++) { const z = (i + 0.5 - n / 2) * l; b.box(0, -0.5, z, s.w - 0.1, DECK + 0.38, l - 0.12, hull); b.box(0, DECK - 0.12, z, s.w, 0.12, l - 0.05, skin(0x6d6253, BOARDS), deck); }

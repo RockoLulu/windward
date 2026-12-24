@@ -22,15 +22,16 @@ export function outline(b: BoatSim): Float64Array {
 
 /**
  * Keeps a hull out of quays, jetties and moles. The last bit of the way is taken up by the fenders, as springs; beyond that the wall is hard.
- * Returns the speed at which she ran into something, 0 while she only leans on it.
+ * Returns how fast the part that touches moves against the wall, before the fenders slow it.
  */
 export function fend(b: BoatSim, dt: number): number {
-  const s = b.spec, L = s.hull.loa, near = solidsNear(b.x, b.z, L * 0.5 + 3); if (!near.length || b.capsized && L < 6) return 0;
-  const g = fenderOf(s), o = outline(b), R = b.R, m = b.mass, c = m * 5; let hard = 0;
+  const s = b.spec, L = s.hull.loa, near = solidsNear(b.x, b.z, L * 0.5 + 3); if (!near.length) return 0;
+  const g = fenderOf(s), o = outline(b), R = b.R, m = b.mass, c = m * 5, up = R[4] > 0.6; let hard = 0; // On her side she is pushed as a whole: her yaw axis lies level then.
   for (const q of near) {
     const cu = (b.x - q.x) * q.ux + (b.z - q.z) * q.uz, cv = (b.z - q.z) * q.ux - (b.x - q.x) * q.uz, su = cu < 0 ? -1 : 1, sv = cv < 0 ? -1 : 1, past = Math.abs(cu) > q.half; let deep = 0, dx = 0, dz = 0, at = 0, az = 0;
     const touch = (rx: number, rz: number, pen: number, nx: number, nz: number) => {
-      const vn = (b.vx + b.wy * rz) * nx + (b.vz - b.wy * rx) * nz, f = m * 26 * Math.min(pen, g * 1.5) - c * vn; if (f > 0) b.nudge(nx * f, nz * f, rx, rz, dt);
+      if (!up) rx = rz = 0;
+      const vn = (b.vx + b.wy * rz) * nx + (b.vz - b.wy * rx) * nz, f = m * 26 * Math.min(pen, g * 1.5) - c * vn; hard = Math.max(hard, -vn); if (f > 0) b.nudge(nx * f, nz * f, rx, rz, dt);
       if (pen > deep) { deep = pen; dx = nx; dz = nz; at = rx; az = rz; }
     };
     for (let i = 0; i < o.length; i += 2) {
@@ -39,10 +40,10 @@ export function fend(b: BoatSim, dt: number): number {
       if (past && pu < pv) touch(rx, rz, pu, q.ux * su, q.uz * su); else touch(rx, rz, pv, -q.uz * sv, q.ux * sv);
     }
     // The corners of the quay against the flat of the side.
-    for (let k = 0; k < 4; k++) { const e = k & 1 ? 1 : -1, f = k & 2 ? 1 : -1, rx = q.x + q.ux * q.half * e - q.uz * q.w * f - b.x, rz = q.z + q.uz * q.half * e + q.ux * q.w * f - b.z, x = rx * R[0] + rz * R[6], z = rx * R[2] + rz * R[8]; if (Math.abs(x) > L * 0.47) continue; const pen = b.d.shape.half(x / L + 0.5) + g - Math.abs(z); if (pen <= 0) continue; const w = z < 0 ? 1 : -1, l = Math.hypot(R[2], R[8]) || 1; touch(rx, rz, Math.min(pen, g * 2), (R[2] / l) * w, (R[8] / l) * w); }
+    for (let k = 0; up && k < 4; k++) { const e = k & 1 ? 1 : -1, f = k & 2 ? 1 : -1, rx = q.x + q.ux * q.half * e - q.uz * q.w * f - b.x, rz = q.z + q.uz * q.half * e + q.ux * q.w * f - b.z, x = rx * R[0] + rz * R[6], z = rx * R[2] + rz * R[8]; if (Math.abs(x) > L * 0.47) continue; const pen = b.d.shape.half(x / L + 0.5) + g - Math.abs(z); if (pen <= 0) continue; const w = z < 0 ? 1 : -1, l = Math.hypot(R[2], R[8]) || 1; touch(rx, rz, Math.min(pen, g * 2), (R[2] / l) * w, (R[8] / l) * w); }
     if (deep > g) {
       const vn = (b.vx + b.wy * az) * dx + (b.vz - b.wy * at) * dz, over = deep - g; b.x += dx * Math.min(over, 0.5); b.z += dz * Math.min(over, 0.5);
-      if (vn < 0) { hard = Math.max(hard, -vn); b.strike(-vn * 1.1, dx, dz, at, az); }
+      if (vn < 0) b.strike(-vn * 1.1, dx, dz, at, az);
     }
   }
   return hard;

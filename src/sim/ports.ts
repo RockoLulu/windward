@@ -46,7 +46,7 @@ function coast(h: Harbour, n: number): Port {
   const reach = walled(); if (reach) { const w = wallOf(h, -reach, reach); for (let i = 1; i < w.length; i++) { const a = w[i - 1], b = w[i]; if (a && b) box(a.t, a.w - 1.5, b.t, b.w - 1.5, 1.5); } }
   for (const [t0, inward] of moles()) { const c = moleOf(h, t0, inward); for (let i = 1; i < c.length; i++) solids.push(seg(c[i - 1].x, c[i - 1].z, c[i].x, c[i].z, i === c.length - 1 ? 4.2 : 3.4)); }
   // The guest pontoon.
-  const mid = spot(0, OUT), a = spot(0, S ? 43.3 : 46.5), e = spot(0, OUT - WIDE / 2), stage: Stage = { x: mid.x, z: mid.z, h: h.dir + Math.PI / 2, len: LONG, w: WIDE, walks: [[a.x, a.z, e.x, e.z]] };
+  const mid = spot(0, OUT), a = spot(0, S ? 43.3 : 46.5), e = spot(0, OUT - WIDE / 2), stage: Stage = { x: mid.x, z: mid.z, h: h.dir + Math.PI / 2, len: LONG, w: WIDE, walks: [[a.x, a.z, mid.x, mid.z]] };
   box(-LONG / 2, OUT, LONG / 2, OUT, WIDE / 2); solids.push(seg(a.x, a.z, e.x, e.z, 0.9));
   const berth = (t: number, sea: 1 | -1, len: number) => { if (h.name === 'Vindö' && sea < 0 && t < 0) return; /* rocks */ const d = OUT + (sea * WIDE) / 2, p = spot(t, d); let deep = 99; for (const o of [-0.5, -0.25, 0, 0.25, 0.5]) for (const q of [0.5, 3, 6]) { const r = spot(t + o * len, d + sea * q); deep = Math.min(deep, -terrainHeight(r.x, r.z)); } const f = Math.sin(h.dir) * sea, g = -Math.cos(h.dir) * sea; berths.push({ id: n * PER_PORT + berths.length, harbour: h.name, kind: 'quay', x: p.x, z: p.z, h: Math.atan2(g, f), nx: f, nz: g, len, depth: deep - 0.5, top: DECK, guest: true }); };
   for (const t of [0, -24.5, 24.5]) berth(t, 1, 23.5); for (const t of [-26.6, 26.6]) berth(t, -1, 21); for (const t of [-8.6, 8.6]) berth(t, -1, 13.5);
