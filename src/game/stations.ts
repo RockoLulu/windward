@@ -43,10 +43,11 @@ const STATIONS: Record<BoatId, Station[]> = {
   barque: [
     { id: 'helmS', job: 'helm', name: 'Starboard wheel', stance: 'wheel', x: -30.9, z: 0.72 }, { id: 'helmP', job: 'helm', name: 'Port wheel', stance: 'wheel', x: -30.9, z: -0.72 }, { id: 'main', job: 'main', name: 'Yards', stance: 'haul', x: -3.7, z: 3.5, face: Math.PI }, { id: 'pit', job: 'pit', name: 'Sails', stance: 'stand', x: -2.3, z: 5.05, at: [-2.3, 5.5], up: 1.0, face: Math.PI / 2 },
     free('poop', 'Poop, weather side', 'stand', -24, 3.6, { lee: -1 }), free('break', 'Break of the poop', 'stand', -13.0, 0, { at: [-12.52, 0], up: 1.15 }), free('waist', 'Lee rail', 'stand', 6, 5.1, { lee: 1, face: 1.2 }), free('bell', 'Bell', 'stand', 26.3, 0.5, { face: 0.3 }), free('bow', 'Lookout', 'stand', 37.2, 0.85, { lee: -1 })],
+  rib: [{ id: 'helm', job: 'helm', name: 'Wheel and throttle', stance: 'role', n: 0, x: -0.78, z: 0 }, free('coach', 'Seat behind the driver', 'role', -1.5, 0, { n: 1 }), free('port', 'Port tube', 'role', -1.12, -0.98, { n: 2, face: 1.3 }), free('starboard', 'Starboard tube', 'role', -1.12, 0.98, { n: 3, face: -1.3 }), free('bow', 'Seat before the console', 'role', 0.66, 0, { n: 4 })],
 };
 export const stationsOf = (id: BoatId) => STATIONS[id];
-/** How many players find room on a boat: her real crew on the small ones, the whole room on the big ones. */
-export const places = (s: BoatSpec) => Math.min(6, s.hull.loa > 9 ? 6 : s.crew.n);
+/** How many players find room on a boat: her real crew on the small ones, one to a seat on the coach's boat, the whole room on the big ones. */
+export const places = (s: BoatSpec) => s.engine ? STATIONS[s.id].length : Math.min(6, s.hull.loa > 9 ? 6 : s.crew.n);
 /** On light boats a person's place is where the weight counts, so everybody moves their own. */
 export const ownWeight = (s: BoatSpec) => s.board.type === 'daggerboard';
 

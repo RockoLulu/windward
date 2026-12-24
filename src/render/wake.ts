@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
-import { clamp, smooth } from '../sim/math.ts';
+import type { Outboard } from '../sim/rib.ts';
+import { clamp, lerp, smooth } from '../sim/math.ts';
 import { piercings } from './foilers.ts';
 
 const MAX = 900, LIFE = 22, SHADE = 8;
@@ -48,6 +49,7 @@ export class Wake {
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     if (b.spec.square) { this.ship(b, v, dt); return; }
+    if (b.engine) { this.motor(b, b.engine, v, dt); return; }
     const fly = b.spec.flight ? b.foiling : 0;
     if (b.spec.flight) this.foils(b, v, dt, fly);
     // A hull in the air leaves the water alone.
@@ -82,6 +84,21 @@ export class Wake {
         const lee = s === Math.sign(b.heel) ? 1.15 : 0.85, w = 0.2 * v, p = 0.35 + 0.65 * rnd();
         this.emit(...at(L * 0.425, s * 0.7), fx * v * 0.22 - fz * s * w, fz * v * 0.22 + fx * s * w, 0.9 + 0.7 * e, clamp(0.45 + 0.95 * e, 0, 1.2) * lee * p, 3 + 5 * e, 0.25, 1.6, ang + s * 0.35);
         this.emit(...at(L * (0.3 - 0.62 * rnd()), s * (B * 0.5 + 0.7 * rnd())), 0, 0, 0.8 + 0.5 * rnd(), (0.4 + 0.75 * e) * lee * rnd(), 3 + 4 * e, 0.07, 1.4 + 2 * rnd(), ang);
+      }
+    }
+    this.acc.set(b.id, a);
+  }
+  /** Engine and planing hull: churned water down the middle, clean edges where the chines let go, and the flat waves that run off to both sides. */
+  private motor(b: BoatSim, E: Outboard, v: number, dt: number) {
+    const n = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / n, dz = b.vz / n, ang = Math.atan2(dz, dx), step = Math.max(0.45, v * 0.075), p = E.plane, hump = smooth(1.6, 3.6, v) * (1 - 0.55 * p), push = Math.abs(E.lever) > 0.05 ? Math.min(1, 0.25 + E.revs) : 0, wet = Math.min(1, b.sub * 5);
+    const at = (x: number, z: number): [number, number] => [b.x + b.shX + b.R[0] * x + b.R[2] * z, b.z + b.shZ + b.R[6] * x + b.R[8] * z], rnd = Math.random; let a = (this.acc.get(b.id) ?? 0) + v * dt;
+    while (a > step) {
+      a -= step; const len = step * 0.85 + 0.15;
+      this.emit(...at(-3.5, (rnd() - 0.5) * 0.35), 0, 0, 0.42 + 0.3 * hump + 0.12 * rnd(), (0.2 + 0.75 * push) * wet, 5 + 9 * Math.max(hump, p), 0.1, len, ang);
+      for (const s of [-1, 1]) {
+        const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.6, 1.6 * Math.abs(b.heel)) : 1 - 0.5 * Math.min(1, 1.6 * Math.abs(b.heel)), e = Math.max(0.25 * hump, p), w = 0.13 * v * (1 - 0.35 * p);
+        this.emit(...at(lerp(-2.6, E.front - 1.1, 0.35 + 0.6 * rnd()), s * 0.92), -dz * s * w * 0.35, dx * s * w * 0.35, 0.2 + 0.1 * rnd(), (0.3 + 0.5 * e) * lee * wet, 2 + 3 * e, 0.14, len, ang + s * 0.06);
+        this.emit(...at(E.front - 0.4, s * 0.95), -dz * s * w, dx * s * w, 0.16 + 0.22 * hump, (0.14 + 0.4 * hump + 0.2 * p) * lee * wet, 1.6 + 3.4 * Math.max(hump, p), 0.2, len, ang + s * 0.22);
       }
     }
     this.acc.set(b.id, a);

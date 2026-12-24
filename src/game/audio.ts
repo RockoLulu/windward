@@ -75,7 +75,7 @@ export class Sound {
 
   update(b: BoatSim, env: Env, t: number) {
     if (!this.ctx || !this.enabled) return;
-    const a = b.aws, v = Math.abs(b.stw), loa = b.spec.hull.loa, L = Math.sqrt(loa / 5), fly = b.foiling, hs = env.waves.hs, main = b.sails[0], now = this.ctx.currentTime;
+    const a = b.aws, v = Math.abs(b.stw), loa = b.spec.hull.loa, L = Math.sqrt(loa / 5), fly = b.foiling, hs = env.waves.hs, main = b.sails[0] as BoatSim['sails'][number] | undefined, now = this.ctx.currentTime;
     this.set('wind', clamp(a * a * 0.0011, 0, 0.3), 260 + Math.min(a, 30) * 34); const wires = b.spec.square ? 0.6 : 1; this.set('whistle', smooth(10 * wires, 24, a) * 0.05 / wires, (1100 + Math.min(a, 30) * 45) * wires);
 
     // Water along the hull: gurgle when slow, rush and hiss when fast, near silence on the foils.
@@ -104,7 +104,7 @@ export class Sound {
     // Filling with a clap after it has been flapping.
     if (luff > 0.6) this.full = 0; else if (luff < 0.22 && this.full < 1) { this.full = 1; if (a > 3.5) this.fill(clamp(a / 14, 0.2, 1), big); }
     // Ratchet blocks and winches click as the sheet comes in.
-    const pull = this.pos - main.pos; this.pos = main.pos;
+    const pos = main?.pos ?? this.pos, pull = this.pos - pos; this.pos = pos;
     if (pull > 1e-4 && now > this.clickAt) { this.clickAt = now + (loa > 9 ? 0.085 : 0.055); this.burst(loa > 9 ? 2100 : 3600, 0.022, loa > 9 ? 0.1 : 0.06, 'bandpass'); }
   }
   private fill(k: number, big: number) { this.burst(420 / big, 0.22 * big, 0.95 * k); this.burst(1700, 0.09, 0.4 * k, 'bandpass'); }

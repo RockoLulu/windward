@@ -3,6 +3,7 @@ import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
 import { layBuoys, type Fairway, type Seamark } from './seamarks.ts';
 import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, moleHeight, places, schleiBerth, schleiGrid } from './schlei.ts';
+import { townHeight } from './schleswig.ts';
 import { SHORES } from './shores.ts';
 
 /** Cruising grounds. Fixed seeds, so every player and every session shares the same charts. */
@@ -70,7 +71,7 @@ export function terrainHeight(x: number, z: number): number {
   }
   // Rock runs on below the water for a few metres, then the bed takes over.
   if (BED && h < 0) h = lerp(h, BED.at(x, z, at).h, smooth(0, -2.6, h) * smooth(WORLD_HALF, WORLD_HALF - 60, Math.max(Math.abs(x), Math.abs(z))));
-  if (REGION.id === 'schlei') { const m = moleHeight(x, z); if (m > h) h = m; }
+  if (REGION.id === 'schlei') { const m = moleHeight(x, z); if (m > h) h = m; h = townHeight(x, z, h); }
   return h;
 }
 

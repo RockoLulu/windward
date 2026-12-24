@@ -1,5 +1,5 @@
 import { Peer, type DataConnection, type MediaConnection } from 'peerjs';
-import { BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, type BoatId, type Upgrades } from '../sim/boats.ts';
 import type { EnvConfig } from '../sim/weather.ts';
 import type { RegionId } from '../sim/world.ts';
 import type { RaceConfig } from '../sim/race.ts';
@@ -30,7 +30,13 @@ export const cleanCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, ''
 
 // Point at your own broker with VITE_PEER_HOST/PORT/PATH; the default is the public PeerJS one.
 const env = import.meta.env;
-const opts = env.VITE_PEER_HOST ? { host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : {};
+// Two devices that cannot reach each other directly (mobile networks, strict routers) need a relay: VITE_TURN_URLS (comma between several), VITE_TURN_USER, VITE_TURN_PASS.
+const relay = env.VITE_TURN_URLS ? [{ urls: String(env.VITE_TURN_URLS).split(',').map((u) => u.trim()), username: String(env.VITE_TURN_USER ?? ''), credential: String(env.VITE_TURN_PASS ?? '') }] : [];
+const config: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...relay] };
+const opts = env.VITE_PEER_HOST ? { config, host: env.VITE_PEER_HOST as string, port: Number(env.VITE_PEER_PORT ?? 443), path: (env.VITE_PEER_PATH as string) ?? '/', secure: env.VITE_PEER_SECURE !== 'false' } : { config };
+/** How long one attempt to reach the host may take, ms, and how long to go on trying. */
+const ATTEMPT = 15000, GIVE_UP = 180000;
+const APART = 'Your friend\u2019s device was found, but these two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.';
 
 function cleanMember(m: unknown, id: string): Member {
   const r = (m ?? {}) as Record<string, unknown>;
@@ -50,6 +56,8 @@ export class Room {
   members: Member[] = [];
   rules: RoomRules = { mode: 'race', region: 'sweden', weather: 'fair', course: 'wl', laps: 1, oneDesign: true, boat: null, share: true };
   me: Member;
+  /** Members in a boat that can race; anybody in the RIB only comes along. */
+  get racers() { const one = this.rules.boat; return one ? (BOATS[one].engine ? 0 : this.members.length) : this.members.filter((m) => !BOATS[m.boat].engine).length; }
   /** Shared boats under way. Empty when everybody sails alone. */
   ships: Ship[] = [];
   onChange: () => void = () => {};
@@ -73,8 +81,10 @@ export class Room {
   private readonly crewPace = new Bucket(45, 60); private readonly told = new Map<string, number>();
   private readonly peer: Peer;
   private readonly conns = new Map<string, DataConnection>();
+  /** Host: friends on their way in, and whether the last one was kept out by the networks. */
+  private readonly knocks = new Set<DataConnection>(); private apart = false;
   private hub: DataConnection | null = null;
-  private offset = 0; private bestRtt = 1e9; private pinger = 0; private asking = 0; private dead = false;
+  private offset = 0; private bestRtt = 1e9; private pinger = 0; private asking = 0; private dead = false; private readonly gone = new AbortController();
   /** When each connection was last heard from; closed tabs do not always say goodbye. */
   private readonly heard = new Map<string, number>(); private beat = performance.now();
   /** Silence tolerated, ms. Long in the lobby, where phones switch apps to share the link. */
@@ -82,50 +92,67 @@ export class Room {
 
   private constructor(code: string, host: boolean, me: Member, peer: Peer) { this.code = code; this.host = host; this.me = me; this.peer = peer; }
 
-  /** `cancel` lets the caller give up while a guest is still waiting for the host. */
-  static open(code: string, host: boolean, me: Omit<Member, 'id'>, cancel?: AbortSignal): Promise<Room> {
+  /** `cancel` lets the caller give up while a guest is still waiting for the host, `tell` hears how the attempts go. */
+  static open(code: string, host: boolean, me: Omit<Member, 'id'>, cancel?: AbortSignal, tell: (s: string) => void = () => {}): Promise<Room> {
     return new Promise((ok, fail) => {
       const peer = host ? new Peer(PREFIX + code, opts) : new Peer(opts);
-      const timer = setTimeout(() => { peer.destroy(); fail(new Error(host ? 'Could not reach the matchmaking server. Check your connection and try again.' : 'No answer from that room. Check the code, and that your friend still has the lobby open.')); }, host ? 15000 : 90000);
-      cancel?.addEventListener('abort', () => { clearTimeout(timer); peer.destroy(); fail(new Error('')); });
-      let settled = false;
-      let connect = () => {};
-      const done = (r: Room) => { settled = true; clearTimeout(timer); ok(r); };
-      peer.on('error', (e) => {
-        if (settled) return;
-        const type = (e as { type?: string }).type;
-        // The host's phone may be asleep while they send the link: keep knocking.
-        if (!host && type === 'peer-unavailable') { setTimeout(() => { if (!settled && !peer.destroyed) connect(); }, 2500); return; }
-        clearTimeout(timer); peer.destroy();
-        fail(new Error(type === 'unavailable-id' ? 'That room code is taken. Try again.' : 'Could not connect. Check your internet connection and try again.'));
-      });
-      peer.on('open', (id) => {
-        const room = new Room(code, host, { ...me, id }, peer);
-        // Losing the broker does not affect connections already made; reconnect so late joiners can find us.
-        peer.on('disconnected', () => { if (!room.dead) setTimeout(() => { if (!room.dead && !peer.destroyed) peer.reconnect(); }, 2000); });
-        peer.on('call', (c) => room.onCall(c));
-        room.pinger = window.setInterval(() => room.watch(), 1000);
-        if (host) { room.members = [room.me]; peer.on('connection', (c) => room.accept(c)); done(room); return; }
-        connect = () => {
-        const c = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+      let settled = false, found = false, again = 0, tried: DataConnection | null = null, room: Room | null = null;
+      const end = () => { settled = true; clearTimeout(timer); clearTimeout(again); };
+      const stop = (why: string) => { if (settled) return; end(); room?.close(); peer.destroy(); fail(new Error(why)); };
+      const timer = setTimeout(() => stop(host ? 'Could not reach the matchmaking server. Check your connection and try again.' : found ? APART : 'No answer from that room. Check the code, and that your friend still has the lobby open.'), host ? 15000 : GIVE_UP);
+      cancel?.addEventListener('abort', () => stop(''));
+      const later = (ms: number) => { if (settled) return; clearTimeout(again); again = window.setTimeout(knock, ms); };
+      // One attempt can fail for many reasons, most often because the host's phone is asleep while they send the link: keep knocking.
+      const knock = () => {
+        const r = room; if (settled || !r || !peer.open) return;
+        tried?.close(); const c = tried = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+        later(ATTEMPT);
+        const failed = () => { if (tried !== c || settled) return; if (c.peerConnection?.remoteDescription) { found = true; tell(APART + ' Still trying.'); } later(1500); };
+        const slow = setTimeout(failed, ATTEMPT - 1000);
+        c.on('error', () => { clearTimeout(slow); failed(); });
         c.on('open', () => {
-          if (room.hub) { c.close(); return; }
-          room.hub = c; c.send({ k: 'hello', m: room.me } satisfies Msg);
+          clearTimeout(slow); if (settled || tried !== c) { c.close(); return; }
+          r.hub = c; c.send({ k: 'hello', m: r.me } satisfies Msg);
           const ping = () => c.open && c.send({ k: 'ping', a: performance.now() } satisfies Msg);
           for (let i = 0; i < 6; i++) setTimeout(ping, i * 220);
         });
-        c.on('data', (d) => { room.fromHost(d as Msg); if (!settled && (d as Msg).k === 'members') done(room); if ((d as Msg).k === 'full' && !settled) { clearTimeout(timer); settled = true; room.close(); fail(new Error('That room is full.')); } });
-        c.on('close', () => { if (!room.dead) { room.close(); room.onClosed('The host left the room.'); } });
-        };
-        connect();
+        c.on('data', (d) => { if (r.hub !== c) return; const k = (d as Msg)?.k; r.fromHost(d as Msg); if (settled) return; if (k === 'members') { end(); ok(r); } else if (k === 'full') stop('That room is full.'); });
+        c.on('close', () => { if (r.hub !== c || r.dead) return; if (!settled) { r.hub = null; later(1500); return; } r.close(); r.onClosed('The host left the room.'); });
+      };
+      peer.on('error', (e) => {
+        const type = (e as { type?: string }).type; if (settled) return;
+        if (!room) stop(type === 'unavailable-id' ? 'That room code is taken. Try again.' : 'Could not connect. Check your internet connection and try again.');
+        else if (type === 'peer-unavailable') { tell('Your friend needs to have the game open on their screen.'); later(2500); }
+      });
+      // Opens again after every reconnection to the broker, but there is only one room.
+      peer.on('open', (id) => {
+        if (room) { if (!host) knock(); return; }
+        const r = room = new Room(code, host, { ...me, id }, peer);
+        // Losing the broker does not affect connections already made; reconnect so late joiners can find us.
+        peer.on('disconnected', () => { setTimeout(() => { if (peer.disconnected) r.renew(); }, 2000); });
+        peer.on('call', (c) => r.onCall(c));
+        r.pinger = window.setInterval(() => r.watch(), 1000);
+        // A phone that was in another app comes back with a line to the broker that looks open and is not.
+        let away = 0; const on = { signal: r.gone.signal };
+        document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else if (Date.now() - away > 3000) r.renew(); }, on);
+        addEventListener('online', () => r.renew(), on);
+        if (host) { r.members = [r.me]; peer.on('connection', (c) => r.accept(c)); end(); ok(r); } else knock();
       });
     });
   }
+  /** A fresh line to the broker under the same name. Connections between the devices stay as they are. */
+  private renew() {
+    const p = this.peer; if (this.dead || p.destroyed) return;
+    if (!p.disconnected) { if (!p.open) return; p.disconnect(); }
+    p.reconnect();
+  }
+  /** For the host's lobby: what is happening at the door. */
+  get door() { return this.knocks.size && !this.apart ? 'A friend found your room and is connecting.' : this.apart ? 'A friend found your room, but your two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.' : ''; }
 
   private watch() {
     const n = performance.now(), slept = n - this.beat > 4000; this.beat = n;
     if (slept) { this.heard.clear(); this.bestRtt = 1e9; }
-    if (this.peer.disconnected && !this.peer.destroyed && !this.dead && document.visibilityState === 'visible') this.peer.reconnect();
+    if (this.peer.disconnected && document.visibilityState === 'visible') this.renew();
     if (this.hub?.open && Math.round(n / 1000) % 2 === 0) this.hub.send({ k: 'ping', a: n } satisfies Msg);
     if (this.host && this.desk.expire(n)) this.tellAir();
     if (this.host) this.relieve(n);
@@ -140,13 +167,16 @@ export class Room {
   now() { return performance.now() + this.offset; }
 
   private accept(c: DataConnection) {
+    const settled = (apart: boolean) => { clearTimeout(slow); if (this.knocks.delete(c)) { this.apart = apart && !!c.peerConnection; this.onChange(); } };
+    const slow = setTimeout(() => settled(true), ATTEMPT); this.knocks.add(c); this.onChange();
     c.on('open', () => {
-      if (this.members.length >= MAX_PLAYERS) { c.send({ k: 'full' } satisfies Msg); setTimeout(() => c.close(), 500); return; }
+      settled(false);
+      if (this.members.length >= MAX_PLAYERS && !this.conns.has(c.peer)) { c.send({ k: 'full' } satisfies Msg); setTimeout(() => c.close(), 500); return; }
       this.conns.set(c.peer, c);
     });
     c.on('data', (d) => {
       const m = d as Msg, id = c.peer;
-      if (!m || !this.conns.has(id)) return;
+      if (!m || this.conns.get(id) !== c) return;
       this.heard.set(id, performance.now());
       if (m.k === 'ping') c.send({ k: 'pong', a: m.a, b: performance.now() } satisfies Msg);
       else if (m.k === 'hello') {
@@ -162,8 +192,10 @@ export class Room {
       else if (m.k === 'key') this.keyed(id, !!m.on, m.ch);
       else if (m.k === 'say') this.said(id, m.c, m.ch);
     });
-    c.on('close', () => this.drop(c.peer));
-    c.on('error', () => this.drop(c.peer));
+    // A guest who knocked twice has a newer connection, which stays.
+    const left = () => { if (this.conns.get(c.peer) === c) this.drop(c.peer); };
+    c.on('close', left);
+    c.on('error', () => { settled(true); left(); });
   }
   private drop(id: string) {
     if (!this.conns.delete(id)) return;
@@ -244,7 +276,7 @@ export class Room {
   get peers() { return this.members.filter((m) => m.id !== this.me.id).length; }
   /** `final`: the host ends the room for good and says so, which sets it apart from a host that has merely gone. */
   close(final = false) {
-    this.dead = true; clearInterval(this.pinger); clearTimeout(this.asking);
+    this.dead = true; this.gone.abort(); clearInterval(this.pinger); clearTimeout(this.asking);
     const wait = final && this.host ? 400 : 0; if (wait) this.fan({ k: 'end' });
     setTimeout(() => { for (const c of this.conns.values()) c.close(); this.hub?.close(); }, wait); setTimeout(() => this.peer.destroy(), wait + 200);
   }

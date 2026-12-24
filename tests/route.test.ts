@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
-import { BOATS, BOAT_IDS, type BoatId } from '../src/sim/boats.ts';
+import { BOATS, SAILING, type BoatId } from '../src/sim/boats.ts';
 import { DEG, mulberry, vecBearing, wrap } from '../src/sim/math.ts';
 import { steerTo } from '../src/sim/pilot.ts';
 import { Race, buildCourse, newRacer, type CourseKind, type Mark } from '../src/sim/race.ts';
@@ -17,7 +17,7 @@ const gap = (p: Pt, q: Pt, m: Pt) => { const dx = q.x - p.x, dz = q.z - p.z, f =
 const rounds = (m: Mark, side: number, p: Pt, q: Pt) => { const a = (o: Pt) => (o.x - m.x) * m.ox + (o.z - m.z) * m.oz, l = (o: Pt) => ((o.x - m.x) * m.oz - (o.z - m.z) * m.ox) * side; return a(p) > 0 && a(q) > 0 && l(p) <= 0 && l(q) > 0; };
 
 describe('race route', () => {
-  it.each(BOAT_IDS)('leads a %s round every mark on the proper side and over the line between its ends', (id) => {
+  it.each(SAILING)('leads a %s round every mark on the proper side and over the line between its ends', (id) => {
     const rnd = mulberry(4);
     for (const course of ['wl', 'tri'] as const) for (const match of [true, false]) for (let k = 0; k < 120; k++) {
       const { race, r, b, c } = setup(id, course, match, 1), up = (rnd() * 1.7 - 0.75) * c.leg, right = (rnd() - 0.5) * 1.4 * c.leg, beam = b.spec.hull.beam / 2;

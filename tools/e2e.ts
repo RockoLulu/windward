@@ -107,6 +107,17 @@ try {
   await a.locator('.mini').click(); ok('chart opens', await a.locator('.bigchart').isVisible()); await a.mouse.click(200, 400); await a.waitForTimeout(100); ok('waypoint set', await ev(a, '!!app.session.waypoint'));
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
 
+  // The coach's RIB: engine instead of sails, for exploring only.
+  const rb = await open('', true); await click(rb, /^Match race/); ok('the RIB cannot be raced', await rb.getByRole('button', { name: /^Coach RIB/ }).isDisabled()); await click(rb, 'Back');
+  await click(rb, /^Explore/); await click(rb, /^Coach RIB/); await click(rb, 'Cast off'); await skip(rb, 2);
+  ok('throttle takes the place of the sheet', (await rb.locator('.slider[aria-label=Throttle]').isVisible()) && !(await rb.locator('.slider[aria-label=Sheet]').isVisible()) && (await ev<number>(rb, 'Math.abs(app.session.player.engine.lever)')) < 0.01);
+  const th = (await rb.locator('.slider[aria-label=Throttle]').locator('.rail').boundingBox())!; await rb.mouse.click(th.x + 20, th.y + 6); const full = await ev<number>(rb, 'app.session.player.c.motor');
+  // Open water ahead, so that nothing but the engine decides.
+  await ev(rb, '(() => { const p = app.session.player; p.x = 0; p.z = 0; })()'); await skip(rb, 14); const kn = await ev<number>(rb, 'app.session.player.stw * 1.944');
+  ok('full throttle brings her up to planing', full > 0.9 && kn > 20 && (await ev<number>(rb, 'app.session.player.engine.plane')) > 0.8, `lever ${full.toFixed(2)}, ${kn.toFixed(1)} kn`); if (process.env.SHOTS) await rb.screenshot({ path: `${process.env.SHOTS}/e2e-rib.png` });
+  await rb.keyboard.press('n'); await skip(rb, 10); ok('neutral slows her down', (await ev<number>(rb, 'app.session.player.stw * 1.944')) < 12);
+  await click(rb, 'Menu'); await click(rb, 'Back to shore'); ok('and back to the main menu', await rb.getByRole('button', { name: /^Explore/ }).isVisible()); await rb.context().close();
+
   // Players on one device.
   const pr = await open('', true), P = (code: string) => ev<unknown>(pr, code);
   ok('main menu shows who is playing', (await pr.locator('.player').innerText()).includes('Sailor'));

@@ -35,6 +35,12 @@ describe('docking', () => {
     const { me, other, dock, run, q } = harbour(), o = halfOf(me.spec) + 0.3; me.place(q.x + q.nx * o, q.z + q.nz * o, q.h); run(0.5); dock.order(MOOR); expect(dock.tie!.id).toBe(q.id);
     other.place(me.x, me.z, q.h); dock.heard(other, q.id); expect(dock.tie!.id).not.toBe(q.id); expect(dock.tie!.id).toBeLessThan(ANCHORED);
   });
+  it('moors the RIB, which has no sails to lower', () => {
+    const { me, dock, run, q } = harbour('rib'), o = halfOf(me.spec) + 1; me.place(q.x + q.nx * o, q.z + q.nz * o, q.h); run(0.5); expect(dock.offer).toBe(q.id); dock.order(SAILS); expect(me.stow).toBe(false);
+    dock.order(MOOR); expect(dock.tie?.id).toBe(q.id); expect(me.c.motor).toBe(0); run(30); expect(me.stow).toBe(false); expect(dock.tie!.lines.length).toBeGreaterThan(1); expect(Math.hypot(me.vx, me.vz)).toBeLessThan(0.3);
+    const lay = (me.x - q.x) * q.nx + (me.z - q.z) * q.nz; expect(lay).toBeGreaterThan(1); expect(lay).toBeLessThan(3); dock.order(CAST); expect(dock.code).toBeUndefined(); run(5); expect((me.x - q.x) * q.nx + (me.z - q.z) * q.nz).toBeGreaterThan(lay + 1);
+    dock.easy(); expect(dock.tie).not.toBe(null); expect(me.stow).toBe(false);
+  });
   it('sends an AC75 to a buoy and lets the tall ship anchor', () => {
     const a = harbour('ac75'); a.me.place(a.q.x + 80, a.q.z, 0); a.run(0.3); a.dock.easy(); expect(a.dock.tie!.berth!.kind).toBe('buoy');
     const b = harbour('barque'); b.dock.easy(); expect(b.dock.tie!.id).toBe(ANCHORED); expect(map.heightAt(b.me.x, b.me.z)).toBeLessThan(-b.me.draft - 1);
