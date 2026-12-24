@@ -1,7 +1,7 @@
 import { bestAlpha, foil, friction, residuary, sailCd, sailCl, squareCd, squareCl, type FoilOut } from './aero.ts';
 import { YARDS, setAt, yardArea } from './barque.ts';
 import { derive, modsFor, noUpgrades, type BoatId, type BoatSpec, type Derived, type Mods, type SailSpec, type Upgrades } from './boats.ts';
-import { LOOSE, aboard, crewRight, newPerch, perch } from './righting.ts';
+import { DRAIN, LOOSE, PULLED, aboard, balance, crewRight, newPerch, over, perch } from './righting.ts';
 import { DEG, G, KN, RHO_A, RHO_W, approach, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
 import type { Env, WindSample } from './weather.ts';
 import { Outboard, PACKED } from './rib.ts';
@@ -98,6 +98,8 @@ export class BoatSim {
   readonly arms: [number, number] = [0, 0];
   /** Progress swimming round and climbing onto the board, 0..1, then in over the side, 1..2. While the crew are in the water `hike` is how far they lean out. */
   climb = 0;
+  /** Water that has got into the rig since the capsize, 0..1. It is what turns her upside down when nobody does anything. */
+  soak = 0;
   /** Side that went down, + starboard, kept while the crew are at work. */
   low = 1; /** They got in at the right moment. */ hasty = false; /** Seconds the sheets stay loose after a capsize. */ loose = 0;
   private readonly perch = newPerch();
@@ -181,7 +183,7 @@ export class BoatSim {
     this.qx = this.qz = 0; this.qy = Math.sin(a / 2); this.qw = Math.cos(a / 2);
     this.vx = Math.sin(heading) * speed; this.vz = -Math.cos(heading) * speed; this.vy = 0;
     this.wx = this.wy = this.wz = 0;
-    this.capsized = false; this.crewWet = false; this.climb = this.loose = 0; this.fresh = true; this.aground = false;
+    this.capsized = false; this.crewWet = false; this.climb = this.loose = this.soak = 0; this.fresh = true; this.aground = false;
     this.foiling = this.turn = this.down = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
     this.flaps.fill(0); this.vent.fill(0); this.lag.fill(0); this.dry = true;
     this.board = this.c.board; this.lastSide = 0; this.hikeI = 0; this.hike = 0;
@@ -261,26 +263,25 @@ export class BoatSim {
         this.add(a.x, a.y - l * Math.cos(t) - cg, sd * (a.z + l * Math.sin(t)), gx * w, gy * w, gz * w);
       }
     }
-    if (s.flight?.arm) {
-      // Nobody can right a boat this size from the water, so after a few seconds the chase boats pull it up.
-      this.down = Math.abs(this.heel) > 70 * DEG ? this.down + dt : this.down && Math.abs(this.heel) > 25 * DEG ? this.down : 0;
-      if (this.down > 3) this.TX -= Math.sign(this.heel) * this.m * G * 1.8 * smooth(3, 6, this.down) + this.wx * this.ix * 0.8;
+    if (s.board.type !== 'daggerboard' && !E) {
+      // Nobody can right a boat this size from the water. Ballast does it by itself unless she lies upside down or her keel is up; then other boats come and pull.
+      this.down = Math.abs(this.heel) > 70 * DEG ? this.down + dt : this.down && Math.abs(this.heel) > 25 * DEG ? this.down : 0; const t = s.flight ? 3 : PULLED;
+      if (this.down > t) this.TX -= Math.sign(this.heel) * this.m * G * (s.flight ? 1.8 : 0.4 * h.beam) * smooth(t, t + 3, this.down) + this.wx * this.ix * 0.8;
     }
     if (E) {
       // A bag on the arch blows up and rolls her back over, as on any rescue boat.
       this.down = this.capsized ? this.down + dt : 0;
       if (this.down > 2) this.TX -= Math.sign(this.heel) * this.m * 9 * smooth(2, 5, this.down) + this.wx * this.ix * 0.9;
     }
-    if (this.crewWet) this.TY += crewRight(this, dt) * this.iy; else { c.righting = false; c.heave = 0; this.loose = Math.max(0, this.loose - dt); }
+    if (this.crewWet) { const a = crewRight(this, dt); this.TY += a * R[4] * this.iy; this.TZ += a * R[5] * this.iz; this.TX -= this.wx * mc * DRAIN; } else { c.righting = false; c.heave = 0; this.loose = Math.max(0, this.loose - (Math.abs(c.steer) > 0.25 && this.loose < LOOSE - 2 ? LOOSE : dt)); }
     if (!this.crewWet) {
       const own = this.hands.length, rest = own ? Math.max(0, s.crew.n - own) * s.crew.mass : mc, p = s.crew.mass;
       if (rest) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * rest, gy * rest, gz * rest);
       for (const o of this.hands) this.add(o.x, o.y - cg, o.z, gx * p, gy * p, gz * p);
     }
     else if (this.climb > 0.6) {
-      // Standing on the board and leaning out, then weight on the high side deck, then amidships.
-      const P = perch(this, this.hike, this.perch), t = this.climb - 1, k = smooth(0, 0.55, t), w = mc * aboard(this);
-      this.add(b.x, lerp(P.hip[0], s.crew.y, k) - cg, lerp(P.hip[1], -this.low * s.hull.beam * 0.4 * (1 - smooth(0.6, 1, t)), k), gx * w, gy * w, gz * w);
+      const P = perch(this, this.hike, this.perch), w = mc * aboard(this), k = this.climb > 1 ? smooth(46 * DEG, 24 * DEG, over(this)) : 0;
+      this.add(b.x, lerp(P.hip[0], s.crew.y, k) - cg, lerp(P.hip[1], balance(this), k), gx * w, gy * w, gz * w);
     }
 
     // --- buoyancy and heave damping over the hull volume
@@ -319,7 +320,7 @@ export class BoatSim {
       const my2 = s.mast.deckY + s.mast.height * 0.7 - cg;
       const wyw = this.y + R[4] * my2;
       const q = clamp(0.5 + (wv.h - wyw) / 0.6, 0, 1);
-      if (q > 0) { const p = RHO_W * G * s.mast.seal * q; this.add(0, my2, 0, R[3] * p, R[4] * p, R[5] * p); }
+      if (q > 0) { const p = RHO_W * G * s.mast.seal * q * (1 - this.soak); this.add(0, my2, 0, R[3] * p, R[4] * p, R[5] * p); }
     }
 
     // --- water flow past the hull
@@ -773,13 +774,14 @@ export class BoatSim {
     this.rudder = approach(this.rudder, helm, quick);
     this.board = s.board.type === 'fixed' ? 0 : approach(this.board, clamp(c.board, 0, 1), (s.board.type === 'lifting' ? 0.14 : 0.8) * dt);
     this.reef = approach(this.reef, clamp(c.reef, 0, s.reefs), 0.14 * dt * k.rate);
-    this.flat = approach(this.flat, clamp(c.flat, 0, 1), 0.4 * dt * k.rate);
+    // Whoever trims for the player lets the sheets run in a capsize, and takes them in again when everybody has sat down.
+    const slack = this.crewWet || this.loose > 0;
+    // The kicker goes with them, so that the sail twists off and spills.
+    this.flat = approach(this.flat, slack ? 1 : clamp(c.flat, 0, 1), 0.4 * dt * k.rate);
     if (s.kite) this.kiteUp = approach(this.kiteUp, c.kite && !this.capsized ? 1 : 0, (dt / s.kite.hoist) * k.rate);
 
     this.trimClock -= dt;
     if (this.trimClock <= 0) { this.trimClock = 0.1; this.autoTrim(); }
-    // Whoever trims for the player lets the sheets run in a capsize, and takes them in again when everybody has sat down.
-    const slack = this.crewWet || this.loose > 0;
     for (const S of this.sails) {
       const own = S.kind === 'jib' || S.kind === 'kite' ? c.head : null, tgt = this.stow && !s.square ? 0 : own === null ? (c.autoTrim ? (slack ? 1 : S.auto ?? S.pos) : clamp(c.sheet, 0, 1)) : own === 'auto' ? (slack ? 1 : S.auto ?? S.pos) : clamp(own, 0, 1);
       // Easing runs freely; trimming in is work.
@@ -821,8 +823,8 @@ export class BoatSim {
   /** Heel into a turn, as on a bicycle. */
   private get bank() { return this.spec.flight && !this.spec.flight.arm ? this.turn * 14 * DEG * this.foiling * Math.min(1, (this.stw * this.stw) / 50) : 0; }
   private turn = 0;
-  /** Seconds a big foiler has lain on its side. */
-  private down = 0;
+  /** Seconds a boat too big for her crew to right has lain on her side. */
+  down = 0;
 
   private autoTrim() {
     // Always worked out, so the HUD can show the target even when trimming by hand.
