@@ -174,6 +174,8 @@ export class OpenWater {
       if (!this.guests.size) this.again();
     }); });
   }
+  /** The device has another network: the line to the broker may be dead without anybody having been told. */
+  rewire() { const d = this.door; if (this.state !== 'host' || !d) return; if (!this.guests.size) { this.again(); return; } d.shut(); this.rehang(d, 0); }
   /** Start over from the first slot. */
   private again() { this.part(); void this.seek(0, false); }
   /** A host without guests looks round the other slots now and then, over the connection to the broker it has anyway. */
@@ -181,10 +183,13 @@ export class OpenWater {
     const d = this.door, turn = this.turn; this.after(soon || ROUNDS[Math.min(round, ROUNDS.length - 1)] * 1000 * (1 + this.rnd() * 0.4), () => { if (this.door === d && this.turn === turn && this.state === 'host') void this.wander(d!, turn).then((left) => { if (!left && this.door === d && this.turn === turn && !soon) this.lookout(++this.rounds); }); });
   }
   private async wander(d: Door, turn: number): Promise<boolean> {
-    const here = () => this.door === d && this.turn === turn && this.state === 'host' && !this.guests.size && !this.pending.size;
+    const here = () => this.door === d && this.turn === turn && this.state === 'host' && !this.guests.size && !this.pending.size; let asked = 0, silent = 0;
     for (let slot = 0; slot < SLOTS; slot++) {
       if (slot === this.slot || (this.mute.get(slot) ?? 0) > performance.now()) continue; if (!here()) return false;
-      const l = await d.dial(this.name(slot), 7000); if (l === 'lost') { if (here()) this.again(); return true; } if (l === 'nobody') { if (slot > this.slot) return false; continue; } if (l === 'mute') { this.mute.set(slot, performance.now() + 60000); continue; }
+      const l = await d.dial(this.name(slot), 7000); asked++; if (l === 'lost') { if (here()) this.again(); return true; } if (l === 'nobody') { if (slot > this.slot) return false; continue; } if (l === 'mute') {
+        // The broker always says when nobody has a name. Not a word about two in a row: this line to it is dead, as after a change of network.
+        this.mute.set(slot, performance.now() + 60000); if (++silent === 2 && asked === 2 && here()) { this.again(); return true; } continue;
+      }
       if (!here()) { l.close(); return false; } const r = await this.hello(l, this.slot); if (!r || !here()) { l.send('{"k":"bye"}'); setTimeout(() => l.close(), 100); continue; }
       d.onLine = (q) => q.close(); d.onLost = () => {}; this.turn++; this.board(slot, d, l, r); return true;
     } return false;

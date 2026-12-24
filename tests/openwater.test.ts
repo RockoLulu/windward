@@ -19,7 +19,7 @@ class Fake implements Broker {
     const door: Door = {
       onLine: (l) => l.close(), onLost: () => {}, again: async () => (this.down ? 'down' : 'open'), shut: () => { if (on) { on = false; this.doors.delete(id); } }, close: () => door.shut(),
       dial: async (to, ms) => {
-        this.dials++; if (!on || this.down) return 'lost'; await new Promise((r) => setTimeout(r, 90)); if (this.frozen.has(to)) { await new Promise((r) => setTimeout(r, ms)); return 'mute'; }
+        this.dials++; if (!on || this.down) return 'lost'; if (this.frozen.has(id)) { await new Promise((r) => setTimeout(r, ms)); return 'mute'; } await new Promise((r) => setTimeout(r, 90)); if (this.frozen.has(to)) { await new Promise((r) => setTimeout(r, ms)); return 'mute'; }
         const d = this.doors.get(to); if (!d) { await new Promise((r) => setTimeout(r, 5000)); return 'nobody'; } let open = true;
         const end = (from: string): Line => ({ from, backlog: 0, onText: () => {}, onClose: () => {}, send: () => {}, close: () => {} }), a = end(to), b = end(id), shut = () => { if (!open) return; open = false; setTimeout(() => { a.onClose(); b.onClose(); }, 20); };
         a.send = (t) => { if (open) setTimeout(() => b.onText(t), 25); }; b.send = (t) => { if (open) setTimeout(() => a.onText(t), 25); }; a.close = b.close = shut; this.lines.push([Object.assign(a, { cut: () => { open = false; } }), b]); d.onLine(b); return a;
@@ -66,6 +66,10 @@ describe('open water: when things go wrong', () => {
   it('moves on when the host falls silent and its name stays taken', async () => {
     const b = new Fake(), l = [player(b), player(b), player(b)]; for (const w of l) { w.start(); await run(600); } await run(6000); b.frozen.add(slotName('sweden', dayOf(NOON), 0)); for (const [a] of b.lines) a.cut(); (l[0] as unknown as { tick(): void }).tick = () => {};
     await run(16000); expect(states(l[1], l[2])).toBe('guest host'); expect(l[1].slot).toBe(1); expect(l[1].seen.has(l[2].me.id)).toBe(true);
+  });
+  it('notices that its line to the broker is dead, and can be joined again', async () => {
+    const b = new Fake(), a = player(b), c = player(b), zero = slotName('sweden', dayOf(NOON), 0); a.start(); await run(1000); b.frozen.add(zero); const n = b.opens; await run(50000); expect(b.opens).toBeGreaterThan(n); b.frozen.delete(zero); await run(1000); expect(a.state).toBe('host'); c.start(); await run(3000); expect(states(a, c)).toBe('guest host');
+    c.stop(); await run(500); const h = a.state === 'host' ? a : c; h.rewire(); await run(2000); expect(h.state).toBe('host'); expect(b.doors.size).toBe(1);
   });
   it('asks a broker that is down less and less often, and comes back', async () => {
     const b = new Fake(); b.down = true; const a = player(b); a.start(); await run(60000); expect(a.state).toBe('waiting'); expect(b.opens).toBeLessThanOrEqual(4); await run(3600000); expect(b.opens).toBeLessThan(20); b.down = false; await run(460000); expect(a.state).toBe('host');
