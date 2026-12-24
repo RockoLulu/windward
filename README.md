@@ -65,11 +65,14 @@ Big foilers cannot lie beside anything, so the AC75 makes fast to a yellow buoy.
 
 *Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted: from the published page it works for anyone, from `npm run dev` only on the same network. Every push to `main` publishes the game to GitHub Pages; `dist/` from `npm run build` also runs on any other static host. No game server is needed.
 
-Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Some mobile and company networks block direct connections. To use your own broker, set at build time:
+Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Two devices on different networks, above all mobile ones, often cannot reach each other directly and need a relay (TURN server); without one, both are told that their networks are in the way. Broker and relay are set at build time, the relay's name and password end up in the public page:
 
 ```bash
 VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
+VITE_TURN_URLS=turn:relay.example.com:80,turns:relay.example.com:443 VITE_TURN_USER=name VITE_TURN_PASS=password npm run build
 ```
+
+The publishing workflow takes the relay from the repository variables `TURN_URLS`, `TURN_USER` and `TURN_PASS`.
 
 ### Sharing a boat
 

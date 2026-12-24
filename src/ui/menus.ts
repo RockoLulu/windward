@@ -95,7 +95,7 @@ export class Menus {
   private async rejoin(s: { code: string; host: boolean }) {
     const stop = new AbortController(), t0 = Date.now(), note = this.busy(s.host ? `Reopening ${s.code}` : `Joining ${s.code}`, s.host ? 'The matchmaking server may still hold your old room. Trying again for a minute.' : 'Your friend needs to have the game open on their screen.', () => { stop.abort(); this.main(); });
     for (;;) {
-      try { await this.app.openRoom(s.code, stop.signal, s.host); return; } catch (e) {
+      try { await this.app.openRoom(s.code, stop.signal, s.host, (t) => put(note, t)); return; } catch (e) {
         if (stop.signal.aborted) return;
         if (!s.host || Date.now() - t0 > 75000) { this.notice = (e as Error).message; this.main(); return; }
         put(note, `Still waiting for the server to let go of ${s.code}. Trying again.`); await new Promise((f) => setTimeout(f, 4000));
@@ -203,7 +203,7 @@ export class Menus {
     const P = this.app.profile, name = h('input', { type: 'text', value: P.name, maxLength: 16, placeholder: 'Your name', autocomplete: 'nickname', 'aria-label': 'Your name' });
     const inp = h('input.code', { type: 'text', value: code, maxLength: 5, placeholder: 'CODE', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, 'aria-label': 'Room code' });
     const msg = h('p.err', { role: 'alert' }, err);
-    const go = async (c: string | null) => { P.name = name.value.trim().slice(0, 16) || 'Sailor'; this.app.save(); if (c !== null && c.length < 5) { put(msg, 'Room codes have five characters.'); return; } const stop = new AbortController(); this.busy(c ? `Joining ${c}` : 'Opening a room', c ? 'Your friend needs to have the game open on their screen.' : '', () => stop.abort()); try { await this.app.openRoom(c, stop.signal); } catch (e) { this.friends((e as Error).message, c ?? ''); } };
+    const go = async (c: string | null) => { P.name = name.value.trim().slice(0, 16) || 'Sailor'; this.app.save(); if (c !== null && c.length < 5) { put(msg, 'Room codes have five characters.'); return; } const stop = new AbortController(); const note = this.busy(c ? `Joining ${c}` : 'Opening a room', c ? 'Your friend needs to have the game open on their screen.' : '', () => stop.abort()); try { await this.app.openRoom(c, stop.signal, c === null, (t) => put(note, t)); } catch (e) { this.friends((e as Error).message, c ?? ''); } };
     const join = h('button.primary', { type: 'button', onclick: () => go(cleanCode(inp.value)) }, 'Join');
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') join.click(); });
     const create = h('fieldset', null, h('legend', null, 'Start a room'), h('button.primary', { type: 'button', onclick: () => go(null) }, 'Create room'));
@@ -225,6 +225,7 @@ export class Menus {
     this.show('lobby', `Room ${R.code}`, () => this.main(), [
       h('fieldset', null, h('legend', null, 'Invite'), h('div.join', null, out, share), local && h('p.note', null, location.hostname === 'localhost' || location.hostname.startsWith('127.') ? 'This link only works on this computer. Open the game on its network or public address to invite others.' : 'This link only works for people on the same Wi-Fi.')),
       h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.name + (m.id === R.me.id ? ' (you)' : '')), h('span', null, r.mode === 'cruise' && m.with ? `with ${R.members.find((q) => q.id === m.with)?.name ?? ''}` : BOATS[r.boat ?? m.boat].name), h('em', null, i === 0 ? 'Host' : m.ready ? 'Ready' : 'Not ready')))),
+      R.host && R.door ? h('p.note', { role: 'status' }, R.door) : null,
       r.mode === 'cruise' && r.share ? this.aboard() : null,
       !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
       this.pick('Mode', [['race', 'Race'], ['cruise', 'Sail together']], r.mode, set('mode'), !R.host),
