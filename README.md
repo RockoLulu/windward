@@ -100,7 +100,7 @@ Each boat is simulated on one device, her skipper's, which reports her position,
 - **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons. One deliberate liberty: with way on, a helm past half lock turns the boat about twice as fast as life, so big boats tack in five to seven seconds.
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
 - **Outboard and planing hull**: the RIB rides on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. The engine follows its torque curve against the propeller, which slips, tilts, and races when it sucks air.
-- **Crew**: movable weight, trapezes on the 49er, and a real capsize and recovery sequence.
+- **Crew**: movable weight, trapezes on the 49er. After a capsize they swim round to the board (the foil on the Moth), lean out until the sail lifts and drains, and climb in over the side; left alone a dinghy slowly turns upside down.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
 
 Wind and waves are a pure function of a seed and a clock, so networked players share the same sea without sending it.

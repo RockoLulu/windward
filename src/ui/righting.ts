@@ -65,7 +65,7 @@ export class Righting {
       : turtle ? 'She has turned upside down. Get her back on her side first.' : 'Capsized. Tap to bring her back up.';
     if (say !== this.spoken) { this.spoken = say; put(this.say, say); }
     this.list.hidden = !capsizes(b); if (this.list.hidden) return;
-    const mark = (k: keyof typeof this.steps, done: boolean, now: boolean) => { const e = this.steps[k]; e.classList.toggle('done', done); e.classList.toggle('now', now && !done); };
+    const mark = (k: keyof typeof this.steps, done: boolean, now: boolean) => { const e = this.steps[k]; e.classList.toggle('done', done); e.classList.toggle('todo', now && !done); };
     this.steps.board.hidden = moth; put(this.steps.climb, moth ? 'On the foil' : 'On the board');
     mark('ease', b.c.autoTrim || b.sails[0].pos > 0.7, t === 'ease'); mark('board', boardOut(b) && b.board < 0.15, t === 'board'); mark('climb', b.climb >= 1, t === 'climb' || t === 'swim'); mark('step', t === 'in', t === 'step' || t === 'pull');
   }
