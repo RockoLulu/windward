@@ -19,9 +19,9 @@ export interface Polar {
   /** Seconds lost by a tack and a gybe in each wind. */
   tack: number[]; gybe: number[];
 }
-/** Upwind, reaching or running. */
 /** A ship takes minutes where a boat takes seconds. */
 export const slowness = (loa: number) => Math.max(1, loa / 25);
+/** Upwind, reaching or running. */
 export const sector = (j: number) => (j * STEP < 65 ? 0 : j * STEP < 125 ? 1 : 2);
 /** Column and share of the next one for a wind. */
 const place = (a: number[], w: number): [number, number] => { let i = 0; while (i < a.length - 2 && w > a[i + 1]) i++; return [i, clamp((w - a[i]) / (a[i + 1] - a[i]), 0, 1)]; };

@@ -1,6 +1,6 @@
 /**
  * Measures what every boat can do and writes src/sim/polars.ts, which the trainer reads: node tools/bake/polars.ts [boat ...]
- * Takes a minute or two for each boat. Run it again for a boat whose shape, sails or physics changed; a boat without a table is measured in the game instead, which takes longer to begin.
+ * Takes two or three minutes for each boat, nine for the tall ship. Run it again for a boat whose shape, sails or physics changed; a boat without a table is measured in the game instead, which takes longer to begin.
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { BOAT_IDS, noUpgrades, type UpgradeId } from '../../src/sim/boats.ts';

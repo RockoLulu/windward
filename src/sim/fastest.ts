@@ -2,7 +2,7 @@ import type { BoatSpec } from './boats.ts';
 import { DEG, clamp, vecBearing, wrap } from './math.ts';
 import type { Course, Mark } from './race.ts';
 import { turnRoom, type Pt } from './route.ts';
-import { bestAngle, lossAt, speedAt, type Polar } from './tank.ts';
+import { bestAngle, lossAt, slowness, speedAt, type Polar } from './tank.ts';
 import type { Env, WindSample } from './weather.ts';
 
 /** A point of the way with the time (of the game's clock) at which a perfect boat gets there. `gate` counts the lines and marks passed before. */
@@ -43,7 +43,7 @@ export class Router {
   /** `env` is used up: it is wound forwards and backwards in time. */
   constructor(env: Env, course: Course, spec: BoatSpec, polar: Polar, discs: Disc[] = []) {
     this.env = env; this.c = course; this.s = new Speeds(polar); env.shadowers = []; env.waves.update = () => {};
-    const berth = spec.hull.loa * 0.6 + (spec.flight ? 5 + spec.hull.loa * 0.4 : 0), L = dist(course.pin, course.boat); this.room = turnRoom(spec); this.step = course.leg / 36; this.rest = spec.flight ? 20 : 12 + spec.hull.loa * 0.4; this.spin = 0.8 + spec.hull.loa * 0.1; this.deep = spec.board.span - spec.board.yTop + 1.5;
+    const berth = spec.hull.loa * 0.6 + (spec.flight ? 5 + spec.hull.loa * 0.4 : 0), L = dist(course.pin, course.boat); this.room = turnRoom(spec); this.step = course.leg / 36; this.rest = spec.flight ? 20 : 12 + spec.hull.loa * 0.4; this.spin = (0.8 + spec.hull.loa * 0.1) * slowness(spec.hull.loa) ** 1.5; this.deep = spec.board.span - spec.board.yTop + 1.5;
     this.discs = [...course.marks.map((m) => ({ x: m.x, z: m.z, r: this.room })), { ...course.pin, r: 3 + berth }, { ...course.boat, r: 6 + berth }, ...discs]; this.gap = [Math.min(0.35, (4 + berth) / L), 1 - Math.min(0.35, (7 + berth) / L)];
     this.good = this.s.good(env.weatherAt(env.t).wind);
   }

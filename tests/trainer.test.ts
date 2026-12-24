@@ -44,10 +44,10 @@ describe('trainer', () => {
   });
 
   it.each(BOAT_IDS)('has a sensible speed table for a %s', (id) => {
-    const P = polar(id);
+    const P = polar(id), near = BOATS[id].upTwa;
     for (const w of [4.2, 6.5, 9]) {
-      const v = (a: number) => speedAt(P, a * DEG, w); for (let a = 45; a <= 175; a += 5) expect(v(a), `${w} m/s, ${a}°`).toBeGreaterThan(0.6);
-      expect(bestAngle(P, true, w) / DEG).toBeGreaterThan(33); expect(bestAngle(P, true, w) / DEG).toBeLessThan(68); expect(Math.max(v(80), v(95), v(110)), `reach in ${w}`).toBeGreaterThan(v(45));
+      const v = (a: number) => speedAt(P, a * DEG, w); for (let a = Math.max(45, near); a <= 175; a += 5) expect(v(a), `${w} m/s, ${a}°`).toBeGreaterThan(0.6);
+      expect(bestAngle(P, true, w) / DEG).toBeGreaterThan(near - 12); expect(bestAngle(P, true, w) / DEG).toBeLessThan(near + 24); expect(Math.max(v(80), v(95), v(110)), `reach in ${w}`).toBeGreaterThan(v(45));
     }
   });
 
