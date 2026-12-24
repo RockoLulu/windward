@@ -1,7 +1,7 @@
-import type { BoatSim } from './boat.ts';
-import { push } from './crossings.ts';
 import type { Grid } from './landform.ts';
 import { clamp } from './math.ts';
+import { SCHLEI_BERTHS } from './portdata.ts';
+import type { Solid } from './ports.ts';
 import type { WorkboatKind } from './workboats.ts';
 
 /**
@@ -50,12 +50,8 @@ export const STAGES: Stage[] = [
   stage('town', [[-16494.3, 8208.1], [-16483.9, 8220.3], [-16487.1, 8250.3], [-16479.9, 8251.2], [-16484.2, 8297.9]], { lamps: true }), stage('town', [[-16689.9, 8156.8], [-16683.6, 8173]], { w: 0.8 }),
 ];
 
-/** Kept free for visitors, alongside: middle of the edge, bearing with the water to starboard, length, deepest draught, height of the deck. */
-export const GUEST: Record<string, [x: number, z: number, deg: number, len: number, depth: number, top: number][]> = {
-  Schleswig: [[-16680.67, 8243.74, 186.67, 15, 2.52, 0.95], [-16684.58, 8276.64, 186.98, 15, 2.6, 0.95], [-16686.86, 8295.25, 186.98, 15, 2.6, 0.95], [-16696.65, 8314.87, 95.51, 15, 2.6, 0.95], [-16679.02, 8229.58, 186.67, 10.5, 1.81, 0.95], [-16715.87, 8237.47, 6.45, 10.5, 1.7, 0.95], [-16717.34, 8250.51, 6.45, 10.5, 2.09, 0.95], [-16719.63, 8250.26, 186.45, 10.5, 1.6, 0.95], [-16646, 8191.96, 96.03, 24, 2.6, 1.5], [-16599.5, 8196.86, 96.03, 24, 2.6, 1.5]],
-  Wikinghafen: [[-17878.68, 8726.52, 188.96, 18, 2.1, 1.6], [-17875.57, 8706.77, 188.96, 18, 2.1, 1.6], [-17872.92, 8690, 188.96, 14, 2.1, 1.6], [-17870.58, 8675.18, 188.96, 14, 2.1, 1.6]],
-  'Schlei-Segel-Club': [[-17606.4, 8142.5, 150.86, 17, 2.1, 0.95], [-17597.8, 8157.9, 150.86, 17, 2.1, 0.95], [-17552.53, 8084.77, 112.02, 14, 2.1, 0.95], [-17551.67, 8082.63, 292.02, 14, 2.1, 0.95]],
-};
+/** Berths for visitors at the three harbours here. */
+const HERE = ['Schleswig', 'Wikinghafen', 'Schlei-Segel-Club'].flatMap((n) => SCHLEI_BERTHS[n]);
 
 /** A place between two piles, stern or bow to a stage: middle, unit vector away from the stage, length and width; the boat in it as length, look 0 to 1 and which way she lies, 0 for an empty place. */
 export interface Box { x: number; z: number; ux: number; uz: number; len: number; w: number; boat: number; look: number; bow: 1 | -1; free: boolean }
@@ -63,13 +59,13 @@ export interface Box { x: number; z: number; ux: number; uz: number; len: number
 const ROWS: [stage: number, seg: number, side: 1 | -1, t0: number, t1: number, len: number, pitch: number][] = [
   [0, 1, 1, 5, 104, 10.5, 3.7], [0, 1, -1, 12, 104, 12, 4], [1, 2, 1, 4, 78, 12, 4], [1, 2, -1, 4, 78, 13.5, 4.3], [2, 1, 1, 3, 79, 13.5, 4.3], [2, 1, -1, 3, 79, 10, 3.6], [3, 0, 1, 6, 96, 9.5, 3.5], [3, 0, -1, 8, 74, 9, 3.4], [5, 0, 1, 5, 149, 9.5, 3.5], [5, 0, -1, 30, 149, 9, 3.4],
   [6, 0, 1, 6, 72, 9, 3.3], [6, 0, -1, 6, 72, 9, 3.3], [7, 0, 1, 6, 94, 11, 3.8], [7, 0, -1, 6, 88, 11, 3.8], [7, 1, 1, 6, 32, 10, 3.6], [9, 0, 1, 6, 70, 10, 3.6], [9, 0, -1, 10, 76, 9.5, 3.5],
-  [17, 1, 1, 6, 113, 10, 3.6], [17, 1, -1, 6, 113, 10.5, 3.8], [18, 0, 1, 14, 72, 11, 3.9], [18, 0, -1, 8, 72, 10.5, 3.8], [18, 1, -1, 5, 46, 12, 4], [19, 1, 1, 15, 76, 11.5, 4], [19, 1, -1, 15, 76, 12, 4.1], [19, 3, -1, 4, 34, 9, 3.6], [20, 1, 1, 6, 94, 12, 4.2], [20, 1, -1, 17, 92, 13, 4.4], [22, 0, 1, 12, 50, 9, 3.5], [22, 0, -1, 12, 50, 9, 3.5], [24, 1, 1, 3, 28, 11, 4], [24, 3, 1, 4, 45, 12, 4.2],
+  [17, 1, 1, 6, 113, 10, 3.6], [17, 1, -1, 6, 113, 10.5, 3.8], [18, 0, 1, 14, 72, 11, 3.9], [18, 0, -1, 8, 72, 10.5, 3.8], [18, 1, -1, 5, 46, 12, 4], [19, 1, 1, 15, 76, 11.5, 4], [19, 1, -1, 15, 28, 12, 4.1], [19, 3, -1, 4, 34, 9, 3.6], [20, 1, 1, 6, 94, 12, 4.2], [20, 1, -1, 17, 92, 13, 4.4], [22, 0, 1, 12, 50, 9, 3.5], [22, 0, -1, 12, 50, 9, 3.5], [24, 1, 1, 3, 28, 11, 4], [24, 3, 1, 4, 45, 12, 4.2],
 ];
 const hash = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** Distance of a point from a line of pieces. */
 export function lineGap(x: number, z: number, l: P[], shut = false): number { let d = 1e9; for (let i = shut ? 0 : 1; i < l.length; i++) { const a = l[(i || l.length) - 1], b = l[i], ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1), dx = x - a[0] - ex * t, dz = z - a[1] - ez * t; d = Math.min(d, Math.sqrt(dx * dx + dz * dz)); } return d; }
 /** Water that stays clear for visitors: a lane along each of their places. */
-export const lane = (x: number, z: number) => Object.values(GUEST).some((g) => g.some(([bx, bz, deg, len]) => { const a = (deg * Math.PI) / 180, dx = x - bx, dz = z - bz, out = dx * Math.cos(a) + dz * Math.sin(a); return out > -1 && out < 13 && Math.abs(dx * Math.sin(a) - dz * Math.cos(a)) < len / 2 + 3; }));
+export const lane = (x: number, z: number) => HERE.some(([bx, bz, deg, len]) => { const a = (deg * Math.PI) / 180, dx = x - bx, dz = z - bz, out = dx * Math.cos(a) + dz * Math.sin(a); return out > -1 && out < 13 && Math.abs(dx * Math.sin(a) - dz * Math.cos(a)) < len / 2 + 3; });
 let boxes: Box[] | null = null; let piles: P[] = [];
 /** All boxes, made once. */
 export function berthBoxes(): Box[] {
@@ -86,7 +82,7 @@ export function berthBoxes(): Box[] {
   return boxes;
 }
 /** Lines of the map that are modelled here, so that nobody draws them again. */
-export const townPier = (l: P[]) => l[0][0] < -16400 && [...STAGES.map((s) => s.l), MOLE.l, ...SCREENS].some((q) => lineGap(l[0][0], l[0][1], q) < 1.5);
+export const townPier = (l: P[]) => l[0][0] < -16400 && [...STAGES.map((s) => s.l), MOLE.l, ...SCREENS].some((q) => l.some(([x, z]) => lineGap(x, z, q) < 1.5));
 export const inYard = (x: number, z: number) => dryAt(x, z);
 export const boxPiles = () => { berthBoxes(); return piles; };
 
@@ -117,38 +113,21 @@ export function shapeTown(g: Grid) {
   }
 }
 
-/** Something a hull cannot go through: a box standing in the water, `half` long either way along (ux, uz) and `w` wide either way across it. */
-export interface Solid { x: number; z: number; ux: number; uz: number; half: number; w: number; /** What a sailor would say he hit. */ name: string }
-const seg = (a: P, b: P, w: number, name: string): Solid => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, half: L / 2, w, name }; };
+const seg = (a: P, b: P, w: number): Solid => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, half: L / 2, w }; };
 /** Things that lie at the quays for good: middle, bearing, length, beam. */
 export const LYING = { excursion: [-16557.5, 8206.2, 96, 27, 5.6], rescue: [-16477.6, 8138.6, 150, 8.9, 3.1], station: [-16483.3, 8140.2, 150.2, 16.3, 4.8], houseboats: [[-16474.6, 8259, 5.3, 13, 5], [-16473.1, 8275, 5.3, 13, 5], [-16471.6, 8291, 5.3, 13, 5]] } as const;
-let solids: Solid[] | null = null; const cells = new Map<number, Solid[]>(), CELL = 40, key = (i: number, j: number) => i * 4096 + j;
+let solids: Solid[] | null = null;
+/** Everything here that a hull cannot go through, for ports.ts. */
 export function townSolids(): Solid[] {
   if (solids) return solids; const out: Solid[] = solids = [];
-  for (const s of STAGES) for (let i = 1; i < s.l.length; i++) out.push(seg(s.l[i - 1], s.l[i], s.w, 'a pontoon')); for (let i = 1; i < MOLE.l.length; i++) out.push(seg(MOLE.l[i - 1], MOLE.l[i], MOLE.w, 'the mole')); for (const l of SCREENS) for (let i = 1; i < l.length; i++) out.push(seg(l[i - 1], l[i], 0.5, 'the breakwater')); for (const l of BRIDGE) for (let i = 1; i < l.length; i++) out.push(seg(l[i - 1], l[i], 1.2, 'the footbridge'));
-  for (const y of YARDS) y.l.forEach((a, i) => { if (y.edge[i] === 'q') out.push(seg(a, y.l[(i + 1) % y.l.length], 0.4, 'the quay')); });
-  for (const [x, z] of boxPiles()) out.push({ x, z, ux: 1, uz: 0, half: 0.17, w: 0.17, name: 'a pile' });
-  for (const b of berthBoxes()) if (b.boat) out.push({ x: b.x, z: b.z, ux: b.ux, uz: b.uz, half: b.boat * 0.47, w: b.boat * 0.13, name: 'a moored boat' });
-  for (const q of [TOWER]) for (const a of [0, Math.PI / 4]) out.push({ x: q.x, z: q.z, ux: Math.cos(a), uz: Math.sin(a), half: q.r * 0.9, w: q.r * 0.9, name: 'the tower' });
-  const L = LYING; for (const [x, z, deg, len, beam, name] of [[...L.excursion, 'the excursion boat'], [...L.rescue, 'the lifeboat'], [...L.station, 'a pontoon'], ...L.houseboats.map((h) => [...h, 'a houseboat'] as const)] as [number, number, number, number, number, string][]) { const a = (deg * Math.PI) / 180; out.push({ x, z, ux: Math.sin(a), uz: -Math.cos(a), half: len / 2, w: beam / 2, name }); }
-  for (const s of out) { const rx = Math.abs(s.ux) * s.half + Math.abs(s.uz) * s.w + 2.5, rz = Math.abs(s.uz) * s.half + Math.abs(s.ux) * s.w + 2.5 /* a hull that reaches over from the next cell */; for (let i = Math.floor((s.x - rx) / CELL); i <= (s.x + rx) / CELL; i++) for (let j = Math.floor((s.z - rz) / CELL); j <= (s.z + rz) / CELL; j++) { const k = key(i, j), l = cells.get(k); if (l) l.push(s); else cells.set(k, [s]); } }
+  for (const s of STAGES) for (let i = 1; i < s.l.length; i++) out.push(seg(s.l[i - 1], s.l[i], s.w)); for (let i = 1; i < MOLE.l.length; i++) out.push(seg(MOLE.l[i - 1], MOLE.l[i], MOLE.w)); for (const l of SCREENS) for (let i = 1; i < l.length; i++) out.push(seg(l[i - 1], l[i], 0.5)); for (const l of BRIDGE) for (let i = 1; i < l.length; i++) out.push(seg(l[i - 1], l[i], 1.2));
+  for (const y of YARDS) y.l.forEach((a, i) => { if (y.edge[i] === 'q') out.push(seg(a, y.l[(i + 1) % y.l.length], 0.4)); });
+  for (const [x, z] of boxPiles()) out.push({ x, z, ux: 1, uz: 0, half: 0.17, w: 0.17 });
+  for (const b of berthBoxes()) if (b.boat) out.push({ x: b.x, z: b.z, ux: b.ux, uz: b.uz, half: b.boat * 0.47, w: b.boat * 0.13 });
+  for (const q of [TOWER]) for (const a of [0, Math.PI / 4]) out.push({ x: q.x, z: q.z, ux: Math.cos(a), uz: Math.sin(a), half: q.r * 0.9, w: q.r * 0.9 });
+  const L = LYING; for (const [x, z, deg, len, beam] of [L.excursion, L.rescue, L.station, ...L.houseboats]) { const a = (deg * Math.PI) / 180; out.push({ x, z, ux: Math.sin(a), uz: -Math.cos(a), half: len / 2, w: beam / 2 }); }
   return out;
 }
-/** Keep a boat out of everything solid here; says what she touched, or nothing. */
-export function blockTown(b: BoatSim): string {
-  if (b.x > -16380 || b.x < -18130 || b.z < 7970 || b.z > 8830) return ''; townSolids(); const L = b.spec.hull.loa, B = b.spec.hull.beam, n = Math.ceil(L / 1.2); let hit = '';
-  // Discs along the hull, each narrower towards her ends.
-  for (let i = 0; i <= n; i++) {
-    const e = 0.47 - (0.94 * i) / n, r = B * 0.47 * Math.sqrt(1 - (e * 1.75) ** 2), x = b.x - b.R[0] * e * L, z = b.z - b.R[6] * e * L, l = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!l) continue;
-    for (const s of l) {
-      const dx = x - s.x, dz = z - s.z, a = dx * s.ux + dz * s.uz, c = dz * s.ux - dx * s.uz, qa = Math.abs(a) - s.half, qc = Math.abs(c) - s.w; if (qa >= r || qc >= r) continue; const sa = a < 0 ? -1 : 1, sc = c < 0 ? -1 : 1;
-      if (qa > 0 && qc > 0) { const d = Math.sqrt(qa * qa + qc * qc); if (d >= r) continue; const na = (qa / d) * sa, nc = (qc / d) * sc; push(b, s.ux * na - s.uz * nc, s.uz * na + s.ux * nc, r - d, e * L); } else if (qa > qc) push(b, s.ux * sa, s.uz * sa, r - qa, e * L); else push(b, -s.uz * sc, s.ux * sc, r - qc, e * L);
-      hit = s.name; break;
-    }
-  }
-  return hit;
-}
-
 /** Those who are out by day in light wind: what, and the water they go up and down. */
 export const OUTINGS: { kind: WorkboatKind; l: P[] }[] = [
   { kind: 'four', l: [[-17365, 8292], [-17240, 8290], [-17040, 8300], [-16900, 8340], [-16800, 8400], [-16770, 8480], [-16810, 8560], [-16900, 8620], [-16960, 8700], [-17080, 8740], [-17220, 8700], [-17330, 8600], [-17400, 8480], [-17420, 8370]] },

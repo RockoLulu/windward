@@ -13,6 +13,7 @@ export interface CrewInput {
   /** Station wanted, empty to walk about. */ w: [no: number, station: string];
   /** Answer to somebody who asked for this one's station. */ y: [no: number, from: string, yes: number];
   /** Heading for the autopilot to hold, null for none. */ h: [no: number, hold: number | null];
+  /** Order to make fast, cast off or work the sails, see game/dock.ts; older versions leave it out. */ m?: [no: number, order: number];
   c: number[]; p: Place;
 }
 /** Where somebody is on deck and what the body does: 0 standing, 1 walking, 2 at the station. `u` is the hand on the wheel. */
@@ -55,7 +56,8 @@ export function cleanShips(v: unknown): Ship[] {
 export function cleanInput(v: unknown): CrewInput | null {
   const i = v as CrewInput; if (!i || typeof i !== 'object') return null; const pair = (a: unknown, n: number): a is unknown[] => Array.isArray(a) && a.length === n && num(a[0], 1e9);
   if (!num(i.n, 1e9) || !text(i.s, 12) || !pair(i.w, 2) || !text(i.w[1], 12) || !pair(i.y, 3) || !text(i.y[1]) || !num(i.y[2], 1) || !pair(i.h, 2) || !hold(i.h[1]) || !controls(i.c) || !Array.isArray(i.p) || i.p.length !== 5 || !place(i.p)) return null;
-  return { n: i.n, s: i.s, w: [i.w[0], i.w[1]], y: [i.y[0], i.y[1], i.y[2]], h: [i.h[0], i.h[1]], c: i.c, p: i.p };
+  const m = pair(i.m, 2) && Number.isInteger(i.m[1]) && num(i.m[1], 3) ? { m: [i.m[0], i.m[1]] as [number, number] } : {};
+  return { ...m, n: i.n, s: i.s, w: [i.w[0], i.w[1]], y: [i.y[0], i.y[1], i.y[2]], h: [i.h[0], i.h[1]], c: i.c, p: i.p };
 }
 export function cleanDeck(v: unknown): DeckState | undefined {
   const d = v as DeckState; if (!d || typeof d !== 'object' || !controls(d.c) || !hold(d.h) || !Array.isArray(d.p) || !Array.isArray(d.a) || d.p.length > 6 || d.a.length > 12) return;

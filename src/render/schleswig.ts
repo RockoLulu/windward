@@ -181,7 +181,7 @@ export class Town {
   constructor(material: THREE.Material, atm: Atmosphere, high: boolean) { this.m = material; this.atm = atm; this.high = high; this.spots = PLACES.map((place) => ({ place, base: null, fine: null, todo: [], boats: [], lod: [], flags: [] })); }
 
   update(cam: THREE.Vector3, t: number, windFrom: number, wind: number) {
-    if (cam.x > -16400 + FAR * 1.2) return; let busy = false; const move = Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 8; if (move) this.at.copy(cam);
+    if (cam.x > -16400 + FAR * 1.2 && !this.spots.some((q) => q.base)) return; let busy = false; const move = Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 8; if (move) this.at.copy(cam);
     for (const [i, s] of this.spots.entries()) {
       const d = Math.hypot(s.place.x - cam.x, s.place.z - cam.z); if (!s.base && d < FAR) { const g = s.base = new THREE.Group(); this.root.add(g); for (const j of s.place.base) s.todo.push({ g, f: () => this.build(g, s, j) }); s.todo.push({ g, f: () => this.fleet(g, s, i) }); }
       if (!s.fine && d < NEAR && s.base) { const g = s.fine = new THREE.Group(); this.root.add(g); for (const j of s.place.fine) s.todo.push({ g, f: () => this.build(g, s, j) }); s.todo.push({ g, f: () => this.small(g, s) }, { g, f: () => this.lines(g, s) }); }

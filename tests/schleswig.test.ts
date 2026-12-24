@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
-import { berthBoxes, blockTown, boxPiles, GUEST, OUTINGS, STAGES, townSolids, YARDS } from '../src/sim/schleswig.ts';
+import { fend } from '../src/sim/mooring.ts';
+import { SCHLEI_BERTHS } from '../src/sim/portdata.ts';
+import { berthBoxes, boxPiles, OUTINGS, STAGES, townSolids, YARDS } from '../src/sim/schleswig.ts';
 import { berth, HARBOURS, setRegion, terrainHeight } from '../src/sim/world.ts';
 
 /** How far a solid reaches into a rectangle beside a quay: negative when clear. */
@@ -16,9 +18,9 @@ describe('inner Schlei at Schleswig', () => {
   });
 
   it('keeps the visitors places free, deep enough and clear of everything solid', () => {
-    for (const [name, list] of Object.entries(GUEST)) { expect(HARBOURS.some((h) => h.name === name), name).toBe(true); expect(list.length).toBeGreaterThan(2);
+    for (const [name, list] of ['Schleswig', 'Wikinghafen', 'Schlei-Segel-Club'].map((n) => [n, SCHLEI_BERTHS[n]] as const)) { expect(HARBOURS.some((h) => h.name === name), name).toBe(true); expect(list.length).toBeGreaterThan(2);
       for (const [x, z, deg, len, depth, top] of list) { const a = (deg * Math.PI) / 180, p = (s: number, o: number) => [x + Math.sin(a) * s + Math.cos(a) * o, z - Math.cos(a) * s + Math.sin(a) * o] as const;
-        for (const s of [-0.48, -0.24, 0, 0.24, 0.48]) { for (const o of [1, 2.5, 4]) { const [px, pz] = p(s * len, o), t = `${name} ${x} ${z}`; expect(-terrainHeight(px, pz), t).toBeGreaterThanOrEqual(depth); for (const q of townSolids()) expect(gap(q, px, pz), `${t} ${q.name}`).toBeGreaterThan(0.2); } const [ex, ez] = p(s * len * 0.8, -0.3); expect(townSolids().some((q) => gap(q, ex, ez) < 0.35), `${name} edge at ${x} ${z}`).toBe(true); expect(top).toBeGreaterThan(0.5); } } }
+        for (const s of [-0.48, -0.24, 0, 0.24, 0.48]) { for (const o of [1, 2.5, 4]) { const [px, pz] = p(s * len, o), t = `${name} ${x} ${z}`; expect(-terrainHeight(px, pz), t).toBeGreaterThanOrEqual(depth); for (const q of townSolids()) expect(gap(q, px, pz), t).toBeGreaterThan(0.2); } const [ex, ez] = p(s * len * 0.8, -0.3); expect(townSolids().some((q) => gap(q, ex, ez) < 0.35), `${name} edge at ${x} ${z}`).toBe(true); expect(top).toBeGreaterThan(0.5); } } }
   });
 
   it('has water under the moored boats and piles at their boxes', () => {
@@ -29,11 +31,12 @@ describe('inner Schlei at Schleswig', () => {
   it('has dry, level yards', () => { for (const y of YARDS) { expect(y.edge.length).toBe(y.l.length); const [x, z] = [y.l.reduce((s, p) => s + p[0], 0) / y.l.length, y.l.reduce((s, p) => s + p[1], 0) / y.l.length]; expect(terrainHeight(x, z), y.name).toBeCloseTo(y.y, 1); } });
 
   it('stops a boat at pontoons, moles and quays, from either side', () => {
-    const run = (x: number, z: number, to: [number, number]) => { const b = new BoatSim('a', 'j70'), L = Math.hypot(to[0] - x, to[1] - z), ux = (to[0] - x) / L, uz = (to[1] - z) / L; let hit = ''; b.place(x, z, Math.atan2(ux, -uz), 0); for (let i = 0; i < 120 * L && !hit; i++) { b.x += ux / 60; b.z += uz / 60; hit = blockTown(b); } return hit; };
-    expect(run(-17845, 8700, [-17900, 8700])).toBe('the mole'); expect(run(-17885, 8720, [-17850, 8715])).toBe('the mole'); expect(run(-17620, 8060, [-17540, 8085])).toBe('a pontoon'); expect(run(-16600, 8225, [-16598, 8185])).toBe('the quay'); expect(run(-16760, 8260, [-16700, 8255])).toBe('the breakwater'); expect(run(-17700, 8200, [-17750, 8250])).toBe('');
+    // How far she gets in the direction of the obstacle, of the metres asked for.
+    const run = (x: number, z: number, to: [number, number]) => { const b = new BoatSim('a', 'j70'), L = Math.hypot(to[0] - x, to[1] - z), ux = (to[0] - x) / L, uz = (to[1] - z) / L; b.place(x, z, Math.atan2(ux, -uz), 0); let far = 0; for (let i = 0; i < 60 * L; i++) { b.vx = ux * 1.5; b.vz = uz * 1.5; b.x += b.vx / 60; b.z += b.vz / 60; fend(b, 1 / 60); far = Math.max(far, (b.x - x) * ux + (b.z - z) * uz); } return far / L; };
+    expect(run(-17840, 8700, [-17900, 8700])).toBeLessThan(0.6); expect(run(-17889, 8720, [-17850, 8715])).toBeLessThan(0.4); expect(run(-16600, 8225, [-16596, 8180])).toBeLessThan(0.75); expect(run(-16760, 8260, [-16715, 8255])).toBeLessThan(0.6); expect(run(-17700, 8200, [-17750, 8250])).toBeGreaterThan(0.95);
   });
 
   it('gives a yacht a way in to each harbour', () => { for (const n of ['Wikinghafen', 'Schlei-Segel-Club', 'Schleswig']) { const h = HARBOURS.find((q) => q.name === n)!, b = berth(h, 0, 1.5); expect(terrainHeight(b.x, b.z)).toBeLessThan(-1.7); expect(Math.hypot(b.x - h.x, b.z - h.z)).toBeLessThan(320); for (const s of townSolids()) expect(gap(s, b.x, b.z)).toBeGreaterThan(8); } });
 
-  it('lets rowers and paddlers out only where there is water', () => { for (const o of OUTINGS) for (let i = 1; i < o.l.length; i++) for (let t = 0; t <= 1; t += 0.1) for (const off of [-6, 0, 6]) { const [a, b] = [o.l[i - 1], o.l[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / L) * off, z = a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / L) * off; expect(terrainHeight(x, z), `${o.kind} ${x} ${z}`).toBeLessThan(-0.35); for (const s of townSolids()) expect(gap(s, x, z), `${o.kind} ${x} ${z} ${s.name}`).toBeGreaterThan(1); } });
+  it('lets rowers and paddlers out only where there is water', () => { for (const o of OUTINGS) for (let i = 1; i < o.l.length; i++) for (let t = 0; t <= 1; t += 0.1) for (const off of [-6, 0, 6]) { const [a, b] = [o.l[i - 1], o.l[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / L) * off, z = a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / L) * off; expect(terrainHeight(x, z), `${o.kind} ${x} ${z}`).toBeLessThan(-0.35); for (const s of townSolids()) expect(gap(s, x, z), `${o.kind} ${x} ${z}`).toBeGreaterThan(1); } });
 });

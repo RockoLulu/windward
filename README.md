@@ -21,7 +21,8 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Crew weight | turn off Auto hike | Q in, E out |
 | Gennaker or spinnaker, flatten, reef | buttons | G, X, V |
 | Auto trim, hold course | buttons | T, H |
-| Engine or paddle (exploring) | button | N |
+| Engine or paddle: ahead, astern (exploring) | buttons | N, J |
+| Moor, cast off | button at the top | K |
 | Right a capsized dinghy | hold the button | hold Space |
 | Camera, chart, menu | buttons | C, M, Esc |
 | Race guide on the water | button | L |
@@ -53,6 +54,12 @@ The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbe
 The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite, keelboats with deep keels and foilers off the mouth.
 
 Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
+
+### Docking
+
+Every harbour has free berths: corners on the water in magenta near by, and magenta bars on the chart. Quays, pontoons and moles are solid. Lower the sails, come in with the engine slow ahead (one press; a second gives full power, a third neutral) and stop her with *Astern*. Slow and roughly parallel beside a berth, *Moor* puts the lines ashore; above 2.4 kn the quay leaves a knock and a message. *Go alongside* does it all for you. *Harbour* opens the page for boats, upgrades and the time of day, and *Cast off* lets the lines go.
+
+Big foilers cannot lie beside anything, so the AC75 makes fast to a yellow buoy. The tall ship drops anchor in the roads. Dinghies, which have no engine, paddle in at one speed. Others in a room see lines, fenders and lowered sails, and no two boats share a berth.
 
 ## Inviting friends
 
@@ -104,7 +111,7 @@ Dimensions follow published figures where available and are estimated elsewhere.
 - **People**: skinned bodies posed by inverse kinematics to each boat: hiking, on the wire, at the wheel, on the rail, swimming.
 - **Quality**: phones use smaller textures, fewer cloud steps and no bloom. Resolution adapts to the frame rate. *Settings → Graphics* overrides the choice.
 
-All sounds are synthesised while you play: wind, waves, sails, birds and whales.
+Wind, sails, whales and the open sea are synthesised while you play. Gulls, the ripple along the hull and waves on a shore are cut from recordings (see Sounds), loaded after the first tap and only for the waters you sail; where they fail to load the synthesised versions play instead.
 
 The trainer knows the wind to come from the same seed and clock. It searches the water for the fastest way in the manner of weather routing, in a worker, with the speed of each boat for every wind angle and strength, the cost of every tack and gybe, and the shallows. Those speeds come from the simulated boats: `node tools/bake/polars.ts [boat]` sails them in a tank and writes `src/sim/polars.ts`. Run it again after changes to a boat or to the physics. A boat without a table is measured roughly when the race begins.
 
@@ -129,10 +136,21 @@ npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run build
 ```
 
+Berths and everything solid in a harbour come from `src/sim/ports.ts`, lines and fenders from `src/sim/mooring.ts`; `src/game/dock.ts` ties them to a session.
+
 Waterways are plain data in `src/sim/seafloor.ts`: centreline points with half width and depth, from sea to harbour. Dredging, buoys, their lights and the chart follow from that.
 
 Sailors are made from [MakeHuman](http://www.makehumancommunity.org) assets, ground, foliage, roofs, walls and teak from [Poly Haven](https://polyhaven.com) textures. Both are CC0.
 
 The Schlei's outline, channel, buoys, bridges, piers, woods, streets and building positions come from map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). `src/sim/schlei-data.ts`, made from it by `tools/bake/schlei.ts`, is a derived database available under the [Open Database License](https://opendatacommons.org/licenses/odbl/). Hills and depths there are modelled on published figures. The game is not for navigation.
+
+## Sounds
+
+Recordings in `public/sound`, trimmed, filtered and looped, all public domain or CC0:
+
+- Herring gull calls: avphillips, PDSounds, via [Wikimedia Commons](https://commons.wikimedia.org/) (public domain).
+- Laughing gull calls: U.S. Fish and Wildlife Service (public domain).
+- Water rippling at a pontoon and small waves on a beach: Joseph Sardin, [BigSoundBank](https://bigsoundbank.com) (CC0).
+- Small waves: Denis Chardonnet, [BigSoundBank](https://bigsoundbank.com) (CC0).
 
 Windward is not affiliated with or endorsed by the makers of the boats it depicts.

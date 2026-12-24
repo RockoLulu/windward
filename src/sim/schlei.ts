@@ -133,7 +133,7 @@ export const WATERS: [string, number, number][] = [['Kleine Breite', -14400, 760
 export interface Place { name: string; x: number; z: number; dir: number }
 /** Everything of the region that has a place: quays, lights, barrels, buoys, fairway. */
 export function places(height: (x: number, z: number) => number, first: number): [Place[], { name: string; x: number; z: number }[], { id: number; x: number; z: number; value: number }[], Seamark[], Fairway['pts'][]] {
-  const quays = QUAYS.map(([name, x, z, deg]) => { const dir = (deg * Math.PI) / 180, ux = Math.sin(dir), uz = -Math.cos(dir); for (let i = 0; i < 160 && height(x, z) > 0.5; i++) { x += ux * 2; z += uz * 2; } return { name, x, z, dir }; });
+  const quays = QUAYS.map(([name, x, z, deg]) => { const dir = (deg * Math.PI) / 180, ux = Math.sin(dir), uz = -Math.cos(dir); for (let i = 0; i < 160 && height(x, z) > 0.5; i++) { x += ux * 2; z += uz * 2; } if (height(x, z) < 0.2) { x -= ux * 2; z -= uz * 2; } return { name, x, z, dir }; });
   const marks: Seamark[] = MARKS.map(([x, z, k, no, light], i) => { const post = k[0] === '|', kind = (post ? k.slice(1) : k) as Seamark['kind']; return { x, z, kind, can: kind === 'red', no: Number(no.replace(/\D/g, '')) || 0, label: no, pillar: kind === 'safe', post, light, roads: false, phase: (i * 0.73) % 3, dx: 0, dz: 0 }; });
   const way = schleiMap().way, rnd = mulberry(4711 + first), barrels: { id: number; x: number; z: number; value: number }[] = [];
   // Barrels drift all the way up: eighteen in the Schlei, six in the open sea.

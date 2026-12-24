@@ -5,6 +5,7 @@ import type { FlightSpec } from '../sim/boats.ts';
 import { DEG, clamp, lerp, mulberry, smooth } from '../sim/math.ts';
 import { clothMaterial, patch } from './boatModel.ts';
 import { quality } from './assets.ts';
+import { stowed } from './stow.ts';
 
 /** Parts shared by the boats that fly: carbon, wings, foil arms, deck-sweeping sails and what is seen of a foil under water. */
 
@@ -145,6 +146,7 @@ export class FoilSail {
         P[k++] = x0 - d * cb + off * sb; P[k++] = y0 + (top - C.peak * ch * u * u - y0) * v; P[k++] = d * sb + off * cb;
       }
     }
+    if (b.furl > 0) for (const s of [0, 1]) stowed(P, NU, NV, b.furl, b.spec.jib ? 'drop' : 'roll', s * NU * NV * 3);
     this.geo.attributes.position.needsUpdate = true;
     const N = this.nor, W = NU * 3;
     for (let s = 0, q = 0; s < 2; s++) for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++, q += 3) {
