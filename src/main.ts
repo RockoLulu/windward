@@ -52,7 +52,7 @@ export class App {
     this.menus = new Menus(this);
     this.radio = new Radio(this.profile, this.sound, { distance: (id) => this.session.apart(id), save: () => this.save(), shown: (on) => this.hud.root.classList.toggle('vhf', on) });
     document.getElementById('ui')!.append(this.hud.root, this.menus.root, this.radio.root);
-    this.sound.setEnabled(this.profile.settings.sound); this.awake.onChange = () => this.menus.awakeChanged(); this.saved = savedRoom();
+    this.sound.setEnabled(this.profile.settings.sound); this.sound.setLoud(this.profile.settings.loud); this.awake.onChange = () => this.menus.awakeChanged(); this.saved = savedRoom();
     const page = () => { document.getElementById('sea')?.setAttribute('aria-label', tr('Sailing view')); document.querySelector('meta[name=description]')?.setAttribute('content', tr('Sail a Laser, 49er, J/70, Comfortina 39 or Swan 60. Match races with friends and an archipelago to explore.')); };
     page(); onLang(() => { page(); this.hud.relang(); this.radio.relang(); }); this.gestures(); this.showBoat();
     const join = cleanCode(new URLSearchParams(location.search).get('join') ?? '');
@@ -64,7 +64,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { this.profiles.save(); }
-  applySettings() { const s = this.profile.settings; setLang(s.lang ?? browserLang()); this.sound.setEnabled(s.sound); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; setLang(s.lang ?? browserLang()); this.sound.setEnabled(s.sound); this.sound.setLoud(s.loud); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
 
   keepAwake() { this.awake.set(this.sailing && this.profile.settings.keepAwake); }
 

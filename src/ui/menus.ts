@@ -1,4 +1,5 @@
 import type { App } from '../main.ts';
+import { audioSession } from '../game/audio.ts';
 import { awakeText } from '../game/awake.ts';
 import { COLORS } from '../game/profile.ts';
 import { places } from '../game/stations.ts';
@@ -312,6 +313,7 @@ export class Menus {
       this.toggle(t('Helm stays put'), t('The helm does not centre when you let go'), S.holdHelm, (v) => set('holdHelm', v)),
       this.keepAwake(S.keepAwake, (v) => set('keepAwake', v)),
       this.toggle(t('Sound'), t('Wind, water, sails, engines and signals'), S.sound, (v) => set('sound', v)),
+      audioSession() && navigator.maxTouchPoints > 0 && this.toggle(t('Sound in silent mode'), t('Plays although the iPhone is muted. Music from other apps stops.'), S.loud, (v) => set('loud', v)),
       this.toggle(t('VHF radio'), t('Talk to friends in a room: hold the key and speak'), S.radio, (v) => set('radio', v)),
       this.pick(t('Radio volume'), [[0, t('Off')], [1, t('Low')], [2, t('Mid')], [3, t('High')]], S.radioVolume, (v) => { set('radioVolume', v); this.settings(back); }),
       this.toggle(t('Sail among other players'), this.app.sailing && this.app.session.cfg.mode === 'cruise' && !this.app.room && !this.app.session.meet ? t('When exploring, from the next time you cast off. Your name and your device\u2019s internet address become visible to them.') : t('When exploring. Your name and your device\u2019s internet address become visible to them.'), !!S.openWater, (v) => set('openWater', v)),
@@ -319,7 +321,7 @@ export class Menus {
   }
 
   feedback(back: () => void) {
-    const D = this.draft, details = gameDetails(this.app.session, this.app.profile, this.app.sailing);
+    const D = this.draft, details = gameDetails(this.app.session, this.app.profile, this.app.sailing, this.app.sound.report);
     const text = h('textarea', { value: D.text, rows: 5, maxLength: 2000, placeholder: D.kind === 'Problem' ? t('What happened, and what did you expect?') : D.kind === 'Idea' ? t('What would make the game better?') : t('What is on your mind?'), 'aria-label': t('Your feedback') });
     const send = this.go(t('Continue on GitHub'), () => { window.open(issueUrl(D.kind, D.text, D.details ? details : []), '_blank', 'noopener'); });
     const list = h('ul.details', { hidden: !D.details }, ...details.map((d) => h('li', null, d)));

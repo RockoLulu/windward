@@ -816,4 +816,6 @@ export const de: Record<string, string> = {
   "On board": "An Bord",
   "Sailing view": "Segelansicht",
   "Sail a Laser, 49er, J/70, Comfortina 39 or Swan 60. Match races with friends and an archipelago to explore.": "Segle Laser, 49er, J/70, Comfortina 39 oder Swan 60. Matchraces mit Freunden und ein Schärengarten zum Erkunden.",
+  "Sound in silent mode": "Ton im Stummmodus",
+  "Plays although the iPhone is muted. Music from other apps stops.": "Spielt auch, wenn das iPhone stummgeschaltet ist. Musik aus anderen Apps stoppt.",
 };
