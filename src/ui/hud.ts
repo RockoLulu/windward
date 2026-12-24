@@ -5,6 +5,7 @@ import type { Profile } from '../game/profile.ts';
 import type { Ctl } from '../game/stations.ts';
 import { CAMS, ON_DECK } from '../render/view.ts';
 import { fmtTime } from '../sim/race.ts';
+import { DETENT, REST, leverAt, leverPos } from '../sim/rib.ts';
 import type { Guide, Pt } from '../sim/route.ts';
 import { DEG, TAU, clamp, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
@@ -44,20 +45,22 @@ export class Hud {
   /** Instruments and texts that a pin has to keep clear of, measured now and then. */
   private walls: DOMRect[] = []; private readonly flags = new Flags(); private stamp = 0;
   private readonly pin = h('div.pin', { hidden: true }); private readonly proj = new Vector3();
-  private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider;
+  private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider; private readonly throttle: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
   private readonly people = new Crewboard(() => this.refresh());
+  private readonly heelName = h('span'); private readonly vmgName = h('span');
   private readonly righting = h('button.right', { type: 'button' }, 'Hold to right the boat');
   private readonly keys = new Set<string>();
   /** Manual crew weight, 0 to leeward of centre .. 1 fully hiked to windward. */
-  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = '';
+  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = ''; /** A key has brought the lever to neutral and is still down. */ private stop = false;
 
   constructor(profile: Profile, act: HudActions) {
     this.profile = profile; this.act = act;
-    const cell = (k: string, label: string | HTMLElement, u?: keyof Units) => (u ? h('button.cell', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit(u) }, typeof label === 'string' ? h('span', null, label) : label, (this.cells[k] = h('b'))) : h('div.cell', null, h('span', null, label as string), (this.cells[k] = h('b'))));
+    const cell = (k: string, label: string | HTMLElement, u?: keyof Units) => (u ? h('button.cell', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit(u) }, typeof label === 'string' ? h('span', null, label) : label, (this.cells[k] = h('b'))) : h('div.cell', null, typeof label === 'string' ? h('span', null, label) : label, (this.cells[k] = h('b'))));
     this.sheet = new Slider('Sheet', 'ease', 'pull in', (v) => { if (this.s) lineOf(this.s).set(1 - v); });
     this.board = new Slider('Board', 'up', 'down', (v) => { if (this.s) this.s.player.c.board = v; });
     this.hike = new Slider('Weight', 'hike out', 'inboard', (v) => { this.weight = v; });
+    this.throttle = new Slider('Throttle', 'ahead', 'astern', (v) => { if (this.s) this.s.player.c.motor = leverAt(v); }); this.throttle.root.classList.add('lever');
     const b = (k: string, label: string, ic: string, fn: () => void) => (this.btn[k] = h('button.tool', { type: 'button', title: label, 'aria-label': label, onclick: () => { fn(); this.refresh(); } }, icon(ic), h('span', null, label)));
     const c = () => this.s!.player.c;
     this.buttons.append(
@@ -76,14 +79,14 @@ export class Hud {
     // Marks first, so that instruments cover them.
     this.notices.append(this.flags.card); this.root.append(this.flags.root, ...this.marks.map((m) => m.e),
       h('div.top', null,
-        h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', 'Depth', 'depth')), h('div.cells', null, cell('hdg', 'Heading', 'heading'), cell('wind', this.windName, 'wind'), cell('heel', 'Heel'), cell('vmg', 'VMG', 'speed')))),
+        h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', 'Depth', 'depth')), h('div.cells', null, cell('hdg', 'Heading', 'heading'), cell('wind', this.windName, 'wind'), cell('heel', this.heelName), cell('vmg', this.vmgName, 'speed')))),
         this.race,
         h('div.corner', null, this.mini, h('div.sys', null,
           h('button.tool', { type: 'button', 'aria-label': 'Change camera', title: 'Camera (C)', onclick: () => this.camera() }, icon('camera')),
           h('button.tool', { type: 'button', 'aria-label': 'Menu', title: 'Menu (Esc)', onclick: () => this.act.menu() }, icon('menu'))))),
       this.pin, this.nav, this.trim, this.notices, this.coach, this.righting,
       this.people.root, h('div.left', null, this.buttons, this.pad, this.people.stick),
-      h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root));
+      h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root));
     this.mini.addEventListener('click', () => this.act.chart());
     this.bindPad(); this.bindKeys();
     const hold = (v: boolean) => (e: Event) => { e.preventDefault(); if (this.s) this.s.player.c.righting = v; };
@@ -96,11 +99,12 @@ export class Hud {
     if (!s) return;
     const p = s.player, sp = p.spec;
     this.post = ''; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board'; if (sp.square) p.c.autoHike = true; if (sp.square) this.sheet.name('Yards', 'square', 'brace up'); else this.sheet.name('Sheet', 'ease', 'pull in');
-    this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.btn.fast.classList.toggle('off', !!s.meet); this.race.hidden = this.btn.guide.hidden = !s.race; this.root.classList.toggle('racing', !!s.race);
+    this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.btn.fast.classList.toggle('off', !!s.meet); this.race.hidden = !s.race; this.btn.guide.hidden = !s.race || !s.me; this.root.classList.toggle('racing', !!s.race);
     // The trainer takes the place of the guide.
     if (s.tutor) this.btn.guide.hidden = true; this.pace.hidden = !s.tutor; this.root.classList.toggle('coached', !!s.tutor); this.order.hidden = !!s.race && s.race.racers.length < 2;
     const kite = sp.kite?.pole ? 'Spinnaker' : 'Gennaker'; (this.btn.kite.lastChild as HTMLElement).textContent = kite; this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
     (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
+    put(this.heelName, sp.engine ? 'Revs' : 'Heel'); put(this.vmgName, sp.engine ? 'Over ground' : 'VMG');
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
     this.people.attach(s);
     this.pad.setAttribute('aria-label', helm === 'tiller' ? 'Tiller: push it left to turn right, and right to turn left' : helm === 'wheel' ? 'Wheel: drag left or right to steer' : 'Drag left or right to steer');
@@ -129,13 +133,13 @@ export class Hud {
   private setHike(auto: boolean) { const p = this.s!.player, o = this.own(); o.autoHike = auto; if (!auto) this.weight = clamp(((o === p.c ? p.hike : o.hike) * (Math.sign(p.twa) || 1) + 0.4) / 1.4, 0, 1); }
   private refresh() {
     const s = this.s; if (!s) return; const c = s.player.c, on = (k: string, v: boolean, label?: string) => { this.btn[k].setAttribute('aria-pressed', String(v)); if (label) put(this.btn[k].lastChild as HTMLElement, label); };
-    on('auto', lineOf(s).auto); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? `Reef ${c.reef}` : 'Reef'); on('hike', this.own().autoHike); on('guide', this.profile.settings.guide);
-    const m = s.player.spec.hull.loa < 6 ? 'Paddle' : 'Engine'; on('motor', c.motor > 0, c.motor > 0.5 ? 'Ahead' : c.motor > 0 ? 'Slow' : m); on('astern', c.motor < 0); this.btn.astern.hidden = !!s.race || !s.may('motor') || !this.handy(); on('fast', s.speed > 1, s.speed > 1 ? `${s.speed}× speed` : 'Speed up');
+    on('auto', !!lineOf(s).auto); on('hold', s.hold !== null); on('kite', c.kite); on('flat', c.flat > 0.5); on('reef', c.reef > 0, c.reef ? `Reef ${c.reef}` : 'Reef'); on('hike', this.own().autoHike); on('guide', this.profile.settings.guide);
+    const m = s.player.spec.hull.loa < 6 ? 'Paddle' : 'Engine'; on('motor', c.motor > 0, c.motor > 0.5 ? 'Ahead' : c.motor > 0 ? 'Slow' : m); on('astern', c.motor < 0); this.btn.astern.hidden = !!s.race || !!s.player.engine || !s.may('motor') || !this.handy(); on('fast', s.speed > 1, s.speed > 1 ? `${s.speed}× speed` : 'Speed up');
     // Everybody finds the controls of their own station; the rest is somebody else's job.
-    const bare = s.player.stow, fast = !!s.dock?.tie, may = (...l: Ctl[]) => l.some((q) => s.may(q) && !(bare && SAILING.includes(q)) && !fast), sp = s.player.spec, line = may('sheet', 'head'), free = s.company?.station?.job !== 'helm' && !!s.company;
-    this.pad.hidden = !may('steer') || free; this.sheet.root.hidden = !line; this.btn.auto.hidden = !line; this.btn.hold.hidden = !may('steer'); this.btn.kite.hidden = !sp.kite || !may('kite'); this.btn.flat.hidden = !!sp.square || !may('flat'); this.btn.reef.hidden = !sp.reefs || !may('reef'); this.btn.motor.hidden = !!s.race || !may('motor'); this.btn.hike.hidden = !!sp.square || !may('hike');
+    const bare = s.player.stow, fast = !!s.dock?.tie, may = (...l: Ctl[]) => l.some((q) => s.may(q) && !(bare && SAILING.includes(q)) && !fast), sp = s.player.spec, power = !!sp.engine, line = !power && may('sheet', 'head'), free = s.company?.station?.job !== 'helm' && !!s.company;
+    this.pad.hidden = !may('steer') || free; this.sheet.root.hidden = !line; this.btn.auto.hidden = !line; this.btn.hold.hidden = !may('steer'); this.btn.kite.hidden = !sp.kite || !may('kite'); this.btn.flat.hidden = !!sp.square || power || !may('flat'); this.btn.reef.hidden = !sp.reefs || !may('reef'); this.btn.motor.hidden = !!s.race || power || !may('motor'); this.throttle.root.hidden = !power || !may('motor'); this.btn.hike.hidden = !!sp.square || power || !may('hike');
     this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel || !may('board'); this.root.classList.toggle('onfoot', free); if (!sp.square) this.sheet.name(lineOf(s).head ? (s.player.kiteUp > 0.5 ? 'Kite' : 'Jib') : s.company?.watch.split ? 'Main' : 'Sheet');
-    const lazy = this.own().autoHike || !may('hike'); this.hike.root.hidden = lazy; this.root.classList.toggle('three', !lazy && !this.board.root.hidden);
+    const lazy = power || this.own().autoHike || !may('hike'); this.hike.root.hidden = lazy; this.root.classList.toggle('three', !lazy && !this.board.root.hidden);
   }
   private bindPad() {
     const p = this.pad;
@@ -145,7 +149,7 @@ export class Hud {
     p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
   }
   /** What the hand is on: with real steering, boats under nine metres have a tiller. */
-  private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.hull.loa < 9 ? 'tiller' : 'wheel'; }
+  private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.hull.loa < 9 && !this.s!.player.spec.engine ? 'tiller' : 'wheel'; }
   private reach() { return this.pad.clientWidth * 0.4; }
   private bindKeys() {
     addEventListener('keydown', (e) => {
@@ -157,8 +161,9 @@ export class Hud {
       this.keys.add(k); if (e.repeat) return;
       if (k === 'g' && s.player.spec.kite && s.may('kite')) c.kite = !c.kite;
       else if (k === 't' && (s.may('sheet') || s.may('head'))) lineOf(s).toggle();
+      else if (k === 'n' && s.player.engine) { if (s.may('motor')) { c.motor = 0; this.stop = true; } }
       else if (k === 'x' && s.may('flat') && !s.player.spec.square) c.flat = c.flat > 0.5 ? 0 : 1;
-      else if (k === 'v' && s.may('reef')) this.reef();
+      else if (k === 'v' && s.player.spec.reefs && s.may('reef')) this.reef();
       else if (k === 'c') this.camera(); else if (k === 'h' && s.may('steer')) this.toggleHold(); else if (k === 'm') this.act.chart(); else if (k === 'l' && s.race && !s.tutor) this.btn.guide.click();
       else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === ' ') c.righting = true;
       this.refresh();
@@ -172,7 +177,7 @@ export class Hud {
     const s = this.s; if (!s) return;
     const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
     const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}`; if (sig !== this.post) { this.post = sig; this.padSteer = 0; this.refresh(); }
-    const line = lineOf(s), trims = s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
+    const line = lineOf(s), trims = p.engine ? s.may('motor') && !s.dock?.tie : s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
     this.dock.update(); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
     if (this.padId < 0) { // Keys ramp like a hand on the tiller.
@@ -182,20 +187,24 @@ export class Hud {
     // A tiller points the opposite way to the rudder blade.
     const helm = this.helm(), dir = helm === 'tiller' ? -1 : 1; if (s.hold === null && steers) s.steer = this.padSteer * dir;
     const up = foot ? ['w'] : ['w', 'ArrowUp'], down = foot ? ['s'] : ['s', 'ArrowDown'], sh = trims ? (has(...up) ? 1 : 0) - (has(...down) ? 1 : 0) : 0;
-    if (sh) { const a = line.auto; line.set((a ? line.sail.pos : line.value) + sh * dt * 0.75); if (a) this.refresh(); }
+    if (p.engine) {
+      // The keys move the lever and stop at neutral; let go and press again to pass it.
+      if (!sh) this.stop = false; else if (!this.stop) { const m = leverAt(clamp(leverPos(c.motor) + sh * dt * 0.55, 0, 1)); if (c.motor && m * c.motor <= 0) { c.motor = 0; this.stop = true; } else c.motor = m || sh * (DETENT + 0.01); }
+      this.throttle.set(leverPos(c.motor), leverPos(p.engine.lever), REST);
+    } else if (sh && line.sail) { const a = line.auto; line.set((a ? line.sail.pos : line.value) + sh * dt * 0.75); if (a) this.refresh(); }
     const bo = (has('r') ? 1 : 0) - (has('f') ? 1 : 0); if (bo && p.spec.board.type !== 'fixed' && s.may('board')) c.board = clamp(c.board + bo * dt * 0.8, 0, 1);
-    const hi = (has('e') ? 1 : 0) - (has('q') ? 1 : 0); const own = this.own(); if (hi && s.may('hike') && !p.spec.square) { if (own.autoHike) { this.setHike(false); this.refresh(); } this.weight = clamp(this.weight + hi * dt * 1.1, 0, 1); }
+    const hi = (has('e') ? 1 : 0) - (has('q') ? 1 : 0); const own = this.own(); if (hi && !p.engine && s.may('hike') && !p.spec.square) { if (own.autoHike) { this.setHike(false); this.refresh(); } this.weight = clamp(this.weight + hi * dt * 1.1, 0, 1); }
     const wind = Math.sign(p.twa) || 1; if (!own.autoHike && s.may('hike')) { if (own !== c && s.company!.push[1]) this.weight = clamp((own.hike * wind + 0.4) / 1.4, 0, 1); else own.hike = (this.weight * 1.4 - 0.4) * wind; }
 
     const kx = s.steer * dir * this.reach(); this.knob.style.transform = `translateX(${kx.toFixed(1)}px)${helm === 'wheel' ? ` rotate(${(s.steer * 150).toFixed(0)}deg)` : ''}`;
     if (helm === 'tiller') { const y = this.pad.clientHeight / 2; this.stick.style.height = `${Math.hypot(kx, y).toFixed(1)}px`; this.stick.style.transform = `rotate(${Math.atan2(kx, y).toFixed(3)}rad)`; }
     this.ghost.style.transform = `translateX(${((p.rudder / (p.spec.rudder.max * DEG)) * dir * this.reach()).toFixed(1)}px)`;
-    const main = line.sail, hint = trims && this.profile.settings.trimHints && main.auto !== undefined && !line.auto;
-    this.sheet.set(1 - (line.auto ? main.pos : line.value), 1 - main.pos, hint ? 1 - (main.auto ?? 0) : null);
+    const main = line.sail, hint = trims && this.profile.settings.trimHints && main?.auto !== undefined && !line.auto;
+    if (main) this.sheet.set(1 - (line.auto ? main.pos : line.value), 1 - main.pos, hint ? 1 - (main.auto ?? 0) : null);
     // The scale runs the same way as the slider: easing goes up.
     this.trim.hidden = !hint || p.capsized || p.stow;
     if (!this.trim.hidden) {
-      const best = main.auto ?? 0, off = line.value - best, good = Math.abs(off) < (this.trim.classList.contains('ok') ? 0.1 : 0.07);
+      const best = main?.auto ?? 0, off = line.value - best, good = Math.abs(off) < (this.trim.classList.contains('ok') ? 0.1 : 0.07);
       this.trim.classList.toggle('ok', good); put(this.trimWord, good ? 'Good' : off > 0 ? 'Pull in' : 'Ease');
       this.best.style.top = `${((1 - best) * 100).toFixed(1)}%`; this.now.style.top = `${((1 - line.value) * 100).toFixed(1)}%`;
     }
@@ -205,10 +214,11 @@ export class Hud {
 
     const U = this.units;
     put(this.speed, show(U, 'speed', Math.abs(p.stw))); put(this.speedUnit, unit(U, 'speed')); put(this.cells.hdg, show(U, 'heading', p.heading)); put(this.windName, `Wind ${unit(U, 'wind')}`); put(this.cells.wind, `${show(U, 'wind', p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
-    put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); this.cells.heel.classList.toggle('hot', Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
+    if (p.engine) { put(this.cells.heel, s.dock?.tie ? 'Off' : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
+    this.cells.heel.classList.toggle('hot', !p.engine && Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
     put(this.cells.depth, show(U, 'depth', s.sounder.depth)); this.cells.depth.className = ['', 'low', 'danger'][s.sounder.level];
     put(this.coach, this.profile.settings.trimHints || p.capsized || p.aground ? s.coach : ''); this.coach.hidden = !this.coach.textContent;
-    this.righting.hidden = !p.capsized || !!p.spec.flight?.arm;
+    this.righting.hidden = !p.capsized || !!p.engine || !!p.spec.flight?.arm;
     const r = s.race;
     if (r || this.flags.busy) { this.walls = [this.nav, this.race, this.trim, ...this.root.querySelectorAll('.toast, .dock, .who, .inst, .mini, .sys, .rightside, .left')].map((e) => e.getBoundingClientRect()).filter((q) => q.width); for (const m of this.marks) if (!m.e.hidden) m.wide = m.t.offsetWidth; }
     if (r && s.me) {
@@ -219,6 +229,7 @@ export class Hud {
       const rk = r.ranking().slice(0, 6), key2 = rk.map((q) => q.id + (q.finish ?? '')).join();
       if (this.order.dataset.k !== key2) { this.order.dataset.k = key2; this.order.replaceChildren(...rk.map((q) => h('li', { className: q === s.me ? 'me' : '' }, h('i', { style: `background:${s.view.models.get(q.id)?.livery.accent}` }), q.name))); }
     }
+    if (r && !s.me) { const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(t)); put(this.leg, 'You are the coach'); }
     const el = this.mini, w = el.clientWidth, g = fit(el, w, w);
     drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / 2600 }, false, this.profile.found);
   }
@@ -297,7 +308,7 @@ export class Hud {
     g.fillStyle = 'rgba(247,250,249,.94)'; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
     // No-go zone around the true wind.
     const tw = p.twa, up = p.spec.upTwa * DEG; // twa > 0: wind over starboard, drawn clockwise from the bow
-    g.fillStyle = 'rgba(181,18,126,.16)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, tw - up - Math.PI / 2, tw + up - Math.PI / 2); g.fill();
+    if (up) { g.fillStyle = 'rgba(181,18,126,.16)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, tw - up - Math.PI / 2, tw + up - Math.PI / 2); g.fill(); }
     g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); for (let i = 0; i < 36; i++) { const a = i * 10 * DEG, k = i % 9 === 0 ? 0.82 : i % 3 === 0 ? 0.88 : 0.93; g.moveTo(Math.sin(a) * R, -Math.cos(a) * R); g.lineTo(Math.sin(a) * R * k, -Math.cos(a) * R * k); } g.stroke();
     // Hull and sails.
     g.fillStyle = '#d7dde0'; g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, -R * 0.52); g.bezierCurveTo(R * 0.2, -R * 0.2, R * 0.2, R * 0.2, R * 0.13, R * 0.46); g.lineTo(-R * 0.13, R * 0.46); g.bezierCurveTo(-R * 0.2, R * 0.2, -R * 0.2, -R * 0.2, 0, -R * 0.52); g.fill(); g.stroke();

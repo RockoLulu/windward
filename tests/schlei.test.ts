@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
-import { BOATS, BOAT_IDS, type BoatId } from '../src/sim/boats.ts';
+import { BOATS, BOAT_IDS, SAILING, type BoatId } from '../src/sim/boats.ts';
 import { Crossings, local } from '../src/sim/crossings.ts';
 import { DEG } from '../src/sim/math.ts';
 import { LOCAL, WORKBOATS, Workboat } from '../src/sim/workboats.ts';
@@ -37,7 +37,7 @@ describe('the Schlei', () => {
     let shoal = 0, n = 0; along(60, (x, z, hx, hz, s) => { if (s < 3500) return; for (const o of [-250, -150, 150, 250]) { const h = terrainHeight(x + hz * o, z - hx * o); if (h < 0) { n++; if (h > -4.4) shoal++; } } }); expect(shoal / n).toBeGreaterThan(0.6);
   });
   it('gives every class a start at every quay, with a way out to sea', () => {
-    expect(HARBOURS.length).toBe(8); expect(REGIONS.schlei.harbours[0][0]).toBe(HARBOURS[0].name);
+    expect(HARBOURS.length).toBe(10); expect(REGIONS.schlei.harbours[0][0]).toBe(HARBOURS[0].name);
     for (const h of HARBOURS) { const e = terrainHeight(h.x, h.z); expect(e, h.name).toBeGreaterThan(0.2); expect(e, h.name).toBeLessThan(2.5); for (const id of BOAT_IDS) { const d = draught(id), at = reachable(d + 0.4); for (let i = 0; i < 6; i++) { const p = berth(h, i, d); expect(terrainHeight(p.x, p.z), `${id} at ${h.name}, boat ${i}`).toBeLessThan(-d - 0.6); expect(at(p.x, p.z), `${id} out of ${h.name}`).toBe(true); } } }
   }, 60000);
   it('starts a ship drawing 5.2 metres off the mouth, in deep water', () => { for (const h of HARBOURS) for (let i = 0; i < 4; i++) { const p = berth(h, i, 5.2); expect(p.x).toBeGreaterThan(14500); expect(terrainHeight(p.x, p.z)).toBeLessThan(-7); } });
@@ -47,7 +47,7 @@ describe('the Schlei', () => {
     expect(n).toBeGreaterThan(60); expect(good / n).toBeGreaterThan(0.94);
   });
   it('has room for every race', () => {
-    for (const id of BOAT_IDS) { const d = draught(id), c0 = arena(d, !!BOATS[id].flight); for (const course of ['wl', 'tri'] as const) for (let w = 0; w < 360; w += 15) { const c = buildCourse(BOATS[id], { course, laps: 1, length: 2, countdown: 60, match: false, entries: 6 }, w * DEG, c0.x, c0.z); for (const p of [c.pin, c.boat, ...c.marks]) for (let a = 0; a < 360; a += 30) { const x = p.x + Math.sin(a) * 90, z = p.z + Math.cos(a) * 90; expect(Math.max(Math.abs(x) - HALF_X, Math.abs(z) - HALF_Z)).toBeLessThan(-300); expect(terrainHeight(x, z), `${id} ${course} ${w}`).toBeLessThan(-d - 0.7); } } }
+    for (const id of SAILING) { const d = draught(id), c0 = arena(d, !!BOATS[id].flight); for (const course of ['wl', 'tri'] as const) for (let w = 0; w < 360; w += 15) { const c = buildCourse(BOATS[id], { course, laps: 1, length: 2, countdown: 60, match: false, entries: 6 }, w * DEG, c0.x, c0.z); for (const p of [c.pin, c.boat, ...c.marks]) for (let a = 0; a < 360; a += 30) { const x = p.x + Math.sin(a) * 90, z = p.z + Math.cos(a) * 90; expect(Math.max(Math.abs(x) - HALF_X, Math.abs(z) - HALF_Z)).toBeLessThan(-300); expect(terrainHeight(x, z), `${id} ${course} ${w}`).toBeLessThan(-d - 0.7); } } }
   });
   it('puts lights and names on land, barrels within reach', () => {
     for (const l of LIGHTHOUSES) expect(terrainHeight(l.x, l.z), l.name).toBeGreaterThan(1); for (const i of ISLANDS) expect(terrainHeight(i.x, i.z), i.name).toBeGreaterThan(0); for (const [n, x, z] of WATERS) expect(terrainHeight(x, z), n).toBeLessThan(0);

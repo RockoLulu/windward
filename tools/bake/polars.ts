@@ -3,14 +3,14 @@
  * Takes two or three minutes for each boat, nine for the tall ship. Run it again for a boat whose shape, sails or physics changed; a boat without a table is measured in the game instead, which takes longer to begin.
  */
 import { existsSync, writeFileSync } from 'node:fs';
-import { BOAT_IDS, noUpgrades, type UpgradeId } from '../../src/sim/boats.ts';
+import { SAILING, noUpgrades, type UpgradeId } from '../../src/sim/boats.ts';
 import { measure, pack, sector, WINDS, type Polar, type Table } from '../../src/sim/tank.ts';
 import { DepthMap } from '../../src/sim/world.ts';
 
 const file = new URL('../../src/sim/polars.ts', import.meta.url).pathname, map = new DepthMap(0), only = process.argv.slice(2);
 const old: Partial<Record<string, Table>> = existsSync(file) ? (await import(file)).POLARS : {}, all: Partial<Record<string, Table>> = {};
 const run = (g: Generator<number, Polar>) => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
-for (const id of BOAT_IDS) {
+for (const id of SAILING) {
   if (only.length && !only.includes(id)) { if (old[id]) all[id] = old[id]; continue; }
   const t = performance.now(), some = [4.2, 6.5, 10], base = run(measure(id, noUpgrades(), some, 15, 0, map)), ups = {} as Table['ups'];
   for (const u of Object.keys(noUpgrades()) as UpgradeId[]) {

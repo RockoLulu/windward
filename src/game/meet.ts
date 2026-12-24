@@ -24,14 +24,14 @@ export function openSea(broker: Broker, region: RegionId, p: Profile): { open: O
 
 /** Real players in the session: keeps the common clock, tells the others where this boat is and shows theirs. */
 export class Meet {
-  readonly net: OpenWater; private readonly s: Session; private readonly cap: number; private clock = 0; private build = 0; private away = 0; private last = 0;
+  readonly net: OpenWater; private readonly s: Session; private readonly cap: number; private clock = 0; private build = 0; private away = 0; private left = 0; private last = 0;
   constructor(s: Session, net: OpenWater) {
     this.s = s; this.net = net; this.cap = s.view.high ? 7 : 4; net.start(400);
     document.addEventListener('visibilitychange', this.seen); addEventListener('pagehide', this.quit); addEventListener('online', this.wired);
   }
   dispose() { document.removeEventListener('visibilitychange', this.seen); removeEventListener('pagehide', this.quit); removeEventListener('online', this.wired); clearTimeout(this.away); this.net.stop(); for (const b of this.s.boats.slice()) if (this.s.remote.has(b.id)) this.drop(b.id); }
   /** A hidden tab says goodbye after a while: a phone in a pocket is no host. */
-  private readonly seen = () => { clearTimeout(this.away); if (document.hidden) this.away = window.setTimeout(this.quit, 15000); else if (this.net.state === 'off') this.net.start(300 + Math.random() * 1200); };
+  private readonly seen = () => { clearTimeout(this.away); if (document.hidden) { this.left = Date.now(); this.away = window.setTimeout(this.quit, 15000); } else if (this.net.state === 'off') this.net.start(300 + Math.random() * 1200); else if (Date.now() - this.left > 3000) this.net.rewire(); };
   private readonly wired = () => this.net.rewire();
   private readonly quit = () => this.net.stop();
 

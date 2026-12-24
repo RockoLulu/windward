@@ -1,5 +1,5 @@
 import { BoatSim } from '../sim/boat.ts';
-import { BOAT_IDS, type BoatId } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, type BoatId } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
 import type { EnvConfig } from '../sim/weather.ts';
 import type { RegionId } from '../sim/world.ts';
@@ -52,6 +52,7 @@ export function cleanPack(boat: BoatId, v: unknown, half: [number, number]): num
   if (Math.abs(p[0]) > half[0] + 400 || Math.abs(p[2]) > half[1] + 400 || Math.abs(p[1]) > 12 || q < 0.9 || q > 1.1 || Math.hypot(p[7], p[9]) > 35) return null;
   for (let i = 3; i < 7; i++) p[i] /= q; k(8, -8, 8); for (let i = 10; i < 13; i++) k(i, -3, 3);
   k(13, -1.6, 1.6); k(14, 0, 1); k(15, -1.5, 1.5); k(16, 0, 1); k(17, 0, 4); k(18, 0, 1); k(19, 0, 1); k(20, 0, 1); k(21, 0, 1);
+  if (BOATS[boat].engine) { k(22, 0, 1000); for (let i = 23; i < p.length; i++) k(i, -1, i === 27 ? 20 : 1); return p; }
   const f = p.length - ((p.length - 22) % 4 ? 3 : 0); for (let i = 22; i < f; i += 4) { k(i, -3.2, 3.2); k(i + 1, 0, 1); k(i + 2, 0, 1); k(i + 3, -3.2, 3.2); } for (let i = f; i < p.length; i++) k(i, 0, 1); return p;
 }
 /** Text from the line, or null when it is no short JSON object. */
@@ -183,12 +184,13 @@ export class OpenWater {
     const d = this.door, turn = this.turn; this.after(soon || ROUNDS[Math.min(round, ROUNDS.length - 1)] * 1000 * (1 + this.rnd() * 0.4), () => { if (this.door === d && this.turn === turn && this.state === 'host') void this.wander(d!, turn).then((left) => { if (!left && this.door === d && this.turn === turn && !soon) this.lookout(++this.rounds); }); });
   }
   private async wander(d: Door, turn: number): Promise<boolean> {
-    const here = () => this.door === d && this.turn === turn && this.state === 'host' && !this.guests.size && !this.pending.size; let asked = 0, silent = 0;
+    const here = () => this.door === d && this.turn === turn && this.state === 'host' && !this.guests.size && !this.pending.size; let checked = false;
     for (let slot = 0; slot < SLOTS; slot++) {
       if (slot === this.slot || (this.mute.get(slot) ?? 0) > performance.now()) continue; if (!here()) return false;
-      const l = await d.dial(this.name(slot), 7000); asked++; if (l === 'lost') { if (here()) this.again(); return true; } if (l === 'nobody') { if (slot > this.slot) return false; continue; } if (l === 'mute') {
-        // The broker always says when nobody has a name. Not a word about two in a row: this line to it is dead, as after a change of network.
-        this.mute.set(slot, performance.now() + 60000); if (++silent === 2 && asked === 2 && here()) { this.again(); return true; } continue;
+      const l = await d.dial(this.name(slot), 7000); if (l === 'lost') { if (here()) this.again(); return true; } if (l === 'nobody') { if (slot > this.slot) return false; continue; } if (l === 'mute') {
+        this.mute.set(slot, performance.now() + 60000); if (checked) continue; checked = true;
+        // Two networks that keep the devices apart, or a dead line to the broker? A name that nobody has tells: the broker always answers to that.
+        const r = await d.dial(`windward-${newId()}`, 7000); if (typeof r !== 'string') r.close(); if (r === 'mute' && here()) { this.again(); return true; } continue;
       }
       if (!here()) { l.close(); return false; } const r = await this.hello(l, this.slot); if (!r || !here()) { l.send('{"k":"bye"}'); setTimeout(() => l.close(), 100); continue; }
       d.onLine = (q) => q.close(); d.onLost = () => {}; this.turn++; this.board(slot, d, l, r); return true;

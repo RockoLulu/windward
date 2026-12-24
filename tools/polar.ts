@@ -1,5 +1,5 @@
 // Prints steady-state speed (kn), heel and leeway for each boat: node tools/polar.ts [boat] [flags]
-import { BOATS, BOAT_IDS, derive, noUpgrades, type BoatId } from '../src/sim/boats.ts';
+import { BOATS, SAILING, derive, noUpgrades, type BoatId } from '../src/sim/boats.ts';
 import { BoatSim } from '../src/sim/boat.ts';
 import { Env } from '../src/sim/weather.ts';
 import { DEG, KN, wrap } from '../src/sim/math.ts';
@@ -33,7 +33,7 @@ export function run(id: BoatId, tws: number, twa: number, o: { board?: number; k
 }
 const fly = (v: number) => (v > 0.9 ? ',air' : v > 0.1 ? `,${v.toFixed(1)}` : '');
 if (process.argv[1]?.endsWith('polar.ts')) {
-  for (const id of BOAT_IDS) {
+  for (const id of SAILING) {
     if (only && id !== only) continue;
     const d = derive(id);
     console.log(`\n${BOATS[id].name}: mass ${d.mass.toFixed(0)} kg, canoe draft ${d.shape.tc.toFixed(2)} m, wetted ${d.wetted.toFixed(1)} m2, voxels ${d.vox.n}`);

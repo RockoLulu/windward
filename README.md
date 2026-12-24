@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise, or take the coach's motor RIB out. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -17,6 +17,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 |---|---|---|
 | Steer | round pad, bottom left | A / D or ← → |
 | Sheet in / ease | right slider, down / up | S / W or ↓ ↑ |
+| Throttle of the RIB | right lever, up is ahead | W / S, N for neutral |
 | Board or keel | left slider | F down, R up |
 | Crew weight | turn off Auto hike | Q in, E out |
 | Gennaker or spinnaker, flatten, reef | buttons | G, X, V |
@@ -40,6 +41,8 @@ Steering comes in two kinds, also in Settings. *Simple* turns the boat the way y
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 
 The tall ship is a barque of 81 metres and 1,760 tonnes. She points no higher than about 60 degrees to the wind, needs a minute or two to tack, and in light air misses it: turn away from the wind instead. The sheet slider braces her yards, and *Reef* takes in the royals, then the topgallants, then the courses.
+
+The Coach RIB has an outboard instead of sails. Push the lever ahead and she lifts her bow, climbs over her own wave and planes from about 13 knots; flat out she makes about 37, less in a chop. She only steers while the propeller pushes or she has way on, and in a hard turn at speed the propeller can lose its grip: ease the throttle. She is for exploring and for keeping friends company, and does not race.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
@@ -65,11 +68,14 @@ Big foilers cannot lie beside anything, so the AC75 makes fast to a yellow buoy.
 
 *Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted: from the published page it works for anyone, from `npm run dev` only on the same network. Every push to `main` publishes the game to GitHub Pages; `dist/` from `npm run build` also runs on any other static host. No game server is needed.
 
-Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Some mobile and company networks block direct connections. To use your own broker, set at build time:
+Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Two devices on different networks, above all mobile ones, often cannot reach each other directly and need a relay (TURN server); without one, both are told that their networks are in the way. Broker and relay are set at build time, the relay's name and password end up in the public page:
 
 ```bash
 VITE_PEER_HOST=peer.example.com VITE_PEER_PORT=443 VITE_PEER_PATH=/ npm run build
+VITE_TURN_URLS=turn:relay.example.com:80,turns:relay.example.com:443 VITE_TURN_USER=name VITE_TURN_PASS=password npm run build
 ```
+
+The publishing workflow takes the relay from the repository variables `TURN_URLS`, `TURN_USER` and `TURN_PASS`.
 
 ### Other boats, computer and real
 
@@ -81,7 +87,7 @@ Everybody in open water has the same weather, time of day and ships, worked out 
 
 ### Sharing a boat
 
-When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75 and the tall ship two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
+When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, five on the RIB, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75 and the tall ship two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
 
 Everybody's weight counts where they stand, a lot on a skiff and little on a maxi. If the skipper leaves, somebody on board takes over; if the host leaves, the room closes. Sailing alone on a keelboat you can also leave the helm and walk about while the autopilot holds the course.
 
@@ -101,6 +107,7 @@ Each boat is simulated on one device, her skipper's, which reports her position,
 - **Sails**: each sail is a set of strips with lift and drag from its own angle of attack in the local apparent wind, including wind gradient, twist, luffing, stall, blanketing and boom inertia. A square rig is grouped by mast and braced no closer than 34° to the centreline; taken aback it stops the ship and drives her astern.
 - **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons. One deliberate liberty: with way on, a helm past half lock turns the boat about twice as fast as life, so big boats tack in five to seven seconds.
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
+- **Outboard and planing hull**: the RIB rides on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. The engine follows its torque curve against the propeller, which slips, tilts, and races when it sucks air.
 - **Crew**: movable weight, trapezes on the 49er, and a real capsize and recovery sequence.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
 

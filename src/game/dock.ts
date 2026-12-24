@@ -50,10 +50,10 @@ export class Dock {
   }
 
   /** Does what the helmsman ordered; the same on every device that works this boat. */
-  order(o: Order) { if (o === CAST) this.cast(); else if (o === SAILS) { if (!this.tie) this.host.player.stow = !this.host.player.stow; } else if (!this.tie) { if (this.offer >= 0) this.make(this.offer); else this.easy(); } }
+  order(o: Order) { if (o === CAST) this.cast(); else if (o === SAILS) { const p = this.host.player; if (!this.tie && !p.engine) p.stow = !p.stow; } else if (!this.tie) { if (this.offer >= 0) this.make(this.offer); else this.easy(); } }
   /** Lines ashore from where she lies. */
   private make(id: number, quiet = false) {
-    const p = this.host.player, t = Tie.at(p, id); if (!t) return; this.ties.set(p.id, t); this.since = performance.now(); p.stow = true; p.c.motor = 0; this.off.s = 0;
+    const p = this.host.player, t = Tie.at(p, id); if (!t) return; this.ties.set(p.id, t); this.since = performance.now(); p.stow = !p.engine; p.c.motor = 0; this.off.s = 0;
     if (!quiet) this.host.toast(id === ANCHORED ? 'Anchor down' : t.berth?.kind === 'buoy' ? 'Fast to the buoy' : `Made fast at ${t.berth!.harbour}`, 'good');
   }
   /** Straight to a free berth: the nearest one, or at anchor off the harbour when there is none for this boat. */
@@ -67,7 +67,7 @@ export class Dock {
     const p = this.host.player, env = this.host.env; let x: number, z: number, h: number;
     if (q?.kind === 'quay') { p.heading = Math.cos(p.heading - q.h) >= 0 ? q.h : q.h + Math.PI; ({ x, z, h } = lie(q, p)); }
     else { const a = q ?? (p.spec.square ? anchorage(port.harbour, 0) : berth(port.harbour, 0, p.draft)); env.wind(a.x, a.z, p.wind); const back = q ? p.spec.hull.loa * 0.85 : 0; h = p.wind.from; x = a.x - Math.sin(h) * back; z = a.z + Math.cos(h) * back; }
-    p.place(x, z, h); env.wind(x, z, p.wind); p.y += env.waves.height(x, z, env.map.shelterAt(x, z), 1); p.stow = true; p.furl = 1; p.c.motor = 0;
+    p.place(x, z, h); env.wind(x, z, p.wind); p.y += env.waves.height(x, z, env.map.shelterAt(x, z), 1); if (!p.engine) { p.stow = true; p.furl = 1; } p.c.motor = 0;
   }
   private cast() {
     const p = this.host.player, t = this.tie; if (!t) return; this.ties.delete(p.id); p.stow = false; const b = t.berth; if (b?.kind === 'quay') Object.assign(this.off, { x: b.nx, z: b.nz, s: 2.5 });
@@ -77,7 +77,7 @@ export class Dock {
   /** What the network says about a boat. Two in one berth: the one whose name sorts first stays, unless the host of the dock has another rule. */
   heard(b: BoatSim, m: number | undefined) {
     if (this.seen.get(b.id) === m) return; if (m === undefined) this.seen.delete(b.id); else this.seen.set(b.id, m);
-    b.stow = m !== undefined; const t = this.ties.get(b.id); if (t && t.id !== m) this.ties.delete(b.id);
+    b.stow = m !== undefined && !b.engine; const t = this.ties.get(b.id); if (t && t.id !== m) this.ties.delete(b.id);
     if (b !== this.host.player && this.tie && this.tie.id === m && m < ANCHORED && (this.host.stays?.(b, (performance.now() - this.since) / 1000) ?? b.id < this.host.player.id)) { this.ties.delete(this.host.player.id); this.easy(); }
   }
   /** Lines of a boat steered elsewhere, once she lies where they reach. */

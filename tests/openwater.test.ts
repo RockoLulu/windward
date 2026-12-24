@@ -71,6 +71,10 @@ describe('open water: when things go wrong', () => {
     const b = new Fake(), a = player(b), c = player(b), zero = slotName('sweden', dayOf(NOON), 0); a.start(); await run(1000); b.frozen.add(zero); const n = b.opens; await run(50000); expect(b.opens).toBeGreaterThan(n); b.frozen.delete(zero); await run(1000); expect(a.state).toBe('host'); c.start(); await run(3000); expect(states(a, c)).toBe('guest host');
     c.stop(); await run(500); const h = a.state === 'host' ? a : c; h.rewire(); await run(2000); expect(h.state).toBe('host'); expect(b.doors.size).toBe(1);
   });
+  it('leaves those in peace whom its network cannot reach', async () => {
+    const b = new Fake(), names = [0, 1, 2].map((k) => slotName('sweden', dayOf(NOON), k)); for (const n of names) { b.frozen.add(n); b.doors.set(n, { onLine: () => {} }); }
+    const a = player(b); a.start(); await run(60000); expect(a.state).toBe('host'); expect(a.slot).toBe(3); const n = b.opens, d = b.dials; await run(3600000); expect(a.slot).toBe(3); expect(b.opens).toBe(n); expect(b.dials - d).toBeLessThan(60);
+  });
   it('asks a broker that is down less and less often, and comes back', async () => {
     const b = new Fake(); b.down = true; const a = player(b); a.start(); await run(60000); expect(a.state).toBe('waiting'); expect(b.opens).toBeLessThanOrEqual(4); await run(3600000); expect(b.opens).toBeLessThan(20); b.down = false; await run(460000); expect(a.state).toBe('host');
   });

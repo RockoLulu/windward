@@ -52,7 +52,7 @@ class Gait {
     const arms = going ? (this.swing[0] < 1 ? 1 : -1) * Math.sin(ph * Math.PI) : 0; this.torso(S, 0.55, arms * 0.12);
     this.look.copy(this.F).addScaledVector(this.up, going ? -0.12 : -0.02).addScaledVector(this.L, going ? 0 : 0.5 * Math.sin(t * 0.31 + seed) * smooth(0.2, 0.8, Math.sin(t * 0.17 + seed * 2))); this.eyes(S, this.look);
     w.fixed[0] = w.fixed[1] = false; for (const i of [0, 1]) { const k = i ? -1 : 1, a = arms * k; w.hand[i].set(k * lerp(0.27, 0.2, low), lerp(-0.47, -0.12, low) + 0.05 * Math.abs(a), 0.06 - 0.17 * a + low * 0.32); }
-    if (ropes) this.hold(S, b, d, m, fl);
+    if (ropes && !b.spec.engine) this.hold(S, b, d, m, fl);
   }
   /** One hand for the boat: the lifeline or the mast, if it is within reach. */
   private hold(S: Sailor, b: BoatSim, d: Deck, m: { x: number; z: number; yaw: number }, fl: number) {
@@ -170,7 +170,7 @@ export class Cast {
   }
   /** Before the bodies are posed. */
   update(b: BoatSim, dt: number) {
-    this.deal(b); const jib = b.sails.find((s) => s.kind === (b.kiteUp > 0.5 ? 'kite' : 'jib')), now = [b.sails[0].pos, (jib?.pos ?? 0) + b.kiteUp, b.reef * 0.6 + b.board];
+    this.deal(b); const jib = b.sails.find((s) => s.kind === (b.kiteUp > 0.5 ? 'kite' : 'jib')), now = [b.sails[0]?.pos ?? 0, (jib?.pos ?? 0) + b.kiteUp, b.reef * 0.6 + b.board];
     if (dt > 0) now.forEach((v, i) => { const r = Math.max(0, Math.abs(v - this.was[i]) / dt - 0.02); this.work[i] += (Math.min(r, 1) - this.work[i]) * Math.min(1, dt * 6); this.was[i] = v; }); this.handles.forEach((q) => { q.visible = false; });
   }
   /** Role of a body, or null if it is dealt with here. */
