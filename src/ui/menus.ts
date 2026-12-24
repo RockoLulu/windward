@@ -1,6 +1,7 @@
 import type { App } from '../main.ts';
 import { COLORS } from '../game/profile.ts';
 import { cleanCode, MAX_PLAYERS } from '../net/room.ts';
+import { SHIP_UPGRADES } from '../sim/barque.ts';
 import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
 import { fmtTime } from '../sim/race.ts';
 import { WEATHER, type WeatherId } from '../sim/weather.ts';
@@ -78,10 +79,10 @@ export class Menus {
     this.show('boats', 'Boats', back, [
       h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, BOATS[id].name))),
       h('p.blurb', null, h('b', null, s.kind + '. '), s.blurb),
-      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : fact(s.kite?.pole ? 'Spinnaker' : 'Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
+      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.square ? 'Draught' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact(s.square ? 'Sail area' : 'Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0) + (s.square ? s.square.area * s.square.masts.length : 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : s.square ? fact('Sails', '23 on 3 masts') : fact(s.kite?.pole ? 'Spinnaker' : 'Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
       h('h2', null, 'Upgrades'),
       h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
-        const U = UPGRADES[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
+        const U = (s.square ? SHIP_UPGRADES : UPGRADES)[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
         return h('div.up', null, h('div', null, h('b', null, U.name), h('span.pips', { 'aria-label': `Level ${l} of 3` }, ...[1, 2, 3].map((i) => h('i', { className: i <= l ? 'on' : '' }))), h('small', null, `${U.levels[l]}. ${U.effect}.`)),
           l < 3 ? h('button', { type: 'button', disabled: !can, 'aria-label': `Fit ${U.levels[l + 1]} for ${price} credits`, onclick: () => { P.credits -= price; up[u]++; this.app.save(); this.app.sound.good(); this.app.showBoat(); this.boats(back); } }, h('b', null, U.levels[l + 1]), h('span', null, cr(price))) : h('em', null, 'Top spec'));
       })),
@@ -105,7 +106,8 @@ export class Menus {
       this.pick('Weather', WEATHERS, r.weather, set('weather')),
       this.toggle('Trainer', 'A yellow line shows the fastest way through the wind of this race, and you see how much time you lose. No prize money.', r.trainer, set('trainer')),
       this.pick<Skill | 'none'>('Opponents', [...(r.trainer ? [['none', 'None'] as ['none', string]] : []), ['club', 'Club'], ['national', 'National'], ['olympic', 'Olympic']], r.trainer && r.alone ? 'none' : r.skill, (v) => { r.alone = v === 'none'; if (v !== 'none') r.skill = v; me(); }),
-      h('p.note', null, r.format === 'match' ? 'Leave marks to starboard. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.' : 'Leave marks to port. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.')],
+      h('p.note', null, r.format === 'match' ? 'Leave marks to starboard. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.' : 'Leave marks to port. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.'),
+      !!BOATS[this.app.profile.boat].square && h('p.note', null, 'Ships race out and home across the wind, on a longer line. A foul adds a minute to the time instead.')],
       [this.go('Go to the start', () => this.app.startRace(r))]);
   }
 

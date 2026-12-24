@@ -80,7 +80,7 @@ export class App {
 
   startRace(r: RaceSetup) {
     const p = this.profile, alone = r.trainer && r.alone, n = r.format === 'match' || alone ? 2 : 6, seed = rand(); this.view.mode = 'chase';
-    this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: alone ? 0 : n - 1, skill: r.skill, trainer: r.trainer, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: r.format === 'match', entries: n } });
+    this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: alone ? 0 : n - 1, skill: r.skill, trainer: r.trainer, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].square ? 120 : BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: r.format === 'match', entries: n } });
   }
   startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string }) {
     const p = this.profile, seed = rand(); this.view.mode = 'chase';
@@ -115,10 +115,10 @@ export class App {
   hostStart() {
     // Give everyone a different colour.
     const used = new Set<string>(), paint = (c: string) => { const k = used.has(c) ? COLORS.find((q) => !used.has(q)) ?? c : c; used.add(k); return k; };
-    const R = this.room!, r = R.rules, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10);
+    const R = this.room!, r = R.rules, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10), ship = ids.some((b) => BOATS[b].square);
     R.start({ mode: r.mode, oneDesign: r.oneDesign, boat: r.boat, at: R.now() + 1200, entries: R.members.map((m) => ({ ...m, color: paint(m.color) })),
       env: { seed, region: r.region, weather: r.mode === 'race' && r.weather === 'dynamic' ? 'fair' : r.weather, windFrom: (seed % 360) * DEG, hour: 14, dayRate: r.mode === 'cruise' ? 1 / 240 : 0 },
-      race: r.mode === 'race' ? { course: r.course, laps: r.laps, length: 1, countdown: big ? 90 : 60, match: R.members.length === 2, entries: R.members.length } : null });
+      race: r.mode === 'race' ? { course: r.course, laps: r.laps, length: 1, countdown: ship ? 120 : big ? 90 : 60, match: R.members.length === 2, entries: R.members.length } : null });
   }
   private netStart(i: StartInfo) {
     const p = this.profile, boat = i.boat ?? this.room!.me.boat; this.view.mode = 'chase'; this.room!.patience = 15000;

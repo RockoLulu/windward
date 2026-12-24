@@ -3,7 +3,7 @@ import type { From, Run, Stop, Why } from './fastest.ts';
 import { DEG, KN, bearingVec, clamp, vecBearing, wrap } from './math.ts';
 import type { Race, Racer } from './race.ts';
 import { plan, turnRoom, type Guide, type Pt } from './route.ts';
-import { GYBE, bestAngle, speedAt, type Polar } from './tank.ts';
+import { GYBE, bestAngle, slowness, speedAt, type Polar } from './tank.ts';
 
 /** What the trainer has to say right now. The way itself has the form of the race guide, so chart and marks show it the same way. */
 export interface Lesson {
@@ -64,11 +64,11 @@ export class Trainer {
     const race = this.race, me = this.me, b = me.boat, s = b.spec, P = this.polar; if (me.finish !== null) { this.passed[this.gate] ??= this.gun + me.finish; return null; }
     if (this.gate > 0) this.passed[this.gate - 1] ??= t;
     if (this.to && this.held) {
-      this.slip = 0;
-      this.since += dt; if (this.since > 14 || (this.since > 4 && b.stw < 0.5) || (tack === this.to && Math.abs(b.twa) > s.upTwa * 0.75 * DEG && (this.held.angle < GYBE || this.since > 5))) { this.to = 0; this.done = true; }
+      this.slip = 0; const slow = slowness(s.hull.loa) ** 2;
+      this.since += dt; if (this.since > 14 * slow || (this.since > 4 * slow && b.stw < 0.5) || (tack === this.to && Math.abs(b.twa) > s.upTwa * 0.75 * DEG && (this.held.angle < GYBE || this.since > 5))) { this.to = 0; this.done = true; }
       else { const [x, z] = bearingVec(b.wind.from - this.to * this.held.angle), d = Math.max(10, s.hull.loa * 2); this.held.guide = { ...this.held.guide, aim: { x: b.x + x * d, z: b.z + z * d } }; return this.held; }
     }
-    const start = t < this.gun && this.gate === 0, run = start ? this.perfect : this.run; if (!run || !P) return null;
+    const start = this.gate === 0 && (t < this.gun || !this.run), run = start ? this.perfect : this.run ?? this.perfect; if (!run || !P) return null;
     // In open water look well ahead, so that the course stays steady; around a mark follow the bend.
     const way = run.way, tight = turnRoom(s) * 4, close = [me.leg - 1, me.leg].some((i) => { const m = me.started ? race.course.marks[race.course.legs[i]] : null; return !!m && Math.hypot(m.x - b.x, m.z - b.z) < tight; }), ahead = Math.max(s.hull.loa * 1.5, 8, Math.abs(b.stw) * 2.5) * (close ? 1 : 3); let g: Guide, here = 0, late = 0;
     if (start) {

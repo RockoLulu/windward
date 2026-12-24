@@ -101,7 +101,7 @@ export class Router {
       if (n.key >= 0) { if (n.f > best[n.key] + 1e-4) continue; best[n.key] = -1; }
       const w = this.wind(n.x, n.z, n.t), wf = w.from, ws = w.speed, U = this.s.best(true, ws), W = this.s.best(false, ws), a = this.aim(gate, n), near = m ? dist(m, n) : Infinity; hs.length = 0;
       for (const s of [1, -1]) for (const q of [U, U + 5 * DEG, U + 12 * DEG, 1.05, 1.31, 1.57, 1.83, 2.09, 2.36, W - 9 * DEG, W, W + 9 * DEG]) hs.push(wf - s * q);
-      hs.push(vecBearing(a.x - n.x, a.z - n.z)); if (!m) hs.push(c.windFrom + (this.up(n) > 0 ? Math.PI : 0));
+      hs.push(vecBearing(a.x - n.x, a.z - n.z)); if (!m) hs.push(c.axis + (this.up(n) > 0 ? Math.PI : 0));
       if (m && near < this.room * 5) { const b = vecBearing(m.x - n.x, m.z - n.z), k = Math.asin(clamp((this.room * 1.03) / near, 0, 1)); for (const e of [0, 0.25, 0.5]) hs.push(b + c.side * (k + e)); }
       const tight = this.tight(n), d = Math.min(D, near < this.room * 3 ? Math.max(this.room * 0.7, 3) : D);
       for (const h of hs) {
