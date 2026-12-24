@@ -64,6 +64,15 @@ try {
     for (let i = 0; i < 120 * 1500 && s.me.finish === null; i++) s.fixed(); return { place: s.place, t: s.me.finish }; })()`);
   ok('race can be finished', done.t !== null, `place ${done.place}, ${done.t?.toFixed(0)} s`);
   await a.waitForSelector('.menu.results', { timeout: 8000 }); ok('results pay out', (await ev<number>(a, 'app.profile.credits')) > 400);
+  await click(a, 'Done');
+  // The trainer is a choice for races on one's own, with or without opponents.
+  await click(a, /^Match race/); const box = a.locator('label.toggle', { hasText: /^Trainer/ }); ok('trainer is off at first and nobody sails alone without it', !(await box.locator('input').isChecked()) && !(await a.getByRole('button', { name: 'None', exact: true }).count()));
+  await box.click(); await click(a, 'None'); await click(a, 'Go to the start'); const purse = await ev<number>(a, 'app.profile.credits');
+  ok('trainer finds the way', (await soon(a, 'app.session.tutor.state === "ready" && app.session.tutor.lesson && app.view.course.best.root.visible')) && (await ev<boolean>(a, 'app.session.race.racers.length === 1 && !app.view.course.way.mesh.visible')) && (await a.locator('.pace').isVisible()) && !(await a.getByRole('button', { name: 'Guide' }).isVisible()), (await a.locator('.pace').innerText()).replace(/\n/g, ', '));
+  const run = await ev<{ t: number | null; lost: number[] }>(a, `(async () => { const s = app.session, { vecBearing } = await import('/src/sim/math.ts'), lost = []; app.view.adapt = () => {}; s.player.c.autoTrim = true;
+    for (let i = 0; i < 700 * 120 && s.me.finish === null; i++) { if (i % 24 === 0) { s.navigate(0.2); const g = s.guide, p = s.player; s.hold = g ? vecBearing(g.aim.x - p.x, g.aim.z - p.z) : null; if (i % 1200 === 0) lost.push(s.tutor.lesson?.lost ?? 0); while (s.tutor.waiting) await new Promise((r) => setTimeout(r, 5)); s.me.penalty = 0; } s.fixed(); } return { t: s.me.finish, lost }; })()`);
+  ok('following the line finishes the race', run.t !== null && run.lost.some((n) => n > 0), `${run.t?.toFixed(0)} s, ${run.lost[run.lost.length - 1]?.toFixed(0)} s lost`);
+  await a.waitForSelector('.menu.results table.splits', { timeout: 8000 }); ok('results show the legs and pay nothing', (await a.locator('.splits tbody tr').count()) === (await ev<number>(a, 'app.session.race.course.legs.length')) + 3 && (await ev<number>(a, 'app.profile.credits')) === purse, (await a.locator('.splits').innerText()).replace(/\s+/g, ' '));
   await click(a, 'Done'); await click(a, /^Boats and upgrades/);
   const before = await ev<number>(a, 'app.profile.credits'); await a.locator('.up button:not([disabled])').first().click();
   ok('upgrade bought and saved', (await ev<number>(a, 'app.profile.credits')) < before && (await ev<boolean>(a, `Object.values(${STORED}.upgrades.laser).some((v) => v === 1)`)));

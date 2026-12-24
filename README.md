@@ -44,6 +44,8 @@ Mark a point on the chart and an arrow on the water shows the way, with distance
 
 In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
 
+The *Trainer* is a choice when you set up a race on your own, with or without opponents, and off at first. A yellow line on the water and on the chart shows the fastest way this boat can sail from where she is now, through the wind as it will really blow. It says where to tack or gybe and why, shows the best speed and wind angle next to yours, and counts the seconds lost against a perfect run, by leg at the finish. Other boats are left out of the reckoning. Races with the trainer pay no prize money.
+
 Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig, laminate, bottom, foils and deck gear. All boats are available from the start.
 
 The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbean real shallows lie around the waterways. The instruments show the depth, yellow when the water under the keel or board gets thin and red just before it touches; the chart has depth contours, soundings when zoomed in, and the buoys. Coming in from sea, leave red cans to port and green cones to starboard; in the Caribbean the colours are the other way round, as they are in the real world. The buoys flash red and green at night.
@@ -104,6 +106,8 @@ Dimensions follow published figures where available and are estimated elsewhere.
 
 Wind, sails, whales and the open sea are synthesised while you play. Gulls, the ripple along the hull and waves on a shore are cut from recordings (see Sounds), loaded after the first tap and only for the waters you sail; where they fail to load the synthesised versions play instead.
 
+The trainer knows the wind to come from the same seed and clock. It searches the water for the fastest way in the manner of weather routing, in a worker, with the speed of each boat for every wind angle and strength, the cost of every tack and gybe, and the shallows. Those speeds come from the simulated boats: `node tools/bake/polars.ts [boat]` sails them in a tank and writes `src/sim/polars.ts`. Run it again after changes to a boat or to the physics. A boat without a table is measured roughly when the race begins.
+
 `tools/bake` turns the source assets into the files in `public/crew` and `public/nature`; the sources are not in the repository.
 
 ## Development
@@ -118,7 +122,7 @@ tools        polars, AI race runs, screenshots, browser test
 ```
 
 ```bash
-npm test           # physics, land, waterways, the Schlei, race route, radio and unit tests
+npm test           # physics, land, waterways, the Schlei, race route, trainer, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
