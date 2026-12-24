@@ -66,7 +66,7 @@ export class Hud {
     this.race.append(this.clock, this.leg, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     // Marks first, so that instruments cover them.
-    this.root.append(this.flags.root, ...this.marks.map((m) => m.e),
+    this.notices.append(this.flags.card); this.root.append(this.flags.root, ...this.marks.map((m) => m.e),
       h('div.top', null,
         h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', 'Depth', 'depth')), h('div.cells', null, cell('hdg', 'Heading', 'heading'), cell('wind', this.windName, 'wind'), cell('heel', 'Heel'), cell('vmg', 'VMG', 'speed')))),
         this.race,

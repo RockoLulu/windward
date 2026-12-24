@@ -160,8 +160,8 @@ export class OpenWater {
   /** The host is gone. The one longest on board takes the slot, the others give it a moment. The boats around stay where they are meanwhile. */
   private orphan(silent: boolean) {
     const l = this.hub, d = this.door, slot = this.slot; this.hub = this.door = null; l?.close(); setTimeout(() => d?.close(), 0); this.state = 'looking'; const turn = ++this.turn;
-    // A name whose owner vanished without a word stays taken for a minute or so.
-    if (silent) this.mute.set(slot, performance.now() + 75000);
+    // A name whose owner vanished without a word stays taken for a minute or so. But it may have been the network here that changed, so look there again soon.
+    if (silent) this.mute.set(slot, performance.now() + 20000);
     const rank = Math.max(0, this.order.filter((id) => this.seen.has(id) || id === this.me.id).indexOf(this.me.id)), wait = rank ? 1300 + rank * 250 + this.rnd() * 600 : 150 + this.rnd() * 350;
     this.after(wait, () => { if (turn === this.turn) void this.seek(slot, rank > 0); });
   }
