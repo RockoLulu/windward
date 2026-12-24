@@ -62,7 +62,7 @@ try {
   ok('a real player is seen lying in a berth', await soon(a, `app.session.dock.ties.get('${bo}')?.id === ${berth} && app.session.boats.find((q) => q.id === '${bo}').stow`)); await a.waitForTimeout(700); await ev(a, 'app.session.dock.easy()'); await a.waitForTimeout(2500);
   ok('and nobody else gets that berth', await ev<number>(a, 'app.session.dock.tie.id') !== berth && await ev<number>(b, 'app.session.dock.tie.id') === berth, `${await ev(a, 'app.session.dock.tie.id')} and ${berth}`); await shot(a, 'berth-desktop');
   await ev(a, `app.session.dock.since = -1e9; app.session.dock.heard(app.session.boats.find((q) => q.id === '${bo}'), app.session.dock.tie.id)`); ok('a stranger cannot claim a berth away', await ev<number>(a, 'app.session.dock.tie.id') !== berth && await ev(a, 'performance.now() - app.session.dock.since > 1e8'));
-  await a.locator('button.dock.quiet').click(); ok('harbour page has no choice of hour among others', await ev(a, `app.menus.page === 'harbour'`) && !(await a.getByText('Afternoon', { exact: true }).count()), await ev(a, 'app.menus.page')); await ev(a, 'app.castOff()'); await ev(b, 'app.session.order(2)');
+  await a.getByRole('button', { name: 'Harbour', exact: true }).click(); ok('harbour page has no choice of hour among others', await ev(a, `app.menus.page === 'harbour'`) && !(await a.getByText('Afternoon', { exact: true }).count()), await ev(a, 'app.menus.page')); await ev(a, 'app.castOff()'); await ev(b, 'app.session.order(2)');
   await put(a, 0, 0); await put(b, 45, 25); ok('cast off again', await soon(a, `!app.session.dock.ties.has('${bo}')`));
 
   // Somebody who says no.
