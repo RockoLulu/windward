@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth, wrap } from '../sim/math.ts';
+import { HALF_X, HALF_Z } from '../sim/world.ts';
 import { CHOP, WAVES } from '../sim/waves.ts';
 import type { Spray } from './fx.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
@@ -104,7 +105,7 @@ export class Habitat {
   /** Height of the ground, negative under water. */
   ground(x: number, z: number) { return this.env.map.heightAt(x, z); }
   /** True when the whole stretch is at least `d` metres deep. */
-  deep(x: number, z: number, d: number, tx = x, tz = z) { const n = 1 + Math.ceil(Math.hypot(tx - x, tz - z) / 25); for (let i = 0; i <= n; i++) if (this.ground(x + ((tx - x) * i) / n, z + ((tz - z) * i) / n) > -d) return false; return Math.abs(x) < 5000 && Math.abs(z) < 5000; }
+  deep(x: number, z: number, d: number, tx = x, tz = z) { const n = 1 + Math.ceil(Math.hypot(tx - x, tz - z) / 25); for (let i = 0; i <= n; i++) if (this.ground(x + ((tx - x) * i) / n, z + ((tz - z) * i) / n) > -d) return false; return Math.abs(x) < HALF_X - 120 && Math.abs(z) < HALF_Z - 120; }
   range(x: number, z: number) { return Math.hypot(x - this.p.x, z - this.p.z); }
   inView(x: number, z: number, margin = 0.9) { const dx = x - this.cam.x, dz = z - this.cam.z; return Math.abs(wrap(Math.atan2(dx, -dz) - this.view)) < this.half * margin; }
   /** Worth drawing: false for what is well outside the picture, as far as the chase camera tells. */

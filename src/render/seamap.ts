@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { TAU, bearingVec, clamp, mulberry } from '../sim/math.ts';
-import { WORLD_HALF } from '../sim/world.ts';
 import { CHOP, WAVES } from '../sim/waves.ts';
 import type { Env } from '../sim/weather.ts';
 
@@ -26,10 +25,10 @@ export class SeaMap {
   constructor(high: boolean, shared: Record<string, THREE.IUniform>) {
     const level = (size: number, px: number): Level => ({ size, px, at: new THREE.Vector2(1e9, 1e9), t: 0, rt: [0, 1].map(() => new THREE.WebGLRenderTarget(px, px, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: high ? 8 : 4 })) });
     this.near = level(high ? 150 : 120, high ? 512 : 256); this.wide = level(high ? 900 : 560, high ? 512 : 256); this.cross = [];
-    const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...this.u, uNoise: shared.uNoise, uDepth: shared.uDepth, uFoam: shared.uFoam, uDrift: shared.uDrift, uDrift2: shared.uDrift2 }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: /* glsl */ `
-      precision highp float; varying vec2 vUv; uniform vec4 uW[${N}], uPos, uSea; uniform float uB[${N}], uDt, uHeight; uniform vec2 uShift, uFocus, uDrift, uDrift2; uniform sampler2D uOld, uNoise, uDepth, uFoam;
+    const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...this.u, uNoise: shared.uNoise, uDepth: shared.uDepth, uMapK: shared.uMapK, uFoam: shared.uFoam, uDrift: shared.uDrift, uDrift2: shared.uDrift2 }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: /* glsl */ `
+      precision highp float; varying vec2 vUv; uniform vec4 uW[${N}], uPos, uSea; uniform float uB[${N}], uDt, uHeight; uniform vec2 uMapK, uShift, uFocus, uDrift, uDrift2; uniform sampler2D uOld, uNoise, uDepth, uFoam;
       void main(){
-        vec2 w = uPos.xy + (vUv - 0.5) * uPos.z, p = w - uFocus, m = w / ${(WORLD_HALF * 2).toFixed(1)} + 0.5, in2 = step(vec2(0.0), m) * step(m, vec2(1.0));
+        vec2 w = uPos.xy + (vUv - 0.5) * uPos.z, p = w - uFocus, m = w * uMapK + 0.5, in2 = step(vec2(0.0), m) * step(m, vec2(1.0));
         vec2 dm = mix(vec2(-40.0, 1.0), texture2D(uDepth, m).rg, in2.x * in2.y); vec2 s = vec2(0.0); float fold = 0.0, crest = 0.0;
         for (int i = 0; i < ${N}; i++) { vec4 v = uW[i]; float a = dot(v.xy, p) + v.w, c = cos(a); s -= v.xy * v.z * sin(a); float f = v.z * length(v.xy) * c; fold += f; crest += f * uB[i]; }
         s *= dm.g; fold *= dm.g * ${CHOP.toFixed(2)}; crest *= dm.g * ${CHOP.toFixed(2)};

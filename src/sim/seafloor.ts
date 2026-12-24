@@ -1,9 +1,12 @@
 import { Grid, type Line, clamp, fbm, lerp, shoreDistance, smooth, toLine, vnoise } from './landform.ts';
+import { schleiWay } from './schlei.ts';
 import type { Fairway, Waterways } from './seamarks.ts';
 import type { RegionId } from './world.ts';
 
 /** Adding a waterway to a region takes one entry here: it is dredged, marked, lit and drawn on the chart from these numbers. */
 export const WATERWAYS: Record<RegionId, Waterways> = {
+  // The real channel, with its own buoys (schlei.ts).
+  schlei: { iala: 'A', get fairways() { return schleiWay(); } },
   sweden: { iala: 'A', fairways: [
     { name: 'Fyrskärsleden', pts: [[4850, -760, 130, 15], [4250, -740, 125, 14], [3300, -690, 115, 13], [2560, -640, 105, 13], [2000, -640, 105, 13], [1520, -560, 120, 14]] },
     { name: 'Norra leden', pts: [[-820, -4850, 130, 15], [-780, -4200, 120, 14], [-930, -3450, 105, 13], [-760, -2650, 100, 12], [-420, -2050, 100, 12], [-280, -1500, 120, 14]] },

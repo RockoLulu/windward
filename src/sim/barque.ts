@@ -1,5 +1,6 @@
 import type { UpgradeId } from './boats.ts';
-import { terrainHeight } from './world.ts';
+import { ROADS } from './schlei.ts';
+import { REGION, terrainHeight } from './world.ts';
 /** Sail plan of the three-masted barque. The physics takes its forces from these numbers and the renderer hangs cloth on the same ones. */
 
 /** One square sail and the yard it hangs from. Heights above the waterline, metres. */
@@ -34,6 +35,7 @@ export const openWater = (x: number, z: number, need: number, room: number) => {
 };
 /** Where she lies off a harbour: the nearest water with depth and room to get under way, else out where the races are sailed. */
 export function roads(h: { x: number; z: number; dir: number }): { x: number; z: number } {
+  if (REGION.id === 'schlei') return ROADS; // Far too shallow inside.
   for (let d = 250; d < 4500; d += 60) for (const a of [0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5]) { const x = h.x + Math.sin(h.dir + a) * d, z = h.z - Math.cos(h.dir + a) * d; if (openWater(x, z, 8, 240)) return { x, z }; }
   return { x: 0, z: 0 };
 }

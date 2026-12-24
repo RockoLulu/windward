@@ -109,6 +109,11 @@ export class Wake {
     const h = Math.max(0, b.y - b.cg0y - b.waterY), k = h / Math.max(0.25, sun.y), H = b.spec.hull;
     this.shades.push({ x: b.x + b.shX - sun.x * k, z: b.z + b.shZ - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
   }
+  /** Track of a motor vessel without a hull model. */
+  stern(id: string, x: number, z: number, h: number, L: number, B: number, v: number, dt: number) {
+    if (v < 0.4 || Math.hypot(x - this.origin.x, z - this.origin.y) > this.size) return; const step = Math.max(0.5, L * 0.06), fx = Math.sin(h), fz = -Math.cos(h), e = smooth(0.8, 4.5, v); let a = (this.acc.get(id) ?? 0) + v * dt;
+    while (a > step) { a -= step; const j = (Math.random() - 0.5) * B * 0.3; this.emit(x - fx * L * 0.5 - fz * j, z - fz * L * 0.5 + fx * j, 0, 0, B * 0.36, 0.3 + 0.45 * e, LIFE * (0.3 + 0.35 * e), 0.05 * B + 0.04); for (const s of [-1, 1]) this.emit(x + fx * L * 0.4 - fz * s * B * 0.36, z + fz * L * 0.4 + fx * s * B * 0.36, -fz * s * 0.22 * v, fx * s * 0.22 * v, 0.1 * B + 0.12, 0.1 + 0.45 * e, 1.6 + 2 * e, 0.16); } this.acc.set(id, a);
+  }
   splash(x: number, z: number, r: number) { for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.emit(x + Math.cos(a) * r * 0.4, z + Math.sin(a) * r * 0.4, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.35, 0.95, 4, r * 0.15); } }
 
   private streak(n: number, x: number, z: number, l: number, w: number, ang: number) {
