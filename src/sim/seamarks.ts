@@ -10,11 +10,13 @@ export interface Fairway { name: string; pts: [x: number, z: number, half: numbe
 export interface Waterways { iala: 'A' | 'B'; fairways: Fairway[]; /** Buoys on their own: which side of the danger they lie on, and where. */ cardinals?: [kind: Cardinal, x: number, z: number][] }
 export type Cardinal = 'north' | 'east' | 'south' | 'west';
 export interface Seamark {
-  x: number; z: number; kind: 'red' | 'green' | 'safe' | Cardinal;
+  x: number; z: number; kind: 'red' | 'green' | 'safe' | 'danger' | 'special' | Cardinal;
   /** Cylinder rather than cone: the shape tells the side even when the colour does not. */
   can: boolean;
   /** Number painted on it, from sea to harbour; even is red. */
   no: number;
+  /** What is really painted on it, where that is more than a number; its light's rhythm and period; standing on a post in the bed rather than afloat. */
+  label?: string; light?: string; post?: boolean;
   /** Broad buoy at the ends of a waterway rather than a slim spar. */
   pillar: boolean;
   /** Lies where races are sailed, so it is taken in for them. */

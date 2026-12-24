@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smooth } from '../sim/math.ts';
 import type { Seamark } from '../sim/seamarks.ts';
 import type { Env } from '../sim/weather.ts';
+import { terrainHeight } from '../sim/world.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
 const RED = 0xb3161b, GREEN = 0x0b6b3a, YELLOW = 0xe3a90c, BLACK = 0x17191b, WHITE = 0xe6e4dc, STEEL = 0x8f9698, WEED = 0x2a2f17;
@@ -43,18 +44,20 @@ function shape(m: Seamark, high: boolean): THREE.BufferGeometry {
     // Spar: a thicker foot that floats it, a long pole, a light and the topmark.
     const at = (y: number) => 0.27 - 0.11 * smooth(0.5, 3.7, y), pole = (y0: number, y1: number, k: number) => turned([[at(y0), y0], [at(y1), y1]], k, s), N = m.kind;
     g.push(turned([[0.12, -2.6], [0.27, -1.6], [0.27, 0.18]], WEED, s));
-    if (side) g.push(pole(0.18, 2.5, c), pole(2.5, 2.72, m.kind === 'red' ? 0xe0524c : 0x4fae78), pole(2.72, 3.7, c));
+    if (N === 'special') g.push(pole(0.18, 3.7, YELLOW)); else if (N === 'danger') g.push(pole(0.18, 1.4, BLACK), pole(1.4, 2.6, RED), pole(2.6, 3.7, BLACK)); else if (side) g.push(pole(0.18, 2.5, c), pole(2.5, 2.72, m.kind === 'red' ? 0xe0524c : 0x4fae78), pole(2.72, 3.7, c));
     else { const [a, b, d] = N === 'north' ? [YELLOW, YELLOW, BLACK] : N === 'south' ? [BLACK, BLACK, YELLOW] : N === 'east' ? [BLACK, YELLOW, BLACK] : [YELLOW, BLACK, YELLOW]; g.push(pole(0.18, 1.4, a), pole(1.4, 2.5, b), pole(2.5, 3.7, d)); }
-    g.push(turned([[0.16, 3.7], [0.16, 3.78], [0, 3.78]], c === YELLOW ? BLACK : c, 10), turned([[0.085, 3.78], [0.085, 4.1], [0, 4.16]], 0x30363a, 8), rod(0, 4.1, 0, 0, side ? 4.35 : 5.6, 0, 0.022, STEEL));
+    g.push(turned([[0.16, 3.7], [0.16, 3.78], [0, 3.78]], c === YELLOW ? BLACK : c, 10), turned([[0.085, 3.78], [0.085, 4.1], [0, 4.16]], 0x30363a, 8), rod(0, 4.1, 0, 0, side || N === 'special' ? 4.35 : 5.6, 0, 0.022, STEEL));
     if (side) g.push(m.can ? can(0.27, 4.34, 0.5, c, 12) : cone(0.31, 4.34, 0.56, c, 12));
+    else if (N === 'special') g.push(rod(-0.24, 4.3, 0, 0.24, 4.78, 0, 0.045, YELLOW), rod(0.24, 4.3, 0, -0.24, 4.78, 0, 0.045, YELLOW));
+    else if (N === 'danger') g.push(...[4.6, 5.15].map((y) => turned(Array.from({ length: 7 }, (_, i): Ring => [0.24 * Math.sin((i * Math.PI) / 6), y - 0.24 * Math.cos((i * Math.PI) / 6)]), BLACK, 12)));
     else { g.push(cone(0.31, 4.36, 0.52, BLACK, 12, N === 'south' || N === 'east'), cone(0.31, 4.98, 0.52, BLACK, 12, N === 'south' || N === 'west')); }
   }
   const out = mergeGeometries(g)!; for (const q of g) q.dispose(); return out;
 }
-/** White numbers, 8 by 8 in a sheet. */
+/** White numbers, 10 by 10 in a sheet. */
 function digits(): THREE.CanvasTexture {
-  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d')!; g.fillStyle = '#f2f1ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 54px "Barlow Condensed", "Arial Narrow", sans-serif';
-  for (let i = 0; i < 64; i++) g.fillText(String(i), (i % 8) * 64 + 32, ((i >> 3) * 64) + 35); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const c = document.createElement('canvas'); c.width = c.height = 640; const g = c.getContext('2d')!; g.fillStyle = '#f2f1ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 54px "Barlow Condensed", "Arial Narrow", sans-serif';
+  for (let i = 0; i < 100; i++) g.fillText(String(i), (i % 10) * 64 + 32, Math.floor(i / 10) * 64 + 35); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 /** Three curved number plates around the buoy. */
 function plates(p: readonly [number, number, number]): THREE.BufferGeometry {
@@ -66,6 +69,9 @@ function plates(p: readonly [number, number, number]): THREE.BufferGeometry {
 /** Brightness of a mark's light at a time: red and green flash every three seconds, cardinals count the hours of the clock. */
 export function flash(m: Seamark, t: number): number {
   const on = (a: number, d: number) => (a >= 0 && a < d ? smooth(0, 0.06, a) * smooth(d, d - 0.12, a) : 0);
+  if (m.light !== undefined) { // As charted: fixed, isophase, occulting, quick or a flash every so many seconds.
+    const [k, p] = m.light.split(' '), T = Number(p) || 1, q = (t + m.phase) % T; return !k ? 0 : k === 'F' ? 1 : k === 'Iso' ? on(q, T / 2) : k === 'Oc' ? 1 - on(q, T * 0.25) : on(q, Math.min(0.75, T * 0.5));
+  }
   if (m.kind === 'red' || m.kind === 'green') return on((t + m.phase) % 3, 0.75);
   if (m.kind === 'safe') return on((t + m.phase) % 4, 2);
   const n = m.kind === 'north' ? 99 : m.kind === 'east' ? 3 : m.kind === 'south' ? 6 : 9, T = m.kind === 'east' ? 10 : 15, q = (t + m.phase) % T;
@@ -96,11 +102,11 @@ export class Buoys {
     const inst = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => { const I = new THREE.InstancedMesh(g, m, n); I.frustumCulled = false; I.instanceMatrix.setUsage(THREE.DynamicDrawUsage); I.castShadow = high; this.root.add(I); return I; };
     for (const list of by.values()) this.sets.push({ mesh: inst(shape(list[0], high), paint, list.length), marks: list });
     const num = hazed(new THREE.MeshStandardMaterial({ map: digits(), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), atm), was = num.onBeforeCompile.bind(num);
-    num.onBeforeCompile = (s, r) => { was(s, r); s.vertexShader = 'attribute float aNo;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(aNo, 8.0), 7.0 - floor(aNo / 8.0)) + uv) / 8.0;'); };
-    for (const big of [true, false]) { const list = marks.filter((m) => m.no > 0 && m.no < 64 && m.pillar === big); if (!list.length) continue; const g = plates(PLATE[big ? 'P' : 'S']); g.setAttribute('aNo', new THREE.InstancedBufferAttribute(Float32Array.from(list, (m) => m.no), 1)); const I = inst(g, num, list.length); I.castShadow = false; I.renderOrder = 11; this.plate.push({ mesh: I, marks: list }); }
+    num.onBeforeCompile = (s, r) => { was(s, r); s.vertexShader = 'attribute float aNo;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(aNo, 10.0), 9.0 - floor(aNo / 10.0 + 0.001)) + uv) / 10.0;'); };
+    for (const big of [true, false]) { const list = marks.filter((m) => m.no > 0 && m.no < 100 && !(m.label && /\D/.test(m.label)) && m.pillar === big); if (!list.length) continue; const g = plates(PLATE[big ? 'P' : 'S']); g.setAttribute('aNo', new THREE.InstancedBufferAttribute(Float32Array.from(list, (m) => m.no), 1)); const I = inst(g, num, list.length); I.castShadow = false; I.renderOrder = 11; this.plate.push({ mesh: I, marks: list }); }
     // Lamps, and their long reflections on the water, are sprites: they must show from miles off.
     const n = marks.length, col = new Float32Array(n * 6), c = new THREE.Color(); this.at = new Float32Array(n * 6); this.lit = new Float32Array(n * 4);
-    marks.forEach((m, i) => { c.set(m.kind === 'red' ? 0xff1a10 : m.kind === 'green' ? 0x10ff58 : 0xfff0c8); for (const o of [i, n + i]) c.toArray(col, o * 3); });
+    marks.forEach((m, i) => { c.set(m.kind === 'red' ? 0xff1a10 : m.kind === 'green' ? 0x10ff58 : m.kind === 'special' ? 0xffc020 : 0xfff0c8); for (const o of [i, n + i]) c.toArray(col, o * 3); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aL', new THREE.BufferAttribute(this.lit, 2).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aC', new THREE.BufferAttribute(col, 3));
     this.lights = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: this.uK, uH: this.uH, uFogDensity: atm.u.uFogDensity },
       vertexShader: `attribute vec2 aL; attribute vec3 aC; uniform float uK, uH, uFogDensity; varying vec3 vC; varying float vR; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); float d = length(q.xyz), f = d * uFogDensity * 0.45; vR = aL.y; vC = aC * aL.x * uK * exp(-f * f - f * 0.18); q.xyz *= 1.0 - 0.6 / max(1.2, d);
@@ -113,7 +119,7 @@ export class Buoys {
     const lean = Math.min(0.12, env.now.wind * 0.007), wx = -Math.sin(env.meanFrom) * lean, wz = Math.cos(env.meanFrom) * lean;
     for (let i = 0; i < n; i++) {
       const m = this.marks[i], d = Math.hypot(m.x - cam.x, m.z - cam.z), off = m.roads && race; let y = 0, tx = wx * 0.6, tz = wz * 0.6;
-      if (d < 900 && !off) {
+      if (m.post) { y = Math.max(0.5, terrainHeight(m.x, m.z) + 0.4); tx = tz = 0; } else if (d < 900 && !off) {
         this.nearest = Math.min(this.nearest, d); const a = env.map.shelterAt(m.x, m.z), cut = m.pillar ? 1.2 : 0.7, h = env.waves.height(m.x, m.z, a, cut); y = h * (m.pillar ? 1 : 0.85);
         if (d < 350) { const k = m.pillar ? 0.75 : 0.5; tx += (env.waves.height(m.x + 1.5, m.z, a, cut) - h) * -k / 1.5; tz += (env.waves.height(m.x, m.z + 1.5, a, cut) - h) * -k / 1.5; const r = 0.035 * Math.min(1, env.waves.hs * a * 2.5); tx += Math.sin(t * 1.9 + m.phase * 5) * r; tz += Math.cos(t * 1.55 + m.phase * 3) * r; }
         const pull = Math.hypot(m.dx, m.dz); if (pull > 0.01) { const k = Math.min(0.5, pull * 0.3) / pull; tx += m.dx * k; tz += m.dz * k; }

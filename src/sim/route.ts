@@ -91,7 +91,7 @@ function dodge(path: Pt[], things: (Pt & { r: number })[]): Pt[] {
 
 /** The way ahead for one racer. `wind` is the direction the wind comes from as the crew has seen it lately. */
 export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(wind - me.boat.heading)) || 1): Guide {
-  const c = race.course, b = me.boat, s = b.spec, r = turnRoom(s), turn = -c.side, side = c.side > 0 ? 'port' : 'starboard', axis = c.windFrom, room = Math.max(60, c.leg * 0.32), low = Math.max(s.hull.loa * 2.5, 18) + c.runup * 0.6;
+  const c = race.course, b = me.boat, s = b.spec, r = turnRoom(s), turn = -c.side, side = c.side > 0 ? 'port' : 'starboard', axis = c.axis, room = Math.max(60, c.leg * 0.32), low = Math.max(s.hull.loa * 2.5, 18) + c.runup * 0.6;
   const home = { ...race.target({ ...me, started: true, leg: c.legs.length }) }, stop = (i: number): Pt & { name: string } => (i < c.legs.length ? c.marks[c.legs[i]] : home);
   const start: Pt = { x: b.x, z: b.z }; let path: Pt[] = [start], corners = new Set<Pt>();
   const beat = (p: Pt, q: Pt, t: number) => { const w = boards(p, q, s, wind, t, axis, room); for (const o of w) corners.add(o); return w; };
@@ -101,9 +101,11 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
     const p = path[path.length - 1], q = crossing(c, s, p, over), way = [p, ...beat(p, q, t), q], [lo, hi] = gap(c, s);
     const meets = way.some((o, i) => { if (!i) return false; const a = race.line(way[i - 1].x, way[i - 1].z), b = race.line(o.x, o.z); if (a.up * b.up > 0) return false; const f = a.f + (b.f - a.f) * (a.up / (a.up - b.up || 1)); return f > lo * 0.9 && f < 1 - (1 - hi) * 0.9; });
     if (meets) { path.push(...way.slice(1)); return; }
-    const x = crossing(c, s, p, 0), up = over > 0, a = (up ? s.upTwa + 4 : s.flight ? s.downTwa - 4 : 180) * DEG; let best: Pt[] = [], least = Infinity;
+    const x = crossing(c, s, p, 0), up = over > 0, beam = axis !== c.windFrom, a = (beam ? 90 : up ? s.upTwa + 4 : s.flight ? s.downTwa - 4 : 180) * DEG; let best: Pt[] = [], least = Infinity;
     for (const k of [1, -1]) {
-      const [dx, dz] = bearingVec(wind - k * a), n = Math.max(0.3, Math.abs(dx * c.ux + dz * c.uz)), w = { x: x.x - dx * low / n, z: x.z - dz * low / n }, side = race.line(w.x, w.z).f, len = Math.hypot(w.x - p.x, w.z - p.z) + low / n + (side < -0.5 || side > 1.5 ? low : 0);
+      // Where the line lies along the wind, as for ships, only one tack leads over it the right way.
+      const [dx, dz] = bearingVec(wind - k * a); if (beam && (dx * c.ux + dz * c.uz) * over < 0) continue;
+      const n = Math.max(0.3, Math.abs(dx * c.ux + dz * c.uz)), w = { x: x.x - dx * low / n, z: x.z - dz * low / n }, side = race.line(w.x, w.z).f, len = Math.hypot(w.x - p.x, w.z - p.z) + low / n + (side < -0.5 || side > 1.5 ? low : 0);
       if (len < least) { least = len; best = [w, { x: x.x + dx * Math.abs(over) / n, z: x.z + dz * Math.abs(over) / n }]; }
     }
     path.push(...beat(p, best[0], t), ...best);

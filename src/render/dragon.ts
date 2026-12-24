@@ -116,7 +116,7 @@ export class DragonModel implements BoatView {
 
   update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean) {
     const R = b.R, cg = b.cg0y; this.root.position.set(b.x - R[1] * cg, b.y - R[4] * cg, b.z - R[7] * cg); this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
-    this.boom.rotation.y = b.sails[0].beta; this.helm.rotation.y = -b.rudder;
+    this.boom.rotation.y = b.sails[0].beta; this.helm.rotation.y = b.rudder;
     // The genoa rolls up round its stay while the spinnaker is set.
     if (dist < 70 || this.tick++ % 3 === 0) b.sails.forEach((S, i) => { this.sails[i].update(S, b, t, S.kind === 'main' ? 1 : S.kind === 'kite' ? b.kiteUp : 1 - b.kiteUp, b.aws); });
     this.crew.pose(b, t, dt, dist, rain);

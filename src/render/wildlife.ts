@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { Birdlife } from './birdlife.ts';
+import { REGION } from '../sim/world.ts';
+import { Fish } from './fish.ts';
 import type { Spray } from './fx.ts';
 import { Habitat } from './habitat.ts';
 import { Sealife } from './sealife.ts';
@@ -10,10 +12,10 @@ import type { Wake } from './wake.ts';
 
 /** Birds, dolphins, whales and seals around the player. For the eye and ear only: nothing here touches the race. */
 export class Wildlife {
-  readonly root = new THREE.Group(); private readonly c: Habitat; private readonly birds: Birdlife; private readonly sea: Sealife; private last = 0; private stale = true;
+  readonly root = new THREE.Group(); private readonly c: Habitat; private readonly birds: Birdlife; private readonly sea: Sealife; private readonly fish: Fish; private last = 0; private stale = true;
   constructor(atm: Atmosphere, high: boolean) {
-    this.c = new Habitat(atm, high); this.birds = new Birdlife(atm, this.c, high); this.sea = new Sealife(atm, this.c);
-    this.root.add(this.birds.root, this.sea.root, this.c.mist.mesh, this.c.patches.mesh);
+    this.c = new Habitat(atm, high); this.birds = new Birdlife(atm, this.c, high); this.sea = new Sealife(atm, this.c); this.fish = new Fish(atm, this.c);
+    this.root.add(this.birds.root, this.sea.root, this.fish.mesh, this.c.mist.mesh, this.c.patches.mesh);
   }
   /** Things to hear, drained by the sound code every frame; the newest are dropped when nobody listens. */
   get events() { return this.c.events; }
@@ -27,7 +29,7 @@ export class Wildlife {
     c.begin(env, player, t, step, camera);
     if (this.stale) { this.stale = false; this.birds.reset(); this.sea.reset(); }
     // Fast-forward in steps short enough for a wing beat.
-    const n = Math.max(1, Math.ceil(step / 0.06)); c.dt = step / n; for (let i = 0; i < n; i++) { this.birds.update(); this.sea.update(); c.end(); }
+    const n = Math.max(1, Math.ceil(step / 0.06)); c.dt = step / n; for (let i = 0; i < n; i++) { this.birds.update(); this.sea.update(); this.fish.update(REGION.id === 'schlei'); c.end(); }
   }
   /** Development: bring an animal to the boat. Bird species or habit, 'dolphins', 'orca', 'turtle', 'seal', 'fluke', 'breach' or a whale. */
   show(kind: string) { if (['dolphins', 'orca', 'turtle', 'seal', 'fluke', 'breach', 'humpback', 'minke', 'fin', 'sperm'].includes(kind)) this.sea.show(kind); else this.birds.show(kind); }

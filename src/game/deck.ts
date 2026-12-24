@@ -1,6 +1,9 @@
 import type { BoatSim } from '../sim/boat.ts';
 import { derive, type BoatId, type BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
+import { BREAK, BarqueShape, WHEEL } from '../render/barqueHull.ts';
+import { hands } from '../render/barqueCrew.ts';
+import { MASTS } from '../sim/barque.ts';
 import { wheelAt } from '../render/boatParts.ts';
 import { TRENCH, trench } from '../render/crew.ts';
 import { linesOf, opening } from '../render/dragonParts.ts';
@@ -16,13 +19,16 @@ export interface Deck {
   step: number;
   /** Too small to walk about: people shift their weight and change places. */
   dinghy: boolean;
+  /** On the ship: the rail to hold on to at x, as half breadth and height, and the houses a camera must keep out of. */
+  rail?(x: number): [half: number, y: number]; houses?: House[];
 }
+export type House = [x0: number, x1: number, half: number, top: number];
 type Box = [x0: number, x1: number, z0: number, z1: number];
 const BODY = 0.2;
 const decks = new Map<BoatId, Deck>();
 
 export function deckOf(s: BoatSpec): Deck {
-  const old = decks.get(s.id); if (old) return old;
+  const old = decks.get(s.id); if (old) return old; if (s.square) { const d = ship(s); decks.set(s.id, d); return d; }
   const sh = derive(s.id).shape, L = s.hull.loa, S = (x: number) => clamp(x / L + 0.5, 0, 1), top = deckAt(sh, zonesOf(s.id)), blocks: Box[] = [], cup = s.id === 'ac75';
   // Mast and the lines around its foot; wheels; hood; grinder.
   const mr = mastRadius(s) + 0.06; blocks.push([s.mast.x - mr, s.mast.x + mr, -mr, mr]);
@@ -47,6 +53,37 @@ export function deckOf(s: BoatSpec): Deck {
   };
   decks.set(s.id, d); return d;
 }
+/** The tall ship: a waist between two raised decks, with ladders on either side, and a great deal in the way. */
+function ship(s: BoatSpec): Deck {
+  // Half breadth and rail height every ten centimetres: finding a way asks for them a hundred thousand times.
+  const sh = new BarqueShape(s.hull, derive(s.id).shape.tc), table = (f: (x: number) => number) => { const t = Float32Array.from({ length: 822 }, (_, i) => f(i / 10 - 41)); return (x: number) => { const q = clamp((x + 41) * 10, 0, 820), i = Math.floor(q); return t[i] + (t[i + 1] - t[i]) * (q - i); }; };
+  const rail = table((x) => sh.rail(x)), half = table((x) => sh.at(x, sh.rail(x))), blocks: Box[] = [], both = (x: number, z: number, a: number, b = a) => { for (const q of [-z, z]) blocks.push([x - a, x + a, q - b, q + b]); };
+  const houses: House[] = ([[-27.6, -24.6, 1.8, 2.2], [-20.6, -15.6, 2.2, 1.2], [-10.8, -4.4, 2.6, 2.15], [9.2, 17.2, 2.5, 2.15]] as const).map(([a, b, h, t]) => [a, b, h, sh.deck(a) + t + 0.1]);
+  for (const [a, b, h] of [...houses, [20.9, 23.6, 1.3], [4.2, 7.6, 1.5], [0.2, 2.8, 0.9], [-34.7, -32.5, 0.75], [WHEEL.x - 1.35, WHEEL.x + 0.9, 0.98], [-29.7, -29.1, 0.4], [32.2, 34.1, 1.9], [34, 40, 0.42], [25.5, 25.7, 0.4]]) blocks.push([a, b, -h, h]);
+  for (const m of Object.values(MASTS)) { blocks.push([m.x - 0.5, m.x + 0.5, -0.5, 0.5]); if (m !== MASTS.mizzen) blocks.push([m.x - 1.75, m.x - 1.45, -1.4, 1.4]); }
+  both(29.6, 0, 0.62); both(-36.6, 0, 0.62); both(18.3, 3.4, 0.62); both(2.9, 3.6, 0.62); both(36.2, 1.5, 0.55, 0.25); both(34.6, 0.85, 0.5, 0.2); both(27.4, 4.2, 0.55, 0.25); both(-37.6, 2.6, 0.55, 0.25); both(-14.6, 4.9, 0.55, 0.25); both(27, 1.9, 0.35);
+  // Life rafts, davits, and the boats, which hang low over the poop.
+  for (const x of [-37.4, 19.6, 21.2]) both(x, half(x) - 1.05, 0.75, 0.38); for (const x of [-19.7, -14.7, -10.5, -5.5]) both(x, half(x) - 0.85, 0.12); both(-17.2, half(-17.2) - 0.1, 3.8, 1.15);
+  // Her own hands stay where they work; only the two at the wheels make room.
+  for (const h of hands(sh)) if (h.job !== 'helm') blocks.push([h.x - 0.2, h.x + 0.2, h.z - 0.2, h.z + 0.2]);
+  return {
+    step: 0.56, dinghy: false, houses, rail: (x) => [half(x) - 0.1, rail(x) + (x < BREAK.poop || x > BREAK.fore ? 1.09 : 0.05)],
+    floor(x, z) {
+      const y = rail(x) + sh.deck(0, z) - sh.rail(0) + (x > BREAK.fore || x < BREAK.poop ? 1.1 : 0), k = x < 0 ? x - BREAK.poop : BREAK.fore - x; if (k <= 0 || k > 1.3 || Math.abs(Math.abs(z) - 3.6) > 0.45) return y;
+      return y + (1 - k / 1.3) * 1.1;
+    },
+    free(x, z) {
+      if (x < -39 || x > 37.8 || Math.abs(z) > half(x) - 0.62) return false;
+      for (const b of blocks) if (x > b[0] - BODY && x < b[1] + BODY && z > b[2] - BODY && z < b[3] + BODY) return false;
+      return true;
+    },
+  };
+}
+/** How far back from a head at (x, y, z) a camera can go before it is inside a deckhouse. `up` is its climb per metre. */
+export function clearance(d: Deck, x: number, y: number, z: number, dx: number, dz: number, up: number, r: number) {
+  if (d.houses) for (let q = 0.2; q < r; q += 0.1) for (const h of d.houses) if (x + dx * q > h[0] - 0.4 && x + dx * q < h[1] + 0.4 && Math.abs(z + dz * q) < h[2] + 0.4 && y + up * q < h[3] + 0.3) return Math.max(0.35, q - 0.1);
+  return r;
+}
 /** One stride from here to there: free, no wall to climb, and not through the headsail. */
 export function passable(d: Deck, x0: number, z0: number, x1: number, z1: number, wall?: Wall | null) {
   return d.free(x1, z1) && Math.abs(d.floor(x1, z1) - d.floor(x0, z0)) <= d.step && !(wall && crosses(wall, x0, z0, x1, z1));
@@ -58,7 +95,7 @@ function crosses(w: Wall, a: number, b: number, c: number, d: number) {
 }
 /** Foot of the headsail, as a line on deck nobody walks through. */
 export function headsail(b: BoatSim): Wall | null {
-  const j = b.spec.jib, S = b.sails.find((q) => q.kind === 'jib'); if (!j || !S || b.spec.flight || b.spec.hull.loa < 6) return null;
+  const j = b.spec.jib, S = b.sails.find((q) => q.kind === 'jib'); if (!j || !S || b.spec.flight || b.spec.square || b.spec.hull.loa < 6) return null;
   return [j.x, 0, j.x - Math.cos(S.beta) * j.foot, -Math.sin(S.beta) * j.foot];
 }
 /** Clear height under the boom and the foot of the main, or 9 away from them. */
@@ -67,19 +104,21 @@ export function headroom(b: BoatSim, x: number, z: number, floor: number) {
   return along < 0.15 || along > m.foot * 1.08 || off > 0.55 ? 9 : m.y - 0.16 - floor + Math.max(0, off - 0.3) * 1.2;
 }
 
-const G = 0.2;
+/** Floor heights on the grid that ways are looked for on, NaN where nobody can stand. */
+const grids = new WeakMap<Deck, Float32Array>();
 /** Way across the deck around whatever stands on it, as a list of points without the start. Empty if there is none. */
 export function route(d: Deck, s: BoatSpec, x0: number, z0: number, x1: number, z1: number, wall?: Wall | null): [number, number][] {
-  const L = s.hull.loa, nx = Math.ceil(L / G) + 1, nz = Math.ceil(s.hull.beam / G) + 3, X = (i: number) => i * G - L / 2, Z = (j: number) => (j - (nz - 1) / 2) * G, N = nx * nz;
-  const near = (x: number, z: number) => { let k = -1, best = 1e9; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const e = Math.hypot(X(i) - x, Z(j) - z) + Math.abs(d.floor(X(i), Z(j)) - d.floor(x, z)) * 0.8; if (e < best && d.free(X(i), Z(j))) { best = e; k = i * nz + j; } } return k; };
+  const L = s.hull.loa, G = s.square ? 0.3 : 0.2, nx = Math.ceil(L / G) + 1, nz = Math.ceil(s.hull.beam / G) + 3, X = (i: number) => i * G - L / 2, Z = (j: number) => (j - (nz - 1) / 2) * G, N = nx * nz;
+  let F = grids.get(d)!; if (!F) { F = new Float32Array(N); for (let k = 0; k < N; k++) { const x = X(Math.floor(k / nz)), z = Z(k % nz); F[k] = d.free(x, z) ? d.floor(x, z) : NaN; } grids.set(d, F); }
+  const near = (x: number, z: number) => { let k = -1, best = 1e9; const y = d.floor(x, z); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const e = Math.hypot(X(i) - x, Z(j) - z) + Math.abs(F[i * nz + j] - y) * 0.8; if (e < best) { best = e; k = i * nz + j; } } return k; };
   const a = near(x0, z0), b = near(x1, z1); if (a < 0 || b < 0) return [];
-  const cost = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N), open = [a]; cost[a] = 0; const bi = Math.floor(b / nz), bj = b % nz, h = (k: number) => Math.hypot(Math.floor(k / nz) - bi, (k % nz) - bj) * G;
+  const cost = new Float32Array(N).fill(1e9), sum = new Float32Array(N), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N), open = [a]; cost[a] = 0; let steps: number; const bi = Math.floor(b / nz), bj = b % nz, h = (k: number) => Math.hypot(Math.floor(k / nz) - bi, (k % nz) - bj) * G;
   while (open.length) {
-    let m = 0; for (let i = 1; i < open.length; i++) if (cost[open[i]] + h(open[i]) < cost[open[m]] + h(open[m])) m = i;
+    let m = 0; for (let i = 1; i < open.length; i++) if (sum[open[i]] < sum[open[m]]) m = i;
     const k = open.splice(m, 1)[0]; if (k === b) break; if (shut[k]) continue; shut[k] = 1; const i = Math.floor(k / nz), j = k % nz;
     for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) {
-      const u = i + p, v = j + q, n = u * nz + v; if ((!p && !q) || u < 0 || v < 0 || u >= nx || v >= nz || shut[n] || !passable(d, X(i), Z(j), X(u), Z(v), wall)) continue;
-      const c = cost[k] + Math.hypot(p, q) * G + Math.abs(d.floor(X(u), Z(v)) - d.floor(X(i), Z(j))) * 0.9; if (c < cost[n]) { cost[n] = c; from[n] = k; open.push(n); }
+      const u = i + p, v = j + q, n = u * nz + v; if ((!p && !q) || u < 0 || v < 0 || u >= nx || v >= nz || shut[n] || !((steps = Math.abs(F[n] - F[k])) <= d.step) || (wall && crosses(wall, X(i), Z(j), X(u), Z(v)))) continue;
+      const c = cost[k] + Math.hypot(p, q) * G + steps * 0.9; if (c < cost[n]) { if (cost[n] === 1e9) open.push(n); cost[n] = c; sum[n] = c + h(n); from[n] = k; }
     }
   }
   if (from[b] < 0 && a !== b) return [];

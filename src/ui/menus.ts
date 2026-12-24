@@ -2,10 +2,11 @@ import type { App } from '../main.ts';
 import { COLORS } from '../game/profile.ts';
 import { places } from '../game/stations.ts';
 import { cleanCode, MAX_PLAYERS } from '../net/room.ts';
+import { SHIP_UPGRADES } from '../sim/barque.ts';
 import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
 import { fmtTime } from '../sim/race.ts';
 import { WEATHER, type WeatherId } from '../sim/weather.ts';
-import { HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
+import { HALF_X, HALF_Z, HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
 import { describe } from '../sim/route.ts';
@@ -76,10 +77,10 @@ export class Menus {
     this.show('boats', 'Boats', back, [
       h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, BOATS[id].name))),
       h('p.blurb', null, h('b', null, s.kind + '. '), s.blurb),
-      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact('Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : fact(s.kite?.pole ? 'Spinnaker' : 'Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
+      h('dl.facts', null, fact('Length', `${f(H.loa)} m`), fact('Beam', `${f(s.wingBeam ?? H.beam)} m`), fact(F ? 'Foils reach down' : s.square ? 'Draught' : s.board.type === 'daggerboard' ? 'Daggerboard' : s.board.type === 'lifting' ? 'Lifting keel' : 'Fixed keel', `${draft} m`), F ? fact('Foil span', `${f(F.span)} m`) : fact('Ballast', s.board.ballast ? `${s.board.ballast.toLocaleString('en')} kg` : 'none'), fact(s.square ? 'Sail area' : 'Upwind sail', `${Math.round(s.main.area + (s.jib?.area ?? 0) + (s.square ? s.square.area * s.square.masts.length : 0))} m²`), F ? fact('Flies at', `${f(F.ride)} m`) : s.square ? fact('Sails', '23 on 3 masts') : fact(s.kite?.pole ? 'Spinnaker' : 'Gennaker', s.kite ? `${Math.round(s.kite.area)} m²` : 'none'), fact('Crew', String(s.crew.n)), F ? fact('Lifts off at', `${f(F.takeoff)} kn`) : fact('Hull speed', `${f(hullSpeed(s) * 1.944)} kn`)),
       h('h2', null, 'Upgrades'),
       h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
-        const U = UPGRADES[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
+        const U = (s.square ? SHIP_UPGRADES : UPGRADES)[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
         return h('div.up', null, h('div', null, h('b', null, U.name), h('span.pips', { 'aria-label': `Level ${l} of 3` }, ...[1, 2, 3].map((i) => h('i', { className: i <= l ? 'on' : '' }))), h('small', null, `${U.levels[l]}. ${U.effect}.`)),
           l < 3 ? h('button', { type: 'button', disabled: !can, 'aria-label': `Fit ${U.levels[l + 1]} for ${price} credits`, onclick: () => { P.credits -= price; up[u]++; this.app.save(); this.app.sound.good(); this.app.showBoat(); this.boats(back); } }, h('b', null, U.levels[l + 1]), h('span', null, cr(price))) : h('em', null, 'Top spec'));
       })),
@@ -88,9 +89,16 @@ export class Menus {
   }
   private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, 'Boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, BOATS[id].name)))); }
 
+  /** Whose map the Schlei is made from; the licence asks for it wherever it is shown. */
+  private credit(id: RegionId) { return id === 'schlei' ? h('p.note.credit', null, 'Map data ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors')) : null; }
+  /** A look at the waters on the chart. */
+  private preview() {
+    const cv = h('canvas.waters', { 'aria-label': `Chart of ${REGION.name}` });
+    requestAnimationFrame(() => { const w = cv.clientWidth, hh = cv.clientHeight; if (w) drawChart(fit(cv, w, hh), w, hh, this.app.session, { x: 0, z: 0, k: Math.min(w / (2 * HALF_X), hh / (2 * HALF_Z)) }, false, this.app.profile.found); }); return cv;
+  }
   private regionRow(again: () => void) {
     const P = this.app.profile;
-    return h('div', null, this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, REGIONS[P.region].blurb));
+    return h('div', null, this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, REGIONS[P.region].blurb), this.credit(P.region), this.preview());
   }
 
   raceSetup() {
@@ -102,7 +110,8 @@ export class Menus {
       this.pick('Laps', [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps')),
       this.pick('Weather', WEATHERS, r.weather, set('weather')),
       this.pick('Opponents', [['club', 'Club'], ['national', 'National'], ['olympic', 'Olympic']], r.skill, set('skill')),
-      h('p.note', null, r.format === 'match' ? 'Leave marks to starboard. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.' : 'Leave marks to port. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.')],
+      h('p.note', null, r.format === 'match' ? 'Leave marks to starboard. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.' : 'Leave marks to port. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.'),
+      !!BOATS[this.app.profile.boat].square && h('p.note', null, 'Ships race out and home across the wind, on a longer line. A foul adds a minute to the time instead.')],
       [this.go('Go to the start', () => this.app.startRace(r))]);
   }
 
@@ -148,7 +157,7 @@ export class Menus {
       r.mode === 'cruise' && r.share ? this.aboard() : null,
       !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, 'Your boat'), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, BOATS[id].name)))) : null,
       this.pick('Mode', [['race', 'Race'], ['cruise', 'Sail together']], r.mode, set('mode'), !R.host),
-      this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), r.region, set('region'), !R.host),
+      this.pick<RegionId>('Waters', REGION_IDS.map((id) => [id, REGIONS[id].name] as [RegionId, string]), r.region, set('region'), !R.host), this.credit(r.region),
       this.pick<BoatId | null>('Class', [[null, 'Any boat'], ...BOAT_IDS.map((id) => [id, BOATS[id].name] as [BoatId, string])], r.boat, set('boat'), !R.host),
       this.pick('Equipment', [['yes', 'One design'], ['no', 'Own upgrades']], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick('Course', [['wl', 'Windward / leeward'], ['tri', 'Triangle']], r.course, set('course'), !R.host) : null,
@@ -247,11 +256,11 @@ export class Menus {
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, 'Clear waypoint');
     const say = h('p.note', { role: 'status' }), tell = () => put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) : ''); tell();
-    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear], true);
+    this.show('chart', s.race ? 'Course' : REGION.name, () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, 'Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.'), clear, this.credit(REGION.id)], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course; Object.assign(f, frameOf([p, c.pin, c.boat, ...c.marks], w0, h0, 44)); }
-    const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; f.k = clamp(f.k * k, Math.min(w, hh) / (WORLD_HALF * 2.1), 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
+    const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; f.k = clamp(f.k * k, Math.min(w / HALF_X, hh / HALF_Z, Math.min(w, hh) / WORLD_HALF) / 2.1, 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
     cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); if (pts.size === 1) moved = 0; span = 0; });
     cv.addEventListener('pointermove', (e) => {
       const o = pts.get(e.pointerId); if (!o) return; const dx = e.offsetX - o[0], dy = e.offsetY - o[1]; moved += Math.hypot(dx, dy); pts.set(e.pointerId, [e.offsetX, e.offsetY]);

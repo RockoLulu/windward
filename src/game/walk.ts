@@ -14,7 +14,7 @@ export class Walker {
   constructor(b: BoatSim, x: number, z: number) { this.b = b; this.deck = deckOf(b.spec); this.x = x; this.z = z; }
   get busy() { return !!this.goal; }
   /** Sets off for a spot. Stations may lie where nobody could stand, on a seat's edge or a rail: the last bit is a step into place. */
-  go(x: number, z: number, face: number) { this.way = route(this.deck, this.b.spec, this.x, this.z, x, z, headsail(this.b)); this.way.push([x, z]); this.goal = [x, z, face]; this.stuck = 0; }
+  go(x: number, z: number, face: number) { this.way = route(this.deck, this.b.spec, this.x, this.z, x, z, headsail(this.b)); this.way.push([x, z]); this.goal = [x, z, face]; let l = 0, a = this.x, c = this.z; for (const [p, q] of this.way) { l += Math.hypot(p - a, q - c); a = p; c = q; } this.stuck = -l; }
   stop() { this.goal = null; this.way = []; }
   put(x: number, z: number, yaw: number) { this.stop(); this.x = x; this.z = z; this.yaw = yaw; this.v = 0; }
 
