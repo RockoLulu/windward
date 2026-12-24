@@ -27,6 +27,9 @@ export class Hud {
   private readonly mini = h('canvas.mini', { 'aria-label': 'Chart' });
   private readonly speed = h('b'); private readonly speedUnit = h('span'); private readonly windName = h('span'); private readonly cells: Record<string, HTMLElement> = {};
   private readonly race = h('div.racebox'); private readonly clock = h('b.clock'); private readonly leg = h('button.leg', { type: 'button', title: 'Change unit', onclick: () => this.nextUnit('dist') }); private readonly order = h('ol.order');
+  /** The trainer's figures: time lost, and own speed and angle beside the best ones. */
+  private readonly lost = h('b'); private readonly mine = [h('b'), h('b')]; private readonly ideal = [h('b'), h('b')];
+  private readonly pace = h('div.pace', { hidden: true }, h('p', null, this.lost), h('div', null, h('span'), h('small', null, 'you'), h('small', null, 'best'), h('span', null, 'Speed'), this.mine[0], this.ideal[0], h('span', null, 'Angle'), this.mine[1], this.ideal[1]));
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
   /** Everything the game tells or offers in passing: small, under the instruments, clear of the boat. */
   readonly notices = h('div.notices', null, this.toasts); private readonly dock: Dockbar;
@@ -67,7 +70,7 @@ export class Hud {
       b('guide', 'Guide', 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
       b('fast', 'Speed up', 'fast', () => { this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }), this.people.button);
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
-    this.race.append(this.clock, this.leg, this.order);
+    this.race.append(this.clock, this.leg, this.pace, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     // Marks first, so that instruments cover them.
     this.root.append(...this.marks.map((m) => m.e),
@@ -93,6 +96,8 @@ export class Hud {
     const p = s.player, sp = p.spec;
     this.post = ''; (this.board.root.querySelector('span') as HTMLElement).textContent = sp.board.type === 'lifting' ? 'Keel' : 'Board'; if (sp.square) p.c.autoHike = true; if (sp.square) this.sheet.name('Yards', 'square', 'brace up'); else this.sheet.name('Sheet', 'ease', 'pull in');
     this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.race.hidden = this.btn.guide.hidden = !s.race; this.root.classList.toggle('racing', !!s.race);
+    // The trainer takes the place of the guide.
+    if (s.tutor) this.btn.guide.hidden = true; this.pace.hidden = !s.tutor; this.root.classList.toggle('coached', !!s.tutor); this.order.hidden = !!s.race && s.race.racers.length < 2;
     const kite = sp.kite?.pole ? 'Spinnaker' : 'Gennaker'; (this.btn.kite.lastChild as HTMLElement).textContent = kite; this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
     (this.btn.motor.lastChild as HTMLElement).textContent = sp.hull.loa < 6 ? 'Paddle' : 'Engine';
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); put(this.padLabel, helm);
@@ -153,7 +158,7 @@ export class Hud {
       else if (k === 't' && (s.may('sheet') || s.may('head'))) lineOf(s).toggle();
       else if (k === 'x' && s.may('flat') && !s.player.spec.square) c.flat = c.flat > 0.5 ? 0 : 1;
       else if (k === 'v' && s.may('reef')) this.reef();
-      else if (k === 'c') this.camera(); else if (k === 'h' && s.may('steer')) this.toggleHold(); else if (k === 'm') this.act.chart(); else if (k === 'l' && s.race) this.btn.guide.click();
+      else if (k === 'c') this.camera(); else if (k === 'h' && s.may('steer')) this.toggleHold(); else if (k === 'm') this.act.chart(); else if (k === 'l' && s.race && !s.tutor) this.btn.guide.click();
       else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === ' ') c.righting = true;
       this.refresh();
     });
@@ -209,11 +214,17 @@ export class Hud {
       const t = s.raceT; put(this.clock, t < 0 ? `−${fmtTime(Math.ceil(-t))}` : fmtTime(s.me.finish ?? t)); this.clock.classList.toggle('hot', t < 0 && t > -10);
       const tg = r.target(s.me), d = Math.hypot(tg.x - p.x, tg.z - p.z);
       put(this.leg, s.me.finish !== null ? s.me.added ? `Finished, ${s.me.added} s added` : 'Finished' : s.me.penalty > 0 ? `Penalty: ${Math.ceil(360 - Math.abs(s.me.spin) / DEG)}° to turn` : t < 0 ? `Start line ${show(U, 'dist', d)}` : !s.me.started ? 'Cross the line' : `${tg.name} ${show(U, 'dist', d)}`); this.leg.classList.toggle('hot', s.me.penalty > 0);
+      if (s.tutor) this.figures(s);
       const rk = r.ranking().slice(0, 6), key2 = rk.map((q) => q.id + (q.finish ?? '')).join();
       if (this.order.dataset.k !== key2) { this.order.dataset.k = key2; this.order.replaceChildren(...rk.map((q) => h('li', { className: q === s.me ? 'me' : '' }, h('i', { style: `background:${s.view.models.get(q.id)?.livery.accent}` }), q.name))); }
     }
     const el = this.mini, w = el.clientWidth, g = fit(el, w, w);
     drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / 2600 }, false, this.profile.found);
+  }
+  private figures(s: Session) {
+    const T = s.tutor!, l = T.lesson, p = s.player, U = this.units, n = l?.lost === null || !l ? null : Math.round(l.lost);
+    this.pace.hidden = s.me!.finish !== null; put(this.lost, T.state === 'busy' ? 'Working out the best way…' : T.state === 'failed' ? 'No trainer: no way found' : n === null ? 'Follow the yellow line' : n > 0 ? `${n} s lost` : n < 0 ? `${-n} s ahead` : 'Nothing lost');
+    put(this.mine[0], show(U, 'speed', Math.abs(p.stw))); put(this.mine[1], `${Math.round(Math.abs(p.twa) / DEG)}°`); put(this.ideal[0], l ? show(U, 'speed', l.speed) : '–'); put(this.ideal[1], l ? `${Math.round(l.angle / DEG)}°` : '–');
   }
   /** Before the start the chart shows the line and the boats around it close up, then it opens out to the whole course. */
   private raceFrame(w: number): Frame {
@@ -236,7 +247,7 @@ export class Hud {
   }
   /** Runs after the frame is drawn, so pins sit exactly on their spot in the picture. */
   guide() {
-    const s = this.s, w = s?.waypoint, g = s?.guide ?? null, full = !!g && this.profile.settings.guide; this.nav.hidden = !w && !full; if (!w) this.pin.hidden = true;
+    const s = this.s, w = s?.waypoint, g = s?.guide ?? null, full = !!g && (s!.tutor ? !!s!.tutor.lesson : this.profile.settings.guide); this.nav.hidden = !w && !full; if (!w) this.pin.hidden = true;
     if (!g) for (const m of this.marks) m.e.hidden = true;
     if (!s) return; if (g) { this.course(s, g, full); return; } if (!w) return;
     const p = s.player, d = Math.hypot(w.x - p.x, w.z - p.z), brg = this.point(w);
@@ -252,7 +263,7 @@ export class Hud {
       const line = Math.abs(s.race!.line(p.x, p.z).up), verb = g.turn === 'tack' ? 'Tack' : 'Gybe';
       this.point(g.aim); this.navArrow.style.visibility = owes ? 'hidden' : '';
       put(this.navDist, owes ? 'Turn a circle' : g.now ? `${verb} now` : g.turn ? `${verb} in ${this.far(g.dist)}` : this.far(g.leave ? d : line));
-      put(this.navHow, owes ? 'penalty' : g.leave ? `leave to ${g.leave}` : this.early(s, g, line) || g.mark.name.toLowerCase());
+      put(this.navHow, owes ? 'penalty' : s.tutor?.lesson?.why || (g.leave ? `leave to ${g.leave}` : '') || this.early(s, g, line) || g.mark.name.toLowerCase());
     }
     const a = g.leave ? this.hang(0, g.mark, g.leave, full ? g.mark.name : this.far(d), null) : null; if (!a) this.marks[0].e.hidden = true;
     if (!full || !g.next || !this.hang(1, g.next, g.then, `Then: ${g.next.name.toLowerCase()}`, a)) this.marks[1].e.hidden = true;

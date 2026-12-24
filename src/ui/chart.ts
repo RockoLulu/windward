@@ -6,7 +6,7 @@ import { ports, suits } from '../sim/ports.ts';
 import type { Seamark } from '../sim/seamarks.ts';
 import { TAU, clamp, vnoise } from '../sim/math.ts';
 
-export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8';
+export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8', YELLOW = '#ffc400';
 let raster: HTMLCanvasElement | null = null, rasterOf = '';
 const RES = 1024;
 
@@ -116,9 +116,12 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     if (s.guide) { // Solid to the mark, dashed on to the one after, with arrowheads for the direction.
       const { path, bend } = s.guide, draw = (q: { x: number; z: number }[]) => { g.beginPath(); q.forEach((o, i) => (i ? g.lineTo(X(o.x), Y(o.z)) : g.moveTo(X(o.x), Y(o.z)))); g.stroke(); };
       const heads = (q: { x: number; z: number }[]) => q.forEach((o, i) => { const n = q[i + 1]; if (!n) return; const L = Math.hypot(n.x - o.x, n.z - o.z) * f.k; if (L < 46) return; g.save(); g.translate((X(o.x) + X(n.x)) / 2, (Y(o.z) + Y(n.z)) / 2); g.rotate(Math.atan2(n.x - o.x, o.z - n.z)); g.beginPath(); g.moveTo(0, -7); g.lineTo(5.5, 5); g.lineTo(-5.5, 5); g.fill(); g.restore(); });
+      // The trainer's line is yellow, in a dark casing to stand out on paper.
+      const best = !!s.tutor?.lesson; if (best) { g.strokeStyle = INK; g.lineWidth = big ? 6 : 3.4; draw(path); }
+      if (best) { g.strokeStyle = g.fillStyle = YELLOW; g.lineWidth = big ? 3.4 : 1.8; draw(path); } else {
       g.strokeStyle = g.fillStyle = MAGENTA; g.lineWidth = big ? 3 : 1.6; draw(path.slice(0, bend + 1)); if (big) heads(path.slice(0, bend + 1));
-      g.globalAlpha = 0.55; g.lineWidth = big ? 2.2 : 1.2; g.setLineDash(big ? [7, 6] : [3, 4]); draw(path.slice(bend)); g.setLineDash([]); if (big) heads(path.slice(bend)); g.globalAlpha = 1;
-      if (big) for (const o of s.guide.corners) { g.fillStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(o.x), Y(o.z), 5, 0, TAU); g.fill(); g.stroke(); }
+      g.globalAlpha = 0.55; g.lineWidth = big ? 2.2 : 1.2; g.setLineDash(big ? [7, 6] : [3, 4]); draw(path.slice(bend)); g.setLineDash([]); if (big) heads(path.slice(bend)); g.globalAlpha = 1; }
+      if (big) for (const o of s.guide.corners) { g.fillStyle = '#fff'; g.strokeStyle = best ? INK : MAGENTA; g.lineWidth = 2; g.beginPath(); g.arc(X(o.x), Y(o.z), 5, 0, TAU); g.fill(); g.stroke(); }
     }
     for (const m of [c.pin, c.boat, ...c.marks]) { g.fillStyle = m === c.boat ? INK : '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(X(m.x), Y(m.z), 3.2, 0, TAU); g.fill(); g.stroke(); }
     if (t) { g.strokeStyle = MAGENTA; g.lineWidth = 2; g.beginPath(); g.arc(X(t.x), Y(t.z), 8, 0, TAU); g.stroke(); }
