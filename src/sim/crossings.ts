@@ -87,7 +87,7 @@ export function shove(b: BoatSim, px: number, pz: number, ux: number, uz: number
   return hit;
 }
 /** Move a hull out by `o` metres along (nx, nz), take away the speed into the obstacle and swing it if hit off centre (`e` metres ahead of the middle). */
-function push(b: BoatSim, nx: number, nz: number, o: number, e: number) {
+export function push(b: BoatSim, nx: number, nz: number, o: number, e: number) {
   b.x += nx * o; b.z += nz * o; const vn = b.vx * nx + b.vz * nz; if (vn >= 0) return; b.vx -= nx * vn * 1.15; b.vz -= nz * vn * 1.15; if (e) b.wy = clamp(b.wy + ((e / b.spec.hull.loa) * (b.R[6] * nx - b.R[0] * nz) * -vn) / b.spec.hull.loa * 3, -0.8, 0.8);
 }
 

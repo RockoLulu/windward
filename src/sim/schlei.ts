@@ -2,6 +2,7 @@ import { Grid, clamp, fbm, lerp, smooth, vnoise } from './landform.ts';
 import { mulberry } from './math.ts';
 import { MARKS, PACKED } from './schlei-data.ts';
 import type { Fairway, Seamark } from './seamarks.ts';
+import { shapeTown, townPier } from './schleswig.ts';
 
 /**
  * The Schlei from Schleswig to the Baltic at its true size, 1 m to 1 m. Outline, fairway, woods, places and piers come from map data
@@ -90,7 +91,7 @@ export function schleiGrid(): Grid {
     if (step > 0) t = Math.max(t, step * (7 + 4 * b) * smooth(8, 34, d)); if (o === 3) t = Math.min(t, 0.45 + 0.006 * d + 0.25 * vnoise(x / 60, z / 60, 313)); else if (o === 4) t = Math.min(t, 0.3 + 0.035 * d);
     h[k] = Math.max(0.12 + 0.012 * Math.min(d, 60), t);
   } }
-  rampart(g); dams(g); g.flow = flow; return g;
+  rampart(g); dams(g); shapeTown(g); g.flow = flow; return g;
 }
 /** The half circle around Haithabu, open to the noor, up to nine metres high; today beeches stand on it. */
 const RAMPART: P[] = [[-16860, 10015], [-16960, 10040], [-17090, 10130], [-17165, 10220], [-17215, 10400], [-17200, 10530], [-17130, 10625], [-17010, 10680], [-16850, 10715], [-16740, 10715], [-16610, 10665]];
@@ -118,12 +119,12 @@ export const ARENAS = { broad: { x: -9560, z: 8480 }, sea: { x: 16150, z: -8850 
 export const arenaOf = (draught: number, flies: boolean) => (draught < 1.65 && !flies ? ARENAS.broad : ARENAS.sea);
 
 /** Quays: a spot on land, the bearing to walk until the water begins, and how far off boats lie; 0 for places where that is the channel itself, with metres to shift along it towards Schleswig. */
-export const QUAYS: [name: string, x: number, z: number, dir: number, out: number, shift?: number][] = [['Schleswig', -16700, 8150, 175, 230], ['Louisenlund', -9095, 10230, 5, 200], ['Missunde', -7105, 6935, 325, 0, -150], ['Lindaunis', -480, -110, 60, 0, -150], ['Arnis', 6880, -5130, 60, 0, -50], ['Kappeln', 6880, -8640, 95, 0], ['Maasholm', 10530, -10860, 174, 350], ['Schleimünde', 13300, -9790, 235, 0]];
+export const QUAYS: [name: string, x: number, z: number, dir: number, out: number, shift?: number][] = [['Schleswig', -16700, 8150, 175, 230], ['Louisenlund', -9095, 10230, 5, 200], ['Missunde', -7105, 6935, 325, 0, -150], ['Lindaunis', -480, -110, 60, 0, -150], ['Arnis', 6880, -5130, 60, 0, -50], ['Kappeln', 6880, -8640, 95, 0], ['Maasholm', 10530, -10860, 174, 350], ['Schleimünde', 13300, -9790, 235, 0], ['Wikinghafen', -17990, 8680, 100, 175], ['Schlei-Segel-Club', -17470, 8137, 260, 190]];
 const TOWERS: [name: string, x: number, z: number][] = [['Schleimünde lighthouse', 13473, -9622], ['Olpenitz north mole', 13899, -8303], ['Olpenitz south mole', 13836, -8214], ['Maasholm mole', 10607, -10597]];
 /** How brown the water is: 1 all the way up, clearing in the first mile and a half off the mouth. */
 export const silt = (x: number, z: number) => (x > 13430 || (x > 12300 && z > -8650) || (x > 1000 && z > 5300 + (12000 - x) * 0.72) ? smooth(2300, 100, Math.hypot(x - 13480, z + 9600)) * 0.85 : 1);
 /** Names for the chart: land, and stretches of water. */
-export const NAMES: [string, number, number, number][] = [['Schleswig', -17100, 7300, 700], ['Gottorf', -18470, 8142, 120], ['Holm', -16300, 8060, 140], ['Haithabu', -17050, 10350, 220], ['Fahrdorf', -14900, 9250, 400], ['Reesholm', -12480, 7680, 300], ['Stexwig', -12100, 8750, 300], ['Borgwedel', -10500, 9400, 300], ['Louisenlund', -9110, 10330, 300], ['Fleckeby', -8550, 11500, 400], ['Missunde', -6900, 7050, 250], ['Brodersby', -7700, 5650, 400], ['Ulsnis', -5190, 1730, 400], ['Lindaunis', -350, -500, 300], ['Rieseby', -760, 4850, 400], ['Sieseby', 2180, -1000, 200], ['Arnis', 6790, -5010, 200], ['Kappeln', 6600, -8800, 500], ['Maasholm', 10583, -11055, 250], ['Olpenitz', 13260, -8560, 400], ['Schleimünde', 13330, -9900, 100], ['Schönhagen', 12700, -5450, 300], ['Damp', 12600, 150, 300], ['Angeln', -4200, -6200, 1500], ['Schwansen', 6500, 3200, 1500]];
+export const NAMES: [string, number, number, number][] = [['Schleswig', -17100, 7300, 700], ['Gottorf', -18470, 8142, 120], ['Holm', -16300, 8060, 140], ['Slesvig Roklub', -17470, 7992, 60], ['Kanu-Club', -17434, 8222, 50], ['Domschulruderclub', -17384, 8208, 60], ['Haithabu', -17050, 10350, 220], ['Fahrdorf', -14900, 9250, 400], ['Reesholm', -12480, 7680, 300], ['Stexwig', -12100, 8750, 300], ['Borgwedel', -10500, 9400, 300], ['Louisenlund', -9110, 10330, 300], ['Fleckeby', -8550, 11500, 400], ['Missunde', -6900, 7050, 250], ['Brodersby', -7700, 5650, 400], ['Ulsnis', -5190, 1730, 400], ['Lindaunis', -350, -500, 300], ['Rieseby', -760, 4850, 400], ['Sieseby', 2180, -1000, 200], ['Arnis', 6790, -5010, 200], ['Kappeln', 6600, -8800, 500], ['Maasholm', 10583, -11055, 250], ['Olpenitz', 13260, -8560, 400], ['Schleimünde', 13330, -9900, 100], ['Schönhagen', 12700, -5450, 300], ['Damp', 12600, 150, 300], ['Angeln', -4200, -6200, 1500], ['Schwansen', 6500, 3200, 1500]];
 export const WATERS: [string, number, number][] = [['Kleine Breite', -14400, 7600], ['Grosse Breite', -9560, 8900], ['Haddebyer Noor', -16300, 10180], ['Missunder Enge', -7130, 6350], ['Gunnebyer Breite', -2700, 1650], ['Lindauer Noor', -990, -190], ['Sieseby', 2300, -1650], ['Schleibreite', 4700, -3900], ['Kappelner Hafen', 7150, -8900], ['Maasholmer Breite', 9200, -10200], ['Wormshöfter Noor', 10000, -11900], ['Kieler Bucht', 16700, -2500]];
 
 export interface Place { name: string; x: number; z: number; dir: number }
@@ -143,7 +144,7 @@ export function places(height: (x: number, z: number) => number, first: number):
 let moles: number[][] | null = null; let moleAt: Uint8Array | null = null; const B = 160, BX = (HALF_X * 2) / B, BZ = (HALF_Z * 2) / B;
 /** Top of a mole at a point, or far below where there is none. */
 export function moleHeight(x: number, z: number): number {
-  if (!moles) { moles = []; moleAt = new Uint8Array(BX * BZ); for (const p of [...schleiMap().piers, ...TOWERS.map(([, x, z]) => ({ l: [[x - 2.5, z], [x + 2.5, z]] as P[], kind: 1 }))]) if ((p.kind & 3) > 0) for (let i = 1; i < p.l.length; i++) { const [a, b] = [p.l[i - 1], p.l[i]], w = p.kind > 3 ? 0.6 : (p.kind & 3) === 1 ? 2.4 : 0.8, top = (p.kind & 3) === 1 ? 1.9 : 0.7; moles.push([a[0], a[1], b[0], b[1], w, top]); const L = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2); for (let s = 0; s <= L + 20; s += 20) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) { const k = Math.min(1, s / (L || 1)), i0 = Math.floor((a[0] + (b[0] - a[0]) * k + u * 14 + HALF_X) / B), j0 = Math.floor((a[1] + (b[1] - a[1]) * k + v * 14 + HALF_Z) / B); if (i0 >= 0 && j0 >= 0 && i0 < BX && j0 < BZ) moleAt[j0 * BX + i0] = 1; } } }
+  if (!moles) { moles = []; moleAt = new Uint8Array(BX * BZ); for (const p of [...schleiMap().piers, ...TOWERS.map(([, x, z]) => ({ l: [[x - 2.5, z], [x + 2.5, z]] as P[], kind: 1 }))]) if ((p.kind & 3) > 0 && !townPier(p.l)) for (let i = 1; i < p.l.length; i++) { const [a, b] = [p.l[i - 1], p.l[i]], w = p.kind > 3 ? 0.6 : (p.kind & 3) === 1 ? 2.4 : 0.8, top = (p.kind & 3) === 1 ? 1.9 : 0.7; moles.push([a[0], a[1], b[0], b[1], w, top]); const L = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2); for (let s = 0; s <= L + 20; s += 20) for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) { const k = Math.min(1, s / (L || 1)), i0 = Math.floor((a[0] + (b[0] - a[0]) * k + u * 14 + HALF_X) / B), j0 = Math.floor((a[1] + (b[1] - a[1]) * k + v * 14 + HALF_Z) / B); if (i0 >= 0 && j0 >= 0 && i0 < BX && j0 < BZ) moleAt[j0 * BX + i0] = 1; } } }
   const i = Math.floor((x + HALF_X) / B), j = Math.floor((z + HALF_Z) / B); if (i < 0 || j < 0 || i >= BX || j >= BZ || !moleAt![j * BX + i]) return -99; let h = -99;
   for (const m of moles) { const px = x - m[0], pz = z - m[1]; if (px > 900 || px < -900 || pz > 900 || pz < -900) continue; const ex = m[2] - m[0], ez = m[3] - m[1], t = clamp((px * ex + pz * ez) / (ex * ex + ez * ez || 1), 0, 1), dx = px - ex * t, dz = pz - ez * t, d = Math.sqrt(dx * dx + dz * dz) - m[4]; if (d < 9) h = Math.max(h, d <= 0 ? m[5] : m[5] - d * 0.75); }
   return h;

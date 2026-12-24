@@ -3,12 +3,14 @@ import { patches } from '../sim/cover.ts';
 import { hash2, mulberry, vnoise } from '../sim/math.ts';
 import { BLOCKS, PLACES, TURBINES } from '../sim/schlei-data.ts';
 import { groundAt, HAITHABU, schleiMap } from '../sim/schlei.ts';
+import { townPier } from '../sim/schleswig.ts';
 import { terrainHeight } from '../sim/world.ts';
 import { BOARDS, BRICK, PLASTER, STONE, THATCH, TILES, skin, type Builder, type P3 } from './build.ts';
 import type { Plant, Planting } from './flora.ts';
 import { daneFarm, daneHouse, gabled, lampPost } from './houses.ts';
 import * as L from './landmarks.ts';
 import type { Relief } from './relief.ts';
+import { furnishTown } from './schleswig.ts';
 import type { Lamp, Spinner } from './villages.ts';
 
 type Rnd = () => number;
@@ -57,7 +59,7 @@ export function furnishSchlei(q: Site) {
   // Haithabu: seven houses down to the noor, and the landing stage.
   for (let i = 0; i < 7; i++) { const x = HAITHABU.x - 20 + (i % 3) * 20 - (i > 4 ? 14 : 0), z = HAITHABU.z - 22 + Math.floor(i / 3) * 20 + (i % 3) * 3; put(x, z, 78 + (i % 3) * 9, 13, 5, (b, f) => L.longhouse(b, f, 9 + (i % 4) * 2.4, 4.4 + (i % 3) * 0.5, i % 2 === 0)); }
 
-  quays(q); piers(q, r); olpenitz(put, r);
+  furnishTown(q); quays(q); piers(q, r); olpenitz(put, r);
   // Pilot island: the pilots' house, a restaurant and sheds among a few wind-bent trees.
   put(13345, -9905, 20, 15, 7, (b, f) => L.pilotHouse(b, f, r)); put(13310, -9935, 100, 11, 7, (b, f) => daneHouse(b, r, f, { w: 11, thatch: false, frame: false })); for (let i = 0; i < 14; i++) tree('thorn', 13330 + (r() - 0.5) * 110, -9930 + (r() - 0.5) * 90, 3 + r() * 3);
 
@@ -84,7 +86,7 @@ function olpenitz(put: (x: number, z: number, deg: number, w: number, d: number,
 
 /** Landing stages, harbour moles and the yachts that lie at them. */
 /** Town waterfronts: a wall of sheet piling with a paved promenade behind it, along the surveyed shore. */
-const FRONTS: [x0: number, x1: number, z0: number, z1: number, east: number][] = [[6870, 7110, -8900, -8095, -1], [-16790, -16480, 8100, 8290, 0], [10520, 10850, -10880, -10770, 0], [6955, 7060, -5330, -4960, 0]];
+const FRONTS: [x0: number, x1: number, z0: number, z1: number, east: number][] = [[6870, 7110, -8900, -8095, -1], [10520, 10850, -10880, -10770, 0], [6955, 7060, -5330, -4960, 0]];
 function quays(q: Site) {
   const wall = skin(0x6f6a62, STONE), cap = skin(0xb9b4a8, STONE), pave = skin(0xa59a8c, STONE), post = skin(0x2f3334);
   for (const ring of schleiMap().water) { let turn = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; turn += a[0] * b[1] - b[0] * a[1]; } const s = turn > 0 ? 1 : -1;
@@ -106,6 +108,7 @@ function piers(q: Site, r: Rnd) {
   const wayGap = (x: number, z: number) => { let d = 1e9; for (let i = 1; i < way.length; i++) { const [a, b] = [way[i - 1], way[i]], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t)); } return d; };
   for (const p of m.piers) if (!(p.kind & 3)) for (let i = 1; i < p.l.length; i++) { const [a, b] = [p.l[i - 1], p.l[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.5); for (let k = 0; k <= n; k++) add(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n); }
   for (const p of m.piers) {
+    if (townPier(p.l)) continue;
     const l = p.l, kind = p.kind & 3; let wet = 0, len = 0; for (let i = 0; i < l.length; i++) { if (terrainHeight(l[i][0], l[i][1]) < 0.3 || kind) wet++; if (i) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); } if (!wet) continue; const b = q.square(l[0][0], l[0][1]); b.at(0, 0, 0);
     if (kind) { mole(b, l, kind === 1, p.kind > 3); continue; }
     if (p.kind > 3) { // A platform or broad quay, drawn from its outline.
