@@ -111,7 +111,7 @@ export class Company {
     }
     this.watch.asks = d.a.filter((a) => this.mate(a[0]) && this.mate(a[1]) && this.watch.station(a[2])).map((a) => ({ from: a[0], to: a[1], station: a[2], t: this.watch.asks.find((q) => q.from === a[0] && q.station === a[2])?.t ?? this.t }));
     if (this.t > this.quiet) this.helm.hold = this.lastHold = d.h;
-    apply(this.b.c, d.c, (k) => !this.may(k), this.b.spec);
+    apply(this.b.c, d.c, (k) => !this.may(k), this.b.spec); if (d.c[11] > 0) this.b.c.righting = true;
   }
   /** Somebody came, left or took over the boat. */
   crew(ship: Pick<Ship, 'owner' | 'crew'>) {

@@ -87,10 +87,23 @@ try {
   await ev(a, '(() => { const s = app.session; s.waypoint = { x: s.player.x + 8, z: s.player.z }; })()'); ok('waypoint clears on arrival', await soon(a, 'app.session.waypoint === null && document.querySelector(".nav").hidden'));
   await ev(a, `(() => { const p = app.session.player; const t = [...app.view.world.treasures.values()][0].position; p.x = t.x; p.z = t.z; })()`); 
   ok('barrel gives credits', await soon(a, 'app.profile.found.length >= 1'));
-  await ev(a, `(() => { const p = app.session.player, h = Math.sin(0.9), c = Math.cos(0.9); p.qx = h; p.qy = 0; p.qz = 0; p.qw = c; p.c.board = 0; p.c.sheet = 1; p.c.autoTrim = false; })()`); await skip(a, 0.5); // wind can lift a floating rig and right the boat by itself, so look at once
-  const cap = await ev<boolean>(a, 'app.session.player.capsized'); 
-  const btn = await a.getByRole('button', { name: 'Hold to right the boat' }).waitFor({ timeout: 8000 }).then(() => true, () => false); await ev(a, 'app.session.player.c.righting = true'); await skip(a, 45);
-  const up = !(await ev<boolean>(a, 'app.session.player.capsized')); ok('capsize and recovery', cap && btn && up, `capsized ${cap}, button ${btn}, upright again ${up}, ${await ev(a, 'JSON.stringify([app.session.player.heel, app.session.player.climb, app.session.player.aground, app.session.player.c.righting])')}`);
+  // Capsize, then nothing but taps where a thumb finds the large button. The Laser starts with the sheet in and the board up, so every step has to be done.
+  const right = async (name: string, w: number, h: number) => {
+    await a.setViewportSize({ width: w, height: h });
+    await ev(a, `(() => { const p = app.session.player, h = Math.sin(0.9), c = Math.cos(0.9); p.qx = h; p.qy = 0; p.qz = 0; p.qw = c; p.c.autoTrim = false; p.c.sheet = 0.2; if (p.spec.board.travel) p.c.board = p.board = 1; })()`); await skip(a, 0.2);
+    const cap = await ev<boolean>(a, 'app.session.player.capsized'), go = a.locator('.capsize button'), seen = await go.waitFor({ timeout: 8000 }).then(() => true, () => false), bare = !(await a.locator('.tiller').isVisible()) && !(await a.locator('.slider[aria-label=Sheet]').isVisible());
+    let small = 999, hidden = 0, last = ''; const words: string[] = [], t0 = await ev<number>(a, 'app.session.env.t');
+    for (let i = 0; seen && i < 90 && (await ev<boolean>(a, 'app.session.player.capsized')); i++) {
+      const q = await go.boundingBox(), text = await go.innerText().catch(() => ''); if (!q) break; if (text !== last) words.push(last = text); small = Math.min(small, q.width, q.height);
+      if (!(await a.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.capsize button'), [q.x + q.width / 2, q.y + q.height / 2]))) hidden++;
+      await a.touchscreen.tap(q.x + q.width / 2, q.y + q.height / 2); await skip(a, 0.5); if (process.env.SHOTS && i === 22) await a.screenshot({ path: `${process.env.SHOTS}/e2e-righting-${w}.png` });
+    }
+    const up = !(await ev<boolean>(a, 'app.session.player.capsized')), secs = (await ev<number>(a, 'app.session.env.t')) - t0; await skip(a, 8);
+    ok(`${name} capsized and righted by touch`, cap && seen && bare && up && small >= 56 && !hidden && !(await ev<boolean>(a, 'app.session.player.capsized')) && (await soon(a, `document.querySelector('.capsize').hidden && !document.querySelector('.tiller').hidden`)), `${up ? `up after ${secs.toFixed(0)} s` : 'still down'}, button at least ${small.toFixed(0)} px, covered ${hidden} times: ${words.join(', ')}`);
+  };
+  await right('Laser', 390, 844);
+  for (const [name, w, h] of [['Moth', 390, 844], ['49er', 844, 390]] as const) { await ev(a, 'app.quit()'); await click(a, /^Explore/); await click(a, name); await click(a, 'Cast off'); await skip(a, 3); await right(name, w, h); }
+  await a.setViewportSize({ width: 390, height: 844 });
   // Bring a J/70 to a pontoon under engine, moor, look at the harbour page, change the hour, cast off.
   await ev(a, `app.quit()`); await click(a, /^Explore/); await click(a, 'J/70'); await click(a, 'Cast off'); await skip(a, 1);
   const berth = await ev<number>(a, `(async () => { const P = await import('/src/sim/ports.ts'), s = app.session, p = s.player, d = s.dock; d.update(0); await new Promise((r) => setTimeout(r, 300)); const q = d.free.find((b) => b.kind === 'quay'), f = [Math.sin(q.h), -Math.cos(q.h)];

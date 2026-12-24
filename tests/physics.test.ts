@@ -133,7 +133,7 @@ it('rights reliably with the sheet eased, and struggles with it cleated and the 
   };
   const eased = [3, 4, 5, 6, 7, 8].map((s) => time(1, s)), cleated = [3, 4, 5, 6, 7, 8].map((s) => time(0, s));
   const sum = (a: number[]) => a.reduce((p, q) => p + q, 0);
-  expect(Math.max(...eased)).toBeLessThan(12);
+  expect(Math.max(...eased)).toBeLessThan(25);
   expect(sum(cleated)).toBeGreaterThan(sum(eased) * 1.5);
 });
 

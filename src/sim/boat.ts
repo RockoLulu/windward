@@ -1,6 +1,7 @@
 import { bestAlpha, foil, friction, residuary, sailCd, sailCl, squareCd, squareCl, type FoilOut } from './aero.ts';
 import { YARDS, setAt, yardArea } from './barque.ts';
 import { derive, modsFor, noUpgrades, type BoatId, type BoatSpec, type Derived, type Mods, type SailSpec, type Upgrades } from './boats.ts';
+import { DRAIN, LOOSE, PULLED, aboard, balance, crewRight, newPerch, over, perch } from './righting.ts';
 import { DEG, G, KN, RHO_A, RHO_W, approach, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
 import type { Env, WindSample } from './weather.ts';
 import { Outboard, PACKED } from './rib.ts';
@@ -20,8 +21,10 @@ export interface Controls {
   reef: number;
   /** 0 full draft .. 1 flat (vang, outhaul, backstay). */
   flat: number;
-  /** Sailor is climbing on the board to right a capsize. */
+  /** The crew climb on the board to right a capsize, and stay there until she is up. */
   righting: boolean;
+  /** How hard they lean out to pull her up, 0..1, wearing off by itself; `STEP_IN` to climb in. */
+  heave: number;
   /** Paddle or engine, -1..1. */
   motor: number;
   autoTrim: boolean;
@@ -32,7 +35,7 @@ export interface Controls {
 /** Somebody on board who is not part of the crew that moves as one: where their weight is, in body axes. */
 export interface Hand { x: number; y: number; z: number }
 export const newControls = (): Controls => ({
-  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, motor: 0, autoTrim: false, autoHike: true, head: null,
+  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, heave: 0, motor: 0, autoTrim: false, autoHike: true, head: null,
 });
 
 export interface SailState {
@@ -93,8 +96,13 @@ export class BoatSim {
   foiling = 0;
   /** Canting foil arms, port and starboard: 0 lowered .. 1 raised. */
   readonly arms: [number, number] = [0, 0];
-  /** Progress swimming round and climbing onto the board, 0..1. */
+  /** Progress swimming round and climbing onto the board, 0..1, then in over the side, 1..2. While the crew are in the water `hike` is how far they lean out. */
   climb = 0;
+  /** Water that has got into the rig since the capsize, 0..1. It is what turns her upside down when nobody does anything. */
+  soak = 0;
+  /** Side that went down, + starboard, kept while the crew are at work. */
+  low = 1; /** They got in at the right moment. */ hasty = false; /** Seconds the sheets stay loose after a capsize. */ loose = 0;
+  private readonly perch = newPerch();
   events: SimEvent[] = [];
 
   // Telemetry.
@@ -175,7 +183,7 @@ export class BoatSim {
     this.qx = this.qz = 0; this.qy = Math.sin(a / 2); this.qw = Math.cos(a / 2);
     this.vx = Math.sin(heading) * speed; this.vz = -Math.cos(heading) * speed; this.vy = 0;
     this.wx = this.wy = this.wz = 0;
-    this.capsized = false; this.crewWet = false; this.fresh = true; this.aground = false;
+    this.capsized = false; this.crewWet = false; this.climb = this.loose = this.soak = 0; this.fresh = true; this.aground = false;
     this.foiling = this.turn = this.down = 0; this.arms[0] = this.arms[1] = 0; this.settled = 0; this.pitchI = this.over = this.power = this.rise = 0; this.wand = 0; this.seaRef = 0;
     this.flaps.fill(0); this.vent.fill(0); this.lag.fill(0); this.dry = true;
     this.board = this.c.board; this.lastSide = 0; this.hikeI = 0; this.hike = 0;
@@ -197,8 +205,9 @@ export class BoatSim {
 
   /** A pull or push from outside, level, at a point given from the centre in world axes. */
   nudge(fx: number, fz: number, rx: number, rz: number, dt: number) {
-    const R = this.R, a = ((R[0] * fx + R[6] * fz) / this.mx) * dt, c = ((R[2] * fx + R[8] * fz) / this.mz) * dt;
-    this.vx += R[0] * a + R[2] * c; this.vz += R[6] * a + R[8] * c; this.wy += ((rz * fx - rx * fz) / this.iy) * dt;
+    const R = this.R, a = ((R[0] * fx + R[6] * fz) / this.mx) * dt, b = ((R[1] * fx + R[7] * fz) / this.my) * dt, c = ((R[2] * fx + R[8] * fz) / this.mz) * dt;
+    // On her side it is the bottom or the deck that is pushed.
+    this.vx += R[0] * a + R[1] * b + R[2] * c; this.vz += R[6] * a + R[7] * b + R[8] * c; this.wy += ((rz * fx - rx * fz) / this.iy) * dt;
   }
   /** Changes the speed of a point on the hull by `v` along the level direction (nx, nz), as a blow would. */
   strike(v: number, nx: number, nz: number, rx: number, rz: number) { const l = rz * nx - rx * nz, m = this.mz; this.nudge((v * nx * m) / (1 + (l * l * m) / this.iy), (v * nz * m) / (1 + (l * l * m) / this.iy), rx, rz, 1); }
@@ -255,28 +264,27 @@ export class BoatSim {
         this.add(a.x, a.y - l * Math.cos(t) - cg, sd * (a.z + l * Math.sin(t)), gx * w, gy * w, gz * w);
       }
     }
-    if (s.flight?.arm) {
-      // Nobody can right a boat this size from the water, so after a few seconds the chase boats pull it up.
-      this.down = Math.abs(this.heel) > 70 * DEG ? this.down + dt : this.down && Math.abs(this.heel) > 25 * DEG ? this.down : 0;
-      if (this.down > 3) this.TX -= Math.sign(this.heel) * this.m * G * 1.8 * smooth(3, 6, this.down) + this.wx * this.ix * 0.8;
+    if (s.board.type !== 'daggerboard' && !E) {
+      // Nobody can right a boat this size from the water. Ballast does it by itself unless she lies upside down or her keel is up; then other boats come and pull.
+      this.down = Math.abs(this.heel) > 70 * DEG ? this.down + dt : this.down && Math.abs(this.heel) > 25 * DEG ? this.down : 0; const t = s.flight ? 3 : PULLED;
+      if (this.down > t) this.TX -= Math.sign(this.heel) * this.m * G * (s.flight ? 1.8 : 0.4 * h.beam) * smooth(t, t + 3, this.down) + this.wx * this.ix * 0.8;
     }
     if (E) {
       // A bag on the arch blows up and rolls her back over, as on any rescue boat.
       this.down = this.capsized ? this.down + dt : 0;
       if (this.down > 2) this.TX -= Math.sign(this.heel) * this.m * 9 * smooth(2, 5, this.down) + this.wx * this.ix * 0.9;
     }
-    this.climb = approach(this.climb, this.crewWet && c.righting ? 1 : 0, dt / (this.crewWet ? 6 : 0.5));
+    if (this.crewWet) { const a = crewRight(this, dt); this.TY += a * R[4] * this.iy; this.TZ += a * R[5] * this.iz; this.TX -= this.wx * mc * DRAIN; } else { c.righting = false; c.heave = 0; this.loose = Math.max(0, this.loose - (Math.abs(c.steer) > 0.25 && this.loose < LOOSE - 2 ? LOOSE : dt)); }
+    // Back aboard they sit still and keep her flat until she is under way.
+    if (this.loose > 0) this.TX += (R[5] * 9 - this.wx * 3) * this.ix * smooth(0, 2, this.loose);
     if (!this.crewWet) {
       const own = this.hands.length, rest = own ? Math.max(0, s.crew.n - own) * s.crew.mass : mc, p = s.crew.mass;
       if (rest) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * rest, gy * rest, gz * rest);
       for (const o of this.hands) this.add(o.x, o.y - cg, o.z, gx * p, gy * p, gz * p);
     }
-    else if (c.righting) {
-      // Standing on the board: leverage is however much of it sticks out of the hull.
-      // With the board up there is nothing to climb onto and most of the sailor stays in the water.
-      const proud = b.span - lift, out = Math.max(0.05, proud) + d.shape.tc, mc = s.crew.n * s.crew.mass * smooth(0.12, 0.45, proud) * smooth(0.6, 1, this.climb);
-      const side = this.heel >= 0 ? 1 : -1, away = Math.abs(this.heel) > 135 * DEG ? 0.95 : 0.25;
-      this.add(b.x, -out - cg, side * away, gx * mc, gy * mc, gz * mc);
+    else if (this.climb > 0.6) {
+      const P = perch(this, this.hike, this.perch), w = mc * aboard(this), k = this.climb > 1 ? smooth(46 * DEG, 24 * DEG, over(this)) : 0;
+      this.add(b.x, lerp(P.hip[0], s.crew.y, k) - cg, lerp(P.hip[1], balance(this), k), gx * w, gy * w, gz * w);
     }
 
     // --- buoyancy and heave damping over the hull volume
@@ -315,7 +323,7 @@ export class BoatSim {
       const my2 = s.mast.deckY + s.mast.height * 0.7 - cg;
       const wyw = this.y + R[4] * my2;
       const q = clamp(0.5 + (wv.h - wyw) / 0.6, 0, 1);
-      if (q > 0) { const p = RHO_W * G * s.mast.seal * q; this.add(0, my2, 0, R[3] * p, R[4] * p, R[5] * p); }
+      if (q > 0) { const p = RHO_W * G * s.mast.seal * q * (1 - this.soak); this.add(0, my2, 0, R[3] * p, R[4] * p, R[5] * p); }
     }
 
     // --- water flow past the hull
@@ -769,13 +777,16 @@ export class BoatSim {
     this.rudder = approach(this.rudder, helm, quick);
     this.board = s.board.type === 'fixed' ? 0 : approach(this.board, clamp(c.board, 0, 1), (s.board.type === 'lifting' ? 0.14 : 0.8) * dt);
     this.reef = approach(this.reef, clamp(c.reef, 0, s.reefs), 0.14 * dt * k.rate);
-    this.flat = approach(this.flat, clamp(c.flat, 0, 1), 0.4 * dt * k.rate);
+    // Whoever trims for the player lets the sheets run in a capsize, and takes them in again when everybody has sat down.
+    const slack = this.crewWet || this.loose > 0;
+    // The kicker goes with them, so that the sail twists off and spills.
+    this.flat = approach(this.flat, slack ? 1 : clamp(c.flat, 0, 1), 0.4 * dt * k.rate);
     if (s.kite) this.kiteUp = approach(this.kiteUp, c.kite && !this.capsized ? 1 : 0, (dt / s.kite.hoist) * k.rate);
 
     this.trimClock -= dt;
     if (this.trimClock <= 0) { this.trimClock = 0.1; this.autoTrim(); }
     for (const S of this.sails) {
-      const own = S.kind === 'jib' || S.kind === 'kite' ? c.head : null, tgt = this.stow && !s.square ? 0 : own === null ? (c.autoTrim ? S.auto ?? S.pos : clamp(c.sheet, 0, 1)) : own === 'auto' ? S.auto ?? S.pos : clamp(own, 0, 1);
+      const own = S.kind === 'jib' || S.kind === 'kite' ? c.head : null, tgt = this.stow && !s.square ? 0 : own === null ? (c.autoTrim ? (slack ? 1 : S.auto ?? S.pos) : clamp(c.sheet, 0, 1)) : own === 'auto' ? (slack ? 1 : S.auto ?? S.pos) : clamp(own, 0, 1);
       // Easing runs freely; trimming in is work.
       const rate = s.trimRate * k.rate * (tgt > S.pos ? 2.2 : 1);
       S.pos = approach(S.pos, tgt, rate * dt);
@@ -798,7 +809,7 @@ export class BoatSim {
       else t = Math.abs(h) > 4 * DEG ? -Math.sign(h) * smooth(3 * DEG, 11 * DEG, Math.abs(h)) : -Math.sign(w) * 0.2;
       c.hike = t;
     }
-    this.hike = approach(this.hike, this.crewWet ? 0 : clamp(c.hike, -1, 1), (s.crew.n > 2 ? 0.55 : 1.7) * dt);
+    if (!this.crewWet) this.hike = approach(this.hike, clamp(c.hike, -1, 1), (s.crew.n > 2 ? 0.55 : 1.7) * dt);
     // Weight moves aft as the boat planes.
     const fn = Math.abs(this.stw) / Math.sqrt(G * s.hull.lwl);
     const aft = s.planing ? lerp(0.03, -0.17 - 0.13 * this.kiteUp, smooth(0.35, 0.8, fn)) * s.hull.loa : 0;
@@ -815,8 +826,8 @@ export class BoatSim {
   /** Heel into a turn, as on a bicycle. */
   private get bank() { return this.spec.flight && !this.spec.flight.arm ? this.turn * 14 * DEG * this.foiling * Math.min(1, (this.stw * this.stw) / 50) : 0; }
   private turn = 0;
-  /** Seconds a big foiler has lain on its side. */
-  private down = 0;
+  /** Seconds a boat too big for her crew to right has lain on her side. */
+  down = 0;
 
   private autoTrim() {
     // Always worked out, so the HUD can show the target even when trimming by hand.
@@ -841,7 +852,7 @@ export class BoatSim {
       S.auto = clamp(((awa - a - twist) / DEG - p.min) / (p.max - p.min), 0, 1);
     }
     if (!this.c.autoTrim || !this.sails.length) return;
-    this.c.sheet = this.sails[0].auto ?? 0.4;
+    this.c.sheet = this.crewWet || this.loose > 0 ? 1 : this.sails[0].auto ?? 0.4;
     this.c.flat = this.spec.flight ? clamp(over * 1.8, 0, 1) : clamp(this.c.flat + (heel > this.spec.heelTarget + 2 ? 0.05 : -0.03), 0, 1);
   }
 
@@ -891,6 +902,7 @@ export class BoatSim {
     const { R } = this;
     this.heading = vecBearing(R[0], R[6]);
     this.heel = Math.atan2(-R[5], R[4]);
+    if (!(this.climb > 0)) this.low = this.heel < 0 ? -1 : 1;
     this.pitch = Math.asin(clamp(R[3], -1, 1));
     const n = Math.hypot(R[0], R[6]) || 1, fx = R[0] / n, fz = R[6] / n;
     this.sog = Math.hypot(this.vx, this.vz);
@@ -940,9 +952,9 @@ export class BoatSim {
     const a = Math.abs(this.heel);
     if (this.engine) { if (!this.capsized && a > 100 * DEG) { this.capsized = true; this.events.push('capsize'); } else if (this.capsized && a < 35 * DEG) { this.capsized = false; this.c.motor = 0; this.events.push('righted'); } return; }
     if (!this.capsized && a > 80 * DEG && this.spec.board.type === 'daggerboard') {
-      this.capsized = true; this.crewWet = true; this.events.push('capsize');
-    } else if (this.capsized && a < 35 * DEG) {
-      this.capsized = false; this.crewWet = false; this.c.righting = false; this.events.push('righted');
+      this.capsized = true; this.crewWet = true; this.climb = this.hike = this.c.heave = 0; this.c.righting = false; this.events.push('capsize');
+    } else if (this.capsized && this.climb >= 2) {
+      this.capsized = false; this.crewWet = false; this.climb = this.c.heave = 0; this.c.righting = false; this.loose = LOOSE; this.hikeI = 0; this.events.push('righted');
     }
   }
 }

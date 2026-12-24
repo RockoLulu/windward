@@ -5,6 +5,7 @@ import type { BoatSpec, HullShape } from '../sim/boats.ts';
 import { wheelAt } from './boatParts.ts';
 import { deckAt, zonesOf } from './rigging.ts';
 import { asset, loadTexture, quality } from './assets.ts';
+import { rescue } from './rescue.ts';
 import { Cast } from './walker.ts';
 import { ride } from './ribCrew.ts';
 import type { Mate } from '../game/company.ts';
@@ -227,18 +228,7 @@ export class Crew {
       const eyes = () => { const c = _c.set(0, 0, 1).applyQuaternion(w.qC).clone(), a = Math.acos(clamp(c.dot(look.normalize()), -1, 1)); if (a > 1.15) look.lerp(c, (a - 1.15) / a).normalize(); facing(w.qH, look, up.clone().lerp(U, 0.7)); };
       const both = (x: number, y: number, z: number) => { w.fixed = [false, false]; w.hand[0].set(x, y, z); w.hand[1].set(-x, y, z); };
 
-      if (b.crewWet) {
-        this.walk[i] = 0; this.on[i] = 0; const bd = s.board, k = smooth(0.35, 0.8, b.climb), cg = b.cg0y, x = bd.x + (i ? 0.75 : 0.05);
-        const wy = (p: THREE.Vector3) => b.y - R[4] * cg + p.dot(U) - b.waterY;
-        // Swimming beside the board, then standing on it hauling on the gunwale.
-        const swim = v3(x + 0.35, bd.yTop - 0.35, 0); swim.addScaledVector(U, -0.46 + Math.sin(t * 1.9 + i) * 0.04 - wy(swim));
-        const st = v3(x, bd.yTop - bd.span * 0.62 * (1 - b.board), 0).addScaledVector(U, 0.05 + S.ankle), hull = _a.set(0, 1, 0).addScaledVector(U, -U.y).normalize().clone();
-        const lean = v3().copy(U).multiplyScalar(0.9).addScaledVector(hull, -0.42).normalize(), hipS = v3().copy(st).addScaledVector(lean, S.leg * 0.9).addScaledVector(hull, -0.08);
-        w.hip.lerpVectors(swim, hipS, k); up.copy(U).addScaledVector(hull, 0.35 * (1 - k)).lerp(lean, k).normalize(); F.copy(hull); Fc.copy(hull); Uc.copy(up); torso(0); look.copy(hull).addScaledVector(U, 0.2 + 0.3 * k).addScaledVector(X, 0.3 * wob); eyes();
-        const kick = Math.sin(t * 5 + i), fl = v3().copy(swim).addScaledVector(U, -S.leg * 0.72 + 0.1 * kick).addScaledVector(hull, -0.35 - 0.12 * kick).addScaledVector(X, 0.1), fr = v3().copy(swim).addScaledVector(U, -S.leg * 0.72 - 0.1 * kick).addScaledVector(hull, -0.35 + 0.12 * kick).addScaledVector(X, -0.1);
-        const l = _b.crossVectors(up, hull).normalize().clone(); legs(fl.lerp(v3().copy(st).addScaledVector(l, 0.13), k), fr.lerp(v3().copy(st).addScaledVector(l, -0.13), k), hull, v3().copy(hull).addScaledVector(U, -0.6 * (1 - k)));
-        both(lerp(0.2, 0.16, k), lerp(0.12 + 0.05 * Math.sin(t * 2.2 + i), 0.12, k), 0.46); S.solve(dt); return;
-      }
+      if (b.crewWet) { this.walk[i] = 0; this.on[i] = 0; rescue(S, i, b, t, dt); return; }
 
       const helm = i === 0, standing = helm && big, h0 = big || L > 6 ? (Math.abs(b.hike) < 0.3 ? Math.sign(b.hike || this.side[i] || 1) * 0.3 : b.hike) : hike;
       // Nobody slides across: they stay on their side until the weight has to go over, then walk.

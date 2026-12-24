@@ -1,6 +1,7 @@
 import type { Controls } from '../sim/boat.ts';
 import type { BoatId, BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
+import { STEP_IN } from '../sim/righting.ts';
 
 /** Who does what on board. Pure rules, no rendering and no network: the owner's device keeps the only copy that counts. */
 export type Job = 'helm' | 'main' | 'head' | 'pit' | 'rail' | 'free';
@@ -59,10 +60,10 @@ const ORDER: Record<Ctl, Job[]> = {
   steer: ['helm'], sheet: ['main', 'head', 'helm'], flat: ['main', 'head', 'helm'], head: ['head', 'main', 'helm'], kite: ['head', 'main', 'helm'],
   board: ['pit', 'main', 'helm'], reef: ['pit', 'main', 'helm'], hike: ['helm'], motor: ['helm', 'pit', 'main'], righting: ['helm', 'main'],
 };
-/** Controls on the wire: steer, auto trim, sheet, head (-1 with the main, -2 automatic), board, auto hike, hike, kite, reef, flat, motor, righting. */
+/** Controls on the wire: steer, auto trim, sheet, head (-1 with the main, -2 automatic), board, auto hike, hike, kite, reef, flat, motor, righting: 0 no, 1 on the board, up to 2 leaning out, 3 stepping in. */
 export const CONTROLS = 12;
 const rd = (v: number) => Math.round(v * 1000) / 1000;
-export const encode = (c: Controls, steer: number): number[] => [rd(steer), +c.autoTrim, rd(c.sheet), c.head === null ? -1 : c.head === 'auto' ? -2 : rd(c.head), rd(c.board), +c.autoHike, rd(c.hike), +c.kite, c.reef, rd(c.flat), c.motor, +c.righting];
+export const encode = (c: Controls, steer: number): number[] => [rd(steer), +c.autoTrim, rd(c.sheet), c.head === null ? -1 : c.head === 'auto' ? -2 : rd(c.head), rd(c.board), +c.autoHike, rd(c.hike), +c.kite, c.reef, rd(c.flat), c.motor, c.righting ? 1 + rd(c.heave) : 0];
 /** Takes over the controls named in `ctl` from a message. Values are held to what the boat can do, whatever was sent. */
 export function apply(c: Controls, v: number[], ctl: (k: Ctl) => boolean, s: BoatSpec) {
   if (ctl('sheet')) { c.autoTrim = v[1] > 0; c.sheet = clamp(v[2], 0, 1); }
@@ -73,7 +74,8 @@ export function apply(c: Controls, v: number[], ctl: (k: Ctl) => boolean, s: Boa
   if (ctl('reef')) c.reef = clamp(Math.round(v[8]), 0, s.reefs);
   if (ctl('flat')) c.flat = clamp(v[9], 0, 1);
   if (ctl('motor')) c.motor = clamp(v[10], -1, 1);
-  if (ctl('righting')) c.righting = v[11] > 0;
+  // Whoever starts it, starts it for everybody; it ends when she is up.
+  if (ctl('righting') && v[11] > 0) { c.righting = true; c.heave = Math.max(c.heave, clamp(v[11] - 1, 0, STEP_IN)); }
 }
 
 // ---------------------------------------------------------------- the watch
@@ -93,7 +95,10 @@ export class Watch {
   job(id: string): Job | null { const p = this.post(id); return p?.at ? this.station(p.at)?.job ?? null : null; }
   holder(station: string) { return this.posts.find((p) => p.at === station); }
   /** Everybody who works a control: one person, or both at two wheels. */
-  who(ctl: Ctl): string[] { for (const j of ORDER[ctl]) { const l = this.posts.filter((p) => p.on && p.at && this.station(p.at)?.job === j); if (l.length) return j === 'helm' ? l.map((p) => p.id) : [l[0].id]; } return []; }
+  who(ctl: Ctl): string[] {
+    // Everybody in the water can lend a hand.
+    if (ctl === 'righting') return this.posts.filter((p) => p.on && p.at && ORDER.righting.includes(this.station(p.at)!.job)).map((p) => p.id);
+    for (const j of ORDER[ctl]) { const l = this.posts.filter((p) => p.on && p.at && this.station(p.at)?.job === j); if (l.length) return j === 'helm' ? l.map((p) => p.id) : [l[0].id]; } return []; }
   may(id: string, ctl: Ctl) { return this.who(ctl).includes(id); }
   /** Headsail and mainsail are in different hands. */
   get split() { const a = this.who('sheet')[0], b = this.who('head')[0]; return !!a && !!b && a !== b; }

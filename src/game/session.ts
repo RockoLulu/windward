@@ -78,7 +78,7 @@ export class Cruiser {
   private room(h: number, reach: number) { const b = this.b, x = Math.sin(h), z = -Math.cos(h); for (let d = 25; d < reach; d += 35) if (terrainHeight(b.x + x * d, b.z + z * d) > -(b.draft + 1.3) || solidsNear(b.x + x * d, b.z + z * d, 18).length) return d - 25; return reach; }
   update(dt: number, others: BoatSim[], ships: Traffic | null = null) {
     const b = this.b; this.clock -= dt;
-    if (b.capsized) { Object.assign(b.c, { righting: true, autoTrim: false, sheet: 1, board: 0 }); return; }
+    if (b.capsized) { Object.assign(b.c, { righting: true, heave: 1, autoTrim: false, sheet: 1, board: 0 }); return; }
     const T = this.trip; if (T) { T.update(b, dt, this.by); if (T.leg) { this.tx = T.leg.x; this.tz = T.leg.z; } }
     const idle = !!T && T.rest > 0; b.c.autoTrim = !idle && !(T && T.amble > 0); if (!b.c.autoTrim) b.c.sheet = idle ? 1 : jog(b.sails[0].auto); b.c.righting = false;
     if (this.clock <= 0) {
@@ -379,8 +379,8 @@ export class Session {
     for (const e of b.events.splice(0)) {
       if (!near) continue;
       if (e === 'gybe') { this.sound.whoosh(); if (mine) this.view.jolt(Math.min(0.8, b.aws * 0.05)); }
-      if (e === 'capsize') { this.sound.splash(1.4); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 60, 3.2); this.view.wake.splash(b.x, b.z, 3); if (mine) this.toast('Capsized', 'bad'); }
-      if (e === 'righted' && mine) { this.toast('Back up. Sheet in gently.', 'good'); this.sound.splash(0.6); }
+      if (e === 'capsize') { this.sound.splash(1.4); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 60, 3.2); this.view.wake.splash(b.x, b.z, 3); if (mine) { this.toast('Capsized', 'bad'); if (this.may('steer')) this.hold = null; } }
+      if (e === 'righted' && mine) { this.toast(b.spec.engine ? 'Back up' : 'Back up. Take the helm and sheet in gently.', 'good'); this.sound.splash(0.6); }
       if (e === 'knock' && this.t - this.knocked > 1.5) { this.knocked = this.t; this.sound.thump(mine ? 0.7 : 0.3); if (mine) { this.view.jolt(0.3); this.toast('You hit a buoy', 'bad'); } }
       if (e === 'ground' && mine) { this.sound.thump(1); this.view.jolt(0.7); this.toast(b.spec.engine ? 'You hit the bottom. Use the engine astern.' : b.spec.board.type === 'fixed' ? 'Aground. Ease sheets and use the engine astern.' : b.spec.board.travel ? 'Touching bottom. Raise the board.' : 'Touching bottom. Turn for deep water.', 'bad'); }
     }
@@ -417,8 +417,7 @@ export class Session {
     if (b.engine) { this.coach = this.drive(b, b.engine); return; }
     let s = '';
     const fl = b.spec.flight;
-    if (b.capsized && fl?.arm) s = 'Capsized: the chase boats are pulling her upright';
-    else if (b.capsized) s = !b.c.righting ? 'Ease the sheet, board down, then hold Right the boat' : b.board > 0.5 ? 'Lower the board so there is something to stand on' : b.climb < 1 ? 'Swimming round to the board…' : b.c.sheet < 0.5 ? 'Ease the sheet so the sail can drain' : 'Weight on the board, she is coming up';
+    if (b.capsized) s = '';
     else if (this.dock?.tie) s = '';
     else if (b.aground) s = fl ? 'Aground: turn for deep water' : b.spec.board.type === 'fixed' ? 'Aground: engine astern, or heel her to lift the keel' : 'Aground: raise the board and turn for deep water';
     else if (this.dock?.hint) s = b.spec.square ? 'Take the way off her to drop anchor' : this.dock.hint === 'fast' ? 'Slow down to make fast' : 'Lie parallel to the quay to make fast';
@@ -443,7 +442,7 @@ export class Session {
   /** The same for the coach's boat, where everything hangs on the lever. */
   private drive(b: BoatSim, E: Outboard): string {
     const kn = b.stw * KN;
-    if (b.capsized) return 'Upside down: the air bag on the arch turns her back';
+    if (b.capsized) return '';
     if (this.dock?.tie) return '';
     if (b.aground) return 'Aground: pull the lever back and go off the way you came';
     if (this.traffic?.threat(b)) return 'A ship is coming straight at you: get out of the fairway';
