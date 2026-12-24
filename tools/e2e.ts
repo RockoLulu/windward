@@ -127,7 +127,7 @@ try {
   // German: the browser's language is the default, the choice can be changed in a game and is remembered, and English stays as it was.
   const dctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), de = await dctx.newPage();
   de.on('pageerror', (e) => errors.push(e.message)); await de.goto(url); await de.waitForFunction('window.app');
-  ok('a German browser starts in German', (await de.getByRole('button', { name: /^Flottenrennen/ }).count()) === 1 && (await ev<string>(de, 'document.documentElement.lang')) === 'de' && !(await ev<string>(de, `localStorage['windward.profiles.v2'] ?? ''`)).includes('"lang"'));
+  ok('a German browser starts in German', (await de.getByRole('button', { name: /^Regatta/ }).count()) === 1 && (await ev<string>(de, 'document.documentElement.lang')) === 'de' && !(await ev<string>(de, `localStorage['windward.profiles.v2'] ?? ''`)).includes('"lang"'));
   await click(de, /^Einstellungen/); await click(de, 'English'); ok('English can be chosen and is kept', (await de.getByRole('button', { name: /^Fleet race/ }).count()) === 0 && (await ev<string>(de, `${STORED}.settings.lang`)) === 'en' && (await ev<string>(de, 'document.documentElement.lang')) === 'en');
   await click(de, 'Back'); ok('the menu is English again', (await de.getByRole('button', { name: /^Fleet race/ }).count()) === 1); await dctx.close();
   const g = await open('', true); await click(g, /^Match race/); await click(g, 'Go to the start'); await skip(g, 3);
