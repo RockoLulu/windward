@@ -75,12 +75,14 @@ export class Cruiser {
       this.clock = 0.4;
       if (!T && Math.hypot(this.tx - b.x, this.tz - b.z) < 80) this.next();
       const brg = vecBearing(this.tx - b.x, this.tz - b.z), rel = wrap(b.wind.from - brg), up = (b.spec.upTwa + 6) * DEG;
-      let h = brg, engine = false;
+      let h = brg, engine = false, flee = false;
       if (T) { // Becalmed, or a channel to windward: the engine helps, as on any yacht.
         this.calm = clamp(this.calm + (!idle && b.stw < 0.6 ? 0.4 : -0.1), 0, 30); engine = !idle && (this.calm > 18 || !!T.leg?.narrow && Math.abs(rel) < up); b.c.motor = engine ? 1 : 0; b.c.reef = b.spec.reefs && !b.spec.square ? (b.tws > 14 ? Math.min(2, b.spec.reefs) : b.tws > 10 ? 1 : 0) : b.c.reef;
         if (idle) { h = b.wind.from - this.tack * 58 * DEG; if (this.room(b.wind.from + Math.PI, 90) < 60) T.rest = 0; }
+        // A ship on collision course: straight out of its way, with the engine.
+        const q = ships?.threat(b); if (q) { flee = engine = true; b.c.motor = 1; T.rest = T.amble = 0; const s = (b.z - q.z) * q.hx - (b.x - q.x) * q.hz >= 0 ? 1 : -1; h = vecBearing(-q.hz * s, q.hx * s); }
       }
-      if (idle || engine && T?.leg?.narrow) this.tack = Math.sign(rel) || this.tack; else if (Math.abs(rel) < up) { if (rel * this.tack < -(up - 0.05)) this.tack = -this.tack; h = b.wind.from - this.tack * up; } else this.tack = Math.sign(rel);
+      if (idle || flee || engine && T?.leg?.narrow) this.tack = Math.sign(rel) || this.tack; else if (Math.abs(rel) < up) { if (rel * this.tack < -(up - 0.05)) this.tack = -this.tack; h = b.wind.from - this.tack * up; } else this.tack = Math.sign(rel);
       // Look ahead for shallows, buoys and other boats. Beating up a channel, the shoal ahead is the signal to tack.
       const reach = 60 + b.spec.hull.loa * 8, close = (b.spec.upTwa + 2) * DEG; let most = -1; if (!idle && !engine && Math.abs(rel) < up && this.room(h, reach) < reach * 0.6 && this.room(b.wind.from + this.tack * up, reach) > this.room(h, reach)) { this.tack = -this.tack; h = b.wind.from - this.tack * up; }
       for (const off of [0, 0.25, -0.25, 0.5, -0.5, 1, -1, 1.7, -1.7, 2.6]) {
