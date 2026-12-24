@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry } from '../sim/math.ts';
 import { quality } from './assets.ts';
 import { BREAK, WHEEL, type BarqueShape } from './barqueHull.ts';
-import { Sailor, facing, kit } from './crew.ts';
+import { Sailor, facing, kit, worn } from './crew.ts';
 
 /** The watch on deck, posed once and frozen into one mesh per level of detail. */
 type Job = 'stand' | 'helm' | 'haul' | 'rail';
@@ -17,10 +17,10 @@ export const hands = (sh: BarqueShape): Hand[] => {
 };
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-const frozen = new Map<number, Promise<{ geo: THREE.BufferGeometry; less: THREE.BufferGeometry; maps: { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture } }>>();
+const frozen = new Map<string, Promise<{ geo: THREE.BufferGeometry; less: THREE.BufferGeometry; maps: { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture } }>>();
 function freeze(sh: BarqueShape, lod: number) {
-  let p = frozen.get(lod); if (p) return p;
-  p = kit('k3').then((k) => {
+  const dress = worn('k3'), key = `${lod}${dress}`; let p = frozen.get(key); if (p) return p;
+  p = kit(dress).then((k) => {
     const none = new THREE.MeshBasicMaterial(), pos: number[] = [], nor: number[] = [], uv: number[] = [], who: number[] = [], idx: number[] = [], rnd = mulberry(21), up = v(0, 1, 0);
     let rest = 0; hands(sh).forEach((h, n) => {
       const S = new Sailor(k, none, none), w = S.want, f = v(Math.cos(h.yaw), 0, Math.sin(h.yaw)), r = v(-Math.sin(h.yaw), 0, Math.cos(h.yaw)), y = sh.deck(h.x, h.z), at = (a: number, b: number, c: number) => v(h.x, y, h.z).addScaledVector(f, a).addScaledVector(up, b).addScaledVector(r, c), lean = h.job === 'haul' ? -0.42 : h.job === 'rail' ? 0.2 : h.job === 'helm' ? 0.08 : 0.02, dir = (a: number) => f.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, -Math.sin(a)), stand = (a: number) => f.clone().multiplyScalar(Math.sin(a)).addScaledVector(up, Math.cos(a)), j = (q: number) => (rnd() - 0.5) * q;
@@ -37,17 +37,17 @@ function freeze(sh: BarqueShape, lod: number) {
     // The same people without the two at the wheels, who come first.
     const less = new THREE.BufferGeometry(); less.attributes = geo.attributes; less.index = geo.index; less.setDrawRange(rest, idx.length - rest); return { geo, less, maps: k.maps };
   });
-  frozen.set(lod, p); return p;
+  frozen.set(key, p); return p;
 }
 
-let mat: THREE.MeshStandardMaterial | null = null; const time = { value: 0 };
+let mat: THREE.MeshStandardMaterial | null = null, matFor = ''; const time = { value: 0 };
 export class BarqueCrew {
   readonly root = new THREE.Group(); private readonly lods: THREE.Mesh[] = []; private readonly geos: [THREE.BufferGeometry, THREE.BufferGeometry][] = []; private dead = false; private relieved = false;
   constructor(sh: BarqueShape) {
     void Promise.all([freeze(sh, 1), freeze(sh, 2)]).then((l) => {
       if (this.dead) return; const k = l[0].maps;
-      if (!mat) {
-        const m = mat = new THREE.MeshStandardMaterial({ map: k.albedo, normalMap: k.normal, roughness: 0.9, side: THREE.DoubleSide });
+      if (!mat || matFor !== worn('k3')) {
+        matFor = worn('k3'); const m = mat = new THREE.MeshStandardMaterial({ map: k.albedo, normalMap: k.normal, roughness: 0.9, side: THREE.DoubleSide });
         m.onBeforeCompile = (s) => {
           s.uniforms.uT = time; s.vertexShader = 'attribute vec3 aWho; varying float vOff, vTan; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOff = aWho.z; vTan = fract(aWho.x * 0.37 + 0.4); { float a = uT * 1.2 + aWho.x; transformed.x += sin(a) * 0.022 * aWho.y; transformed.z += cos(a * 0.8) * 0.018 * aWho.y; }');
           // Working rig: whatever cloth the kit wears turns navy blue, skin and hair stay.
