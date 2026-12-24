@@ -52,7 +52,7 @@ try {
 
   // One cruiser, three people.
   await room(all, async () => { await click(a, 'Sail together'); await a.getByRole('button', { name: 'Comfortina 39' }).last().click(); await b.waitForSelector('.aboard'); }, [[b, 'With Ann'], [c, 'With Ann']]);
-  ok('lobby shows who sails with whom', await soon(a, `/With Ann|with Ann/i.test(document.querySelector('.members').innerText) && app.room.members.filter((m) => m.with === '${A}').length === 2`), (await a.locator('.members').innerText()).replace(/\s+/g, ' ')); await b.locator('.aboard').scrollIntoViewIfNeeded(); await shot(b, 'lobby-phone'); await shot(a, 'lobby-desktop');
+  ok('lobby shows who sails with whom', await soon(a, `/With Ann|with Ann/i.test(document.querySelector('.members').innerText) && app.room.members.filter((m) => m.with === '${A}').length === 2`), (await a.locator('.members').innerText()).replace(/\s+/g, ' ')); await ev(b, `document.querySelector('.aboard').scrollIntoView({ block: 'nearest' })`); await shot(b, 'lobby-phone'); await shot(a, 'lobby-desktop');
   await go(all); await a.waitForTimeout(3000);
   ok('one boat, three people', (await Promise.all(all.map((p) => ev<string>(p, 'app.session.boats.length + app.session.player.id + app.session.company.mates.length')))).every((s) => s === `1${A}3`));
   const posts = await Promise.all(all.map(post)); ok('the obvious split is dealt at once', posts.join() === 'helm,main,head', posts.join());
