@@ -26,9 +26,9 @@ export class Radio {
 
   constructor(profile: Profile, sound: Sound, hooks: RadioHooks) {
     this.profile = profile; this.sound = sound; this.hooks = hooks; this.speaker = new RadioSound(sound); this.speaker.volume(profile.settings.radioVolume);
-    const t = this.talk; let id = -1;
-    t.addEventListener('pointerdown', (e) => { e.preventDefault(); if (id >= 0 || e.button > 0) return; id = e.pointerId; t.setPointerCapture(id); this.down(); });
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) t.addEventListener(n, (e) => { if (e.pointerId === id) { id = -1; this.up(); } });
+    const t = this.talk; let id: number | null = null;
+    t.addEventListener('pointerdown', (e) => { e.preventDefault(); if (id !== null || e.button > 0) return; id = e.pointerId; t.setPointerCapture(id); this.down(); });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) t.addEventListener(n, (e) => { if (e.pointerId === id) { id = null; this.up(); } });
     const typing = (e: Event) => !!(e.target as HTMLElement).closest?.('input[type=text],textarea');
     addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !(this.sheet.hidden && this.ask.hidden)) { e.stopImmediatePropagation(); this.fold(); return; }

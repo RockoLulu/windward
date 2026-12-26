@@ -56,7 +56,7 @@ export class Hud {
   private readonly righting = new Righting();
   private readonly keys = new Set<string>();
   /** Manual crew weight, 0 to leeward of centre .. 1 fully hiked to windward. */
-  private weight = 0.5; private padId = -1; private padX = 0; private padSteer = 0; /** Every contact on the helm and where it is; a rolling thumb can be two. */ private touches = new Map<number, number>(); /** Seconds until a helm that was let go centres. */ private slip = 0; private left = -1e9; /** What the thumb did, for feedback: a jump that stays can then be told apart. */ private grip = { grabs: 0, splits: 0, cancels: 0, gaps: [] as number[], step: 0 }; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = ''; /** A key has brought the lever to neutral and is still down. */ private stop = false;
+  private weight = 0.5; /** The contact that steers, null for none. Safari counts contacts from anywhere, also below zero. */ private padId: number | null = null; private padX = 0; private padSteer = 0; /** Every contact on the helm and where it is; a rolling thumb can be two. */ private touches = new Map<number, number>(); /** Seconds until a helm that was let go centres. */ private slip = 0; private left = -1e9; /** What the thumb did, for feedback: a jump that stays can then be told apart. */ private grip = { grabs: 0, splits: 0, cancels: 0, gaps: [] as number[], step: 0 }; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = ''; /** A key has brought the lever to neutral and is still down. */ private stop = false;
 
   constructor(profile: Profile, act: HudActions) {
     this.profile = profile; this.act = act;
@@ -155,7 +155,7 @@ export class Hud {
     // The helm is taken up where it stands, also from the autopilot.
     const grab = (id: number, x: number) => { this.padId = id; this.padX = x - this.padSteer * this.reach(); };
     p.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); p.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, e.clientX); if (this.padId >= 0) return;
+      e.preventDefault(); p.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, e.clientX); if (this.padId !== null) return;
       const s = this.s; if (s && s.hold !== null) { this.padSteer = clamp(s.steer * (this.helm() === 'tiller' ? -1 : 1), -1, 1); s.hold = null; }
       const gap = e.timeStamp - this.left; this.grip.grabs++; if (gap < 600) this.grip.gaps.push(Math.round(gap)); grab(e.pointerId, e.clientX); p.classList.add('on'); this.refresh();
     });
@@ -165,7 +165,7 @@ export class Hud {
   }
   get helmReport() { const g = this.grip; return `${g.grabs} grabs, ${g.splits} split, ${g.cancels} cancelled, biggest step ${g.step.toFixed(0)} px${g.gaps.length ? `, gaps ${g.gaps.slice(-8).join(' ')} ms` : ''}`; }
   /** The hand leaves the helm. A thumb that rolls loses contact for a moment, so the helm waits a little before it centres. */
-  private letGo(now = false) { this.padId = -1; this.pad.classList.remove('on'); this.slip = now ? 0 : SLIP; if (now) { this.touches.clear(); this.padSteer = 0; } }
+  private letGo(now = false) { this.padId = null; this.pad.classList.remove('on'); this.slip = now ? 0 : SLIP; if (now) { this.touches.clear(); this.padSteer = 0; } }
   /** What the hand is on: with real steering, boats under nine metres have a tiller. */
   private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.hull.loa < 9 && !this.s!.player.spec.engine ? 'tiller' : 'wheel'; }
   private reach() { return this.pad.clientWidth * 0.4; }
@@ -198,7 +198,7 @@ export class Hud {
     const line = lineOf(s), trims = p.engine ? s.may('motor') && !s.dock?.tie : s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
     this.dock.update(); this.righting.update(dt); this.root.classList.toggle('swim', this.righting.open); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
-    if (this.padId < 0) { // Keys ramp like a hand on the tiller.
+    if (this.padId === null) { // Keys ramp like a hand on the tiller.
       if (key) this.padSteer = clamp(this.padSteer + key * dt * (Math.sign(key) !== Math.sign(this.padSteer) ? 5 : 2.2), -1, 1);
       else if (this.slip > 0) { if ((this.slip -= dt) <= 0 && !this.profile.settings.holdHelm) this.padSteer = 0; } else if (!this.profile.settings.holdHelm) this.padSteer *= Math.exp(-dt * 9);
     }
@@ -370,10 +370,10 @@ class Slider {
     this.root = h('div.slider', { 'aria-label': t(name) }, this.words[0], this.words[1], this.rail, this.words[2]); this.name(name, top, bottom);
     // 1 is the top of the rail; the sheet passes 1 - v because easing goes up.
     const inv = name === 'Sheet';
-    let id = -1; const at = (e: PointerEvent) => { const r = this.rail.getBoundingClientRect(), v = clamp(1 - (e.clientY - r.top - 14) / (r.height - 28), 0, 1); set(inv ? 1 - v : v); };
+    let id: number | null = null; const at = (e: PointerEvent) => { const r = this.rail.getBoundingClientRect(), v = clamp(1 - (e.clientY - r.top - 14) / (r.height - 28), 0, 1); set(inv ? 1 - v : v); };
     this.root.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; this.root.setPointerCapture(id); at(e); });
     this.root.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
-    const up = (e: PointerEvent) => { if (e.pointerId === id) id = -1; }; this.root.addEventListener('pointerup', up); this.root.addEventListener('pointercancel', up);
+    const up = (e: PointerEvent) => { if (e.pointerId === id) id = null; }; this.root.addEventListener('pointerup', up); this.root.addEventListener('pointercancel', up);
     this.inv = inv;
   }
   private readonly inv: boolean; private readonly words = [h('span.name'), h('small'), h('small')];

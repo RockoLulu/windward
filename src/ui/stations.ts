@@ -21,13 +21,13 @@ export class Crewboard {
   readonly button = h('button.tool', { type: 'button', hidden: true, title: L('Places on board (P)'), 'aria-label': L('Places on board'), 'aria-expanded': 'false', onclick: () => this.toggle() }, icon('crew'), h('span', null, L('On board')));
   private readonly list = h('div.posts', { hidden: true, role: 'dialog', 'aria-label': L('Places on board') }); private readonly ask = h('div.asks', { role: 'status' });
   readonly root = h('div.crewboard', null, this.list, this.ask);
-  private s: Session | null = null; private pid = -1; private px = 0; private py = 0; private vx = 0; private vy = 0; private sig = ''; private askSig = ''; private before: CamMode | null = null; private walking = false;
+  private s: Session | null = null; private pid: number | null = null; private px = 0; private py = 0; private vx = 0; private vy = 0; private sig = ''; private askSig = ''; private before: CamMode | null = null; private walking = false;
   private readonly changed: () => void;
   constructor(changed: () => void) {
     this.changed = changed; const p = this.stick, R = () => p.clientWidth / 2 - 18;
     p.addEventListener('pointerdown', (e) => { e.preventDefault(); this.pid = e.pointerId; p.setPointerCapture(e.pointerId); const r = p.getBoundingClientRect(); this.px = r.left + r.width / 2; this.py = r.top + r.height / 2; this.move(e, R()); p.classList.add('on'); });
     p.addEventListener('pointermove', (e) => { if (e.pointerId === this.pid) this.move(e, R()); });
-    const up = (e: PointerEvent) => { if (e.pointerId !== this.pid) return; this.pid = -1; this.vx = this.vy = 0; p.classList.remove('on'); }; p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
+    const up = (e: PointerEvent) => { if (e.pointerId !== this.pid) return; this.pid = null; this.vx = this.vy = 0; p.classList.remove('on'); }; p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
     addEventListener('pointerdown', (e) => { if (!this.list.hidden && !this.list.contains(e.target as Node) && !this.button.contains(e.target as Node)) this.fold(); });
   }
   private move(e: PointerEvent, r: number) { const x = (e.clientX - this.px) / r, y = (this.py - e.clientY) / r, l = Math.max(1, Math.hypot(x, y)); this.vx = x / l; this.vy = y / l; }
