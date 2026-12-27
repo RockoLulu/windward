@@ -10,7 +10,10 @@ import { BoatModel, type BoatView } from './boatModel.ts';
 import { sailorEye, trench } from './crew.ts';
 import { CupModel } from './cup.ts';
 import { MothModel } from './moth.ts';
+import { JetskiModel } from './jetski.ts';
+import { dusk } from './motorKit.ts';
 import { RibModel } from './rib.ts';
+import { YachtModel } from './yacht.ts';
 import { BarqueModel, lanterns } from './barque.ts';
 import { DragonModel } from './dragon.ts';
 import { Docks } from './docks.ts';
@@ -100,7 +103,7 @@ export class View {
     if (this.fleet) this.scene.add(this.fleet.root); if (this.beach) this.scene.add(this.beach.root);
   }
   setDock(d: Dock | null) { this.dock = d; this.docks.clear(); this.docks.root.visible = !!d; }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
@@ -119,7 +122,7 @@ export class View {
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
     this.atm.update(env, dt, this.scene, this.focus, L > 40 ? L * 0.95 : clamp(L * 2.2, 14, 46));
-    setGlow(this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
+    setGlow(this.atm.glow); dusk(this.atm.day, this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
@@ -150,7 +153,7 @@ export class View {
 
   private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {
     const L = b.spec.hull.loa, mast = b.spec.mast.height, e = this.eye, l = this.look;
-    this.idle = this.held ? 0 : this.idle + dt;
+    this.idle = this.held ? 0 : this.idle + dt; if (!this.self && (b.spec.id === 'yacht80' || b.spec.id === 'jetski') && (this.mode !== 'helm' || this.showroom)) this.models.get(b.id)?.people?.through(false, this.head);
     if (!this.showroom && this.mode !== 'bird' && this.idle > 5 && !(this.self?.roams && (this.mode === 'deck' || this.mode === 'helm'))) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * 5);
     const hx = -b.heading; // screen yaw follows the bow, lagging so tacks read clearly
@@ -184,7 +187,9 @@ export class View {
     } else if (this.mode === 'helm') {
       const R = b.R, S = b.spec, small = L < 9, side = (b.sails[0]?.beta ?? 1) > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
-      if (S.engine) { x = portrait > 1 ? -1.75 : -1.2; z = 0.42; y = 2 - b.cg0y; } // Over the driver's shoulder.
+      // The new motor boats are steered through the eyes of whoever holds the wheel or the bar; until that person is there, from where the head will be.
+      if (S.id === 'yacht80' || S.id === 'jetski') { const o = this.head, ski = S.id === 'jetski'; if (!this.models.get(b.id)?.people?.through(true, o)) o.set(ski ? -0.1 : 0.55, ski ? 1.55 : 5.55, ski ? 0 : 0.72); if (this.snap || this.ride.distanceToSquared(o) > 4) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * 14)); x = this.ride.x - (portrait > 1 ? 0.12 : 0); y = this.ride.y + 0.03 - b.cg0y; z = this.ride.z; }
+      else if (S.engine) { x = portrait > 1 ? -1.75 : -1.2; z = 0.42; y = 2 - b.cg0y; } // Over the driver's shoulder.
       else if (S.square) { x = S.rudder.x - 0.9; z = side * 2.5; y = S.hull.fStern + 2.05 - b.cg0y; } // Behind the wheels, on the weather side.
       else if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
         this.side += (side - this.side) * (this.snap ? 1 : 1 - Math.exp(-dt * 2.5)); x = trench(S, 0).x - 1.15; z = this.side * S.hull.beam * 0.325; y = S.hull.fStern + 0.95 + 0.5 * (1 - this.side ** 2) - b.cg0y;

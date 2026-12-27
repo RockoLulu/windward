@@ -70,7 +70,7 @@ function rib(): Deck {
 function yacht(): Deck {
   const Y = YACHT, { stairs: S, steps: T, fly: F, platform: P } = Y, sh = derive('yacht80').shape, half = (x: number) => sh.half(clamp(x / 24.4 + 0.5, 0, 1)), EDGE = -8.35, SIDE = 2.46;
   const box = (b: { x0: number; x1: number; z0: number; z1: number }): Box => [b.x0, b.x1, b.z0, b.z1], arch = (z: number): Box => [Y.arch.x - 0.5, Y.arch.x + 0.4, z - 0.12, z + 0.12];
-  const up: Box[] = [box(Y.console), box(Y.dinette), box(Y.bar), box(Y.pad), arch(-Y.arch.half), arch(Y.arch.half), [0, 0.75, 0.38, 1.08], [0, 0.75, -0.95, -0.3], [EDGE, S.x1 - 0.35, S.z0, S.z1 + 0.05]], low: Box[] = [[Y.sofa.x0, Y.sofa.x1, -Y.sofa.half, Y.sofa.half]], fore: Box[] = [[2, Y.lounge.x1, -Y.lounge.half, Y.lounge.half], [Y.windlass - 0.4, Y.windlass + 0.5, -0.3, 0.3]];
+  const up: Box[] = [box(Y.console), box(Y.dinette), box(Y.bar), box(Y.pad), arch(-Y.arch.half), arch(Y.arch.half), [0.18, 0.85, 0.38, 1.6], [-0.2, 1.85, -1.92, -0.36], [EDGE, S.x1 - 0.35, S.z0, S.z1 + 0.05]], low: Box[] = [box(Y.sofa), [Y.table.x - Y.table.a, Y.table.x + Y.table.a, Y.table.z - Y.table.b, Y.table.z + Y.table.b]], fore: Box[] = [[2, Y.lounge.x1, -Y.lounge.half, Y.lounge.half], [Y.windlass - 0.4, Y.windlass + 0.5, -0.3, 0.3]];
   const on = (x: number, z: number) => (z > S.z0 && z < S.z1 && x > S.x0 && x < S.x1 ? 'stairs' : Math.abs(z) > SIDE - 0.02 && x > T.x1 || x > F.x1 ? 'side' : x > EDGE ? 'fly' : x > T.x1 ? 'aft' : x > T.x0 ? 'steps' : 'platform');
   const clear = (l: Box[], x: number, z: number) => !l.some((b) => x > b[0] - BODY && x < b[1] + BODY && z > b[2] - BODY && z < b[3] + BODY);
   return {
