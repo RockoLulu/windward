@@ -14,7 +14,7 @@ export const GLIDER = {
   /** Main wheel: axle when down, radius; it goes up by `lift` into the body behind doors. Tail wheel: foot. Nose and wing tips have rubbing strips. */
   wheel: { x: 0.12, r: 0.19, lift: 0.34 }, tailwheel: { x: -5.12, y: 0.5 }, skid: { x: 2.05, y: 0.37 },
   /** The engine sits in the body, the propeller on a pylon that swings up out of a hatch about its foot, from lying aft (0) to upright (1). */
-  pylon: { x: -0.82, y: 0.84, long: 1.42, r: 0.78 }, hatch: { x0: -2.95, x1: -0.66, half: 0.15 },
+  pylon: { x: -0.82, y: 0.84, long: 1.36, r: 0.76 }, hatch: { x0: -3, x1: -0.66, half: 0.15 },
   /** One behind the other, on their backs. The first is the pilot's. `y` is under the seat. */
   seats: [{ x: 1.62, y: 0.42, z: 0, back: 0.62 }, { x: 0.52, y: 0.47, z: 0, back: 0.5 }], canopy: { x0: -0.42, x1: 2.12 }, eye: { x: 1.13, y: 1.13, z: 0 },
   /** Leading edge and chord at a distance from the middle. */

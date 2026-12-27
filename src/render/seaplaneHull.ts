@@ -1,34 +1,21 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { FLOAT as F, PLANE as P } from '../sim/seaplaneShape.ts';
+import { fuselage, made, type Moving } from './aircraft.ts';
 import { quality } from './assets.ts';
 import { V } from './boatParts.ts';
 import { GRIP, Kit, LAMP, LIVERY, M, SHEET, ACCENT, fin, patch, skin, slab, type Fin, type P3 } from './motorKit.ts';
 
 /** Outside of the seaplane: body, cowling and engine, wing, tail, floats and what holds them together. */
 export const SKIN = fin(0xf3f2ec, 0.24, 0, LIVERY), SHEETS = fin(0xf3f2ec, 0.26, 0, SHEET), OWNS = fin(0xffffff, 0.2, 0, ACCENT), INKS = fin(0x101214, 0.4), RUBBER = fin(0x0f1012, 0.8), ALLOY = fin(0xa9afb3, 0.38, 0.85), STEELS = fin(0xc3c8cb, 0.22, 0.95), FLOATS = fin(0xc4c9cc, 0.34, 0.35, SHEET), WALKWAY = fin(0x2a2d30, 0.9, 0, GRIP), SOOT = fin(0x3b2f28, 0.6, 0.6), DARK = fin(0x17191b, 0.7), WIRE = fin(0x8d9296, 0.4, 0.8);
-const hi = () => quality.high, sgn = Math.sign;
+const hi = () => quality.high;
 
 // ------------------------------------------------------------ body
-/** Cross-section: bottom, top, half width, squareness. */
-interface Sect { b: number; t: number; w: number; p: number }
 const STA: [number, number, number, number, number][] = [ // x, bottom, top, half width, squareness
   [-5.44, 2.2, 2.62, 0.05, 2.2], [-5.0, 2.08, 2.67, 0.13, 2.3], [-4.0, 1.83, 2.73, 0.3, 2.7], [-3.0, 1.52, 2.8, 0.47, 3.2], [-2.2, 1.29, 2.87, 0.6, 4], [-1.3, 1.17, 2.92, 0.665, 4.8], [0, 1.15, 2.92, 0.68, 5], [0.62, 1.155, 2.92, 0.68, 5], [0.94, 1.17, 2.885, 0.675, 4.9], [1.42, 1.25, 2.44, 0.64, 3.8], [1.58, 1.3, 2.52, 0.6, 2.5],
 ];
-export function sect(x: number): Sect {
-  let i = 1; while (i < STA.length - 1 && x > STA[i][0]) i++; const a = STA[i - 1], b = STA[i], q = clamp((x - a[0]) / (b[0] - a[0]), 0, 1), c = STA[Math.max(0, i - 2)], d = STA[Math.min(STA.length - 1, i + 1)];
-  // Smooth along the tail, straight along the windscreen.
-  const at = (k: number) => { if (x > 0.5) return lerp(a[k], b[k], q); const h = b[0] - a[0], m0 = ((b[k] - c[k]) / Math.max(1e-6, b[0] - c[0])) * h, m1 = ((d[k] - a[k]) / Math.max(1e-6, d[0] - a[0])) * h, q2 = q * q, q3 = q2 * q; return a[k] * (2 * q3 - 3 * q2 + 1) + m0 * (q3 - 2 * q2 + q) + b[k] * (3 * q2 - 2 * q3) + m1 * (q3 - q2); };
-  return { b: at(1), t: at(2), w: at(3), p: at(4) };
-}
-const angle = (s: Sect, y: number) => { const c = (s.b + s.t) / 2, h = (s.t - s.b) / 2, u = clamp((c - y) / h, -1, 1); return Math.acos(sgn(u) * Math.abs(u) ** (s.p / 2)); };
-const ring = (s: Sect, a: number): [y: number, z: number] => { const c = Math.cos(a); return [(s.b + s.t) / 2 - ((s.t - s.b) / 2) * sgn(c) * Math.abs(c) ** (2 / s.p), s.w * Math.abs(Math.sin(a)) ** (2 / s.p)]; };
-/** Half width of the body at a height. */
-export const wide = (x: number, y: number) => { const s = sect(x); return ring(s, angle(s, y))[1]; };
-/** Part of the skin between two heights, on one side; `out` lifts it off, for glass, seams and stripes. */
-export function side(k: Kit, f: Fin, g: number, x0: number, x1: number, lo: (x: number) => number, up: (x: number) => number, nx: number, ny: number, out = 0, crease = 0.6) {
-  k.put(patch((u, v) => { const x = lerp(x0, x1, u), s = sect(x), a = lerp(angle(s, lo(x)), angle(s, up(x)), g > 0 ? 1 - v : v), [y, z] = ring(s, a), q = Math.sin(a) ** 0.5; return [x, y - out * Math.cos(a), g * (z + out * q)]; }, nx, ny, crease), f);
-}
+const LINES = fuselage(STA, 0.5);
+export const { sect, wide, side } = LINES;
 const SILL = 2.06, HEAD = 2.68, top = (x: number) => sect(x).t, bot = (x: number) => sect(x).b;
 /** Foot of the windscreen, level with the cowling at the front and climbing to the door posts. */
 const foot = (x: number) => lerp(2.34, 2.2, clamp((1.44 - x) / 0.5, 0, 1));
@@ -67,7 +54,7 @@ export function engine(k: Kit, fine: Kit) {
   for (let i = 0; i < 10; i++) { const a = 0.55 + (i / 9) * (Math.PI * 2 - 1.1); fine.put(patch((u, v) => at(C.r + 0.006, lerp(1.67, 1.86, u), a + lerp(-0.004, 0.004, v)), 1, 1), INKS); }
   turned([[1.9, C.r + 0.0025], [1.915, C.r + 0.0025]], INKS, fine);
   // Fairing from the fire wall into the gap.
-  k.put(patch((u, v) => { const a = v * Math.PI * 2, s = sect(1.58), [yy, z] = ring(s, a < Math.PI ? Math.PI - a : a - Math.PI), q = u; return [lerp(1.58, 1.72, q), lerp(yy, y + 0.52 * Math.cos(a), q), lerp(z * (a < Math.PI ? 1 : -1), 0.52 * Math.sin(a), q)]; }, 3, seg, 0.4), DARK);
+  k.put(patch((u, v) => { const a = v * Math.PI * 2, s = sect(1.58), [yy, z] = LINES.ring(s, a < Math.PI ? Math.PI - a : a - Math.PI), q = u; return [lerp(1.58, 1.72, q), lerp(yy, y + 0.52 * Math.cos(a), q), lerp(z * (a < Math.PI ? 1 : -1), 0.52 * Math.sin(a), q)]; }, 3, seg, 0.4), DARK);
   // Baffles, crankcase, nine cylinders with their fins, push rods and leads.
   k.put(new THREE.CircleGeometry(0.47, seg).rotateY(Math.PI / 2), fin(0x0b0c0d, 0.9), M(2.13, y, 0)); turned([[2.15, 0.2], [2.36, 0.2], [2.42, 0.17], [2.56, 0.15], [2.62, 0.08], [2.8, 0.07]], fin(0x7b8083, 0.45, 0.4), k, 0.5, 0, Math.PI * 2, hi() ? 24 : 14);
   for (let i = 0; i < 9; i++) { const m = M(2.27, y, 0, (i / 9) * Math.PI * 2), fins = hi() ? 9 : 4; k.cyl(0.066, 0.066, 0.17, fin(0x4a4e51, 0.55, 0.4), m.clone().multiply(M(0, 0.275, 0)), 12); for (let j = 0; j < fins; j++) k.cyl(0.092, 0.092, 0.006, fin(0x9a9ea0, 0.5, 0.5), m.clone().multiply(M(0, 0.21 + j * (0.15 / fins), 0)), 14); k.soft(0.17, 0.09, 0.15, 0.03, fin(0xa4a9ac, 0.42, 0.5), m.clone().multiply(M(0, 0.395, 0))); fine.both((g) => { const c = (q: THREE.Vector3) => q.applyMatrix4(m); fine.rod(c(V(0.13, 0.17, g * 0.05)), c(V(0.09, 0.4, g * 0.075)), 0.009, STEELS); fine.pipe([c(V(0.12, 0.17, g * 0.02)), c(V(0.15, 0.3, g * 0.035)), c(V(0.1, 0.38, g * 0.02))], 0.004, fin(0xc98a2c, 0.6)); }); }
@@ -124,10 +111,9 @@ export function onTail(c: number, s: number, z: number): P3 { const T = P.tailpl
 const finLE = (v: number) => { const y = lerp(P.fin.y0, P.fin.y1, v); return v < 0.28 ? lerp(-3.25, -4.32, (v / 0.28) ** 0.72) : lerp(-4.32, -4.82, (v - 0.28) / 0.72) - 0.3 * (1 - Math.sqrt(1 - clamp((v - 0.78) / 0.22, 0, 1) ** 2)) * (y > 0 ? 1 : 0); }, finTE = P.fin.rudder;
 function onFin(u: number, v: number, s: number): P3 { const y = lerp(P.fin.y0 - 0.02, P.fin.y1 - 0.02 * 0, v), x = lerp(finLE(v), finTE, u ** 1.4), c = finTE - finLE(v); return [x, y, s * 0.052 * Math.sin(Math.PI * clamp(0.5 * u ** 1.4 + (u > 0 ? 0.12 : 0), 0, 0.62)) * Math.min(1, -c + 0.1) * Math.sqrt(Math.max(0, 1 - clamp((v - 0.93) / 0.07, 0, 1) ** 2)) * (u > 0 ? 1 : 0)]; }
 
-/** Moving surfaces, each about its own hinge: built where it stands, moved so that the hinge is the origin. `m` is the matrix that puts it back. */
-export interface Moving { g: THREE.BufferGeometry; at: THREE.Vector3; axis: THREE.Vector3 }
+/** Moving surfaces, each about its own hinge. */
 export function surfaces(): Record<'flapL' | 'flapR' | 'aileronL' | 'aileronR' | 'elevator' | 'rudder' | 'waterL' | 'waterR', Moving> {
-  const n = hi() ? 8 : 5, made = (f: (k: Kit) => void, a: P3, b: P3): Moving => { const k = new Kit(); f(k); const g = k.build(); g.translate(-a[0], -a[1], -a[2]); return { g, at: V(...a), axis: V(...b).sub(V(...a)).normalize() }; };
+  const n = hi() ? 8 : 5;
   const wingPart = (z0: number, z1: number, c0: number, g: number, f: (z: number) => Fin): Moving => { const a = hinge(c0, g * z0), b = hinge(c0, g * z1); return made((k) => { const nose = 0.012, at = (c: number, s: number, z: number) => onWing(c, s, g * z); for (const s of [1, -1]) k.put(patch((u, v) => at(lerp(c0 + nose, 1, u), s, lerp(z0 + 0.012, z1 - 0.012, (s > 0) === (g > 0) ? v : 1 - v)), n, 4, 0.5), f(z0)); k.put(patch((u, v) => { const z = lerp(z0 + 0.012, z1 - 0.012, g > 0 ? 1 - u : u), p = at(c0 + nose, -1, z), q = at(c0 + nose, 1, z), e = Math.sin(v * Math.PI); return [lerp(p[0], q[0], v) + 0.03 * e, lerp(p[1], q[1], v), p[2]]; }, 4, 5, 0.6), f(z0)); for (const z of [z0 + 0.012, z1 - 0.012]) k.put(patch((u, v) => { const c = lerp(c0 + nose, 1, u), p = at(c, -1, z), q = at(c, 1, z); return [p[0], lerp(p[1], q[1], v), p[2]]; }, 4, 1), f(z0)); }, g > 0 ? a : b, g > 0 ? b : a); };
   const T = P.tailplane, tc = 1 - T.elevator, hx = onTail(tc, 1, 0.3)[0];
   const elevator = made((k) => { k.both((g) => { for (const s of [1, -1]) k.put(patch((u, v) => { const z = g * lerp(0.17, T.half, Math.sin(((s > 0) === (g > 0) ? v : 1 - v) * Math.PI / 2)), e = lerp(tc + 0.012, 1, u), p = onTail(e, s, z); if (Math.abs(z) < 0.5) p[0] += (e - tc) * 0.5 * (0.5 - Math.abs(z)); return p; }, n, hi() ? 14 : 8, 0.5), SHEETS); k.put(patch((u, v) => { const z = g * lerp(0.17, T.half - 0.03, g > 0 ? 1 - u : u), p = onTail(tc + 0.012, -1, z), q = onTail(tc + 0.012, 1, z); return [p[0] + 0.02 * Math.sin(v * Math.PI), lerp(p[1], q[1], v), z]; }, 6, 4), SHEETS); }); k.rod(V(hx, T.y, -0.18), V(hx, T.y, 0.18), 0.016, ALLOY); }, [hx, T.y, 0], [hx, T.y, 1]);
