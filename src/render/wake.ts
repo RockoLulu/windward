@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
-import type { Outboard } from '../sim/rib.ts';
+import type { Motor } from '../sim/planing.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { piercings } from './foilers.ts';
 
 const MAX = 900, LIFE = 22, SHADE = 8;
+/** Planing hulls: where the churned water starts and how wide, how far out the chines are, from where to where they are wet, and how strong it all is. */
+interface Track { aft: number; w: number; side: number; from: number; r: number; k: number }
+const RIB: Track = { aft: -3.5, w: 1, side: 0.92, from: -2.6, r: 1, k: 1 }, SKI: Track = { aft: -1.75, w: 0.85, side: 0.52, from: -1.4, r: 0.7, k: 1.1 };
 /**
  * Foam and disturbed water, splatted into a small top-down texture around the player
  * that the ocean shader reads. Kept by rest position: foam swings with the water it lies on. R = foam, G = calm/churn, B = shade under a hull in the air.
@@ -49,7 +52,7 @@ export class Wake {
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     if (b.spec.square) { this.ship(b, v, dt); return; }
-    if (b.engine) { this.motor(b, b.engine, v, dt); return; }
+    if (b.engine) { if (b.spec.id === 'yacht80') this.yacht(b, b.engine, v, dt); else this.motor(b, b.engine, v, dt, b.spec.id === 'jetski' ? SKI : RIB); return; }
     const fly = b.spec.flight ? b.foiling : 0;
     if (b.spec.flight) this.foils(b, v, dt, fly);
     // A hull in the air leaves the water alone.
@@ -89,16 +92,33 @@ export class Wake {
     this.acc.set(b.id, a);
   }
   /** Engine and planing hull: churned water down the middle, clean edges where the chines let go, and the flat waves that run off to both sides. */
-  private motor(b: BoatSim, E: Outboard, v: number, dt: number) {
+  private motor(b: BoatSim, E: Motor, v: number, dt: number, T: Track) {
     const n = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / n, dz = b.vz / n, ang = Math.atan2(dz, dx), step = Math.max(0.45, v * 0.075), p = E.plane, hump = smooth(1.6, 3.6, v) * (1 - 0.55 * p), push = Math.abs(E.lever) > 0.05 ? Math.min(1, 0.25 + E.revs) : 0, wet = Math.min(1, b.sub * 5);
     const at = (x: number, z: number): [number, number] => [b.x + b.shX + b.R[0] * x + b.R[2] * z, b.z + b.shZ + b.R[6] * x + b.R[8] * z], rnd = Math.random; let a = (this.acc.get(b.id) ?? 0) + v * dt;
     while (a > step) {
       a -= step; const len = step * 0.85 + 0.15;
-      this.emit(...at(-3.5, (rnd() - 0.5) * 0.35), 0, 0, 0.42 + 0.3 * hump + 0.12 * rnd(), (0.2 + 0.75 * push) * wet, 5 + 9 * Math.max(hump, p), 0.1, len, ang);
+      this.emit(...at(T.aft, (rnd() - 0.5) * 0.35 * T.w), 0, 0, (0.42 + 0.3 * hump + 0.12 * rnd()) * T.w, (0.2 + 0.75 * push) * wet * T.k, 5 + 9 * Math.max(hump, p), 0.1, len, ang);
       for (const s of [-1, 1]) {
         const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.6, 1.6 * Math.abs(b.heel)) : 1 - 0.5 * Math.min(1, 1.6 * Math.abs(b.heel)), e = Math.max(0.25 * hump, p), w = 0.13 * v * (1 - 0.35 * p);
-        this.emit(...at(lerp(-2.6, E.front - 1.1, 0.35 + 0.6 * rnd()), s * 0.92), -dz * s * w * 0.35, dx * s * w * 0.35, 0.2 + 0.1 * rnd(), (0.3 + 0.5 * e) * lee * wet, 2 + 3 * e, 0.14, len, ang + s * 0.06);
-        this.emit(...at(E.front - 0.4, s * 0.95), -dz * s * w, dx * s * w, 0.16 + 0.22 * hump, (0.14 + 0.4 * hump + 0.2 * p) * lee * wet, 1.6 + 3.4 * Math.max(hump, p), 0.2, len, ang + s * 0.22);
+        this.emit(...at(lerp(T.from, E.front - 1.1 * T.r, 0.35 + 0.6 * rnd()), s * T.side), -dz * s * w * 0.35, dx * s * w * 0.35, (0.2 + 0.1 * rnd()) * T.r, (0.3 + 0.5 * e) * lee * wet * T.k, 2 + 3 * e, 0.14, len, ang + s * 0.06);
+        this.emit(...at(E.front - 0.4 * T.r, s * (T.side + 0.03)), -dz * s * w, dx * s * w, (0.16 + 0.22 * hump) * T.r, (0.14 + 0.4 * hump + 0.2 * p) * lee * wet, 1.6 + 3.4 * Math.max(hump, p), 0.2, len, ang + s * 0.22);
+      }
+    }
+    this.acc.set(b.id, a);
+  }
+  /** The motor yacht: a broad white road with two boiling lanes from the shafts, a hard edge along each chine, and a hollow bow wave that rolls out flat. */
+  private yacht(b: BoatSim, E: Motor, v: number, dt: number) {
+    const n = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / n, dz = b.vz / n, ang = Math.atan2(dz, dx), step = Math.max(1.1, v * 0.11), p = E.plane, hump = smooth(3.2, 7.5, v) * (1 - 0.35 * p), push = Math.abs(E.lever) > 0.05 ? Math.min(1, 0.3 + E.revs) : 0, e = Math.max(hump, p), ahead = b.stw > 0, L = b.spec.hull.loa, rnd = Math.random;
+    const at = (x: number, z: number): [number, number] => [b.x + b.shX + b.R[0] * x + b.R[2] * z, b.z + b.shZ + b.R[6] * x + b.R[8] * z], half = (x: number) => b.d.shape.half(clamp(x / L + 0.5, 0.05, 0.97)), front = clamp(E.front, 0, 9.5); let a = (this.acc.get(b.id) ?? 0) + v * dt;
+    while (a > step) {
+      a -= step; const len = step * 0.8 + 0.4;
+      for (const s of [-1, 1]) this.emit(...at(-12.4 - rnd() * 1.5, s * (1.4 + 0.7 * (rnd() - 0.5))), 0, 0, 0.85 + 0.5 * hump + 0.4 * rnd(), (0.18 + 0.72 * push) * (0.7 + 0.5 * rnd()), 7 + 14 * e, 0.13, len, ang);
+      this.emit(...at(-12.6, (rnd() - 0.5) * 4.6), 0, 0, 1.3 + 0.8 * rnd(), (0.12 + 0.42 * e) * (0.5 + 0.7 * rnd()), 9 + 13 * e, 0.12, len, ang); if (!ahead) continue;
+      for (const s of [-1, 1]) {
+        const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, 2 * Math.abs(b.heel)) : 1 - 0.4 * Math.min(1, 2 * Math.abs(b.heel)), w = 0.16 * v * (1 - 0.3 * p), x = lerp(-11.5, front - 1, rnd());
+        this.emit(...at(x, s * (half(x) + 0.25)), -dz * s * w * 0.3, dx * s * w * 0.3, 0.42 + 0.3 * rnd(), (0.22 + 0.55 * e) * lee, 2.5 + 3 * e, 0.2, len, ang + s * 0.05);
+        this.emit(...at(front - 0.8, s * (half(front - 0.8) * 0.9 + 0.3)), -dz * s * w, dx * s * w, 0.45 + 0.55 * hump, (0.12 + 0.72 * e) * lee * (0.6 + 0.6 * rnd()), 3 + 6 * e, 0.27, len, ang + s * 0.2);
+        this.emit(...at(-12, s * (2.7 + 0.3 * rnd())), -dz * s * w * 0.45, dx * s * w * 0.45, 0.5 + 0.35 * rnd(), (0.1 + 0.5 * e) * lee, 5 + 7 * e, 0.16, len, ang + s * 0.08);
       }
     }
     this.acc.set(b.id, a);

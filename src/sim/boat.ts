@@ -1,10 +1,11 @@
 import { bestAlpha, foil, friction, residuary, sailCd, sailCl, squareCd, squareCl, type FoilOut } from './aero.ts';
 import { YARDS, setAt, yardArea } from './barque.ts';
 import { derive, modsFor, noUpgrades, type BoatId, type BoatSpec, type Derived, type Mods, type SailSpec, type Upgrades } from './boats.ts';
-import { DRAIN, LOOSE, PULLED, aboard, balance, crewRight, newPerch, over, perch } from './righting.ts';
+import { DRAIN, LOOSE, PULLED, aboard, balance, crewRight, newPerch, over, perch, remount } from './righting.ts';
 import { DEG, G, KN, RHO_A, RHO_W, approach, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
 import type { Env, WindSample } from './weather.ts';
-import { Outboard, PACKED } from './rib.ts';
+import { kindOf } from './motors.ts';
+import type { Motor } from './planing.ts';
 import { WAVES, type WaveSample } from './waves.ts';
 import { terrainHeight } from './world.ts';
 
@@ -87,8 +88,8 @@ export class BoatSim {
   /** Spinnaker pole: angle from the bow, + to starboard. */
   pole = 0;
   readonly sails: SailState[] = [];
-  /** Outboard and planing hull of a motor boat. */
-  readonly engine: Outboard | null = null;
+  /** Engine and planing hull of a motor boat. */
+  readonly engine: Motor | null = null;
   crewWet = false;
   /** Sails come down: wanted, and how far that has got, 0 set .. 1 stowed. */
   stow = false; furl = 0;
@@ -149,7 +150,7 @@ export class BoatSim {
     const am = s.flight?.arm, armY = am ? 2 * am.mass * (am.y - ARM_CG * am.length * Math.cos(am.down * DEG)) : 0;
     this.cg0y = (s.hullMass * s.hullCg + mc * s.crew.y + s.mast.mass * (s.mast.deckY + s.mast.height * 0.45) + b.ballast * bulbY + armY) / M;
     this.cut = 3.2 / (s.hull.loa / 4);
-    this.setMass(); if (s.engine) this.engine = new Outboard(this);
+    this.setMass(); if (s.engine) this.engine = new (kindOf(s).make)(this);
   }
   private mkSail(kind: SailState['kind'], spec: SailSpec): SailState {
     return { kind, spec, beta: 0, rate: 0, pos: 0.4, alpha: 0, load: 0, luff: 1 };
@@ -270,11 +271,12 @@ export class BoatSim {
       if (this.down > t) this.TX -= Math.sign(this.heel) * this.m * G * (s.flight ? 1.8 : 0.4 * h.beam) * smooth(t, t + 3, this.down) + this.wx * this.ix * 0.8;
     }
     if (E) {
-      // A bag on the arch blows up and rolls her back over, as on any rescue boat.
-      this.down = this.capsized ? this.down + dt : 0;
-      if (this.down > 2) this.TX -= Math.sign(this.heel) * this.m * 9 * smooth(2, 5, this.down) + this.wx * this.ix * 0.9;
+      // A bag on the arch blows up and rolls her back over, as on any rescue boat. A ship of sixty tonnes waits for others to pull.
+      this.down = this.capsized && !this.crewWet ? this.down + dt : 0; const bag = s.engine!.drive === 'outboard', t = bag ? 2 : PULLED;
+      if (this.down > t) this.TX -= Math.sign(this.heel) * this.m * (bag ? 9 : 26) * smooth(t, t + 3, this.down) + this.wx * this.ix * 0.9;
     }
-    if (this.crewWet) { const a = crewRight(this, dt); this.TY += a * R[4] * this.iy; this.TZ += a * R[5] * this.iz; this.TX -= this.wx * mc * DRAIN; } else { c.righting = false; c.heave = 0; this.loose = Math.max(0, this.loose - (Math.abs(c.steer) > 0.25 && this.loose < LOOSE - 2 ? LOOSE : dt)); }
+    if (this.crewWet && E) this.TX += remount(this, dt) * this.ix;
+    else if (this.crewWet) { const a = crewRight(this, dt); this.TY += a * R[4] * this.iy; this.TZ += a * R[5] * this.iz; this.TX -= this.wx * mc * DRAIN; } else { c.righting = false; c.heave = 0; this.loose = Math.max(0, this.loose - (Math.abs(c.steer) > 0.25 && this.loose < LOOSE - 2 ? LOOSE : dt)); }
     // Back aboard they sit still and keep her flat until she is under way.
     if (this.loose > 0) this.TX += (R[5] * 9 - this.wx * 3) * this.ix * smooth(0, 2, this.loose);
     if (!this.crewWet) {
@@ -282,6 +284,7 @@ export class BoatSim {
       if (rest) this.add(this.crewX, s.crew.y - cg, this.hike * s.crew.arm, gx * rest, gy * rest, gz * rest);
       for (const o of this.hands) this.add(o.x, o.y - cg, o.z, gx * p, gy * p, gz * p);
     }
+    else if (E) { const w = mc * smooth(0.95, 1.4, this.climb); this.add(lerp(b.x, s.crew.x, smooth(1.3, 2, this.climb)), 0.5 - cg, 0, gx * w, gy * w, gz * w); }
     else if (this.climb > 0.6) {
       const P = perch(this, this.hike, this.perch), w = mc * aboard(this), k = this.climb > 1 ? smooth(46 * DEG, 24 * DEG, over(this)) : 0;
       this.add(b.x, lerp(P.hip[0], s.crew.y, k) - cg, lerp(P.hip[1], balance(this), k), gx * w, gy * w, gz * w);
@@ -809,6 +812,7 @@ export class BoatSim {
       else t = Math.abs(h) > 4 * DEG ? -Math.sign(h) * smooth(3 * DEG, 11 * DEG, Math.abs(h)) : -Math.sign(w) * 0.2;
       c.hike = t;
     }
+    else if (this.engine) c.hike = this.engine.weight();
     if (!this.crewWet) this.hike = approach(this.hike, clamp(c.hike, -1, 1), (s.crew.n > 2 ? 0.55 : 1.7) * dt);
     // Weight moves aft as the boat planes.
     const fn = Math.abs(this.stw) / Math.sqrt(G * s.hull.lwl);
@@ -928,7 +932,7 @@ export class BoatSim {
     if (this.engine) o.push(...this.engine.pack());
     return o;
   }
-  get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0) + (this.engine ? PACKED : 0); }
+  get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0) + (this.engine?.packed ?? 0); }
   /** Follow a remote boat: dead-reckon its last report and ease towards it. */
   mirror(p: number[], age: number, dt: number, env: Env) {
     const a = clamp(age, 0, 1.2), k = 1 - Math.exp(-dt * 9), tx = p[0] + p[7] * a, ty = p[1] + p[8] * a * 0.3, tz = p[2] + p[9] * a;
@@ -950,6 +954,11 @@ export class BoatSim {
 
   private capsizeLogic() {
     const a = Math.abs(this.heel);
+    if (this.spec.engine?.drive === 'jet') {
+      if (!this.capsized && a > 72 * DEG) { this.capsized = this.crewWet = true; this.climb = this.hike = this.c.heave = this.c.motor = 0; this.c.righting = false; this.events.push('capsize'); }
+      else if (this.capsized && this.climb >= 2) { this.capsized = this.crewWet = false; this.climb = this.c.heave = this.c.motor = this.hike = 0; this.c.righting = false; this.events.push('righted'); }
+      return;
+    }
     if (this.engine) { if (!this.capsized && a > 100 * DEG) { this.capsized = true; this.events.push('capsize'); } else if (this.capsized && a < 35 * DEG) { this.capsized = false; this.c.motor = 0; this.events.push('righted'); } return; }
     if (!this.capsized && a > 80 * DEG && this.spec.board.type === 'daggerboard') {
       this.capsized = true; this.crewWet = true; this.climb = this.hike = this.c.heave = 0; this.c.righting = false; this.events.push('capsize');

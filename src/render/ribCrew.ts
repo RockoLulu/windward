@@ -5,19 +5,20 @@ import { COCKPIT as C } from '../sim/rib.ts';
 import { facing, type Sailor } from './crew.ts';
 
 /** Knees and backs give when the boat stops and the people do not: height of the body over its seat, as a sprung mass. */
-interface Ride { y: number; s: number; vy: number; u: number; push: number; side: number }
+export interface Ride { y: number; s: number; vy: number; u: number; push: number; side: number; /** How rough it has been lately. */ rough: number }
 const rides = new WeakMap<Sailor, Ride>();
+export function jolt(S: Sailor, b: BoatSim, dt: number): Ride {
+  let o = rides.get(S); if (!o) rides.set(S, o = { y: 0, s: 0, vy: b.vy, u: b.stw, push: 0, side: 0, rough: 0 }); if (dt <= 0) return o; const d = Math.min(0.05, Math.max(dt, 1e-3)), a = clamp((b.vy - o.vy) / d, -25, 25);
+  o.vy = b.vy; o.s += (-a * 0.45 - o.y * 130 - o.s * 13) * d; o.y = clamp(o.y + o.s * d, -0.1, 0.13); o.push += (clamp((b.stw - o.u) / d, -9, 9) - o.push) * d * 4; o.u = b.stw; o.side += (clamp(-b.sog * b.wy, -12, 12) - o.side) * d * 5; o.rough += (Math.min(1.5, Math.abs(a) / 9) - o.rough) * d * (Math.abs(a) / 9 > o.rough ? 2.5 : 0.5); return o;
+}
 const v3 = () => new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), up = v3(), F = v3(), L = v3(), Fc = v3(), Uc = v3(), look = v3(), q = v3();
 /** How far the wheel is turned, and how far the lever leans, radians. */
 export const wheelTurn = (b: BoatSim) => b.rudder * 3.2, leverLean = (b: BoatSim) => b.engine!.lever * 0.85;
 
 /** Everybody on the RIB, by seat: driver astride the first saddle, coach behind him, two on the tubes, one before the console. */
 export function ride(S: Sailor, n: number, b: BoatSim, t: number, dt: number) {
-  const seat = C.seats[n], w = S.want, E = b.engine!, R = b.R, d = Math.min(0.05, Math.max(dt, 1e-3)), tube = n === 2 || n === 3, saddle = n < 2, sg = Math.sign(seat.z) || 1, seed = n * 2.3, wob = Math.sin(t * 0.37 + seed) * 0.6 + Math.sin(t * 0.83 + seed * 3) * 0.4;
-  let o = rides.get(S); if (!o) rides.set(S, o = { y: 0, s: 0, vy: b.vy, u: b.stw, push: 0, side: 0 });
-  if (dt > 0) {
-    const a = clamp((b.vy - o.vy) / d, -25, 25); o.vy = b.vy; o.s += (-a * 0.45 - o.y * 130 - o.s * 13) * d; o.y = clamp(o.y + o.s * d, -0.1, 0.13); o.push += (clamp((b.stw - o.u) / d, -9, 9) - o.push) * d * 4; o.u = b.stw; o.side += (clamp(-b.sog * b.wy, -12, 12) - o.side) * d * 5;
-  }
+  const seat = C.seats[n % C.seats.length], w = S.want, E = b.engine!, R = b.R, tube = n === 2 || n === 3, saddle = n < 2, sg = Math.sign(seat.z) || 1, seed = n * 2.3, wob = Math.sin(t * 0.37 + seed) * 0.6 + Math.sin(t * 0.83 + seed * 3) * 0.4;
+  const o = jolt(S, b, dt);
   const fast = E.plane, floor = C.floor + 0.012 + S.ankle, face = tube ? -sg * 1.25 : 0; up.copy(Y).lerp(q.set(R[3], R[4], R[5]), 0.35); up.x += clamp(o.push * 0.02, -0.12, 0.12); up.z += clamp(o.side * 0.012, -0.14, 0.14); up.normalize();
   F.set(Math.cos(face), 0, Math.sin(face)); F.addScaledVector(up, -F.dot(up)).normalize(); L.crossVectors(up, F).normalize();
   // Up on the toes at speed, leaning into it; upright and easy when she lies still.

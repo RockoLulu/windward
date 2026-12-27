@@ -39,10 +39,10 @@ export interface Course {
 }
 
 /** Room a boat gets below the line: foilers to take off in, motor boats to climb onto the plane. */
-export const runup = (s: BoatSpec) => s.hull.loa * (s.flight ? (s.flight.arm ? 13 : 30) : s.engine ? 20 : 0);
+export const runup = (s: BoatSpec) => (s.engine ? clamp(s.hull.loa * 20, 90, 280) : s.hull.loa * (s.flight ? (s.flight.arm ? 13 : 30) : 0));
 /** Length of the course for boats of one class. Foilers and motor boats cover the longest one that still fits the clear water in the middle of the archipelago. */
 function reach(s: BoatSpec, length: number) {
-  if (s.square) return Math.min(1800, 900 * length); if (s.engine) return Math.min(1500, 1250 * length);
+  if (s.square) return Math.min(1800, 900 * length); if (s.engine) return Math.min(1500, (s.engine.drive === 'jet' ? 1500 : 1250) * length);
   const vmg = (0.36 * Math.sqrt(9.81 * s.hull.lwl) * (s.pace ?? 1)) * 0.72; return clamp(vmg * 125 * length, 200, s.flight ? 2050 : 1500);
 }
 
@@ -55,7 +55,7 @@ export function buildCourse(fleet: BoatSpec | BoatSpec[], cfg: RaceConfig, windF
   const [ux, uz] = bearingVec(axis), rx = -uz, rz = ux;
   const loa = most((s) => s.hull.loa);
   const D = Math.max(loa * (ship ? 0 : 12), Math.min(...(ship ? ships : all).map((s) => reach(s, cfg.length))));
-  const L = most((s) => Math.max(s.flight ? 70 : 40, s.hull.loa * (s.flight ? 1.8 : s.square ? 0.85 : power ? 3 : 1.35) * (cfg.entries + 2)));
+  const L = most((s) => Math.max(s.flight ? 70 : 40, s.hull.loa * (s.flight ? 1.8 : s.square ? 0.85 : power ? (s.hull.loa > 15 ? 2 : 3) : 1.35) * (cfg.entries + 2)));
   const at = (up: number, right: number) => ({ x: cx + ux * up + rx * right, z: cz + uz * up + rz * right });
   const s = -D * 0.45;
   // The gate mark sits just above the line so finishing boats stay clear of it.
@@ -183,7 +183,7 @@ export class Race {
   /** Starting slots below the line, reaching parallel to it. `i` counts the racers, and every one gets the room of the biggest boat. */
   slot(i: number, s: BoatSpec) {
     const c = this.course, loa = s.hull.loa, up = runup(s), ship = c.axis !== c.windFrom, off = i - (this.cfg.entries - 1) / 2, odd = i % 2;
-    const right = off * (ship ? c.loa * 0.95 : Math.max(c.loa * (up || c.mixed ? 3 : 2.4), 14));
+    const right = off * (ship ? c.loa * 0.95 : Math.max(c.loa * (s.engine && c.loa > 15 && !c.mixed ? 2 : up || c.mixed ? 3 : 2.4), 14));
     // Motor boats can wait where they are, bow towards the line.
     if (s.engine) return { ...this.at(up, right), heading: c.axis };
     // Ships are lined up on their way to the line already, two minutes out.

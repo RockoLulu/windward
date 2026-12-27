@@ -25,7 +25,7 @@ const lidMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.Doub
 export function lanterns(day: number, glow: number, height: number) { const k = 1 - smooth(0.02, 0.35, day); lamps.visible = k > 0.01; lamps.color.setRGB(1, 0.62, 0.27).multiplyScalar(k * glow * 0.9); LINE_PX.value = 1.15 / height; }
 
 /** Cloth flag that streams from its hoist: a long pennant at the main truck, an ensign on the staff. */
-class Flag {
+export class Flag {
   readonly mesh: THREE.Mesh; private a = 0; private fresh = true; private readonly u = { uT: { value: 0 }, uW: { value: 1 } }; private readonly top: THREE.Vector3;
   constructor(top: THREE.Vector3, len: number, h: number, taper: number, colors: string[]) {
     this.top = top; const g = new THREE.PlaneGeometry(len, h, 26, 4).translate(-len / 2, 0, 0), p = g.attributes.position, c = document.createElement('canvas'); c.width = 8; c.height = 64; const x = c.getContext('2d')!; colors.forEach((q, i) => { x.fillStyle = q; x.fillRect(0, (i * 64) / colors.length, 8, 64 / colors.length + 1); });
@@ -40,7 +40,7 @@ class Flag {
   }
 }
 /** Merchant and yacht ensigns that can be told by stripes; anything else flies the house colours. */
-const ENSIGN: Record<string, string[]> = { NED: ['#ae1c28', '#ffffff', '#21468b'], FRA: ['#22408c', '#ffffff', '#d8343f'] };
+export const ENSIGN: Record<string, string[]> = { NED: ['#ae1c28', '#ffffff', '#21468b'], FRA: ['#22408c', '#ffffff', '#d8343f'] };
 
 export class BarqueModel implements BoatView {
   readonly root = new THREE.Group(); readonly livery: Livery; /** Players on board, with bodies of their own. */ people?: Crew;

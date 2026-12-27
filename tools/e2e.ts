@@ -149,8 +149,8 @@ try {
   await click(g, 'Menü'); await click(g, /^Einstellungen/); await click(g, 'English'); await click(g, 'Back'); await click(g, 'Keep sailing'); await skip(g, 1);
   ok('and English again without a reload', (await g.locator('.slider[aria-label=Sheet]').count()) === 1 && (await ev<string>(g, 'document.documentElement.lang')) === 'en'); await g.context().close();
 
-  // The coach's RIB: engine instead of sails, for exploring only.
-  const rb = await open('', true); await click(rb, /^Match race/); ok('the RIB cannot be raced', await rb.getByRole('button', { name: /^Coach RIB/ }).isDisabled()); await click(rb, 'Back');
+  // The coach's RIB: engine instead of sails.
+  const rb = await open('', true);
   await click(rb, /^Explore/); await click(rb, /^Coach RIB/); await click(rb, 'Cast off'); await click(rb, 'No'); await skip(rb, 2);
   ok('throttle takes the place of the sheet', (await rb.locator('.slider[aria-label=Throttle]').isVisible()) && !(await rb.locator('.slider[aria-label=Sheet]').isVisible()) && (await ev<number>(rb, 'Math.abs(app.session.player.engine.lever)')) < 0.01);
   const th = (await rb.locator('.slider[aria-label=Throttle]').locator('.rail').boundingBox())!; await rb.mouse.click(th.x + 20, th.y + 6); const full = await ev<number>(rb, 'app.session.player.c.motor');
@@ -159,6 +159,25 @@ try {
   ok('full throttle brings her up to planing', full > 0.9 && kn > 20 && (await ev<number>(rb, 'app.session.player.engine.plane')) > 0.8, `lever ${full.toFixed(2)}, ${kn.toFixed(1)} kn`); if (process.env.SHOTS) await rb.screenshot({ path: `${process.env.SHOTS}/e2e-rib.png` });
   await rb.keyboard.press('n'); await skip(rb, 10); ok('neutral slows her down', (await ev<number>(rb, 'app.session.player.stw * 1.944')) < 12);
   await click(rb, 'Menu'); await click(rb, 'Back to shore'); ok('and back to the main menu', await rb.getByRole('button', { name: /^Explore/ }).isVisible()); await rb.context().close();
+
+  // Motor boats against the computer, to the finish: the player's boat is driven by the computer too.
+  const mb = await open('', true);
+  for (const [name, format] of [['Motor Yacht 80', 'Fleet race'], ['Jetski', 'Fleet race'], ['Coach RIB', 'Match race']] as const) {
+    await click(mb, new RegExp(`^${format}`)); await click(mb, new RegExp(`^${name}`)); const plain = !(await mb.locator('label.toggle', { hasText: /^Trainer/ }).count()) && /Whoever has the other to starboard gives way/.test(await mb.locator('.panel').innerText()); await click(mb, 'Go to the start'); const purse = await ev<number>(mb, 'app.profile.credits');
+    const r = await ev<{ place: number; t: number | null; n: number; kn: number; all: number; early: number }>(mb, `(async () => { const s = app.session, { Coxswain } = await import('/src/sim/coxswain.ts'); app.view.adapt = () => {}; s.skippers.push(new Coxswain(s.me, s.race, 'olympic', 5)); Object.defineProperty(s, 'steer', { get: () => s.player.c.steer, set() {}, configurable: true }); let kn = 0, early = 0;
+      for (let i = 0; i < 120 * 480 && s.me.finish === null; i++) { s.fixed(); kn = Math.max(kn, s.player.stw * 1.944); early = Math.max(early, s.race.racers.filter((r) => r.ocs).length); if (i % 1200 === 0) await new Promise((q) => setTimeout(q, 0)); } return { place: s.place, t: s.me.finish, n: s.race.racers.length, kn, all: s.race.racers.filter((r) => r.started).length, early }; })()`);
+    ok(`${name}: a ${format.toLowerCase()} against the computer`, plain && r.t !== null && r.t > 90 && r.t < 290 && r.n === (format === 'Fleet race' ? 6 : 2) && r.all === r.n && !r.early, `place ${r.place} of ${r.n}, ${r.t?.toFixed(0)} s, up to ${r.kn.toFixed(0)} kn`);
+    await mb.waitForSelector('.menu.results', { timeout: 8000 }); ok('and prize money', (await ev<number>(mb, 'app.profile.credits')) > purse); await click(mb, 'Done');
+  }
+  // Both new boats come alongside with the throttle alone, are made fast and leave again.
+  for (const [name, from] of [['Motor Yacht 80', 70], ['Jetski', 20]] as const) {
+    await click(mb, /^Explore/); await click(mb, new RegExp(`^${name}`)); await click(mb, 'Cast off'); if (from === 70) await click(mb, 'No'); await skip(mb, 1);
+    const at = await ev<{ id: number; off: number }>(mb, `(async () => { const s = app.session, p = s.player, d = s.dock; d.update(0); await new Promise((r) => setTimeout(r, 300)); const q = d.free.find((b) => b.kind === 'quay'), f = [Math.sin(q.h), -Math.cos(q.h)], out = p.spec.hull.beam / 2 + 1.6;
+      p.place(q.x + q.nx * out - f[0] * ${from}, q.z + q.nz * out - f[1] * ${from}, q.h, 1); s.hold = q.h; const to = () => (q.x - p.x) * f[0] + (q.z - p.z) * f[1]; let i = 0; for (; i < 120 * 120; i++) { p.c.motor = to() > 5 + p.stw * 5 ? 0.2 : p.stw > 0.3 ? -0.3 : to() > 1 ? 0.2 : 0; s.fixed(); if (Math.abs(to()) < 2 && p.stw < 0.5) break; } p.c.motor = 0; return { id: q.id, off: to() }; })()`);
+    ok(`${name} comes alongside`, Math.abs(at.off) < 3 && (await soon(mb, 'app.session.dock.offer === ' + at.id)), `${at.off.toFixed(1)} m off`); await click(mb, 'Moor'); await skip(mb, 5); ok('is made fast', await ev(mb, `app.session.dock.tie.id === ${at.id}`)); if (process.env.SHOTS) await mb.screenshot({ path: `${process.env.SHOTS}/e2e-moored-${from}.png` });
+    await click(mb, 'Cast off'); await skip(mb, 4); ok('and leaves again', await ev(mb, 'app.session.dock.tie === null')); await ev(mb, 'app.quit()');
+  }
+  await mb.context().close();
 
   // Players on one device.
   const pr = await open('', true), P = (code: string) => ev<unknown>(pr, code);

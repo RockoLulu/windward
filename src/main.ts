@@ -101,9 +101,8 @@ export class App {
   }
 
   startRace(r: RaceSetup) {
-    if (BOATS[this.profile.boat].engine) return;
-    const p = this.profile, alone = r.trainer && r.alone, n = r.format === 'match' || alone ? 2 : 6, seed = rand(); this.view.mode = 'chase';
-    this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: alone ? 0 : n - 1, skill: r.skill, trainer: r.trainer, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].square ? 120 : BOATS[p.boat].hull.loa > 10 ? 90 : 60, match: r.format === 'match', entries: n } });
+    const p = this.profile, motor = !!BOATS[p.boat].engine, trainer = r.trainer && !motor, alone = trainer && r.alone, n = r.format === 'match' || alone ? 2 : 6, seed = rand(); this.view.mode = 'chase';
+    this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: alone ? 0 : n - 1, skill: r.skill, trainer, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].square ? 120 : BOATS[p.boat].hull.loa > 10 && !motor ? 90 : 60, match: r.format === 'match', entries: n } });
   }
   startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string }) {
     const p = this.profile, seed = rand(), sea = p.settings.openWater && !this.room ? openSea(peerBroker, p.region, p) : null; this.view.mode = 'chase';

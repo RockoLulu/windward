@@ -1,5 +1,6 @@
 import { txt } from '../ui/lang.ts';
 import type { BoatSim } from './boat.ts';
+import { airDraft } from './boats.ts';
 import { clamp } from './math.ts';
 import { FERRIES } from './schlei-data.ts';
 import type { RegionId } from './world.ts';
@@ -65,7 +66,7 @@ export class Crossings {
       const [u, v] = local(q, b.x, b.z); if (Math.abs(v) > q.deck + L || u > q.reach[0] + L || u < -q.reach[1] - L) continue; const fx = -q.uz, fz = q.ux;
       // Piers to either side of the opening, against three points of the hull.
       for (const s of [1, -1]) for (const e of [0.42, 0, -0.42]) { const hx = b.x - b.R[0] * e * L, hz = b.z - b.R[6] * e * L, [a, c] = local(q, hx, hz), du = a - s * (q.clear + 2.2), ou = 2.2 + B * 0.45 - Math.abs(du), ov = q.deck + 1.5 + B * 0.45 - Math.abs(c); if (ou <= 0 || ov <= 0) continue; if (ou < ov) push(b, q.ux * Math.sign(du), q.uz * Math.sign(du), ou, e * L); else push(b, fx * Math.sign(c), fz * Math.sign(c), ov, e * L); hit = 'pier'; }
-      if (b.spec.mast.height < q.low || b.capsized) continue; const free = Math.abs(u) < q.clear && (q.gap || q.open > 0.93), o = q.deck + 0.5 - Math.abs(v); if (free || o <= 0 || u > q.reach[0] || u < -q.reach[1]) continue;
+      if (airDraft(b.spec) < q.low || b.capsized) continue; const free = Math.abs(u) < q.clear && (q.gap || q.open > 0.93), o = q.deck + 0.5 - Math.abs(v); if (free || o <= 0 || u > q.reach[0] || u < -q.reach[1]) continue;
       push(b, fx * Math.sign(v || 1), fz * Math.sign(v || 1), Math.min(o, 0.5), 0); hit = 'mast';
     }
     for (const f of this.ferries) if (shove(b, f.ax + f.ux * f.s, f.az + f.uz * f.s, f.ux, f.uz, f.half, f.beam)) hit = 'ferry';

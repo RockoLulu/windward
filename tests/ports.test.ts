@@ -19,7 +19,7 @@ describe.each(REGION_IDS)('berths of %s', (region) => {
         const at = (a: number, o: number) => [b.x + Math.sin(b.h) * a * b.len + b.nx * o, b.z - Math.cos(b.h) * a * b.len + b.nz * o] as const, wide = b.len > 20 ? 5.4 : b.len > 12 ? 4.3 : 3;
         for (const a of [-0.5, -0.25, 0, 0.25, 0.5]) { for (const o of [0.8, wide * 0.6, wide]) { const [x, z] = at(a, o); expect(-terrainHeight(x, z), `${p.harbour.name} ${b.id}`).toBeGreaterThan(b.depth); for (const k of solidsNear(x, z, 0.4).slice()) expect(gap(k, x, z), `${p.harbour.name} ${b.id}`).toBeGreaterThan(0.35); } const [x, z] = at(a * 0.9, -0.2); expect(solidsNear(x, z, 0).some((k) => gap(k, x, z) < 0.01), `something to lie against at ${p.harbour.name} ${b.id}`).toBe(true); }
       }
-      for (let i = 0; i < quays.length; i++) for (let j = 0; j < i; j++) { const a = quays[i], b = quays[j], o = Math.min(3, a.len / 4), d = Math.hypot(a.x + a.nx * o - b.x - b.nx * o, a.z + a.nz * o - b.z - b.nz * o); const dx = a.x - b.x, dz = a.z - b.z, along = Math.abs(dx * Math.sin(a.h) - dz * Math.cos(a.h)); expect(d > 5 || along > (a.len + b.len) / 2 - 0.1, `${p.harbour.name} ${a.id} and ${b.id}`).toBe(true); }
+      for (let i = 0; i < quays.length; i++) for (let j = 0; j < i; j++) { const a = quays[i], b = quays[j]; if (a.long && !b.long) continue; /* the same quay, for a big one instead of two */ const o = Math.min(3, a.len / 4), d = Math.hypot(a.x + a.nx * o - b.x - b.nx * o, a.z + a.nz * o - b.z - b.nz * o); const dx = a.x - b.x, dz = a.z - b.z, along = Math.abs(dx * Math.sin(a.h) - dz * Math.cos(a.h)); expect(d > 5 || along > (a.len + b.len) / 2 - 0.1, `${p.harbour.name} ${a.id} and ${b.id}`).toBe(true); }
     }
   });
   it('take every class that can come in', () => {

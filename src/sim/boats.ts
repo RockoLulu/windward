@@ -1,13 +1,17 @@
 import { txt } from '../ui/lang.ts';
 import { MASTS, SQUARE_AREA } from './barque.ts';
+import { JETSKI } from './jetski.ts';
 import { G, RHO_W, clamp, lerp } from './math.ts';
-import { veeOf, type EngineSpec, type VeeSpec } from './rib.ts';
+import type { EngineSpec } from './planing.ts';
+import { jetskiOf, yachtOf } from './motorHulls.ts';
+import { veeOf, type VeeSpec } from './rib.ts';
+import { YACHT80 } from './yacht.ts';
 
 /**
  * Body frame used everywhere: x forward, y up, z to starboard, origin amidships on the
  * design waterline. Dimensions follow published data where available; the rest is estimated.
  */
-export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'dragon' | 'barque' | 'rib';
+export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'dragon' | 'barque' | 'rib' | 'yacht80' | 'jetski';
 
 export interface HullSpec {
   loa: number; lwl: number; beam: number;
@@ -24,6 +28,8 @@ export interface HullSpec {
   kPow?: [number, number]; spring?: number; grow?: number;
   /** Hard-chined bottom between air tubes instead of round sections. */
   vee?: VeeSpec;
+  /** Hard-chined planing hull without tubes: which lines, in motorHulls.ts. */
+  chined?: 'yacht' | 'jetski';
 }
 export interface FoilSpec {
   x: number;
@@ -125,7 +131,7 @@ export interface BoatSpec {
   helm?: number;
   /** Extra turn past half helm, 0.16 when left out. */
   whip?: number;
-  /** Set on boats that only motor. They do not race. */
+  /** Set on boats that only motor. */
   engine?: EngineSpec;
 }
 
@@ -140,7 +146,7 @@ const RIB: Omit<BoatSpec, 'main'> = {
   rudder: { x: -3.05, yTop: -0.26, span: 0.5, chord: 0.26, tipChord: 0.2, sweep: 0, cd0: 0.02, max: 30, rate: 42 },
   mast: { x: -2.35, height: 1.95, mass: 26, deckY: 0.35, seal: 0 },
   reefs: 0, planing: true, resid: 1, trimRate: 1, heelTarget: 25, upTwa: 0, downTwa: 180,
-  hullColor: '#e8eaea', motorKn: 38, cda: 1.35, engine: { cg: -0.72, prop: 0.35, gear: 2.15, torque: 142, rpm: 5700, idle: 720 },
+  hullColor: '#e8eaea', motorKn: 38, cda: 1.35, engine: { drive: 'outboard', cg: -0.72, prop: 0.35, gear: 2.15, torque: 142, rpm: 5700, idle: 720 },
 };
 
 export const BOATS: Record<BoatId, BoatSpec> = {
@@ -276,10 +282,12 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     reefs: 3, planing: false, resid: 1.35, trimRate: 0.14, heelTarget: 14, upTwa: 65, downTwa: 160,
     hullColor: '#f2f2ee', motorKn: 15.5, cda: 270, thrust: 0.0165, helm: 0.02, whip: 0.02,
   },
-  rib: RIB as BoatSpec,
+  rib: RIB as BoatSpec, yacht80: YACHT80 as BoatSpec, jetski: JETSKI as BoatSpec,
 };
+/** Height of the highest thing on board above the water, for bridges. */
+export const airDraft = (s: BoatSpec) => (s.engine ? s.mast.deckY : 0) + s.mast.height;
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
-/** Boats with sails: the ones that race, have a speed table and turn up on their own. */
+/** Boats with sails: the ones that have a speed table and turn up on their own. */
 export const SAILING = BOAT_IDS.filter((id) => !BOATS[id].engine);
 
 // ---------------------------------------------------------------- upgrades
@@ -367,8 +375,8 @@ export class HullShape {
   }
 }
 
-const Vee = veeOf(HullShape);
-const shapeOf = (h: HullSpec, tc: number): HullShape => (h.vee ? new Vee(h, tc) : new HullShape(h, tc));
+const Vee = veeOf(HullShape), Chined = { yacht: yachtOf(HullShape), jetski: jetskiOf(HullShape) };
+const shapeOf = (h: HullSpec, tc: number): HullShape => new (h.vee ? Vee : h.chined ? Chined[h.chined] : HullShape)(h, tc);
 
 export interface Voxels { n: number; x: Float64Array; y: Float64Array; z: Float64Array; v: Float64Array; dx: number; dy: number; dz: number }
 

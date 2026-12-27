@@ -8,7 +8,7 @@ import { SCHLEI_BERTHS, SCHLEI_STAGES, YELLOW } from './portdata.ts';
 /** Something a hull cannot go through: a box standing in the water, `half` long either way along (ux, uz) and `w` wide either way across it. */
 export interface Solid { x: number; z: number; ux: number; uz: number; half: number; w: number }
 /** A free length of quay. (x, z) is the middle of its edge, (nx, nz) points out over the water, `h` runs along it with the water to starboard. */
-export interface Berth { id: number; harbour: string; kind: 'quay' | 'buoy'; x: number; z: number; h: number; nx: number; nz: number; len: number; depth: number; top: number; guest: boolean }
+export interface Berth { id: number; harbour: string; kind: 'quay' | 'buoy'; x: number; z: number; h: number; nx: number; nz: number; len: number; depth: number; top: number; guest: boolean; /** Only for boats too long for the others. */ long?: boolean }
 /** A floating stage for visitors: middle, bearing, length and width, and the gangways that lead to it. */
 export interface Stage { x: number; z: number; h: number; len: number; w: number; walks: [number, number, number, number][] }
 export interface Port { harbour: Harbour; solids: Solid[]; berths: Berth[]; stages: Stage[] }
@@ -49,9 +49,11 @@ function coast(h: Harbour, n: number): Port {
   // The guest pontoon.
   const mid = spot(0, OUT), a = spot(0, S ? 43.3 : 46.5), e = spot(0, OUT - WIDE / 2), stage: Stage = { x: mid.x, z: mid.z, h: h.dir + Math.PI / 2, len: LONG, w: WIDE, walks: [[a.x, a.z, mid.x, mid.z]] };
   box(-LONG / 2, OUT, LONG / 2, OUT, WIDE / 2); solids.push(seg(a.x, a.z, e.x, e.z, 0.9));
-  const berth = (t: number, sea: 1 | -1, len: number) => { if (h.name === 'Vindö' && sea < 0 && t < 0) return; /* rocks */ const d = OUT + (sea * WIDE) / 2, p = spot(t, d); let deep = 99; for (const o of [-0.5, -0.25, 0, 0.25, 0.5]) for (const q of [0.5, 3, 6]) { const r = spot(t + o * len, d + sea * q); deep = Math.min(deep, -terrainHeight(r.x, r.z)); } const f = Math.sin(h.dir) * sea, g = -Math.cos(h.dir) * sea; berths.push({ id: n * PER_PORT + berths.length, harbour: h.name, kind: 'quay', x: p.x, z: p.z, h: Math.atan2(g, f), nx: f, nz: g, len, depth: deep - 0.5, top: DECK, guest: true }); };
+  const berth = (t: number, sea: 1 | -1, len: number, long?: boolean) => { if (h.name === 'Vindö' && sea < 0 && t < 0) return; /* rocks */ const d = OUT + (sea * WIDE) / 2, p = spot(t, d); let deep = 99; for (const o of [-0.5, -0.25, 0, 0.25, 0.5]) for (const q of [0.5, 3, 6]) { const r = spot(t + o * len, d + sea * q); deep = Math.min(deep, -terrainHeight(r.x, r.z)); } const f = Math.sin(h.dir) * sea, g = -Math.cos(h.dir) * sea; berths.push({ id: n * PER_PORT + berths.length, harbour: h.name, kind: 'quay', x: p.x, z: p.z, h: Math.atan2(g, f), nx: f, nz: g, len, depth: deep - 0.5, top: DECK, guest: true, ...(long ? { long } : {}) }); };
   for (const t of [0, -24.5, 24.5]) berth(t, 1, 23.5); for (const t of [-26.6, 26.6]) berth(t, -1, 21); for (const t of [-8.6, 8.6]) berth(t, -1, 13.5);
-  buoys(h, n, berths); return { harbour: h, solids, berths, stages: [stage] };
+  buoys(h, n, berths);
+  // Two big ones share the seaward side, one at either end. They come last, so that the numbers of the others stay.
+  for (const t of [-24.4, 24.4]) berth(t, 1, 26.2, true); return { harbour: h, solids, berths, stages: [stage] };
 }
 /** Yellow mooring buoys, for boats that spread too wide for a quay or find none deep enough. */
 function buoys(h: Harbour, n: number, berths: Berth[]) { for (const [x, z] of YELLOW[h.name] ?? []) berths.push({ id: n * PER_PORT + berths.length, harbour: h.name, kind: 'buoy', x, z, h: 0, nx: 0, nz: 0, len: 0, depth: -terrainHeight(x, z), top: 0.6, guest: true }); }
@@ -61,7 +63,10 @@ function schlei(h: Harbour, n: number): Port {
   const berths: Berth[] = [], solids: Solid[] = [], stages: Stage[] = [];
   for (const [x, z, deg, len, w, ax, az] of SCHLEI_STAGES[h.name] ?? []) { const a = (deg * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a); solids.push({ x, z, ux, uz, half: len / 2, w: w / 2 }); solids.push(seg(ax, az, x, z, 0.9)); stages.push({ x, z, h: a, len, w, walks: [[ax, az, x, z]] }); }
   for (const [x, z, deg, len, depth, top] of SCHLEI_BERTHS[h.name] ?? []) { const a = (deg * Math.PI) / 180; berths.push({ id: n * PER_PORT + berths.length, harbour: h.name, kind: 'quay', x, z, h: a, nx: Math.cos(a), nz: Math.sin(a), len, depth, top, guest: top === DECK }); }
-  buoys(h, n, berths); return { harbour: h, solids, berths, stages };
+  const short = [...berths]; buoys(h, n, berths);
+  // Two free lengths end to end on the same quay make one for the big boats.
+  for (const [i, a] of short.entries()) for (const b of short.slice(i + 1)) { const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), len = d + (a.len + b.len) / 2; if (Math.cos(a.h - b.h) < 0.9998 || d > 24 || Math.min(a.len, b.len) < 14 || len < 26 || Math.abs(dx * a.nx + dz * a.nz) > 0.6) continue; berths.push({ ...a, id: n * PER_PORT + berths.length, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, len: Math.min(len, 32), depth: Math.min(a.depth, b.depth), long: true }); }
+  return { harbour: h, solids, berths, stages };
 }
 /** Town waterfronts: a wall of sheet piling along the surveyed shore, 6 m out. `east` keeps to the western bank at Kappeln. */
 const FRONTS: [x0: number, x1: number, z0: number, z1: number, east: number][] = [[6870, 7110, -8900, -8095, -1], [10520, 10850, -10880, -10770, 0], [6955, 7060, -5330, -4960, 0]];
@@ -95,4 +100,4 @@ export const berthOf = (id: number): Berth | null => ports()[Math.floor(id / PER
 /** Water kept free for visitors: a lane along each berth, and the circle a boat swings in round a buoy. */
 export function reserved(x: number, z: number): boolean { return ports().some((p) => p.berths.some((b) => { const dx = x - b.x, dz = z - b.z; if (b.kind === 'buoy') return dx * dx + dz * dz < 42 ** 2; const out = dx * b.nx + dz * b.nz; return out > -1 && out < 19 && Math.abs(dx * Math.sin(b.h) - dz * Math.cos(b.h)) < b.len / 2 + 4; })); }
 /** Does a boat of this class belong there? Room to get in and out, water under the keel, and no wider than fits. */
-export function suits(b: Berth, s: BoatSpec, draft: number): boolean { return !s.square && (b.kind === 'buoy' ? !!s.flight?.arm || s.hull.loa > 15 : !s.flight?.arm) && b.depth >= draft + (b.kind === 'buoy' ? 1 : 0.4) && (b.kind === 'buoy' || b.len >= s.hull.loa + 1.5); }
+export function suits(b: Berth, s: BoatSpec, draft: number): boolean { return !s.square && (!b.long || s.hull.loa > 22) && (b.kind === 'buoy' ? !!s.flight?.arm || s.hull.loa > 15 : !s.flight?.arm) && b.depth >= draft + (b.kind === 'buoy' ? 1 : 0.4) && (b.kind === 'buoy' || b.len >= s.hull.loa + 1.5); }
