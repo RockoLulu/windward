@@ -84,7 +84,7 @@ const COVER: Record<RegionId, string> = {
     soft = 1.0 - cliff;`,
   schlei: `
     // What grows where is read from the map: woods, streets and gardens, marsh, sand.
-    vec2 mk = vWp.xz + 9.0 * vec2(pc, texture(uPatch, vWp.zx / 150.0).r * 2.0 - 1.0); vec4 K = texture2D(uMask, (mk + uLandH.xy) / (2.0 * uLandH.xy)); float shore = wet * 620.0, cliff = smoothstep(0.5, 0.75, sl + 0.1 * pc);
+    vec2 mk = vWp.xz + 9.0 * vec2(pc, texture(uPatch, vWp.zx / 150.0).r * 2.0 - 1.0); mk = (mk + uLandH.xy) / (2.0 * uLandH.xy); mk.x = min(mk.x, 0.9999); vec4 K = texture2D(uMask, mk); float shore = wet * 620.0, cliff = smoothstep(0.5, 0.75, sl + 0.1 * pc);
     float rim = smoothstep(13.0, 6.0, shore + 6.0 * pb + 3.0 * pc), beach = max(smoothstep(0.4, 0.6, K.a) , rim * step(0.55, fract(sin(floor(vWp.x / 190.0) * 7.1 + floor(vWp.z / 170.0) * 3.3) * 51.7)) * (1.0 - K.b) * (1.0 - K.g)) * smoothstep(3.2, 1.6, y) * (1.0 - cliff), marsh = smoothstep(0.35, 0.65, K.b + 0.15 * pc) * (1.0 - beach);
     ${FIELDS}
     float hedge = smoothstep(4.2, 2.2, edge + 1.3 * pc) * step(0.22, fract(fr * 7.7)) * smoothstep(25.0, 45.0, shore) * (1.0 - marsh) * (1.0 - smoothstep(0.2, 0.5, K.r + K.g));
@@ -195,7 +195,7 @@ export class GroundMaterials {
       Object.assign(s.uniforms, this.u, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
       s.vertexShader = `varying vec3 vWp;\n${head}\n` + s.vertexShader.replace('#include <begin_vertex>', `${vertex}\nvec3 transformed = vWp;`);
       s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n${LAND_FNS}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
-        { vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * uLandH.z * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
+        { vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); if (uLandH.z < 0.5) mu.x = min(mu.x, 0.9999); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
           float ao = M.z, wet = M.w, sl = length(G.xz) / max(G.y, 0.05), y = vWp.y, dd = length(cameraPosition - vWp), far = smoothstep(40.0, 500.0, dd); dPx = dFdx(vWp); dPy = dFdy(vWp);
           float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0; pc += (texture(uPatch, vWp.xz / 53.0 + 0.2).r - 0.5) * 0.9;
           vec3 c = vec3(0.3), T = vec3(0.0); float rough = 0.95, hgt = 0.4, soft = 1.0;

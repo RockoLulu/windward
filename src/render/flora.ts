@@ -125,7 +125,7 @@ interface Type { plant: Plant; half: number; views: number; h: number; sp: numbe
 const F = 10;
 /** Collects plants while the land is being furnished: x, y, z, height, width, turn, type, tone, ground normal x and z. */
 export class Planting {
-  data = new Float32Array(F * 4096); n = 0; readonly types: Type[] = []; readonly singles: { kind: Kind; v: number }[] = []; private readonly first = new Map<Plant, [number, number]>();
+  data = new Float32Array(F * 4096); n = 0; /** From here on they stand where only a flyer sees them. */ hidden = Infinity; readonly types: Type[] = []; readonly singles: { kind: Kind; v: number }[] = []; private readonly first = new Map<Plant, [number, number]>();
   constructor(region: RegionId) {
     for (const p of PLANTS[region].list) if (p in SPECIES) { const s = spec(p as Kind); this.first.set(p, [this.types.length, s.variants]); for (let v = 0; v < s.variants; v++) { this.types.push({ plant: p, half: s.half, views: 8, h: 1, sp: this.singles.length, members: null }); this.singles.push({ kind: p as Kind, v }); } }
     for (const p of PLANTS[region].list) if (p in GROVES) {
@@ -160,7 +160,7 @@ export class Flora {
   readonly root = new THREE.Group();
   private readonly p: Planting; private readonly d: Float32Array; private readonly near: { wood: THREE.InstancedMesh | null; leaf: THREE.InstancedMesh }[] = [];
   private readonly u = { uTime: { value: 0 }, uWind: { value: 0.2 }, uNear: { value: 0 } }; private readonly reach = quality.high ? 150 : 60;
-  private readonly at = new THREE.Vector3(1e9, 0, 0); private ready = false; private gone = false; private readonly atm: Atmosphere;
+  private readonly at = new THREE.Vector3(1e9, 0, 0); private readonly inland: THREE.Mesh[] = []; private ready = false; private gone = false; private readonly atm: Atmosphere;
   private readonly cell = 80; private readonly grid = new Map<number, number[]>(); private readonly standing = new Map<number, Float32Array>(); private readonly trash: { dispose(): void }[] = [];
   constructor(p: Planting, region: RegionId, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
     this.p = p; this.d = p.data; this.atm = atm;
@@ -222,6 +222,8 @@ export class Flora {
       s.vertexShader = 'attribute vec4 aA, aB; attribute vec2 aC; uniform float uNear; varying vec3 vA; varying vec4 vB; varying vec3 vG;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 to = cameraPosition - aA.xyz; float dd = length(to); vec2 fw = normalize(to.xz); bool grove = aB.z > ${firstGrove}.0 - 0.5;
         // On a slope a grove climbs the hill behind itself, so its picture grows taller than on the flat.
         float climb = grove ? min(2.0, length(aC) / max(0.3, 1.0 - dot(aC, aC) * 0.6)) * aB.x * 0.42 * abs(dot(normalize(aC + 1e-4), fw)) : 0.0; vec3 transformed = aA.xyz + vec3(fw.y * position.x * aB.x, position.y * (1.02 + climb) - climb * 0.45, -fw.x * position.x * aB.x) * aA.w;
+        // Seen from above a crown is as deep as it is wide: the picture leans back by that much.
+        transformed.xz -= fw * (position.y - 0.4) * aA.w * aB.x * (grove ? 0.5 : 0.85) * max(0.0, to.y / dd - 0.12);
         transformed.xz += fw * aA.w * 0.12; if (dd < uNear || (aA.w < 4.5 && dd > aA.w * max(aB.x, 1.4) * ${high ? '190.0' : '120.0'})) transformed = vec3(0.0, -500.0, 0.0);
         vA = vec3(uv, aB.z); vB = vec4(atan(fw.x, fw.y) - aB.y, aB.y, aB.w, grove ? 4.0 : 8.0); vG = vec3(aC.x, 1.0, aC.y);`).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
       s.fragmentShader = 'uniform sampler2D uCol, uNor; varying vec3 vA; varying vec4 vB; varying vec3 vG; vec3 iN;\n' + s.fragmentShader.replace('#include <map_fragment>', `
@@ -234,13 +236,13 @@ export class Flora {
     hazed(m, this.atm);
     // Far plants in square tiles, so those behind the camera cost nothing.
     const q = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), D = this.d, tiles = new Map<number, number[]>();
-    for (let i = 0; i < this.p.n; i++) { const k = Math.floor(D[i * F] / TILE) * 64 + Math.floor(D[i * F + 2] / TILE), t = tiles.get(k); if (t) t.push(i); else tiles.set(k, [i]); }
+    for (let i = 0; i < this.p.n; i++) { const k = Math.floor(D[i * F] / TILE) * 64 + Math.floor(D[i * F + 2] / TILE) + (i >= this.p.hidden ? 1e6 : 0), t = tiles.get(k); if (t) t.push(i); else tiles.set(k, [i]); }
     for (const list of tiles.values()) {
       const n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Int8Array(n * 2), bb = new THREE.Box3(), v = new THREE.Vector3();
       list.forEach((i, j) => { const k = i * F, T = types[D[k + 6]]; A[j * 4] = D[k]; A[j * 4 + 1] = D[k + 1]; A[j * 4 + 2] = D[k + 2]; A[j * 4 + 3] = D[k + 3]; B[j * 4] = D[k + 4] * T.half * 2; B[j * 4 + 1] = D[k + 5]; B[j * 4 + 2] = D[k + 6]; B[j * 4 + 3] = D[k + 7]; C[j * 2] = D[k + 8] * 127; C[j * 2 + 1] = D[k + 9] * 127; bb.expandByPoint(v.set(D[k], D[k + 1], D[k + 2])); });
       const f = new THREE.InstancedBufferGeometry(); f.setIndex(q.index); for (const a of ['position', 'normal', 'uv']) f.setAttribute(a, q.attributes[a]);
       f.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); f.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4)); f.setAttribute('aC', new THREE.InstancedBufferAttribute(C, 2, true)); f.instanceCount = n; f.boundingSphere = bb.expandByScalar(24).getBoundingSphere(new THREE.Sphere());
-      this.root.add(new THREE.Mesh(f, m));
+      const M = new THREE.Mesh(f, m); this.root.add(M); if (list[0] >= this.p.hidden) { M.visible = false; this.inland.push(M); }
     }
     this.ready = true; this.at.x = 1e9;
   }
@@ -253,7 +255,7 @@ export class Flora {
     this.standing.set(i, a); return a;
   }
   update(t: number, cam: THREE.Vector3, wind: number) {
-    this.u.uTime.value = t; this.u.uWind.value = Math.min(1.4, wind / 11); if (!this.ready || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) < 3) return; this.at.copy(cam);
+    this.u.uTime.value = t; this.u.uWind.value = Math.min(1.4, wind / 11); for (const M of this.inland) M.visible = cam.y > 30 && M.geometry.boundingSphere!.distanceToPoint(cam) < (quality.high ? 9000 : 5000); if (!this.ready || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) < 3) return; this.at.copy(cam);
     const D = this.d, R = this.reach, C = this.cell, hits: [number, number][] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0), pos = V(0, 0, 0), sc = V(0, 0, 0), max = quality.high ? 420 : 70, { types } = this.p;
     for (let gx = Math.floor((cam.x - R) / C); gx <= Math.floor((cam.x + R) / C); gx++) for (let gz = Math.floor((cam.z - R) / C); gz <= Math.floor((cam.z + R) / C); gz++) for (const i of this.grid.get(gx * 4096 + gz) ?? []) { const k = i * F, d = Math.hypot(D[k] - cam.x, D[k + 1] - cam.y, D[k + 2] - cam.z); if (d < R) hits.push([d, i]); }
     // Nearest first; where a stand is too dense for the budget, pictures take over sooner.

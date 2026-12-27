@@ -42,8 +42,8 @@ export class Atmosphere {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: C(1, 1, 1) }, uSkyLight: { value: C(0.3, 0.4, 0.5) }, uNight: { value: C(0, 0, 0) },
     uCloudSun: { value: C(1, 1, 1) }, uAmbTop: { value: C(1, 1, 1) }, uAmbLow: { value: C(1, 1, 1) },
     uCover: { value: 0 }, uStorm: { value: 0 }, uHaze: { value: 1 }, uVisKm: { value: 40 }, uDay: { value: 1 }, uFlash: { value: 0 },
-    uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null },
-    uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 },
+    uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null }, uRing: { value: null as THREE.Texture | null },
+    uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
     uFogDensity: { value: 0.0001 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
     uAmp: { value: new Array(WAVES).fill(0) as number[] },
@@ -65,14 +65,14 @@ export class Atmosphere {
   private nextBolt = 6; private flash = 0;
   /** Called with distance (m) when lightning strikes. */
   onThunder: (dist: number) => void = () => {};
-  day = 1; exposure = 0;
+  day = 1; exposure = 0; get billows() { return this.pano.billows; }
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: number, high: boolean) {
-    this.renderer = renderer; this.u.uShade.value = this.noShade; this.pmrem = new THREE.PMREMGenerator(renderer); this.pano = new SkyPanorama(renderer, high, this.u); this.u.uPano.value = this.pano.mix.texture;
+    this.renderer = renderer; this.u.uShade.value = this.noShade; this.pmrem = new THREE.PMREMGenerator(renderer); this.pano = new SkyPanorama(renderer, high, this.u); this.u.uPano.value = this.pano.mix.texture; this.u.uRing.value = this.pano.ring.texture;
     const vertexShader = 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }';
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.pano.u }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, vertexShader,
-      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform float uMix, uDay, uFlash, uCover, uVisKm; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform float uMix, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
           vec3 d = normalize(vD); vec2 q = panoUv(d); q.y = clamp(q.y, 0.002, 0.998);
@@ -91,7 +91,9 @@ export class Atmosphere {
             c += vec3(1.0, 0.97, 0.9) * (smoothstep(1.03, 0.97, mm) * 0.32 * seas + 0.006 * exp(-mm * 0.12)) * night * s.a;
           }
           c += vec3(0.55, 0.62, 0.9) * uFlash * (1.0 - s.a * 0.8) * 0.5;
-          c = mix(c, hazeAt(d), exp(-max(d.y, 0.0) * mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm))) * 0.9);
+          float up = smoothstep(60.0, 400.0, cameraPosition.y), thick = 1.0 - smoothstep(6.0, 16.0, uVisKm);
+          // Rain hangs from the deck to the sea: whoever flies in it sees no clear strip above the haze.
+          c = mix(c, hazeAt(d), max(uMurk, exp(-max(d.y, 0.0) * mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -122,9 +124,9 @@ export class Atmosphere {
   }
 
   /** Kilometres flown under the clouds, and thinner air as seen from above. */
-  private readonly flown = new THREE.Vector2(); private thin = 1;
+  private readonly flown = new THREE.Vector2(); private thin = 1; private high = 0; /** Cloud cover as this region has it. */ cover = 0;
   /** For aircraft: how high the eye is, and how far it has come since the last picture. */
-  aloft(h: number, dx: number, dz: number) { this.u.uEyeKm.value = h / 1000; this.thin = h > 30 ? (1 - Math.exp(-(h - 30) / 1200)) / ((h - 30) / 1200) : 1; if (h > 0 && Math.hypot(dx, dz) < 60) { this.flown.x += dx / 1000; this.flown.y += dz / 1000; } }
+  aloft(h: number, dx: number, dz: number) { this.high = h; this.u.uEyeKm.value = h / 1000; this.thin = h > 30 ? (1 - Math.exp(-(h - 30) / 1200)) / ((h - 30) / 1200) : 1; if (h > 0 && Math.hypot(dx, dz) < 60) { this.flown.x += dx / 1000; this.flown.y += dz / 1000; } }
 
   update(env: Env, dt: number, scene: THREE.Scene, focus: THREE.Vector3, span: number) {
     this.focus.copy(focus); const s = env.sun(), [clear, few] = AIR[env.map.region], w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
@@ -146,7 +148,7 @@ export class Atmosphere {
       this.skyMean.copy(clear).add(down.multiplyScalar(0.16 * w.cloud)).lerp(grey, cov); u.uSkyLight.value.copy(this.skyMean); this.rim.setRGB(rim[0], rim[1], rim[2]).add(n).lerp(grey, cov * 0.9);
     }
     u.uCloudOff.value.set(this.flown.x - env.driftX * 0.0013, this.flown.y - env.driftZ * 0.0013);
-    u.uFogDensity.value = (1.5 / w.vis) * this.thin; u.uFogCol.value.copy(this.rim);
+    this.cover = w.cloud; const murk = u.uMurk.value = smooth(820, 1080, this.high + 60 * Math.sin(this.flown.x * 5.1 + env.t * 0.06) + 40 * Math.sin(this.flown.y * 8.3)) * smooth(0.78, 0.92, w.cloud); u.uFogDensity.value = lerp((1.5 / w.vis) * this.thin, 0.006, murk * murk); u.uFogCol.value.copy(this.rim);
     this.fog.color.copy(this.rim); this.fog.density = u.uFogDensity.value;
     u.uTime.value = env.t;
     // Lightning.
@@ -191,7 +193,7 @@ export class Atmosphere {
 export function hazed<M extends THREE.Material>(m: M, atm: Atmosphere): M {
   const old = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
-    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
+    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uRing = atm.u.uRing; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL} uniform sampler2D uShade; uniform vec3 uShadeK;
       // The lamp is dimmed for the boats' place already; this trades their shade for the mountain shade right here.
       float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return texture2D(uShade, p * uShadeK.xz + 0.5).r / uShadeK.y; }`)
