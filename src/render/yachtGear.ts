@@ -71,8 +71,8 @@ function bow(k: Kit, h: ChinedShape) {
   k.cyl(0.15, 0.13, 0.05, INOX, M(w, d(w) + 0.05, 0)); hw.winch(V(w, d(w) + 0.07, 0), 0.085); k.box(0.22, 0.06, 0.18, INOX, M(w - 0.02, d(w) + 0.05, 0.16)); k.both((g) => { k.put(plate(rounded(w - 0.05, w + 0.75, g > 0 ? 0.2 : -0.62, g > 0 ? 0.62 : -0.2, 0.08), d(w) + 0.0, d(w) + 0.045, 0.01), GELS); k.box(0.1, 0.012, 0.04, INOX, M(w + 0.66, d(w) + 0.05, g * 0.42)); hw.cleat(V(10.55, d(10.55) + 0.03, g * (edgeAt(h, 10.55) - 0.12)), 0.34, g * 0.35); });
   // Cleats in the bulwark amidships and aft, with fairleads; lines made up on the aft pair.
   k.both((g) => { for (const x of [1.6, -5.2]) hw.cleat(V(x, d(x) + 0.04, g * (edgeAt(h, x) - 0.1)), 0.32); hw.cleat(V(-9.35, railAt(h, -9.35) + 0.045, g * (edgeAt(h, -9.35) + 0.08)), 0.36, 0.1 * g); hw.coil(V(-6.75, Y.aft.y + 0.01, g * 2.35), 0.2, 0.013, white, 6); k.put(new THREE.TorusGeometry(0.11, 0.022, 6, 16).scale(1.5, 1, 1), INOX, M(-9.35, railAt(h, -9.35) - 0.16, g * (h.side(0.117, 1.7) - 0.02))); });
-  // Life ring on the rail, boathook along the coachroof.
-  k.put(new THREE.TorusGeometry(0.27, 0.06, 10, 26), fin(0xf1efe8, 0.5), M(-8.79, 4.6, 1.3, 0, Math.PI / 2)); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.785; k.box(0.13, 0.12, 0.14, OWN, M(-8.79, 4.6 + Math.sin(a) * 0.27, 1.3 + Math.cos(a) * 0.27, a)); } k.rod(V(4.9, 3.1, 1.7), V(7.3, 3.12, 1.7), 0.014, INOXS); k.take(hw); void clamp; void INK;
+  // Life ring on the rail.
+  k.put(new THREE.TorusGeometry(0.27, 0.06, 10, 26), fin(0xf1efe8, 0.5), M(-8.79, 4.6, 1.3, 0, Math.PI / 2)); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.785; k.box(0.13, 0.12, 0.14, OWN, M(-8.79, 4.6 + Math.sin(a) * 0.27, 1.3 + Math.cos(a) * 0.27, a)); } k.take(hw); void clamp; void INK;
 }
 
 /** Wheel about its own axis, and a pair of throttle levers. */

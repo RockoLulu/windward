@@ -109,7 +109,7 @@ export class Spray {
   private jetski(b: BoatSim, E: Jet, dt: number) {
     const R = b.R, v = b.stw, slam = clamp((E.slam - 1.4) * 0.35, 0, 1.5), wet = Math.min(1, b.sub * 6), turn = clamp(Math.abs(b.wy) * 0.9, 0, 1.2) * smooth(4, 10, v), n = v < 1.5 ? 0 : Math.floor((smooth(3, 9, v) * 480 + turn * 620 + slam * 520) * wet * dt * this.rate + Math.random());
     for (let i = 0; i < n; i++) {
-      const s = Math.random() < 0.5 + clamp(b.heel * 1.2, -0.45, 0.45) ? 1 : -1, q = Math.random(), lx = clamp(E.front, -0.9, 1.3) - 0.05 - q * q * 1.3, lz = s * (0.4 + 0.18 * Math.min(1, q * 2)), hard = 1 + slam * 0.5 + turn * 0.45, out = s * v * (0.12 + 0.22 * Math.random()) * hard, up = (0.25 + Math.random() ** 2 * 1.3) * (0.3 + v * 0.05) * hard, on = 0.76 + 0.15 * Math.random();
+      const s = Math.random() < 0.5 + clamp(b.heel * 1.2, -0.45, 0.45) ? 1 : -1, q = Math.random(), lx = clamp(E.front, -0.9, 1.3) - 0.05 - q * q * 1.3, lz = s * (0.4 + 0.18 * Math.min(1, q * 2)), hard = 1 + slam * 0.5 + turn * 0.45, out = s * v * (0.12 + 0.22 * Math.random()) * hard, up = (0.25 + Math.random() ** 2 * 1.3) * (0.3 + v * 0.05) * hard, on = 0.56 + 0.22 * Math.random();
       this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.04, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.04 + Math.random() ** 2 * (0.28 + 0.2 * (slam + turn)), 0.3 + Math.random() * 0.55);
     }
     // The jet leaves the nozzle as one rope of water, lifts into an arc and falls apart; the bucket turns it down and forward.

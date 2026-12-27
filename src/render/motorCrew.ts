@@ -58,7 +58,7 @@ export function astride(S: Sailor, n: number, b: BoatSim, t: number, dt: number)
 
 /** Thrown off: they swim round to the stern, haul themselves onto the platform, kneel, and get back into the saddle. */
 export function remount(S: Sailor, n: number, b: BoatSim, t: number, dt: number) {
-  const i = n % 2, w = S.want, R = b.R, cg = b.cg0y, late = i * 0.22, go = clamp((b.climb - late * 0.4) / (1 - late * 0.4), 0, 1), m = clamp((b.climb - 1 - late) / (1 - late), 0, 1), side = i ? 1 : -1, wob = Math.sin(t * 0.9 + i * 2.1), moving = b.climb > 0.01 && go < 0.97 ? 1 : 0;
+  const i = n % 2, w = S.want, R = b.R, cg = b.cg0y, late = i * 0.22, go = clamp((b.climb - late * 0.4) / (1 - late * 0.4), 0, 1), m = clamp((b.climb - 1 - 0.38 * i) / 0.62, 0, 1), side = i ? 1 : -1, wob = Math.sin(t * 0.9 + i * 2.1), moving = b.climb > 0.01 && go < 0.97 ? 1 : 0;
   up.set(R[3], R[4], R[5]); H.set(1, 0, 0).addScaledVector(up, -up.x); if (H.lengthSq() < 0.05) H.set(0, 0, 1); H.normalize(); O.crossVectors(H, up).normalize();
   const dry = (p: THREE.Vector3) => b.y - R[4] * cg + p.dot(up) - b.waterY, spot = (k: number, out: THREE.Vector3) => { const u = Math.min(1, k * 1.7), v = clamp(k * 1.7 - 0.7, 0, 1); return out.set(0, 0, 0).addScaledVector(H, lerp(-0.2 - i * 0.5, -2.25, u)).addScaledVector(O, side * lerp(lerp(1.35, 1.0, u), 0.12 + i * 0.35, v)); };
   spot(go, T); spot(Math.min(1, go + 0.05), a); a.sub(T); const l = a.lengthSq() > 1e-6 ? a.normalize() : a.copy(H), lie = moving * 0.8; F.copy(H).lerp(l, lie); if (b.climb < 0.01) F.copy(O).multiplyScalar(-side); F.normalize();
