@@ -18,7 +18,7 @@ for (const o of Array.isArray(many) ? many : [many]) {
   await page.goto(url); await page.waitForFunction('window.app');
   await page.evaluate((q) => {
     const app = (window as any).app, P = app.profile;
-    P.boat = q.boat ?? 'laser'; P.settings.autoTrim = q.auto ?? true;
+    P.boat = q.boat ?? 'laser'; P.settings.autoTrim = q.auto ?? true; if (q.region) P.region = q.region; if (q.color) P.color = q.color;
     app.view.adapt = () => {};
     if (q.mode === 'race') app.startRace({ format: q.format ?? 'match', course: q.course ?? 'wl', laps: 1, weather: q.weather ?? 'fair', skill: 'national' });
     else if (q.mode === 'cruise') app.startCruise({ weather: q.weather ?? 'fair', hour: q.hour ?? 14, from: q.from ?? 'Hemön Marina' });

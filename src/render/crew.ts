@@ -135,10 +135,13 @@ class Sailor {
       frame(q, mid.subVectors(wr, el), bend).multiply(R.ds); this.put(id('shin' + s), 'shin' + s, q, el);
       frame(q, n.toe[i], mid.negate()).multiply(R.ft); this.put(id('foot' + s), 'foot' + s, q, wr);
     }
+    if (this.arms) { // Seen from behind the own shoulders: all but forearms and hands shrinks to a point at the elbow or under the seat.
+      const o = this.rig.boneMatrices!; B.forEach((n, i) => { if (/^(fore|twist|hand)/.test(n)) return; const at = n.startsWith('arm') ? this.at[id('fore' + n.slice(3))] : hip, k = i * 16; for (let c = 0; c < 12; c++) o[k + c] = 0; o[k + 12] = at.x; o[k + 13] = at.y; o[k + 14] = at.z; });
+    }
     for (const m of [this.body, this.hair]) m.boundingSphere!.center.copy(hip);
   }
   /** Somebody is looking out through these eyes. */
-  headless = false;
+  headless = false; /** Only the forearms are drawn. */ arms = false;
   eye(out: THREE.Vector3) { return out.set(0, 0.095, 0.1).applyQuaternion(this.now.qH).add(this.at[this.k.bones.indexOf('head')]); }
   /** Put something on the head. */
   wear(o: THREE.Object3D) { const i = this.k.bones.indexOf('head'); o.position.copy(this.at[i]); o.quaternion.copy(this.now.qH); }
@@ -181,14 +184,14 @@ export class Crew {
   /** Which side each one sits on, and how far along a walk to the other side is (0: seated). */
   private readonly side: Float32Array; private readonly on: Int8Array; private readonly walk: Float32Array; private calm = 0; private floor: ((x: number, z: number) => number) | null = null; private readonly n: number; private dead = false; private wet = 0; private readonly hats: THREE.Mesh[] = [];
   /** Players among the crew, if there are any. */
-  private cast: Cast | null = null; private readonly hire: (from: number, to: number) => void; private hired = 0;
+  private cast: Cast | null = null; private readonly ski: boolean; /** Steered sitting down, with something worth seeing in front. */ private readonly sits: boolean; private readonly hire: (from: number, to: number) => void; private hired = 0;
   constructor(b: BoatSim, accent: number, n = b.spec.crew.n) {
-    const s = b.spec, dinghy = s.board.type === 'daggerboard' || s.id === 'jetski'; this.n = n; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
+    const s = b.spec, dinghy = s.board.type === 'daggerboard' || s.id === 'jetski'; this.n = n; this.ski = s.id === 'jetski'; this.sits = this.ski || s.id === 'yacht80'; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
     const h = hash(b.id), D: Base[] = ['d1', 'd2', 'd3'], K: Base[] = ['k4', 'k2', 'k3', 'k1'], base = (i: number): Base => (dinghy ? D[(h + i) % 3] : s.flight ? 'd3' : i === 0 ? 'k1' : K[(h + i) % 3]), name = (i: number): Name => worn(base(i)), m = new Map<Kit, THREE.MeshStandardMaterial[]>();
     this.hire = (from, to) => { this.hired = to; void Promise.all(Array.from({ length: to - from }, (_, i) => kit(name(from + i)))).then((ks) => { if (this.dead) return; for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e)); }; if (n) this.hire(0, n);
   }
   /** Players on board. Each takes over from one of the crew. */
-  play(b: BoatSim, l: Mate[] | null) { if (!l) { if (this.cast) for (const S of this.sailors) { S.group.visible = true; S.headless = false; } this.cast = null; return; } this.cast ??= new Cast(b, this.n); this.cast.mates = l; if (this.cast.size > this.hired) this.hire(this.hired, this.cast.size); }
+  play(b: BoatSim, l: Mate[] | null) { if (!l) { if (this.cast) for (const S of this.sailors) { S.group.visible = true; S.headless = S.arms = false; } this.cast = null; return; } this.cast ??= new Cast(b, this.n); this.cast.mates = l; if (this.cast.size > this.hired) this.hire(this.hired, this.cast.size); }
   /** Sailor in a role: at the helm, and whoever has the sheet in hand. */
   private body(role: number) { const j = this.cast ? this.cast.playing(role) : role; return this.sailors[j] as Sailor | undefined; }
   get helm() { return this.body(0); }
@@ -197,9 +200,9 @@ export class Crew {
   /** Out on the wire? */
   hangs(i: number, hike: number) { const j = this.cast?.playing(i) ?? -1; return Math.abs((j >= 0 ? this.cast!.hike(j) : undefined) ?? hike) > 0.62; }
   /** Eyes of a player, in body axes, with the head's own turn. While `through` is set the head itself is not drawn. */
-  eye(id: string, through: boolean, out: THREE.Vector3): boolean { const S = this.sailors[this.cast?.body(id) ?? -1]; if (!S) return false; S.headless = through; if (S.at[0].lengthSq() < 1e-6) return false; S.eye(out); return true; }
-  /** Eyes of whoever steers. */
-  through(on: boolean, out: THREE.Vector3): boolean { const S = this.helm; if (!S) return false; S.headless = on; if (!on || S.at[0].lengthSq() < 1e-6) return false; S.eye(out); return true; }
+  eye(id: string, through: boolean, out: THREE.Vector3): boolean { const S = this.sailors[this.cast?.body(id) ?? -1]; if (!S) return false; if (this.sits && S === this.helm) return this.through(through, out) || (!through && S.at[0].lengthSq() > 1e-6 && (S.eye(out), true)); S.arms = false; S.headless = through; if (S.at[0].lengthSq() < 1e-6) return false; S.eye(out); return true; }
+  /** From just behind the eyes of whoever steers, so that hands, wheel or handlebar are in the picture. */
+  through(on: boolean, out: THREE.Vector3): boolean { const S = this.helm; if (!S) return false; S.arms = on; if (!on || S.at[0].lengthSq() < 1e-6) return false; const [x, y] = this.ski ? [-0.6, 0.13] : [-0.36, 0.06]; S.eye(out); out.x += x; out.y += y; if (this.ski) { out.x = lerp(out.x, -0.66, 0.65); out.y = lerp(out.y, 1.7, 0.65); } return true; }
   /** Is anybody in the way of a camera `r` metres from this player, in direction (x, z)? */
   blocked(id: string, x: number, z: number, r: number) { const j = this.cast?.body(id) ?? -1, o = this.sailors[j]?.at[0]; return !!o && this.sailors.some((S, i) => { if (i === j || !S.group.visible) return false; const dx = S.at[0].x - o.x, dz = S.at[0].z - o.z, d = dx * x + dz * z; return d > 0.35 && d < r + 0.5 && Math.abs(dx * z - dz * x) < 0.6; }); }
   private material(k: Kit, hair: boolean) {
