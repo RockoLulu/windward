@@ -68,6 +68,7 @@ export class Flight {
       if (threat) return tr('A ship is coming straight at you: get out of the fairway');
       if ((b.c.motor > 0.6 || (b.c.motor < 0.05 && b.stw < 1.5 && !this.flew)) && this.blocked) return tr('A boat is in the way of your take-off: turn a little or wait');
       const up = b.wind.speed > 3.5 && Math.cos(b.twa) < 0.35;
+      if (!b.c.assist && b.c.motor > 0.6 && b.stw > 4 && Math.abs(b.wy) > 0.1) return tr('She swings: hold her straight with the pedals');
       if (b.c.motor > 0.6) return b.stw > 5 && up && V < vs * 0.7 ? tr('Take off into the wind: it saves half the run') : E.flaps < 0.2 && V < vs ? tr('Flaps to take-off: she lifts off sooner') : V > vs * 0.98 && E.plane > 0.5 ? tr('Fast enough: ease the stick back') : '';
       if (this.flew && s.env.t - this.went < 14 && b.stw > 6) return tr('Close the throttle and let her settle');
       return b.c.motor < 0.05 && b.stw < 1.5 ? (up ? tr('Turn into the wind, then full throttle to take off') : tr('Full throttle to take off')) : '';
