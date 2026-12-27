@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Tops } from './tops.ts';
 import { mulberry } from '../sim/math.ts';
 import { berthBoxes, boxPiles, BRIDGE, inYard, lineGap, LYING, MOLE, SCREENS, STAGES, TOWER, YARDS, type Yard } from '../sim/schleswig.ts';
 import { terrainHeight } from '../sim/world.ts';
@@ -177,8 +178,8 @@ const FAR = 5200, NEAR = 1000;
 interface Spot { place: Place; base: THREE.Group | null; fine: THREE.Group | null; todo: { g: THREE.Group; f: () => void }[]; boats: { m: THREE.Matrix4; k: number; x: number; z: number }[]; lod: [THREE.InstancedMesh, THREE.InstancedMesh][]; flags: THREE.Mesh[] }
 /** Schleswig's harbours at close range, put up piece by piece as the player comes near and taken down again behind him. */
 export class Town {
-  readonly root = new THREE.Group(); private readonly spots: Spot[]; private readonly m: THREE.Material; private readonly high: boolean; private readonly atm: Atmosphere; private board: { m: THREE.MeshStandardMaterial; row: Map<string, number> } | null = null; private readonly at = new THREE.Vector3(1e9, 0, 0);
-  constructor(material: THREE.Material, atm: Atmosphere, high: boolean) { this.m = material; this.atm = atm; this.high = high; this.spots = PLACES.map((place) => ({ place, base: null, fine: null, todo: [], boats: [], lod: [], flags: [] })); }
+  private readonly tops?: Tops; readonly root = new THREE.Group(); private readonly spots: Spot[]; private readonly m: THREE.Material; private readonly high: boolean; private readonly atm: Atmosphere; private board: { m: THREE.MeshStandardMaterial; row: Map<string, number> } | null = null; private readonly at = new THREE.Vector3(1e9, 0, 0);
+  constructor(material: THREE.Material, atm: Atmosphere, high: boolean, tops?: Tops) { this.tops = tops; this.m = material; this.atm = atm; this.high = high; this.spots = PLACES.map((place) => ({ place, base: null, fine: null, todo: [], boats: [], lod: [], flags: [] })); }
 
   update(cam: THREE.Vector3, t: number, windFrom: number, wind: number) {
     if (cam.x > -16400 + FAR * 1.2 && !this.spots.some((q) => q.base)) return; let busy = false; const move = Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 8; if (move) this.at.copy(cam);
@@ -192,7 +193,7 @@ export class Town {
   }
   private drop(s: Spot, g: THREE.Group) { s.todo = s.todo.filter((q) => q.g !== g); this.free(g); g.removeFromParent(); }
   private free(g: THREE.Object3D) { g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); (m as THREE.InstancedMesh).dispose?.(); }); }
-  private add(g: THREE.Group, b: Builder) { if (import.meta.env.DEV) { const w = window as unknown as { __town?: number }; w.__town = (w.__town ?? 0) + b.quads; } const m = b.mesh(this.m); if (m) { m.receiveShadow = m.castShadow = this.high; g.add(m); } }
+  private add(g: THREE.Group, b: Builder) { if (import.meta.env.DEV) { const w = window as unknown as { __town?: number }; w.__town = (w.__town ?? 0) + b.quads; } const m = b.mesh(this.m); if (m) { m.receiveShadow = m.castShadow = this.high; g.add(m); this.tops?.add(m.geometry); } }
   private build(g: THREE.Group, s: Spot, job: Job) {
     const kit: Kit = { b: new Builder(), r: mulberry(17 + s.place.x), high: this.high, flags: [], signs: [] }; job(kit); for (const q of kit.signs) this.sign(kit.b, g, ...q); this.add(g, kit.b);
     const geo = new Map<Flag, THREE.BufferGeometry>(); for (const [f, x, y, z] of kit.flags) { let q = geo.get(f); if (!q) { const b = new Builder(); b.at(0, 0, 0); M.FLAGS[f](b); q = b.mesh(this.m)!.geometry; geo.set(f, q); } const m = new THREE.Mesh(q, this.m); m.position.set(x, y, z); g.add(m); s.flags.push(m); }

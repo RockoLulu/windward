@@ -4,6 +4,7 @@ import { ISLANDS, LAND, REGION, SEAMARKS, TREASURES, terrainHeight, type Island 
 import { tube, V } from './boatParts.ts';
 import { Buoys } from './buoys.ts';
 import type { Env } from '../sim/weather.ts';
+import { standing } from '../sim/standing.ts';
 import { LOCAL } from '../sim/workboats.ts';
 import { Town } from './schleswig.ts';
 import { WorkboatModels } from './workboats.ts';
@@ -60,8 +61,8 @@ export class World {
     this.renderer = renderer; this.atm = atm; this.ground = new GroundMaterials(REGION.id, atm); const land = this.ground.isles;
     if (LAND) { this.land = new Land(LAND, REGION.rough, REGION.id, high, renderer, atm, this.ground); this.root.add(this.land.mesh); if (REGION.id === 'norway') { this.falls = new Falls(LAND, atm); this.root.add(this.falls.root); } }
     for (const i of ISLANDS) if (!i.land) { const mesh = new THREE.Mesh(islandMesh(i, high), land); mesh.position.set(i.x, 0, i.z); mesh.receiveShadow = high; this.root.add(mesh); }
-    this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root); this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root);
-    if (REGION.id === 'schlei') { this.crossings = new CrossingModels(this.props.paint, high); this.root.add(this.crossings.root); this.town = new Town(this.props.paint, atm, high); this.root.add(this.town.root); }
+    this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root); standing.look = this.look; this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root);
+    if (REGION.id === 'schlei') { this.crossings = new CrossingModels(this.props.paint, high); this.root.add(this.crossings.root); this.town = new Town(this.props.paint, atm, high, this.props.tops); this.root.add(this.town.root); }
 
     if (LOCAL[REGION.id]) { this.craft = new WorkboatModels(this.props.paint, high); this.root.add(this.craft.root); }
 
@@ -72,7 +73,9 @@ export class World {
     }
   }
 
+  private readonly look = (x: number, z: number) => this.props.look(x, z);
   dispose() {
+    if (standing.look === this.look) standing.look = null;
     this.root.removeFromParent(); this.buoys.dispose(); const x = this.crossings, w = this.craft; this.town?.dispose(); this.land?.dispose(); this.ground.dispose();
     this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) k.dispose(); });
     x?.dispose(); w?.dispose();

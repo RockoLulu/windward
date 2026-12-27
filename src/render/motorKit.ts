@@ -9,7 +9,7 @@ import type { Finish, Hardware } from './hardware.ts';
 /** Building blocks of the motor yacht and the jetski: everything opaque ends up in one mesh with one material that knows what each face is made of. */
 
 /** What a face is made of, beyond colour, roughness and metalness. 1 to 5 are rope, as in hardware.ts. `uv` counts metres. */
-export const TEAK = 10, SEWN = 11, ACCENT = 12, HULL = 13, LAMP = 14, GRIP = 15, PANE = 16, SCREEN = 17, WOODEN = 18, GRAPHIC = 19;
+export const TEAK = 10, SEWN = 11, ACCENT = 12, HULL = 13, LAMP = 14, GRIP = 15, PANE = 16, SCREEN = 17, WOODEN = 18, GRAPHIC = 19, LIVERY = 20, SHEET = 21, DIAL = 22;
 export interface Fin extends Finish { k?: number; /** Share of the light that gets there at all, for what stands in a cabin. */ a?: number }
 export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 export const fin = (c: number, r: number, m = 0, k = 0, a = 1): Fin => ({ c, r, m, k, a });
@@ -20,16 +20,16 @@ const night = { uNight: { value: 0 }, uGlow: { value: 1 } };
 export const dusk = (day: number, glow: number) => { night.uNight.value = clamp((0.5 - day) / 0.42, 0, 1); night.uGlow.value = glow; };
 export const dark = () => night.uNight.value;
 
-export interface Paint { material: THREE.MeshStandardMaterial; accent: THREE.Color; hull: THREE.Color; time: { value: number }; wet: { value: number } }
+export interface Paint { material: THREE.MeshStandardMaterial; accent: THREE.Color; hull: THREE.Color; time: { value: number }; wet: { value: number }; /** Instruments of an aircraft: airspeed, height, climb, engine speed as needle angles; bank, pitch, heading, turn; boost, height by the thousand, slip. */ dial: { value: THREE.Vector4[] } }
 /** Panels are seen from both sides and their normals may point inwards; the offset against shadow acne has to go towards the light all the same. */
 const TOWARDS = THREE.ShaderChunk.shadowmap_vertex.replace('shadowWorldNormal * directionalLightShadows', '( dot( shadowWorldNormal, vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) ) > 0.0 ? - 1.0 : 1.0 ) * shadowWorldNormal * directionalLightShadows');
 /** One per boat, for her colours; the program is shared. */
 export function motorMaterial(accent: string, hull: string): Paint {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), p: Paint = { material: m, accent: new THREE.Color(accent), hull: new THREE.Color(hull), time: { value: 0 }, wet: { value: 0 } };
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), p: Paint = { material: m, accent: new THREE.Color(accent), hull: new THREE.Color(hull), time: { value: 0 }, wet: { value: 0 }, dial: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, night, { uAccent: { value: p.accent }, uHull: { value: p.hull }, uT: p.time, uWet: p.wet });
+    Object.assign(s.uniforms, night, { uAccent: { value: p.accent }, uHull: { value: p.hull }, uT: p.time, uWet: p.wet, uDial: p.dial });
     s.vertexShader = 'attribute vec4 aFin; varying vec4 vFin; varying vec2 vM; varying vec3 vOb;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vM = uv; vOb = position;').replace('#include <shadowmap_vertex>', TOWARDS);
-    s.fragmentShader = /* glsl */ `varying vec4 vFin; varying vec2 vM; varying vec3 vOb; uniform vec3 uAccent, uHull; uniform float uNight, uGlow, uT, uWet; float gR, gB; vec3 gE;
+    s.fragmentShader = /* glsl */ `varying vec4 vFin; varying vec2 vM; varying vec3 vOb; uniform vec3 uAccent, uHull; uniform float uNight, uGlow, uT, uWet; uniform vec4 uDial[3]; float gR, gB; vec3 gE;
       float h1(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); }
       float v1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
       float line(float x, float w) { float a = fwidth(x); return smoothstep(w + a, w, abs(x)) * smoothstep(0.7, 0.2, a); }
@@ -61,6 +61,29 @@ export function motorMaterial(accent: string, hull: string): Paint {
           c = vec3(0.01); gE = s * mix(0.75, 0.3 * uGlow, uNight); gR = 0.14; }
         else if (k == ${GRAPHIC}) { // A runabout's deck: white aft, a slanted dark edge, then the owner's colour.
           float q = vOb.x + 1.5 * (vOb.y - 0.42) + 0.12, a = fwidth(q); c = mix(c, vec3(0.012), smoothstep(-a, a, q)); c = mix(c, uAccent, smoothstep(-a, a, q - 0.075)); }
+        else if (k == ${LIVERY} || k == ${SHEET}) { // Riveted sheet: seams between the panels, a row of rivets along each. The body wears the owner's colour below a line that climbs to the tail.
+          if (k == ${LIVERY}) { float e = vOb.y - (1.93 + 0.98 * smoothstep(-1.7, -4.4, vOb.x) + 0.7 * smoothstep(1.2, 1.56, vOb.x)), a = fwidth(e) + 1e-4; float own = smoothstep(a, -a, e) * (1.0 - smoothstep(0.022 + a, 0.022, abs(e + 0.075))); c = mix(c, uAccent, own); }
+          vec2 q = k == ${LIVERY} ? vec2(vOb.x, vOb.y) : vM.yx, cell = k == ${LIVERY} ? vec2(0.62, 0.44) : vec2(0.61, 0.52), g = abs(fract(q / cell + 0.5) - 0.5) * cell; vec2 w2 = fwidth(q); float n = smoothstep(0.012, 0.004, max(w2.x, w2.y));
+          c *= 1.0 - 0.32 * max(smoothstep(0.003 + w2.x, 0.002, g.x), 0.6 * smoothstep(0.003 + w2.y, 0.002, g.y)) * smoothstep(0.03, 0.006, max(w2.x, w2.y));
+          if (n > 0.0) { vec2 r1 = vec2(g.x - 0.016, (fract(q.y / 0.034) - 0.5) * 0.034), r2 = vec2((fract(q.x / 0.034) - 0.5) * 0.034, g.y - 0.016); float d = min(length(r1), length(r2)); c *= 1.0 - 0.22 * n * smoothstep(0.0045, 0.003, d); gR += 0.12 * n * smoothstep(0.0045, 0.003, d); }
+          gR += 0.05 * v1(q * 3.0); }
+        else if (k == ${DIAL}) { // Round instruments; vM.x carries the number of the dial, two apart.
+          int di = int(floor(vM.x / 2.0)); vec2 p = vec2(vM.x - float(di) * 2.0, vM.y) * 2.0 - 1.0; float r = length(p), a = atan(p.x, p.y), w = fwidth(p.x) * 1.2; vec3 s = vec3(0.012); vec3 white = vec3(0.86, 0.87, 0.82);
+          #define NEEDLE(t, len, wd) { vec2 u = vec2(sin(t), cos(t)); float al = dot(p, u), ac = abs(dot(p, vec2(u.y, -u.x))); s = mix(s, white, smoothstep(wd + w, wd - w, ac + max(0.0, al - len * 0.8) * 0.14) * step(-0.16, al) * step(al, len)); }
+          if (di == 1) { float cb = cos(uDial[1].x), sb = sin(uDial[1].x); vec2 h = vec2(cb * p.x - sb * p.y, sb * p.x + cb * p.y); h.y += clamp(uDial[1].y, -0.6, 0.6) * 1.5; s = mix(vec3(0.16, 0.08, 0.03), vec3(0.05, 0.2, 0.42), smoothstep(-w, w, h.y)); s = mix(s, white, smoothstep(0.018 + w, 0.018, abs(h.y))); for (int i = 1; i < 4; i++) s = mix(s, white * 0.8, smoothstep(0.012 + w, 0.012, abs(abs(h.y) - 0.2 * float(i))) * step(abs(h.x), i == 2 ? 0.3 : 0.17));
+            s = mix(s, vec3(0.9, 0.5, 0.05), max(smoothstep(0.03 + w, 0.03, abs(p.y)) * step(0.18, abs(p.x)) * step(abs(p.x), 0.55), smoothstep(0.045 + w, 0.045, r))); s *= smoothstep(0.86, 0.84, r); }
+          else {
+            float per = di == 4 ? 12.0 : 10.0, off = di == 4 ? uDial[1].z : 0.0, tk = abs(fract((a - off) / 6.2831853 * per + 0.5) - 0.5) / per * 6.2831853 * r, tf = abs(fract((a - off) / 6.2831853 * per * 5.0 + 0.5) - 0.5) / (per * 5.0) * 6.2831853 * r;
+            if (di != 3) s = mix(s, white, max(smoothstep(0.022 + w, 0.022, tk) * step(0.68, r), smoothstep(0.008 + w, 0.008, tf) * step(0.79, r) * 0.7) * step(r, 0.88));
+            float A = mod(a + 6.2831853, 6.2831853);
+            if (di == 0) { float band = step(0.89, r) * step(r, 0.95); s = mix(s, white, band * step(1.05, A) * step(A, 2.2)); s = mix(s, vec3(0.05, 0.5, 0.12), step(0.82, r) * step(r, 0.89) * step(1.25, A) * step(A, 3.7)); s = mix(s, vec3(0.75, 0.55, 0.03), step(0.82, r) * step(r, 0.89) * step(3.7, A) * step(A, 4.7)); s = mix(s, vec3(0.8, 0.05, 0.03), smoothstep(0.03, 0.02, abs(A - 4.72)) * step(0.7, r) * step(r, 0.95)); NEEDLE(uDial[0].x, 0.72, 0.03) }
+            else if (di == 2) { NEEDLE(uDial[2].y, 0.42, 0.05) NEEDLE(uDial[0].y, 0.74, 0.03) }
+            else if (di == 3) { float cb = cos(uDial[1].w), sb = sin(uDial[1].w); vec2 h = vec2(cb * p.x - sb * p.y, sb * p.x + cb * p.y); s = mix(s, white, max(smoothstep(0.035 + w, 0.035, abs(h.y)) * step(abs(h.x), 0.6), smoothstep(0.09 + w, 0.09, length(h)))); vec2 bl = p - vec2(clamp(uDial[2].z, -1.0, 1.0) * 0.28, -0.52 + 0.06 * abs(uDial[2].z)); s = mix(s, vec3(0.32), smoothstep(0.11 + w, 0.11, abs(p.y + 0.51)) * step(abs(p.x), 0.44)); s = mix(s, vec3(0.01), smoothstep(0.09 + w, 0.09, length(bl))); }
+            else if (di == 4) { s = mix(s, vec3(0.9, 0.5, 0.05), max(smoothstep(0.03 + w, 0.03, abs(p.x)) * step(-0.45, p.y) * step(p.y, 0.55), smoothstep(0.03 + w, 0.03, abs(p.y - 0.1)) * step(abs(p.x), 0.38))); }
+            else if (di == 5) { NEEDLE(uDial[0].z, 0.74, 0.03) }
+            else if (di == 6) { s = mix(s, vec3(0.05, 0.5, 0.12), step(0.82, r) * step(r, 0.89) * step(2.6, A) * step(A, 4.1)); s = mix(s, vec3(0.8, 0.05, 0.03), smoothstep(0.03, 0.02, abs(A - 4.75)) * step(0.7, r) * step(r, 0.95)); NEEDLE(uDial[0].w, 0.72, 0.035) }
+            else { NEEDLE(uDial[2].x, 0.72, 0.035) } }
+          c = s * 0.8 * step(r, 1.0) + vec3(0.02) * step(1.0, r); gE = s * uNight * uGlow * 0.32 * step(r, 0.98); gR = 0.2; }
         else if (vFin.z > 0.5) { vec2 p = vec2(vM.x * 8.0, vM.y); float w = smoothstep(1.1, 0.35, fwidth(p.y)); vec2 q = vec2(p.x + p.y, p.x - p.y), f = fract(q) - 0.5; float tr = floor(vFin.z - 0.5); vec3 tc = tr < 0.5 ? c : tr < 1.5 ? vec3(0.02, 0.06, 0.26) : tr < 2.5 ? vec3(0.42, 0.02, 0.03) : tr < 3.5 ? vec3(0.02, 0.24, 0.08) : vec3(0.02);
           c = mix(c, tc, step(0.72, fract(q.x * 0.25)) * mix(0.28, 1.0, w)); c *= 1.0 - w * 0.6 * smoothstep(0.35, 0.95, abs(f.x) * abs(f.y) * 4.0); }
         // Wet: darker where it soaks in, shinier everywhere.
