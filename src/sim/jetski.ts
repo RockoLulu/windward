@@ -19,7 +19,7 @@ export const JETSKI: Omit<BoatSpec, 'main'> = {
   hullColor: '#e23b2e', motorKn: 55, cda: 0.5, engine: { drive: 'jet', cg: -0.3, prop: 0.085, gear: 1, torque: 210, rpm: 8000, idle: 1300 },
 };
 export const JETSKI_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[UpgradeId], 'name' | 'effect' | 'levels'>> = {
-  sails: { name: txt('Engine'), effect: txt('More power: harder out of the corners and faster between them'), levels: [txt('230 hp'), txt('254 hp'), txt('278 hp'), txt('300 hp')] },
+  sails: { name: txt('Engine'), effect: txt('More power: harder out of the corners and faster between them'), levels: [txt('230 hp'), txt('246 hp'), txt('262 hp'), txt('276 hp')] },
   rig: { name: txt('Impeller'), effect: txt('Makes more jet out of the same power'), levels: [txt('Aluminium, three blades'), txt('Stainless steel, three blades'), txt('Stainless steel, four blades'), txt('Milled race impeller')] },
   hull: { name: txt('Hull laminate'), effect: txt('Lighter: accelerates harder and jumps higher'), levels: [txt('Polyester glass'), txt('Vinylester sandwich'), txt('Epoxy infusion'), txt('Carbon and epoxy')] },
   bottom: { name: txt('Bottom finish'), effect: txt('Less skin friction, which is most of the drag at speed'), levels: [txt('Scratched from the beach'), txt('Fresh hard paint'), txt('Faired and burnished'), txt('Race-prepped')] },
@@ -29,7 +29,7 @@ export const JETSKI_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[UpgradeId
 
 const BOTTOM: Bottom = {
   on: [0.8, 1.6], hump: [0.25, 0.55, 0.8, 1.5], slope: [0.13, -0.05], surge: [2.5, 0.02, 0.08], bite: [0.2, -0.03, 0.13],
-  roll: [0.22, 0.03], yaw: [0.4, 0.08], nod: 0.28, brace: 0.5, flat: 0.12, chop: 0.04, windage: [0, 0.7, 0.8, 1.2],
+  roll: [0.22, 0.03], yaw: [0.4, 0.08], nod: 0.28, brace: 0.5, flat: 0.12, chop: 0.09, windage: [0, 0.7, 0.8, 1.2],
 };
 /** Share of the jet that the bucket sends forward, and how far it hangs down when that is just nothing. */
 const BACK = 0.42, REST_BUCKET = 1 / (1 + BACK);
@@ -57,11 +57,11 @@ export class Jet extends Motor {
     const L = this.lever, dir = Math.abs(L) < DETENT * 0.9 ? 0 : Math.sign(L), open = clamp((Math.abs(L) - DETENT) / (1 - DETENT), 0, 1);
     this.bucket = approach(this.bucket, dir > 0 ? 0 : dir < 0 ? 1 : REST_BUCKET, dt * 2.6 * k.rate);
     // --- pump: it takes a moment to fill again after a jump
-    const iy = INTAKE.y - cg, deep = R[4] < 0.2 ? -1 : this.over(INTAKE.x, hNow) - (b.y + R[3] * INTAKE.x + R[4] * iy), gulp = clamp(smooth(-0.05, 0.05, deep), 0, 1);
-    this.dry = gulp < 0.3; this.flow += clamp(gulp - this.flow, -dt * 14, dt * 4.5 * k.foilMax); this.vent = 1 - this.flow;
-    const hp = 1 + (k.lift - 1) * 2, eff = 0.6 * (1 + (1 - k.mast) * 0.11), A = 0.785 * e.prop ** 2, full = e.rpm / 9.55, r = this.w / full;
+    const iy = INTAKE.y - cg, deep = R[4] < 0.2 ? -1 : this.over(INTAKE.x, hNow) - (b.y + R[3] * INTAKE.x + R[4] * iy), laid = smooth(52 * DEG, 32 * DEG, Math.abs(b.heel)), gulp = smooth(-0.09, 0, deep) * lerp(0.12, 1, laid), held = smooth(-0.05, 0.05, deep);
+    this.dry = gulp < 0.3; this.flow += clamp(gulp - this.flow, -dt * 8, dt * 6 * k.foilMax); this.vent = 1 - this.flow;
+    const hp = 1 + (k.lift - 1) * 2, eff = 0.67 * (1 + (1 - k.mast) * 0.11), A = 0.785 * e.prop ** 2, full = e.rpm / 9.55, r = this.w / full;
     // Speed of the jet with the pump at full revs and the boat standing still, from the power the engine has.
-    const j0 = 1.1 * Math.cbrt((2 * eff * e.torque * full) / (RHO_W * A)), jet = Math.sqrt(0.62 * u * Math.max(0, u) + (j0 * r) ** 2), mdot = RHO_W * A * jet * this.flow;
+    const j0 = 1.14 * Math.cbrt((2 * eff * e.torque * full) / (RHO_W * A)), jet = Math.sqrt(0.62 * u * Math.max(0, u) + (j0 * r) ** 2), mdot = RHO_W * A * jet * this.flow;
     const load = (0.5 * mdot * (j0 * r) ** 2) / eff / Math.max(60, this.w), most = e.torque * hp * (1 - 0.7 * (r - 0.82) ** 2) * (r > 1.03 ? 0 : 1), goal = (e.idle + (dir < 0 ? 0.7 : 1.03) * (e.rpm - e.idle) * open * (dir ? 1 : 0)) / 9.55;
     this.w = Math.max(60, this.w + ((clamp((goal - this.w) * 9, -30, most) - load) / 0.075) * dt);
     // --- thrust goes where the nozzle points; whoever closes the throttle has no rudder
@@ -71,9 +71,9 @@ export class Jet extends Motor {
     this.add(X, Y, 0, F * Math.cos(a) - mdot * un * 0.9, -F * Math.sin(this.tilt), -F * Math.sin(a));
     // --- ride plate and sponsons give the stern its grip, so that she carves instead of spinning round
     // Laid right over, the chine lifts and she lets go sideways before she can trip.
-    const wet = Math.min(1, b.sub + this.lift * 0.5) * gulp * lerp(0.25, 1, smooth(58 * DEG, 38 * DEG, Math.abs(b.heel))), vz = v + wx * -0.25 + wy * 0.2; this.add(-0.2, lerp(-0.05, 0.1, this.plane), 0, -0.5 * RHO_W * 0.0042 * k.foilDrag * u * Math.abs(u) * wet, 0, -0.5 * RHO_W * 0.35 * k.foilMax * (Math.abs(u) + 0.6 * Math.abs(vz)) * vz * wet);
+    const wet = Math.min(1, b.sub + this.lift * 0.5) * held * lerp(0.25, 1, smooth(58 * DEG, 38 * DEG, Math.abs(b.heel))), vz = v + wx * -0.25 + wy * 0.2; this.add(-0.2, lerp(-0.05, 0.1, this.plane), 0, -0.5 * RHO_W * 0.0042 * k.foilDrag * u * Math.abs(u) * wet, 0, -0.5 * RHO_W * 0.35 * k.foilMax * (Math.abs(u) + 0.6 * Math.abs(vz)) * vz * wet);
     // Laid over, she runs on the curve of her chine, and that turns her as an edge turns a ski.
-    this.TY += b.mass * (0.033 * Math.min(au, 18) ** 2 * R[5] * this.plane * wet - 4 * wy * Math.abs(wy) * gulp);
+    this.TY += b.mass * (0.033 * Math.min(au, 18) ** 2 * R[5] * this.plane * wet - 4 * wy * Math.abs(wy) * held);
   }
   /** Where the rider puts the weight: into the turn at speed, against the lean at a crawl. */
   override weight() { const b = this.b, fast = smooth(2.5, 9, b.stw), turn = (b.rudder / (b.spec.rudder.max * DEG)) * smooth(0, 0.25, Math.max(0, this.lever)); return clamp(turn * fast - (b.heel * 3 + b.wx * 0.8) * (1 - 0.75 * fast * Math.abs(turn)), -1, 1); }

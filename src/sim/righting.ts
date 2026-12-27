@@ -16,7 +16,7 @@ export const PULLED = 9;
 /** Heel measured towards the side that is down, on through 180 degrees and beyond, so nobody changes sides upside down. */
 export const over = (b: BoatSim) => { const h = b.heel * b.low; return h < -Math.PI / 2 ? h + 2 * Math.PI : h; };
 /** Can she lie on her side until somebody rights her? */
-export const capsizes = (b: BoatSim) => b.spec.board.type === 'daggerboard';
+export const capsizes = (b: BoatSim) => b.spec.board.type === 'daggerboard' || b.spec.engine?.drive === 'jet';
 /** Is enough of the board out to stand on? */
 export const boardOut = (b: BoatSim) => b.spec.board.span * (1 - b.board * b.spec.board.travel) > 0.4;
 /** How far up she is, 0 on her side or worse .. 1 with the crew aboard. */
@@ -57,6 +57,19 @@ export function crewRight(b: BoatSim, dt: number): number {
   // Hanging on to the hull and then aboard they turn her: a sail that comes up with the wind across the deck throws her over again.
   if (!c.righting && b.climb <= 1) return 0; const want = 42 * DEG * (b.twa < 0 ? -1 : 1);
   return clamp((want - b.twa) * 0.8, -0.45, 0.45) - (b.wy * b.R[4] + b.wz * b.R[5]) * 1.8;
+}
+/**
+ * The rider of a jetski that went over: swims round to the stern while `climb` runs 0..1, takes hold of the edge and rolls her
+ * upright, and climbs back on over the stern, 1..2. Returns the angular acceleration about the length of the boat.
+ */
+export function remount(b: BoatSim, dt: number): number {
+  const c = b.c, h = over(b), a = Math.abs(b.heel); c.motor = 0;
+  if (b.climb > 1) { if (a > 72 * DEG) b.climb = 0.7; else b.climb = Math.min(a < 20 * DEG ? 2 : 1.95, b.climb + dt / 2.2); }
+  else if (b.climb >= 0.8 && a < LATE) b.climb = 1.001;
+  else b.climb = clamp(b.climb + (c.righting ? dt / 5 : -dt / 1.5), 0, 1);
+  const pull = b.climb === 1 && c.righting ? Math.min(1, c.heave) : 0; b.hike = pull; if (c.heave < STEP_IN) c.heave = Math.max(0, c.heave - dt / 2.2);
+  // One who hangs on to the edge turns her the way she lies; nobody turns her past upright.
+  return b.climb > 1 ? -clamp(b.heel * 22 + b.wx * 7, -9, 9) : pull ? -b.low * 11 * pull * smooth(0, 40 * DEG, h) - b.wx * 4 : -b.wx * 0.8;
 }
 /** Share of their weight the crew have out of the water. */
 export const aboard = (b: BoatSim) => smooth(0.12, 0.45, b.spec.board.span * (1 - b.board * b.spec.board.travel)) * smooth(0.6, 1, b.climb);

@@ -19,7 +19,7 @@ export const YACHT80: Omit<BoatSpec, 'main'> = {
   hullColor: '#f1f3f3', motorKn: 33, cda: 17, engine: { drive: 'shafts', cg: -1.75, prop: 0.92, gear: 1.95, torque: 5950, rpm: 2300, idle: 620 },
 };
 export const YACHT_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[UpgradeId], 'name' | 'effect' | 'levels'>> = {
-  sails: { name: txt('Engines'), effect: txt('More power: sooner over the bow wave and faster beyond it'), levels: [txt('2 × 1,900 hp'), txt('2 × 2,100 hp'), txt('2 × 2,300 hp'), txt('2 × 2,470 hp')] },
+  sails: { name: txt('Engines'), effect: txt('More power: sooner over the bow wave and faster beyond it'), levels: [txt('2 × 1,900 hp'), txt('2 × 2,030 hp'), txt('2 × 2,170 hp'), txt('2 × 2,280 hp')] },
   rig: { name: txt('Propellers'), effect: txt('Slip less, so more of the power arrives'), levels: [txt('Bronze, four blades'), txt('Bronze, five blades'), txt('Nibral, five blades'), txt('Nibral, cupped')] },
   hull: { name: txt('Hull laminate'), effect: txt('Lighter: accelerates and planes sooner'), levels: [txt('Polyester glass'), txt('Vinylester sandwich'), txt('Epoxy infusion'), txt('Carbon and epoxy')] },
   bottom: { name: txt('Bottom finish'), effect: txt('Less skin friction, which is most of the drag at speed'), levels: [txt('Old antifouling'), txt('Fresh hard paint'), txt('Faired and burnished'), txt('Race-prepped')] },
@@ -59,7 +59,7 @@ export class Twin extends Motor {
     const wet = smooth(-0.3, 0.45, this.over(X, hNow) - (b.y + R[3] * X + R[4] * Y)); this.vent += clamp(1 - wet - this.vent, -dt * 1.5, dt * 6); const solid = 1 - 0.9 * this.vent;
     const hp = 1 + (k.lift - 1) * 2, slip = 1 + (1 - k.mast) * 0.09; let push = 0;
     for (let i = 0; i < 2; i++) {
-      const s = i ? 1 : -1, L = this.levers[i] = approach(this.levers[i], clamp(this.lever - s * want * (s * want > 0 ? 0.33 : 0.18), -1, 1), dt * 1.4 * k.rate), dir = Math.abs(L) < DETENT * 0.9 ? 0 : Math.sign(L), open = clamp((Math.abs(L) - DETENT) / (1 - DETENT), 0, 1);
+      const s = i ? 1 : -1, L = this.levers[i] = approach(this.levers[i], clamp(this.lever - s * want * (s * want > 0 ? 0.3 : 0.21), -1, 1), dt * 1.4 * k.rate), dir = Math.abs(L) < DETENT * 0.9 ? 0 : Math.sign(L), open = clamp((Math.abs(L) - DETENT) / (1 - DETENT), 0, 1);
       // Just out of neutral the clutch slips, as with a trolling valve, or she would never go slowly enough for a berth.
       const troll = lerp(0.18, 1, smooth(0, 0.22, open)), w = i ? this.w : this.w0, r = (w * 9.55) / e.rpm;
       const most = e.torque * hp * lerp(0.55, 1, smooth(0.25, 0.55, r)) * (1 - 0.55 * (r - 0.68) ** 2) * (r > 1.05 ? 0 : 1), goal = (e.idle + (dir < 0 ? 0.75 : 1.02) * (e.rpm - e.idle) * open * (dir ? 1 : 0)) / 9.55;
