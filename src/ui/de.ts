@@ -898,4 +898,5 @@ export const de: Record<string, string> = {
   "Upside down. Help is on its way.": "Kieloben. Hilfe ist unterwegs.",
   "tiller": "Pinne",
   "wheel": "Rad",
+  "You are watching": "Du schaust zu",
 };

@@ -180,7 +180,8 @@ export class Company {
     for (const m of this.mates) {
       const h = m.hand; list.push(h);
       if (own) { const me = m === this.me, to = b.crewWet ? 0 : (me ? this.body.autoHike : m.auto) ? b.hike : me ? this.body.hike : m.out; if (me && this.body.autoHike) this.body.hike = b.hike; m.hike += clamp(to - m.hike, -1.7 * dt, 1.7 * dt); h.x = b.crewX + (m.at ? m.x - m.at.x + (s.crew.n > 1 ? (m.at.n ? 0.4 : -0.4) : 0) : 0); h.y = s.crew.y; h.z = m.hike * s.crew.arm; }
-      else { h.x = m.x; h.z = m.z; h.y = this.walker.deck.floor(m.x, m.z) + (m.gait === 2 && m.at && m.at.stance !== 'wheel' && m.at.stance !== 'winch' ? 0.4 : 0.95); }
+      // Both riders of a jetski lean into the turn.
+      else { h.x = m.x; h.z = m.z + (s.engine?.drive === 'jet' ? b.hike * s.crew.arm : 0); h.y = this.walker.deck.floor(m.x, m.z) + (m.gait === 2 && m.at && m.at.stance !== 'wheel' && m.at.stance !== 'winch' ? 0.4 : 0.95); }
     }
   }
   /** Everybody ashore: the boat has her own crew back. */

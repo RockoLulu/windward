@@ -62,7 +62,7 @@ export function around(p: Pt, m: Mark, q: Pt, r: number, turn: number, whole = t
 }
 
 /** Room a boat needs to turn round a mark without touching it. */
-export const turnRoom = (s: BoatSpec) => Math.max(7, s.hull.loa * (s.engine ? 3 : s.flight ? 2.2 : 1.15));
+export const turnRoom = (s: BoatSpec) => Math.max(7, s.hull.loa * (s.engine ? (s.engine.drive === 'jet' ? 6 : 3) : s.flight ? 2.2 : 1.15));
 
 /** How far the middle of the boat keeps from things she passes, on top of their own size. */
 const berth = (s: BoatSpec) => s.hull.loa * 0.6 + (s.flight ? 5 + s.hull.loa * 0.4 : 0);
