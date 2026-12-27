@@ -181,7 +181,7 @@ export class Plane extends Motor {
       // The wing meets air that it has pushed down itself: less so close to the surface, more so where the lift is lopsided.
       const own = (this.down * (0.86 + 0.34 * z * z) * free + this.lean * z) * Math.abs(uu);
       const ail = s.kind === 2 ? (s.z > 0 ? -a : a) * (((s.z > 0 ? -a : a) > 0 ? 15 : 25) * DEG) : 0, lift = s.kind === 1 ? bite : s.kind === 2 ? 0.42 * (ail + droop) : 0, top = (12.6 - (s.kind === 1 ? 1.7 * this.flaps : 0.8 * this.flaps) - (ail > 0 ? 6 * ail : 0) + (Math.abs(z) > 0.55 ? 1.4 : 0)) * DEG * best;
-      const cl = this.strip(s, dt, uu, nn + own, -2.6 * DEG, lift, top, (0.0105 + (s.kind === 1 ? 0.13 * this.flaps ** 1.8 : 0.012 * this.flaps) + 0.03 * ail * ail) * slick, -0.045 - 0.2 * lift, W.incidence) * (s.kind ? 1 : 0.85);
+      const cl = this.strip(s, dt, uu, nn + own, -2.6 * DEG, lift, top, (0.0105 + (s.kind === 1 ? 0.13 * this.flaps ** 1.8 : 0.012 * this.flaps) + 0.03 * ail * ail) * slick, -0.045 - 1.1 * lift, W.incidence) * (s.kind ? 1 : 0.85);
       mean += (cl * s.area) / AREA; turn += (cl * z * s.area) / AREA; gone += (s.sep * s.area) / AREA; edge = Math.max(edge, Math.atan2(-(nn + own), uu) + W.incidence - top + 1.2 * DEG);
     }
     const quick = Math.min(1, dt * Math.max(6, V * 0.5)); this.down += ((mean / (Math.PI * AR * 0.82)) - this.down) * quick; this.lean += (((turn * 6) / (Math.PI * AR * 0.82)) - this.lean) * quick;
@@ -327,7 +327,7 @@ export class Plane extends Motor {
     this.g += (this.FY / (m * G) + R[4] - this.g) * Math.min(1, dt * 12);
     const ax = this.FX / m, ay = this.FY / m, az = this.FZ / m; b.vx += (R[0] * ax + R[1] * ay + R[2] * az) * dt; b.vy += (R[3] * ax + R[4] * ay + R[5] * az) * dt; b.vz += (R[6] * ax + R[7] * ay + R[8] * az) * dt;
     b.wx = clamp(wx + ((this.TX - (Iz - Iy) * wy * wz) / Ix) * dt, -6, 6); b.wy = clamp(wy + ((this.TY - (Ix - Iz) * wz * wx) / Iy) * dt, -4, 4); b.wz = clamp(wz + ((this.TZ - (Iy - Ix) * wx * wy) / Iz) * dt, -4, 4);
-    this.blow += (this.now - this.blow) * Math.min(1, dt * 18); if (!this.mishap && this.blow > 4.7) this.crash('hard');
+    this.blow += (this.now - this.blow) * Math.min(1, dt * 18); if (!this.mishap && this.blow > 5.5) this.crash('hard');
     b.travel(dt);
   }
   /** Turned over in the water, and up again. */
