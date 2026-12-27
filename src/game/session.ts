@@ -1,9 +1,11 @@
 import { low, t as tr } from '../ui/lang.ts';
 import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
+import { Coxswain } from '../sim/coxswain.ts';
+import { kindOf } from '../sim/motors.ts';
 import type { Motor } from '../sim/planing.ts';
 import { anchorage, roads } from '../sim/barque.ts';
-import { noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { airDraft, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { CROSSINGS, openCrossings, type Mover } from '../sim/crossings.ts';
 import { DEEPEST } from '../sim/schlei.ts';
@@ -126,7 +128,7 @@ export class Session {
   /** The way round the race course from here, for the chart and the race guide. */
   guide: Guide | null = null; private planClock = 0; private windFrom = NaN; private board = 1;
   readonly tutor: Tutor | null = null;
-  private readonly skippers: Skipper[] = []; readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly waiting: Mover[] = []; private readonly mid: { x: number; z: number };
+  private readonly skippers: (Skipper | Coxswain)[] = []; readonly cruisers: (Cruiser | Passage)[] = []; private hail = 0; private readonly afloat: Workboat[] = []; private readonly movers: Mover[] = []; private readonly waiting: Mover[] = []; private readonly mid: { x: number; z: number };
   readonly remote = new Map<string, { s: number[]; t: number; race?: BoatState['race']; m?: number }>();
   private acc = 0; private sendClock = 0; private tick = 0; private lastCount = 99; private coachClock = 0; private seen = 0;
   private readonly toast: Toast; private readonly sound: Sound; private readonly profile: Profile;
@@ -173,10 +175,10 @@ export class Session {
         const s = race.slot(place++, b.spec); this.spawn(b, s.x, s.z, s.heading);
         const r = newRacer(m.id, m.name, b, m.id === myId || m.ai, m.ai); race.racers.push(r);
         if (b === this.player) this.me = r;
-        if (m.ai) this.skippers.push(new Skipper(r, race, cfg.skill ?? 'national', cfg.env.seed + i * 17));
+        if (m.ai) this.skippers.push(new (b.engine ? Coxswain : Skipper)(r, race, cfg.skill ?? 'national', cfg.env.seed + i * 17));
       });
       view.setCourse(race.course);
-      if (cfg.trainer && !net && this.me) this.tutor = new Tutor(race, this.me, cfg.env, map, cfg.boat, cfg.upgrades, this.buoys.filter((m) => Math.hypot(m.x - race.course.pin.x, m.z - race.course.pin.z) < 3000));
+      if (cfg.trainer && !net && this.me && !this.player.engine) this.tutor = new Tutor(race, this.me, cfg.env, map, cfg.boat, cfg.upgrades, this.buoys.filter((m) => Math.hypot(m.x - race.course.pin.x, m.z - race.course.pin.z) < 3000));
     } else {
       view.setCourse(null);
       const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
@@ -316,14 +318,14 @@ export class Session {
       let hit: string = X.block(b); for (const w of this.afloat) if (w.block(b)) hit = WORKBOATS[w.kind].name; if (!hit || b !== p || this.t - this.knocked < 2.5) continue; this.knocked = this.t; this.sound.thump(0.7); this.view.jolt(0.3);
       this.toast(hit === 'ferry' ? tr('You ran into the ferry') : hit === 'pier' ? tr('You hit a bridge pier') : hit !== 'mast' ? tr('You ran into {boat}', { boat: tr(hit) }) : tr('Your mast is against the bridge. Back off and wait for green.'), 'bad');
     }
-    if (this.hail > 0 || this.cfg.mode !== 'cruise' || this.dock?.tie) return; const q = X.ahead(p.x, p.z, p.vx, p.vz, 420); if (!q || p.spec.mast.height < q.b.low) return;
+    if (this.hail > 0 || this.cfg.mode !== 'cruise' || this.dock?.tie) return; const q = X.ahead(p.x, p.z, p.vx, p.vz, 420); if (!q || airDraft(p.spec) < q.b.low) return;
     if (q.b.state === 'warn' || q.b.state === 'rise') { this.hail = 30; this.toast(tr('{name} opens for you: wait for green, then keep to the middle', { name: tr(q.b.name) })); } else if (q.b.state === 'open' && q.d < 200) { this.hail = 30; this.toast(tr('{name} is open: go through', { name: tr(q.b.name) }), 'good'); }
   }
   /** Ships move on, warn whoever is in their way, take his wind and run him down. */
   private commerce(T: Traffic) {
     const env = this.env, p = this.player; T.update(env.t, env.meanFrom, p.x, p.z, this.boats); T.shadows(env, p.x, p.z); this.sports!.update(env, 2 * DT, this.boats); this.sports!.wakes(T.wash, p.x, p.z);
     // Her own waves start behind her, so that they rock everybody but herself.
-    for (const b of this.boats) if (b.engine && b.stw > 2) { const v = b.stw, d = 2.2 * b.spec.hull.loa; T.wash.add(b.x - b.R[0] * d, b.z - b.R[6] * d, b.R[0], b.R[6], v, 0.16 - 0.07 * b.engine.plane, 2.6, -b.wy / v, b.spec.hull.loa * 2, 0.5); }
+    for (const b of this.boats) if (b.engine && b.stw > 2) { const v = b.stw, d = 2.2 * b.spec.hull.loa; const big = b.spec.hull.loa / 6.3; T.wash.add(b.x - b.R[0] * d, b.z - b.R[6] * d, b.R[0], b.R[6], v, (0.16 - 0.07 * b.engine.plane) * (big > 1 ? 1 + (big - 1) * 0.9 : big), 2.6 * big ** 0.8, -b.wy / v, b.spec.hull.loa * 2, 0.5); }
     for (const b of this.boats) { if (this.remote.has(b.id) || b !== p && this.cfg.info) continue; const hit = T.strike(b); if (hit > 0.5 && b === p && this.t - this.struck > 4) { this.struck = this.t; this.sound.thump(Math.min(1, 0.4 + hit * 0.15)); this.view.jolt(Math.min(1, 0.2 + hit * 0.12)); this.toast(tr('You were hit by a ship'), 'bad'); } }
   }
 
@@ -438,19 +440,20 @@ export class Session {
     this.coach = s;
   }
 
-  /** The same for the coach's boat, where everything hangs on the lever. */
+  /** The same for motor boats, where everything hangs on the lever. */
   private drive(b: BoatSim, E: Motor): string {
-    const kn = b.stw * KN;
+    const kn = b.stw * KN, kind = b.spec.engine!.drive, plane = kindOf(b.spec).planes;
     if (b.capsized) return '';
     if (this.dock?.tie) return '';
     if (b.aground) return tr('Aground: pull the lever back and go off the way you came');
     if (this.traffic?.threat(b)) return tr('A ship is coming straight at you: get out of the fairway');
     if (this.dock?.hint) return this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast');
-    if (this.me?.penalty) return kn > 16 ? tr('Slow down for the penalty turn: she turns tighter') : '';
+    if (this.me?.penalty) return kn > 16 && kind !== 'shafts' ? tr('Slow down for the penalty turn: she turns tighter') : '';
     if ((this.dock ? this.dock.offer < 0 : !!this.me && !this.me.started && this.raceT > -10) && b.c.motor === 0 && Math.abs(kn) < 1) return tr('Push the throttle forward to move off');
-    if (E.slam > 5 && kn > 22) return tr('She slams hard: slow down for these waves');
+    if (E.slam > (kind === 'jet' ? 7 : 5) && kn > (kind === 'jet' ? 34 : 22)) return tr('She slams hard: slow down for these waves');
+    if (kind === 'jet') return kn > 9 && Math.abs(b.c.steer) > 0.5 && b.c.motor < 0.15 ? tr('No throttle, no steering: give her some to turn') : '';
     if (E.vent > 0.6 && kn > 5) return tr('The propeller is drawing air: straighten up or ease the throttle');
-    if (kn > 8 && kn < 13 && b.pitch > 4 * DEG && b.c.motor > 0.3) return tr('More throttle brings the bow down and gets her planing');
+    if (kn > plane - 5 && kn < plane && b.pitch > 4 * DEG && b.c.motor > 0.3) return tr('More throttle brings the bow down and gets her planing');
     return '';
   }
 

@@ -18,7 +18,7 @@ describe('lines and fenders', () => {
   setRegion('denmark'); const map = new DepthMap(2);
   it.each(BOAT_IDS.filter((id) => id !== 'ac75' && id !== 'barque'))('hold a %s at the pontoon in calm, storm and wash', (id) => {
     for (const [weather, from] of [['light', 2], ['gale', 0.4], ['gale', 3.5], ['gale', 5]] as const) {
-      map.computeShelter(from); const env = sea(weather, from, map), b = boat(id), q = ports()[1].berths.find((o) => suits(o, b.spec, b.draft))!, w = env.wash = new Wash(); off(b, q, 1.6, 0.2); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, q.id)!; b.stow = true; let was = 0, slip = 0, jerk = 0, fast = 0, least = 9, most = 0, turn = 0, heel = 0; const x0 = t.x, z0 = t.z;
+      map.computeShelter(from); const env = sea(weather, from, map), b = boat(id), q = ports()[1].berths.find((o) => o.kind === 'quay' && suits(o, b.spec, b.draft))!, w = env.wash = new Wash(); off(b, q, 1.6, 0.2); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, q.id)!; b.stow = true; let was = 0, slip = 0, jerk = 0, fast = 0, least = 9, most = 0, turn = 0, heel = 0; const x0 = t.x, z0 = t.z;
       for (let i = 0; i < 120 * 60; i++) {
         if (i === 120 * 35) w.add(b.x + q.nx * 60, b.z + q.nz * 60, Math.sin(q.h), -Math.cos(q.h), 7, 0.5, 20, i * DT - 12, 140, 1); step(b, env, i, t); if (i < 120 * 20) continue;
         const v = Math.hypot(b.vx, b.vz), gap = (b.x - q.x) * q.nx + (b.z - q.z) * q.nz - halfOf(b.spec); if (i > 120 * 20) jerk = Math.max(jerk, Math.abs(v - was) / DT); was = v; fast = Math.max(fast, v); slip = Math.max(slip, Math.hypot(b.x - x0, b.z - z0));

@@ -33,6 +33,8 @@ const BOTTOM: Bottom = {
 };
 /** Share of the jet that the bucket sends forward, and how far it hangs down when that is just nothing. */
 const BACK = 0.42, REST_BUCKET = 1 / (1 + BACK);
+/** How hard two riders hang back against too much lean, N m per kilo. */
+const TWO = 2.5;
 /** Where the pump drinks. */
 const INTAKE = { x: -0.72, y: -0.24 };
 
@@ -72,6 +74,8 @@ export class Jet extends Motor {
     // --- ride plate and sponsons give the stern its grip, so that she carves instead of spinning round
     // Laid right over, the chine lifts and she lets go sideways before she can trip.
     const wet = Math.min(1, b.sub + this.lift * 0.5) * held * lerp(0.25, 1, smooth(58 * DEG, 38 * DEG, Math.abs(b.heel))), vz = v + wx * -0.25 + wy * 0.2; this.add(-0.2, lerp(-0.05, 0.1, this.plane), 0, -0.5 * RHO_W * 0.0042 * k.foilDrag * u * Math.abs(u) * wet, 0, -0.5 * RHO_W * 0.35 * k.foilMax * (Math.abs(u) + 0.6 * Math.abs(vz)) * vz * wet);
+    // With two up the weight sits high: they hang back out of the turn before she goes over.
+    if (b.hands.length > 1 && !b.capsized) this.TX -= b.mass * TWO * Math.sign(b.heel) * smooth(26 * DEG, 48 * DEG, Math.abs(b.heel)) * smooth(75 * DEG, 60 * DEG, Math.abs(b.heel));
     // Laid over, she runs on the curve of her chine, and that turns her as an edge turns a ski.
     this.TY += b.mass * (0.033 * Math.min(au, 18) ** 2 * R[5] * this.plane * wet - 4 * wy * Math.abs(wy) * held);
   }

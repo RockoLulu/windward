@@ -71,7 +71,7 @@ export class Coxswain {
     const { r, race, k, q } = this, b = r.boat, c = b.c, co = race.course, L = b.spec.hull.loa, v = Math.max(1, b.stw); this.t += dt; this.hold -= dt;
     if (b.capsized) { c.motor = 0; c.steer = 0; c.righting = true; if (b.climb === 1) c.heave = 1; this.hold = k.slow; return; } c.righting = false;
     if (r.finish !== null) { this.home(dt); return; }
-    if (r.penalty > 0 && race.t > 0 && this.spin(dt)) return;
+    if (!r.penalty) this.spinning = this.aside = 0; else if (race.t > 0 && this.spin(dt)) return;
     let h: number, lever = k.push, ff = 0;
     if (!r.started) {
       const at = race.line(b.x + b.R[0] * L * 0.5, b.z + b.R[6] * L * 0.5), under = -at.up, T = this.late - race.t, W = Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
@@ -94,8 +94,9 @@ export class Coxswain {
       const R = q.circle * (1 + this.room), m = r.leg < co.legs.length ? co.marks[co.legs[r.leg]] : null; let near = false;
       if (m) { const g = this.ring(m, R), d = Math.hypot(g.x - b.x, g.z - b.z); h = this.along(g, R, co.side); near = d < R + q.shed; if (d < R * 1.35) ff = -co.side; if (d < R + q.shed * 0.35) this.hold = k.slow; }
       else {
-        const W = Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z), e = race.line(b.x, b.z), f = clamp(e.f, 0.22, 0.78), past = (e.up > 0 ? -1 : 1) * Math.max(40, L * 2);
-        h = vecBearing(co.pin.x + co.rx * W * f + co.ux * past - b.x, co.pin.z + co.rz * W * f + co.uz * past - b.z);
+        // Straight through a point on the line, so that they pass well clear of its ends however they come in.
+        const W = Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z), e = race.line(b.x, b.z), f = clamp(e.f, 0.32, 0.68), x = co.pin.x + co.rx * W * f - b.x, z = co.pin.z + co.rz * W * f - b.z;
+        h = Math.abs(e.up) > L ? vecBearing(x, z) : vecBearing(-co.ux * Math.sign(e.up), -co.uz * Math.sign(e.up));
       }
       if (this.around) {
         const g = this.ring(this.around.m, this.around.R), t = this.along(g, this.around.R, co.side), left = wrap(h - t) * -co.side, d = Math.hypot(this.around.m.x - b.x, this.around.m.z - b.z);
@@ -113,12 +114,17 @@ export class Coxswain {
   /** Hold a course; in a bend the wheel is already over before the course is off. */
   private steer(h: number, ff: number, v: number) { const b = this.r.boat; steerTo(b, h, b.spec.engine!.drive === 'shafts' ? 1.6 : 1); if (ff && v > 3) b.c.steer = clamp(b.c.steer * 0.8 + ff * 0.42, -1, 1); }
 
-  /** A full circle for a penalty, once there is room for it. */
+  /** A full circle for a penalty, to whichever side there is room for it; away from the marks first when there is none. */
   private spin(dt: number): boolean {
-    const { r, race, q } = this, b = r.boat, co = race.course, room = q.circle * 1.6 + 10; if (!r.started && !this.spinning) return false;
-    const near = [co.pin, co.boat, ...co.marks].some((m) => Math.hypot(m.x - b.x, m.z - b.z) < room) || race.racers.some((o) => o !== r && o.finish === null && Math.hypot(o.boat.x - b.x, o.boat.z - b.z) < room && o.boat.stw > 2);
-    if (!this.spinning) { this.aside += dt; if (near && this.aside < 14 && !(this.r.leg >= co.legs.length && race.line(b.x, b.z).up < room * 1.5)) return false; this.spinning = this.rnd() < 0.5 ? -1 : 1; }
-    b.c.steer = this.spinning; b.c.motor = q.spin; this.hold = this.k.slow; if (r.penalty === 0) { this.spinning = 0; this.aside = 0; } return true;
+    const { r, race, q } = this, b = r.boat, co = race.course, R = q.circle * 0.6, [hx, hz] = bearingVec(b.heading), all = [co.pin, co.boat, ...co.marks]; if (!r.started && !this.spinning) return false;
+    if (!this.spinning) {
+      const free = (s: number) => { const x = b.x - hz * s * R, z = b.z + hx * s * R; return all.every((m) => Math.hypot(m.x - x, m.z - z) > R + b.spec.hull.beam + 8) && race.racers.every((o) => o === r || o.finish !== null || o.boat.stw < 2 || Math.hypot(o.boat.x - x, o.boat.z - z) > R + b.spec.hull.loa); };
+      this.aside += dt; const first = this.rnd() < 0.5 ? -1 : 1, side = free(first) ? first : free(-first) ? -first : 0;
+      if (side && b.stw > 1.5) this.spinning = side;
+      else if (this.aside > 8 || r.leg >= co.legs.length) { const m = all.reduce((p, m) => (Math.hypot(m.x - b.x, m.z - b.z) < Math.hypot(p.x - b.x, p.z - b.z) ? m : p)); this.steer(vecBearing(b.x - m.x, b.z - m.z), 0, b.stw); b.c.motor = q.bend; return true; }
+      else return false;
+    }
+    b.c.steer = this.spinning; b.c.motor = q.spin; this.hold = this.k.slow; return true;
   }
   /** Finished: away from the line and the marks, then stop. */
   private home(dt: number) {
