@@ -38,7 +38,7 @@ export function struck(b: BoatSim, boats: readonly BoatSim[], ships: readonly Sh
 /** Where a plane can begin, and the way she runs from there. */
 export interface Runway { x: number; z: number; h: number; /** Metres of free water ahead. */ run: number }
 /** Water she needs to get off with something in hand, metres; half the width kept clear. */
-export const RUN = 900; const WIDE = 14;
+export const RUN = 900; const WIDE = 14, /** Nobody climbs out in a perfectly straight line, least of all with the wind from the side. */ OUT = [0, -0.11, 0.11, -0.22, 0.22];
 /** The nearest water with room to take off, into the wind if there is a choice: deep enough, clear of jetties, buoys and bridges, and with a way out over the land behind it. */
 export function runway(map: DepthMap, x0: number, z0: number, from: number, wind: number, far = 4200): Runway | null {
   const wet = (x: number, z: number) => Math.abs(x) < HALF_X - 300 && Math.abs(z) < HALF_Z - 300 && map.heightAt(x, z) < -1.1, bridges = CROSSINGS?.bridges ?? []; let best: Runway | null = null, cost = 1e9;
@@ -51,7 +51,7 @@ export function runway(map: DepthMap, x0: number, z0: number, from: number, wind
         const h = from + (k & 1 ? -1 : 1) * Math.ceil(k / 2) * 15 * DEG, off = 420 * (1 - Math.cos(h - from)) * smooth(0.5, 7, wind), c = r + off; if (c >= cost) continue; const fx = Math.sin(h), fz = -Math.cos(h); let run = 0;
         for (let d = 25; d <= RUN * 1.6; d += 25) { const X = x + fx * d, Z = z + fz * d; if (!wet(X, Z) || !wet(X - fz * WIDE, Z + fx * WIDE) || !wet(X + fz * WIDE, Z - fx * WIDE) || solidsNear(X, Z, 16).length || bridges.some((q) => { const [u, v] = local(q, X, Z); return Math.abs(v) < 40 && u < q.reach[0] && u > -q.reach[1]; }) || d < RUN && SEAMARKS.some((m) => Math.abs((m.x - x) * fz - (m.z - z) * fx) < 5 && Math.abs((m.x - x) * fx + (m.z - z) * fz - d) < 13)) break; run = d; }
         // Behind the water she climbs at one in fourteen, with room for the trees.
-        if (run < RUN) continue; let out = true; for (let d = run; d < run + 900 && out; d += 50) { const up = map.heightAt(x + fx * d, z + fz * d); if (up > 0 && up + 22 > (d - 620) * 0.075) out = false; } if (!out) continue; cost = c; best = { x, z, h: wrap(h), run };
+        if (run < RUN) continue; const rim = (d: number) => Math.max(Math.abs(x + fx * d) - HALF_X, Math.abs(z + fz * d) - HALF_Z) > -650; let out = !rim(1200), tight = rim(2200) ? 700 : 0; for (let d = RUN * 0.6; d < run + 1200 && out; d += 50) for (const s of OUT) { const e = s * (d - 300), up = map.heightAt(x + fx * d - fz * e, z + fz * d + fx * e); if (up > 0 && up + 22 > (d - 420) * 0.066) { if (!s) out = false; else tight = Math.max(tight, Math.abs(s) < 0.2 ? 900 : 500); } } if (!out || c + tight >= cost) continue; cost = c + tight; best = { x, z, h: wrap(h), run };
       }
     }
   }

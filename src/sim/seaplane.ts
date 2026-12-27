@@ -107,7 +107,7 @@ export class Plane extends Motor {
   /** Pull of the propeller, N, and the speed it adds to the air behind it. */
   pull = 0; washed = 0;
   private readonly wing = wing(); private readonly tail = tail(); private readonly fin = fin(); private readonly air: Air = { x: 0, y: 0, z: 0, roll: 0 };
-  private down = 0; private twist = 0; private trimmed = 0; private lean = 0; private clock = 0; private fresh = true; /** Push of the bottom this moment, and over the twentieth of a second that breaks things, g. */ private now = 0; private blow = 0; /** Course kept on the water while nobody steers. */ private keep: number | null = null;
+  private down = 0; private twist = 0; private trimmed = 0; private leaned = 0; private braced = 0; private lean = 0; private clock = 0; private fresh = true; /** Push of the bottom this moment, and over the twentieth of a second that breaks things, g. */ private now = 0; private blow = 0; /** Course kept on the water while nobody steers. */ private keep: number | null = null;
   private readonly added = new Float64Array(4 * N); private readonly h = new Float64Array(10); private readonly hr = new Float64Array(10);
   private readonly wave: WaveSample = { h: 0, sx: 0, sz: 0, vx: 0, vy: 0, vz: 0, dx: 0, dz: 0 }; private readonly amp = new Float64Array(WAVES);
   // Her floats are worked out here, not by the parent.
@@ -118,7 +118,7 @@ export class Plane extends Motor {
   override get airborne() { return this.wet < 0.001 && this.agl > 0.15; }
   /** Stalling speed as she is now, straight and level without power, m/s. */
   get slowest() { return lerp(29.8, 24.4, 1 - (1 - this.flaps) ** 2) * Math.sqrt(this.b.mass / 2300) / Math.sqrt(this.b.mods.foilMax); }
-  override reset() { super.reset(); this.elevator = this.ailerons = this.rudder = this.lifted = this.airspeed = this.climbing = this.alpha = this.slip = this.stall = this.aloft = this.down = this.twist = this.trimmed = this.lean = this.pull = this.washed = this.now = this.blow = 0; this.keep = this.level = null; this.auto = 0; this.mishap = ''; this.horn = this.astray = false; this.wet = this.g = 1; this.fresh = true; this.added.fill(0); for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
+  override reset() { super.reset(); this.elevator = this.ailerons = this.rudder = this.lifted = this.airspeed = this.climbing = this.alpha = this.slip = this.stall = this.aloft = this.down = this.twist = this.trimmed = this.leaned = this.braced = this.lean = this.pull = this.washed = this.now = this.blow = 0; this.keep = this.level = null; this.auto = 0; this.mishap = ''; this.horn = this.astray = false; this.wet = this.g = 1; this.fresh = true; this.added.fill(0); for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
   protected drive() {}
 
   override whole(dt: number, env: Env) {
@@ -291,15 +291,17 @@ export class Plane extends Motor {
     if (dead) e = a = r = 0;
     else if (c.assist || this.astray || this.auto > 0) {
       const heel = b.heel, q = Math.max(120, 0.5 * RHO_A * V * V), soft = Math.min(3, 1100 / q), vs = this.slowest, path = V > 5 ? Math.asin(clamp(b.vy / V, -1, 1)) : 0;
-      const bank = a * lerp(24, 50, smooth(vs * 1.1, vs * 1.9, V)) * DEG, wantRoll = clamp((bank - heel) * 2.6, -1, 1), airA = clamp((wantRoll - wx) * 0.75 * soft, -1, 1);
+      const bank = a * lerp(24, 50, smooth(vs * 1.1, vs * 1.9, V)) * DEG, wantRoll = clamp((bank - heel) * 2.6 + this.leaned, -1, 1), airA = clamp((wantRoll - wx) * 0.75 * soft, -1, 1);
       // Climb asked for, less whatever the speed does not allow. Without power, whoever pulls gets what he pulls for.
       let g = e > 0 ? e * 12 * DEG : e * 16 * DEG; g -= clamp((vs * (e < 0.12 ? 1.3 : 1.18) - V) * 0.035, 0, 0.3) * (e < 0.12 ? 1 : smooth(0.1, 0.5, this.lever)); g = Math.min(g, ((CEILING - b.y) * 0.12) / Math.max(20, V));
       const lift = G / Math.max(18, V), wantPitch = (g - path) * 1.5 * (1 + 0.6 * Math.abs(e)) + lift * Math.sin(heel) * Math.tan(clamp(heel, -1.1, 1.1)), most = lerp(0.45, V > 8 ? clamp((12 * DEG - this.alpha) * 3.5, -0.5, 0.45) : 0.45, e < 0.12 ? 1 : smooth(0.1, 0.5, this.lever)), err = clamp(wantPitch, -0.35, most) - wz;
-      this.trimmed = clamp(this.trimmed + err * soft * 1.5 * dt * this.aloft, -0.8, 1); const airE = this.trimmed + err * 1.1 * soft, airR = clamp((this.slip * 2.2 + (wy + lift * Math.sin(heel)) * 0.8) * Math.min(1.6, soft), -1, 1);
+      this.trimmed = clamp(this.trimmed + err * soft * 1.5 * dt * this.aloft, -0.8, 1); // The propeller turns her to port; he holds against it until the wings are level and the ball is in the middle.
+      const calm = this.aloft * (Math.abs(bank - heel) < 0.12 ? 1 : 0); this.leaned = clamp(this.leaned + (bank - heel) * calm * dt * 1.2, -0.3, 0.3); this.braced = clamp(this.braced + this.slip * calm * dt * 0.9, -0.4, 0.4);
+      const airE = this.trimmed + err * 1.1 * soft, airR = clamp(this.braced + (this.slip * 2.2 + (wy + lift * Math.sin(heel)) * 0.8) * Math.min(1.6, soft), -1, 1);
       // On the water the same thumb turns her with the rudders, and the stick finds the angle at which the floats run best.
       const goal = (V < 9 ? 4 : lerp(7, 5.2, smooth(12, 20, V)) + 4 * smooth(vs * 0.92, vs * 1.03, V)) * DEG + (e > 0 ? e * 5 * smooth(vs * 0.98, vs * 1.08, V) : e * 7) * DEG, wetE = clamp((goal - b.pitch) * 5.5 - wz * 1.6 + (V < 11 ? 0.5 : 0.12), -1, 1), wetA = clamp((-heel * 3 - wx) * Math.min(3, soft), -1, 1), going = this.lever > 0.03 || b.sog > 2; if (Math.abs(a) > 0.05 || !going || this.aloft > 0.5) this.keep = null; else this.keep ??= b.heading;
-      const wetR = clamp(this.keep === null ? a : wrap(this.keep - b.heading) * 2.5 + wy * 1.8, -1, 1), f = this.aloft;
-      if (f < 0.05) this.trimmed = clamp(wetE * 0.4, -0.2, 0.3);
+      const off = this.keep === null ? 0 : wrap(this.keep - b.heading), wetR = clamp(this.keep === null ? a : this.braced + off * 5 + wy * 2.4, -1, 1), f = this.aloft;
+      if (f < 0.05) { this.leaned = 0; this.braced = this.keep === null || V < 6 ? 0 : clamp(this.braced + off * dt * 2.5, -0.5, 0.5); } if (f < 0.05) this.trimmed = clamp(wetE * 0.4, -0.2, 0.3);
       e = lerp(wetE, airE, f); a = lerp(wetA, airA, f); r = lerp(wetR, airR, f);
     } else {
       // Whoever flies by hand trims all the time, so that the stick comes to rest in the middle.

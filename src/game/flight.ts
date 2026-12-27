@@ -53,6 +53,12 @@ export class Flight {
     for (const q of TREASURES) if (!s.found(q.id) && !this.spied.has(q.id) && Math.hypot(q.x - b.x, q.z - b.z) < 220) { this.spied.add(q.id); s.toast(tr('A barrel is floating down there: land and taxi up to it')); }
   }
 
+  /** Somebody lies in the way of the take-off, or will soon. */
+  private get blocked() {
+    const { s } = this, b = s.player, fx = Math.sin(b.heading), fz = -Math.cos(b.heading), hits = (x: number, z: number, vx: number, vz: number, w: number) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz, t = clamp(Math.sqrt(Math.max(0, a) / 1.1), 0, 30) * (1 - Math.min(0.7, b.stw / 40)), X = dx + vx * t, Z = dz + vz * t; return a > 6 && a < 560 && Math.abs(X * fz - Z * fx) < 9 + w; };
+    return s.boats.some((o) => o !== b && !flying(o) && hits(o.x, o.z, o.vx, o.vz, o.spec.hull.beam)) || s.ships.some((o) => o.here && hits(o.x, o.z, o.hx * o.v, o.hz * o.v, o.spec.loa / 3)) || s.craft.some((o) => hits(o.x, o.z, 0, 0, 4));
+  }
+
   /** One line for whatever matters most just now. */
   advise(threat: boolean): string {
     const { s, plane: E } = this, b = s.player, V = E.airspeed, kn = V * KN, vs = E.slowest, sit = !E.airborne;
@@ -60,6 +66,7 @@ export class Flight {
     if (sit) {
       if (b.aground) return tr('Aground: pull the lever right back and paddle off');
       if (threat) return tr('A ship is coming straight at you: get out of the fairway');
+      if ((b.c.motor > 0.6 || (b.c.motor < 0.05 && b.stw < 1.5 && !this.flew)) && this.blocked) return tr('A boat is in the way of your take-off: turn a little or wait');
       const up = b.wind.speed > 3.5 && Math.cos(b.twa) < 0.35;
       if (b.c.motor > 0.6) return b.stw > 5 && up && V < vs * 0.7 ? tr('Take off into the wind: it saves half the run') : E.flaps < 0.2 && V < vs ? tr('Flaps to take-off: she lifts off sooner') : V > vs * 0.98 && E.plane > 0.5 ? tr('Fast enough: ease the stick back') : '';
       if (this.flew && s.env.t - this.went < 14 && b.stw > 6) return tr('Close the throttle and let her settle');

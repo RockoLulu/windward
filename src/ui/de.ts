@@ -979,6 +979,7 @@ export const de: Record<string, string> = {
   "Back to the water": "Zurück aufs Wasser",
   "Flaps": "Klappen",
   "Rudders": "Ruder",
+  "A boat is in the way of your take-off: turn a little or wait": "Ein Boot liegt in deiner Startbahn: dreh etwas ab oder warte",
   "Climb": "Steigen",
   "Artificial horizon": "Künstlicher Horizont",
   "rudder": "Seitenruder",

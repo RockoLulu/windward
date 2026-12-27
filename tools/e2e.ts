@@ -140,7 +140,7 @@ try {
 
   // The seaplane: chosen in the menus, flown with one finger on the stick, and nothing for a race.
   const f = await open('', true); await click(f, /^Fleet race/); ok('no seaplane in a race', (await f.getByRole('button', { name: 'Seaplane' }).count()) === 0 && (await f.getByRole('button', { name: 'Laser' }).count()) > 0); await click(f, 'Back');
-  await click(f, /^Explore/); await click(f, 'Seaplane'); await click(f, 'Cast off'); await skip(f, 2);
+  await click(f, /^Explore/); await click(f, 'Seaplane'); await click(f, 'Cast off'); await click(f, 'No'); await skip(f, 2);
   ok('the seaplane begins on water with room to take off', await ev(f, `(async () => { const { runway } = await import('/src/sim/airfield.ts'), s = app.session, p = s.player, r = runway(s.env.map, p.x, p.z, s.env.meanFrom, s.env.now.wind); return !!s.flight && Math.hypot(r.x - p.x, r.z - p.z) < 120 && r.run >= 900; })()`));
   ok('stick, throttle, flaps and horizon', (await f.locator('.tiller').isVisible()) && (await f.locator('.slider[aria-label=Throttle]').isVisible()) && (await f.locator('.btns .tool', { hasText: 'Flaps' }).isVisible()) && !(await f.locator('.pedals').isVisible()) && /Climb/.test(await f.locator('.inst').innerText()), (await f.locator('.inst').innerText()).replace(/\s+/g, ' '));
   const fly = await circuit(f, async (n) => { if (process.env.SHOTS) await f.screenshot({ path: `${process.env.SHOTS}/e2e-flight-${n}.png` }); });
