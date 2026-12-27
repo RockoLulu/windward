@@ -18,7 +18,7 @@ export const BODY = fuselage([ // x, bottom, top, half width, squareness
 const { sect, side, over, wide } = BODY, top = (x: number) => sect(x).t, bot = (x: number) => sect(x).b;
 /** Edge of the canopy: level beside the pilots, up over the wing behind them, closing in an arc at both ends. */
 export function sill(x: number) {
-  const base = 0.955 - 0.03 * smooth(1.2, 2, x) + 0.215 * smooth(0.62, 0.12, x), arc = (q: number) => 1 - Math.sqrt(Math.max(0, 1 - clamp(q, 0, 1) ** 2)), t = top(x); return lerp(lerp(base, t, arc((x - 1.75) / (C.x1 - 1.75))), t, arc((-0.02 - x) / (-0.02 - C.x0)));
+  const base = 0.955 - 0.03 * smooth(1.2, 2, x) + 0.215 * smooth(0.62, 0.12, x), q = Math.max(0, (x - 1.7) / (C.x1 - 1.7), (0.02 - x) / (0.02 - C.x0)); return q > 0 ? over(x, wide(x, base) * Math.sqrt(Math.max(0, 1 - q * q))) : base;
 }
 /** Half width of the engine hatch, which narrows with the body. */
 const hatch = (x: number) => Math.min(H.half, sect(x).w * 0.7), BAY = { x0: -0.12, x1: 0.37, half: 0.115 };

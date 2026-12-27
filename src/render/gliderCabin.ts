@@ -15,7 +15,7 @@ export const STICK = [{ x: 1.86, y: 0.4 }, { x: 0.8, y: 0.44 }], stickLean = (s:
 /** Handle of the airbrakes, forward and closed; it comes back by `pull`. */
 export const HANDLE = { x: 1.72, y: 0.8, z: -0.285, pull: 0.17 };
 export function cabin(k: Kit) {
-  const hi = quality.high, n = hi ? 22 : 11, x0 = G.canopy.x0 + 0.06, x1 = 2.6, inn = (x: number, y: number) => Math.max(0.03, wide(x, y) - 0.022), bot = (x: number) => sect(x).b + 0.024, edge = (x: number) => Math.min(sect(x).t - 0.02, x > G.canopy.x1 - 0.12 ? sect(x).t - 0.02 : sill(x) + 0.002);
+  const hi = quality.high, n = hi ? 22 : 11, x0 = G.canopy.x0 + 0.08, x1 = 2.6, inn = (x: number, y: number) => Math.max(0.03, wide(x, y) - 0.026), bot = (x: number) => sect(x).b + 0.045, edge = (x: number) => Math.min(sect(x).t - 0.02, x > G.canopy.x1 - 0.12 ? sect(x).t - 0.02 : sill(x) + 0.002);
   for (const g of [-1, 1]) {
     k.put(patch((u, v) => { const x = lerp(x0, x1, u), y = lerp(bot(x), edge(x), (g > 0 ? v : 1 - v) ** (g > 0 ? 1.5 : 1)); const t = g > 0 ? v : 1 - v, q = lerp(bot(x), edge(x), t ** 1.5); void y; return [x, q, g * inn(x, q) * Math.min(1, 6 * t + 0.02)]; }, n, 8, 0.7), LINING);
     // Rim one leans an arm on.
