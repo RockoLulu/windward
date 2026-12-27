@@ -130,18 +130,21 @@ export class Coxswain {
   private clear(h: number, lever: number, dt: number): [number, number] {
     const { r, race } = this, b = r.boat, co = race.course, L = b.spec.hull.loa, B = b.spec.hull.beam, v = Math.max(1, b.stw), { look } = this.q;
     for (const o of race.racers) {
-      // Whoever has finished is out of it, and touching them costs nothing.
-      if (o === r) continue; const p = o.boat, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), room = (L + p.spec.hull.loa) * 0.42 + B + 2, vx = p.vx - b.vx, vz = p.vz - b.vz, w = Math.hypot(vx, vz); if (d > room * 2 + w * (look - 1) || d > 420) continue;
+      if (o === r) continue; const p = o.boat, dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz), room = ((L + p.spec.hull.loa) * 0.42 + B + 2) * (o.penalty > 0 && race.t > 0 ? 1.5 : 1), vx = p.vx - b.vx, vz = p.vz - b.vz, w = Math.hypot(vx, vz); if (d > room * 2 + w * (look - 1) || d > 420) continue;
       const tc = clamp(-(dx * vx + dz * vz) / (w * w + 0.01), 0, look), miss = Math.hypot(dx + vx * tc, dz + vz * tc); if (miss > room) continue;
       const mine = giveWay(b, p).boat === b; if (!mine && d > room * 1.3 + w * look * 0.2) continue;
       const brg = wrap(vecBearing(dx, dz) - b.heading), [hx, hz] = bearingVec(b.heading), cross = hx * p.vz - hz * p.vx, astern = Math.abs(brg) > 100 * DEG; if (astern) continue;
+      if (p.stw > 2 && Math.cos(p.heading - b.heading) > 0.6) {
+        // Side by side or one behind the other: lean away a little, both of them, and let the one ahead go first when it gets narrow.
+        const beam = Math.abs(brg) > 45 * DEG, near = d < room * 1.7; h = b.heading - (Math.sign(brg) || 1) * (near ? 20 : beam ? 7 : 12) * DEG; if (mine && near) lever = Math.min(lever, 0.62); break;
+      }
       // Behind whoever crosses, past the free side of whoever is slower, to starboard of whoever comes the other way.
       const meet = p.stw > 1 && Math.cos(p.heading - b.heading) < -0.7, side = meet ? 1 : Math.abs(cross) > 2 ? -Math.sign(cross) : -(Math.sign(brg) || 1), hard = d < room * 1.4 + w * look * 0.17;
       h = b.heading + side * (hard ? 42 : 20) * DEG; if (hard && w > 3 && Math.abs(brg) < 0.6) lever = Math.min(lever, 0.35); break;
     }
     const now = r.started && r.leg < co.legs.length ? co.marks[co.legs[r.leg]] : null, was = this.around?.m;
     for (const m of [co.pin, co.boat, ...co.marks]) {
-      const mine = m === now || m === was, dx = m.x - b.x, dz = m.z - b.z, [hx, hz] = bearingVec(h), on = dx * hx + dz * hz, lat = -dx * hz + dz * hx, room = B * 0.5 + (m === co.boat ? 6 : 3) + L * (mine ? 0.05 : 0.12); if (on < -L * 0.4 || on > (mine ? L + v * 2 : L * 1.5 + v * 3.5) || Math.abs(lat) > room) continue;
+      const mine = m === now || m === was, dx = m.x - b.x, dz = m.z - b.z, [hx, hz] = bearingVec(h), on = dx * hx + dz * hz, lat = -dx * hz + dz * hx, room = B * 0.5 + (m === co.boat ? 7 : 4) + L * (mine ? 0.05 : 0.17); if (on < -L * 0.4 || on > (mine ? L + v * 2 : L * 1.5 + v * look * 0.5) || Math.abs(lat) > room) continue;
       h -= (lat > 0 ? 1 : -1) * Math.min(35 * DEG, Math.asin(clamp((room - Math.abs(lat) + 1.5) / Math.max(room, on), 0, 1)) + 4 * DEG); break;
     }
     const [hx, hz] = bearingVec(h); h -= buoyAhead(this.buoys, b.x, b.z, hx, hz, v * 6 + L, B + 4) * 18 * DEG;
