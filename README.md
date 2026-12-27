@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. Or leave the sails ashore and drive the coach's RIB, an 80-foot motor yacht or a jetski: exploring, racing against the computer, or racing your friends. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. Or leave the sails ashore and drive the coach's RIB, an 80-foot motor yacht or a jetski: exploring, racing against the computer, or racing your friends. Or take off in a seaplane and see the same waters from the air. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -18,6 +18,8 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Steer | round pad, bottom left | A / D or ← → |
 | Sheet in / ease | right slider, down / up | S / W or ↓ ↑ |
 | Throttle of a motor boat | right lever, up is ahead | W / S, N for neutral |
+| Fly: bank, nose up or down | the pad is a stick: sideways, down / up | ← →, ↓ / ↑ |
+| Flaps, rudder pedals, water rudders | button; pedals and rudders with *Real rudder* | F, Q / E, J |
 | Board or keel | left slider | F down, R up |
 | Crew weight | turn off Auto hike | Q in, E out |
 | Gennaker or spinnaker, flatten, reef | buttons | G, X, V |
@@ -36,7 +38,7 @@ The scale at the top right shows the sheet as a black line and the best trim as 
 
 Ribbons on the sails show the flow: all streaming aft is right, fluttering to windward means pull in or bear away, drooping to leeward means ease or head up. The vane at the masthead points into the apparent wind; close-hauled, its tail sits over one of the two tabs.
 
-Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the larger boats and the motor boats have a wheel, the jetski a handlebar.
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the larger boats and the motor boats have a wheel, the jetski a handlebar. In the seaplane *Simple* means that you choose bank and climb and she levels out when you let go; with *Real rudder* you have the bare stick and the pedals.
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 
@@ -49,6 +51,14 @@ Three boats have engines instead of sails. Push the lever ahead and they lift th
 - **Jetski**: 3.4 m, 230 hp through a water jet. Planes within two seconds and makes about 53 knots on flat water. She steers with the jet alone, so without throttle she runs straight on; the lever astern drops a bucket over the jet, which brakes. She leans into turns, jumps off waves, and can throw you off: swim to the stern, roll her upright and climb back on with the large button. There is a seat for a friend.
 
 All three race against the computer in match and fleet races, one class at a time, and against friends in any mix, or only come along to watch. Power gives way to sail; between motor boats, whoever has the other to starboard gives way, and so does whoever overtakes. There is no trainer for them.
+
+The **Seaplane** is a bush plane on two floats: 14.6 m of wing, 2.3 tonnes, a radial engine of 450 hp and six seats. She is for exploring and for *Sail together*, not for races.
+
+- **Taking off**: turn into the wind, one notch of flaps, full throttle. She lifts her nose, climbs onto the step and skims; at about 60 knots ease the stick back. That takes 25 to 30 seconds and 500 m in a calm, about half the distance in a breeze. Raise the flaps once she climbs.
+- **Flying**: she cruises at about 110 knots and makes about 122 flat out. Below about 60 knots, or 50 with full flaps, the wing lets go: a horn warns you first. Stick forward and power bring her back. *Hold* keeps heading and height. The round instrument is an artificial horizon.
+- **Landing**: into the wind, full flaps, little throttle, then hold her a metre above the water until she settles. Touching down across the wind or nose first can turn her over.
+
+Trees, houses, masts and bridges are solid. After a crash the game says what happened and puts her back on open water near by; after a landing on a field a button does that. On the water she swings into the wind like a weathercock, and the water rudders under the floats steer her at a walk. She lies at guest pontoons and low quays, where the wing passes over the edge, or at a buoy. She flies up to 1,500 m, and turns round by herself at the edge of the map. By default pulling the pad down raises the nose, as on a real stick; *Settings* has it the other way round.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
@@ -95,7 +105,7 @@ Everybody in open water has the same weather, time of day and ships, worked out 
 
 ### Sharing a boat
 
-When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, five on the RIB, two on the jetski, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75 and the tall ship two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
+When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, five on the RIB, two on the jetski, up to six on the seaplane and the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75, the tall ship and the seaplane two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
 
 Everybody's weight counts where they stand, a lot on a skiff and little on a maxi. If the skipper leaves, somebody on board takes over; if the host leaves, the room closes. Sailing alone on a keelboat you can also leave the helm and walk about while the autopilot holds the course.
 
@@ -116,6 +126,7 @@ Each boat is simulated on one device, her skipper's, which reports her position,
 - **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons. One deliberate liberty: with way on, a helm past half lock turns the boat about twice as fast as life, so big boats tack in five to seven seconds.
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
 - **Motor boats and planing hulls**: they ride on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. Engines follow their torque curve against the propeller, which slips and races when it sucks air. The yacht has two shafts with rudders in their wash, the jetski a pump that needs water in its intake.
+- **Seaplane**: wing, tail and fin are cut into sections with lift, drag and stall from the air each of them meets, so a dropped wing, adverse yaw, slipping and the cushion over the water come by themselves. The propeller loses thrust with speed, blows over the tail and turns the plane against itself. The floats are planing hulls with a step. The wind grows with height, and there is rough air in the lee of hills.
 - **Crew**: movable weight, trapezes on the 49er. After a capsize they swim round to the board (the foil on the Moth), lean out until the sail lifts and drains, and climb in over the side; left alone a dinghy slowly turns upside down.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
 
@@ -154,10 +165,11 @@ tools        polars, AI race runs, screenshots, browser test
 
 ```bash
 npm test           # physics, land, waterways, the Schlei, race route, trainer, radio and unit tests
-npm run test:e2e   # drives Chrome: races in all waters, capsize, two-player room
+npm run test:e2e   # drives Chrome: races in all waters, capsize, a flight, two-player room
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run test:meet  # strangers in open water, over a local broker
+npm run test:rooms # getting into a room when lines break, motor boat races, two people flying
 npm run build
 ```
 

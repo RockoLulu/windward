@@ -9,7 +9,7 @@ import { DETENT, REST, leverAt, leverPos } from '../sim/rib.ts';
 import type { Guide, Pt } from '../sim/route.ts';
 import { FLIES } from '../sim/boats.ts';
 import { NOTCHES, type Plane } from '../sim/seaplane.ts';
-import { DEG, TAU, clamp, vecBearing, wrap } from '../sim/math.ts';
+import { DEG, TAU, clamp, smooth, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
 import { h, icon, put } from './dom.ts';
@@ -54,7 +54,7 @@ export class Hud {
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider; private readonly throttle: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
   private readonly people = new Crewboard(() => this.refresh());
-  private readonly depthName = h('span'); /** Feet on the rudder, for whoever flies by hand. */ private readonly feet = h('div.pedals', { hidden: true }, h('i.track'), h('i.knob'), h('span')); private feetId: number | null = null; private feetX = 0; private press = 0;
+  private readonly depthName = h('span'); /** Feet on the rudder, for whoever flies by hand. */ private readonly feet = h('div.pedals', { hidden: true }, h('i.track'), h('i.sole'), h('span')); private feetId: number | null = null; private feetX = 0; private press = 0;
   private readonly heelName = h('span'); private readonly vmgName = h('span'); private readonly aglName = h('span');
   private readonly righting = new Righting();
   private readonly keys = new Set<string>();
@@ -78,7 +78,7 @@ export class Hud {
       b('reef', txt('Reef'), 'reef', () => this.reef()),
       b('hike', txt('Auto hike'), 'hike', () => { this.setHike(!this.own().autoHike); }),
       b('motor', txt('Engine'), 'motor', () => this.ahead()), b('astern', txt('Astern'), 'astern', () => this.astern()),
-      b('flaps', txt('Flaps'), 'flaps', () => this.flaps()), b('skegs', txt('Water rudders'), 'skegs', () => { c().skegs = !c().skegs; }),
+      b('flaps', txt('Flaps'), 'flaps', () => this.flaps()), b('skegs', txt('Rudders'), 'skegs', () => { c().skegs = !c().skegs; }),
       b('guide', txt('Guide'), 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
       b('fast', txt('Speed up'), 'fast', () => { if (this.s!.meet) { this.toast(t('Time cannot be sped up among other players: you all share one clock')); return; } this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }), this.people.button);
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
@@ -258,7 +258,7 @@ export class Hud {
     put(this.speed, show(U, 'speed', Math.abs(p.stw))); put(this.speedUnit, unit(U, 'speed')); put(this.cells.hdg, show(U, 'heading', p.heading)); put(this.windName, t('Wind {unit}', { unit: unit(U, 'wind') })); put(this.cells.wind, `${show(U, 'wind', p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
     if (p.engine) { put(this.cells.heel, s.dock?.tie ? t('Off') : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
     const E = this.plane; if (E) {
-      put(this.speed, show(U, 'speed', E.airspeed)); this.speed.classList.toggle('hot', E.horn || E.stall > 0.35 && E.airborne); put(this.cells.climb, show(U, 'climb', E.airborne ? E.climbing : 0)); const near = E.airborne && (E.agl < 150 || E.agl < p.y * 0.6);
+      /* Lying still in a breeze she makes no way: what the air does counts once she runs. */ const run = E.airborne ? 1 : smooth(4, 12, p.stw); put(this.speed, show(U, 'speed', p.sog + (E.airspeed - p.sog) * run)); this.speed.classList.toggle('hot', E.horn || E.stall > 0.35 && E.airborne); put(this.cells.climb, show(U, 'climb', E.airborne ? E.climbing : 0)); const near = E.airborne && (E.agl < 150 || E.agl < p.y * 0.6);
       put(this.aglName, near ? t('Above ground') : t('Revs')); put(this.cells.agl, near ? show(U, 'height', E.agl) : s.dock?.tie ? t('Off') : String(Math.round(E.rpm / 50) * 50)); put(this.depthName, E.airborne ? t('Height') : t('Depth'));
     }
     this.cells.heel.classList.toggle('hot', !p.engine && Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));

@@ -48,7 +48,7 @@ export const floatsOf = (Base: typeof Shape) => class extends Base {
 const cut = { cl: 0, cd: 0, cm: 0, sep: 0 };
 /** A wing section at any angle: `a` angle of attack, `lift` turned up by flap or rudder (radians of angle), `top` where it stalls, `sep` how much of it has let go. */
 function section(a: number, zero: number, lift: number, top: number, cd0: number, cm0: number, sep: number) {
-  const s = Math.sin(a), c = Math.cos(a), back = c < 0 ? 0.7 : 1, on = (5.9 * Math.sin(a - zero + lift)) * (c < 0 ? 0.6 : 1), off = 2.1 * s * c + 0.9 * lift * Math.abs(c), want = c < 0 ? smooth(10 * DEG, 18 * DEG, Math.PI - Math.abs(a)) : a > 0 ? smooth(top - 1 * DEG, top + 7 * DEG, a) : smooth(top - 1 * DEG, top + 7 * DEG, -a + 2 * zero + 2 * lift * 0.5);
+  const s = Math.sin(a), c = Math.cos(a), back = c < 0 ? 0.7 : 1, on = (5.9 * Math.sin(a - zero + lift)) * (c < 0 ? 0.6 : 1), off = 2.1 * s * c + 0.9 * lift * Math.abs(c), want = c < 0 ? smooth(10 * DEG, 18 * DEG, Math.PI - Math.abs(a)) : a > 0 ? smooth(top - 1 * DEG, top + 7 * DEG, a) : smooth(top - 1 * DEG, top + 7 * DEG, -a + 2 * zero - 0.5 * Math.max(0, lift));
   cut.sep = want; cut.cl = (on * (1 - sep) + off * sep) * back; cut.cd = cd0 + (1 - sep) * 0.0075 * cut.cl * cut.cl + sep * (0.05 + 1.85 * s * s); cut.cm = cm0 * (1 - sep) - sep * 0.2 * (cut.cl * c + cut.cd * s);
 }
 interface Strip { x: number; y: number; z: number; /** Lies along the span at `cy`, `cz` of its upward normal. */ cy: number; cz: number; area: number; chord: number; kind: 0 | 1 | 2; sep: number; /** Share of it in the wash of the propeller. */ wash: number }
@@ -130,7 +130,7 @@ export class Plane extends Motor {
     const A = this.air, wx = b.vx - A.x, wy = b.vy - A.y, wz = b.vz - A.z, u = R[0] * wx + R[3] * wy + R[6] * wz, n = R[1] * wx + R[4] * wy + R[7] * wz, v = R[2] * wx + R[5] * wy + R[8] * wz, V = Math.sqrt(u * u + n * n + v * v);
     this.airspeed = V; this.climbing = b.vy; this.alpha = V > 2 ? Math.atan2(-n, u) : 0; this.slip = V > 2 ? Math.asin(clamp(v / V, -1, 1)) : 0;
     this.pilot(dt, V);
-    this.weigh(k.hullMass);
+    this.weigh();
     this.engine(dt, u, V, k);
     this.aero(dt, u, n, v, V, h, k);
     this.water(dt, env, h);
@@ -138,12 +138,14 @@ export class Plane extends Motor {
     this.move(dt);
     this.fresh = false;
   }
-  private weigh(light: number) {
-    const b = this.b, { R, spec: s } = b, m = s.hullMass * light, p = s.crew.mass, put = (x: number, y: number, z: number, w: number) => this.add(x, y - CG, z, -G * R[3] * w, -G * R[4] * w, -G * R[5] * w);
+  private weigh() {
+    const b = this.b, { R, spec: s } = b, m = this.bare, p = s.crew.mass, put = (x: number, y: number, z: number, w: number) => this.add(x, y - CG, z, -G * R[3] * w, -G * R[4] * w, -G * R[5] * w);
     put(-p * PILOT.x / s.hullMass, s.hullCg, 0, m); if (b.hands.length) for (const o of b.hands) put(o.x, o.y, o.z, p); else put(PILOT.x, s.crew.y, PILOT.z, p);
   }
+  /** Without people. For every passenger some of the freight stays on the quay, half of what he weighs. */
+  private get bare() { const s = this.b.spec; return s.hullMass * this.b.mods.hullMass - Math.max(0, this.b.hands.length - 1) * s.crew.mass * 0.5; }
   /** With everybody on board. */
-  override get mass() { const s = this.b.spec; return s.hullMass * this.b.mods.hullMass + Math.max(1, this.b.hands.length) * s.crew.mass; }
+  override get mass() { return this.bare + Math.max(1, this.b.hands.length) * this.b.spec.crew.mass; }
 
   private engine(dt: number, u: number, V: number, k: BoatSim['mods']) {
     const b = this.b, e = this.e, off = !!this.mishap || b.capsized || this.b.c.motor < -0.02, want = off ? 0 : clamp(b.c.motor, 0, 1);
@@ -278,7 +280,8 @@ export class Plane extends Motor {
   private pilot(dt: number, V: number) {
     const b = this.b, { c, wx, wy, wz } = b, k = b.mods, dead = !!this.mishap || b.capsized, water = b.sub > 0.02 || this.wet > 0.02;
     this.aloft = approach(this.aloft, water ? 0 : 1, dt * (water ? 2.5 : 1.2));
-    this.flaps = approach(this.flaps, dead ? this.flaps : clamp(c.flaps, 0, 1), dt * 0.22 * k.rate);
+    // At speed the air pushes the flaps back up: nobody can lower them all the way.
+    this.flaps = approach(this.flaps, dead ? this.flaps : Math.min(clamp(c.flaps, 0, 1), lerp(1, 0.3, smooth(40, 54, V))), dt * 0.22 * k.rate);
     const slow = V < 11 && water; this.lifted = approach(this.lifted, dead || (c.assist ? slow : c.skegs) ? 0 : 1, dt * 0.8);
     let e = clamp(c.stick, -1, 1), a = clamp(c.steer, -1, 1), r = clamp(c.pedals, -1, 1);
     if (this.auto > 0) this.auto--; else this.level = null;
@@ -294,7 +297,7 @@ export class Plane extends Motor {
       const lift = G / Math.max(18, V), wantPitch = (g - path) * 1.5 * (1 + 0.6 * Math.abs(e)) + lift * Math.sin(heel) * Math.tan(clamp(heel, -1.1, 1.1)), most = lerp(0.45, V > 8 ? clamp((12 * DEG - this.alpha) * 3.5, -0.5, 0.45) : 0.45, e < 0.12 ? 1 : smooth(0.1, 0.5, this.lever)), err = clamp(wantPitch, -0.35, most) - wz;
       this.trimmed = clamp(this.trimmed + err * soft * 1.5 * dt * this.aloft, -0.8, 1); const airE = this.trimmed + err * 1.1 * soft, airR = clamp((this.slip * 2.2 + (wy + lift * Math.sin(heel)) * 0.8) * Math.min(1.6, soft), -1, 1);
       // On the water the same thumb turns her with the rudders, and the stick finds the angle at which the floats run best.
-      const goal = (V < 9 ? 4 : lerp(7, 5.2, smooth(12, 20, V)) + 4 * smooth(vs * 0.92, vs * 1.03, V)) * DEG + (e > 0 ? e * 5 : e * 7) * DEG, wetE = clamp((goal - b.pitch) * 5.5 - wz * 1.6 + (V < 11 ? 0.5 : 0.12), -1, 1), wetA = clamp((-heel * 3 - wx) * Math.min(3, soft), -1, 1), going = this.lever > 0.03 || b.sog > 2; if (Math.abs(a) > 0.05 || !going || this.aloft > 0.5) this.keep = null; else this.keep ??= b.heading;
+      const goal = (V < 9 ? 4 : lerp(7, 5.2, smooth(12, 20, V)) + 4 * smooth(vs * 0.92, vs * 1.03, V)) * DEG + (e > 0 ? e * 5 * smooth(vs * 0.98, vs * 1.08, V) : e * 7) * DEG, wetE = clamp((goal - b.pitch) * 5.5 - wz * 1.6 + (V < 11 ? 0.5 : 0.12), -1, 1), wetA = clamp((-heel * 3 - wx) * Math.min(3, soft), -1, 1), going = this.lever > 0.03 || b.sog > 2; if (Math.abs(a) > 0.05 || !going || this.aloft > 0.5) this.keep = null; else this.keep ??= b.heading;
       const wetR = clamp(this.keep === null ? a : wrap(this.keep - b.heading) * 2.5 + wy * 1.8, -1, 1), f = this.aloft;
       if (f < 0.05) this.trimmed = clamp(wetE * 0.4, -0.2, 0.3);
       e = lerp(wetE, airE, f); a = lerp(wetA, airA, f); r = lerp(wetR, airR, f);
