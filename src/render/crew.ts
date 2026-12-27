@@ -117,7 +117,7 @@ class Sailor {
       d.subVectors(T, sh); let D = clamp(d.length(), Math.abs(L.a - L.f) + 0.03, (L.a + L.f) * 0.997); d.normalize();
       bend.set(sg * 0.55, -1, -0.35).applyQuaternion(n.qC); bend.addScaledVector(d, -bend.dot(d)).normalize();
       let x = (D * D + L.a * L.a - L.f * L.f) / (2 * D), h = Math.sqrt(Math.max(0, L.a * L.a - x * x));
-      const el = v3().copy(sh).addScaledVector(d, x).addScaledVector(bend, h), wr = v3().copy(sh).addScaledVector(d, D);
+      const el = v3().copy(sh).addScaledVector(d, x).addScaledVector(bend, h), wr = v3().copy(sh).addScaledVector(d, D); if (this.arms === 'low') el.copy(wr).add(_a.set(-0.92, 0.08, -sg * 0.38).multiplyScalar(L.f));
       // Elbows bend the forearm away from the pole.
       bend.negate(); frame(q, mid.subVectors(el, sh), bend).multiply(R.da); this.put(id('arm' + s), 'arm' + s, q, sh);
       frame(qf, mid.subVectors(wr, el), bend).multiply(R.df); this.put(id('fore' + s), 'fore' + s, qf, el);
@@ -141,7 +141,7 @@ class Sailor {
     for (const m of [this.body, this.hair]) m.boundingSphere!.center.copy(hip);
   }
   /** Somebody is looking out through these eyes. */
-  headless = false; /** Only the forearms are drawn. */ arms = false;
+  headless = false; /** Only the forearms are drawn; `low`: with the elbows down, so that nobody looks into the end of a sleeve. */ arms: false | 'low' | 'fore' = false;
   eye(out: THREE.Vector3) { return out.set(0, 0.095, 0.1).applyQuaternion(this.now.qH).add(this.at[this.k.bones.indexOf('head')]); }
   /** Put something on the head. */
   wear(o: THREE.Object3D) { const i = this.k.bones.indexOf('head'); o.position.copy(this.at[i]); o.quaternion.copy(this.now.qH); }
@@ -202,7 +202,7 @@ export class Crew {
   /** Eyes of a player, in body axes, with the head's own turn. While `through` is set the head itself is not drawn. */
   eye(id: string, through: boolean, out: THREE.Vector3): boolean { const S = this.sailors[this.cast?.body(id) ?? -1]; if (!S) return false; if (this.sits && S === this.helm) return this.through(through, out) || (!through && S.at[0].lengthSq() > 1e-6 && (S.eye(out), true)); S.arms = false; S.headless = through; if (S.at[0].lengthSq() < 1e-6) return false; S.eye(out); return true; }
   /** From just behind the eyes of whoever steers, so that hands, wheel or handlebar are in the picture. */
-  through(on: boolean, out: THREE.Vector3): boolean { const S = this.helm; if (!S) return false; S.arms = on; if (!on || S.at[0].lengthSq() < 1e-6) return false; const [x, y] = this.ski ? [-0.6, 0.13] : [-0.36, 0.06]; S.eye(out); out.x += x; out.y += y; if (this.ski) { out.x = lerp(out.x, -0.66, 0.65); out.y = lerp(out.y, 1.7, 0.65); } return true; }
+  through(on: boolean, out: THREE.Vector3): boolean { const S = this.helm; if (!S) return false; S.arms = on && (this.ski ? 'low' : 'fore'); if (!on || S.at[0].lengthSq() < 1e-6) return false; const [x, y] = this.ski ? [-0.6, 0.13] : [-0.36, 0.06]; S.eye(out); out.x += x; out.y += y; if (this.ski) { out.x = lerp(out.x, -0.66, 0.65); out.y = lerp(out.y, 1.7, 0.65); } return true; }
   /** Is anybody in the way of a camera `r` metres from this player, in direction (x, z)? */
   blocked(id: string, x: number, z: number, r: number) { const j = this.cast?.body(id) ?? -1, o = this.sailors[j]?.at[0]; return !!o && this.sailors.some((S, i) => { if (i === j || !S.group.visible) return false; const dx = S.at[0].x - o.x, dz = S.at[0].z - o.z, d = dx * x + dz * z; return d > 0.35 && d < r + 0.5 && Math.abs(dx * z - dz * x) < 0.6; }); }
   private material(k: Kit, hair: boolean) {

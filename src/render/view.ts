@@ -121,7 +121,7 @@ export class View {
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
-    this.atm.update(env, dt, this.scene, this.focus, L > 40 ? L * 0.95 : clamp(L * 2.2, 14, 46));
+    this.atm.update(env, dt, this.scene, this.focus, L > 40 || player.spec.id === 'yacht80' ? L * 0.95 : clamp(L * 2.2, 14, 46));
     setGlow(this.atm.glow); dusk(this.atm.day, this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
@@ -166,7 +166,7 @@ export class View {
       e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
       l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
     } else if (this.mode === 'chase' || (this.mode === 'deck' && !this.self)) {
-      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L > 40 ? L * 1.05 + mast * 0.5 : L * (b.spec.id === 'yacht80' ? 1.25 : 1.55) + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp((L > 40 || b.engine ? 0.17 : 0.24) + this.tilt, 0.02, 1.35);
+      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L > 40 ? L * 1.05 + mast * 0.5 : L * (b.spec.id === 'yacht80' ? 1.08 : 1.55) + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp((L > 40 || b.engine ? 0.17 : 0.24) + this.tilt, 0.02, 1.35);
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
       // On an upright phone the instruments cover the top of the picture: look up enough to keep the masthead vane below them.

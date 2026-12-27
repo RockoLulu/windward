@@ -21,12 +21,14 @@ export const dusk = (day: number, glow: number) => { night.uNight.value = clamp(
 export const dark = () => night.uNight.value;
 
 export interface Paint { material: THREE.MeshStandardMaterial; accent: THREE.Color; hull: THREE.Color; time: { value: number }; wet: { value: number } }
+/** Panels are seen from both sides and their normals may point inwards; the offset against shadow acne has to go towards the light all the same. */
+const TOWARDS = THREE.ShaderChunk.shadowmap_vertex.replace('shadowWorldNormal * directionalLightShadows', '( dot( shadowWorldNormal, vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) ) > 0.0 ? - 1.0 : 1.0 ) * shadowWorldNormal * directionalLightShadows');
 /** One per boat, for her colours; the program is shared. */
 export function motorMaterial(accent: string, hull: string): Paint {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), p: Paint = { material: m, accent: new THREE.Color(accent), hull: new THREE.Color(hull), time: { value: 0 }, wet: { value: 0 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, night, { uAccent: { value: p.accent }, uHull: { value: p.hull }, uT: p.time, uWet: p.wet });
-    s.vertexShader = 'attribute vec4 aFin; varying vec4 vFin; varying vec2 vM; varying vec3 vOb;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vM = uv; vOb = position;');
+    s.vertexShader = 'attribute vec4 aFin; varying vec4 vFin; varying vec2 vM; varying vec3 vOb;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vM = uv; vOb = position;').replace('#include <shadowmap_vertex>', TOWARDS);
     s.fragmentShader = /* glsl */ `varying vec4 vFin; varying vec2 vM; varying vec3 vOb; uniform vec3 uAccent, uHull; uniform float uNight, uGlow, uT, uWet; float gR, gB; vec3 gE;
       float h1(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); }
       float v1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
