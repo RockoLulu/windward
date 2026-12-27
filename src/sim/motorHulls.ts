@@ -65,10 +65,10 @@ export type ChinedShape = InstanceType<ReturnType<typeof yachtOf>>;
 export const YACHT = {
   /** Bathing platform, and the steps on both sides of the garage up to the aft deck. */
   platform: { x0: -12.15, x1: -10.75, y: 0.46, half: 2.55 }, garage: { x: -10.7, half: 1.55, y0: 0.52, y1: 1.62 }, steps: { x0: -10.95, x1: -9.75, z0: 1.75, z1: 2.4, n: 5 },
-  aft: { x0: -9.75, x1: -6.3, y: 1.66, half: 2.55 }, sofa: { x0: -9.7, x1: -8.95, half: 1.5, y: 2.1 }, table: { x: -8.15, z: 0.1, a: 0.48, b: 0.95, y: 2.4 },
+  aft: { x0: -9.75, x1: -6.3, y: 1.66, half: 2.55 }, sofa: { x0: -9.7, x1: -8.95, z0: -0.85, z1: 1.45, y: 2.1 }, table: { x: -8.15, z: 0.3, a: 0.45, b: 0.85, y: 2.4 },
   saloon: { x0: -6.3, x1: 4.7, half: 2.26, floor: 1.72 },
   /** Stairs from the aft deck up to port, along the boat. */
-  stairs: { x0: -9.2, x1: -6.55, z0: -2.5, z1: -1.8, n: 9 },
+  stairs: { x0: -9.2, x1: -6.55, z0: -2.2, z1: -1.5, n: 9 },
   fly: { x0: -8.75, x1: 2.2, y: 4.05, half: 2.26, coaming: 4.78, rail: 5.02, screen: 5.22 },
   wheel: { x: 1.02, y: 5.0, z: 0.72, r: 0.21, rake: 0.62 }, throttle: { x: 1.1, y: 4.98, z: 1.2 }, console: { x0: 1.1, x1: 1.75, z0: -0.15, z1: 1.62, y: 4.98 },
   arch: { x: -5.6, top: 6.62, half: 2.08 }, bar: { x0: -3.6, x1: -2.2, z0: 1.42, z1: 2.1, y: 4.98 }, dinette: { x0: -3.9, x1: -1.0, z0: -2.1, z1: -0.75, y: 4.5 }, pad: { x0: -8.6, x1: -6.4, z0: -0.85, z1: 1.9, y: 4.48 },
@@ -78,7 +78,7 @@ export const YACHT = {
   deck: (x: number) => { const u = clamp((x / 24.4 + 0.4) / 0.9, 0, 1); return 2.2 + 1.05 * u * u * (2.3 - 1.3 * u) - lerp(0.36, 0.1, smooth(-3, 5, x)); },
   /** Places, one per role: helm, seat beside it, sofa on the flybridge, sun pad, aft deck, foredeck. `face` as for stations; `y` is what they sit on. */
   seats: [
-    { x: 0.28, z: 0.72, y: 4.72, face: 0 }, { x: 0.28, z: -0.62, y: 4.6, face: 0 }, { x: -2.4, z: -1.82, y: 4.5, face: 1.57 },
+    { x: 0.46, z: 0.72, y: 4.72, face: 0 }, { x: 0.28, z: -0.62, y: 4.6, face: 0 }, { x: -2.4, z: -1.82, y: 4.5, face: 1.57 },
     { x: -7.1, z: 0.6, y: 4.48, face: 0 }, { x: -9.3, z: 0.55, y: 2.1, face: 0 }, { x: 5.75, z: 0.5, y: 3.18, face: 0 },
   ],
 };
