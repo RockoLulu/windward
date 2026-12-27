@@ -350,5 +350,6 @@ export class Plane extends Motor {
     super.mirror(p, o, k); const b = this.b; if (p.length < o + 14) return; this.elevator += (p[o + 6] - this.elevator) * k; this.ailerons += (p[o + 7] - this.ailerons) * k; this.flaps += (p[o + 8] - this.flaps) * k; this.lifted += (p[o + 9] - this.lifted) * k; this.stall = p[o + 10]; this.wet = b.sub = p[o + 11]; this.horn = p[o + 12] > 0; this.mishap = p[o + 13] > 0 ? this.mishap || 'land' : '';
     this.rudder = b.rudder / (b.spec.rudder.max * DEG); this.climbing = b.vy; this.airspeed = Math.hypot(b.vx - b.wind.x, b.vy, b.vz - b.wind.z); this.aloft = this.wet > 0.01 ? 0 : 1; this.agl = b.y - CG - Math.max(b.waterY, terrainHeight(b.x, b.z)); this.washed = this.lever > 0.02 ? 14 * Math.sqrt(this.lever) : 0; const d = Math.max(0, FLOAT.draft - this.agl); this.sunk[0] = this.sunk[1] = this.wet > 0 ? d : 0;
   }
+  override agree(p: number[], o: number, k: number) { if (p.length < o + 14) return; this.flaps += (p[o + 8] - this.flaps) * k; this.lifted += (p[o + 9] - this.lifted) * k; if (p[o + 13] > 0) this.mishap ||= 'land'; else this.mishap = ''; }
   protected override reach() { return this.wet > 0.02 ? lerp(3.1, 0.2, this.plane) : FLOAT.stern; }
 }

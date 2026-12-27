@@ -64,7 +64,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { this.profiles.save(); }
-  applySettings() { const s = this.profile.settings; setLang(s.lang ?? browserLang()); this.sound.setEnabled(s.sound); this.sound.setLoud(s.loud); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; setLang(s.lang ?? browserLang()); this.sound.setEnabled(s.sound); this.sound.setLoud(s.loud); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; S.player.c.assist = s.steering !== 'real'; if (S.company) S.company.own = S.player.c.assist; this.hud.attach(this.session); } }
 
   keepAwake() { this.awake.set(this.sailing && this.profile.settings.keepAwake); }
 

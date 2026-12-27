@@ -8,7 +8,7 @@ import type { Workboat } from '../sim/workboats.ts';
 import type { Env } from '../sim/weather.ts';
 import { HALF_X, HALF_Z, HARBOURS, TREASURES, berth, type Harbour } from '../sim/world.ts';
 
-export interface FlightHost { readonly player: BoatSim; readonly boats: readonly BoatSim[]; readonly env: Env; readonly ships: readonly Ship[]; readonly craft: readonly Workboat[]; /** Wheel and autopilot. */ readonly helm: { hold: number | null; steer: number }; toast(s: string, k?: 'info' | 'good' | 'bad'): void; cut(): void; /** Does this device work the aircraft's physics? */ mine(): boolean; found(id: number): boolean }
+export interface FlightHost { readonly player: BoatSim; readonly boats: readonly BoatSim[]; readonly env: Env; readonly ships: readonly Ship[]; readonly craft: readonly Workboat[]; /** Wheel and autopilot. */ readonly helm: { hold: number | null; steer: number; stick: number }; toast(s: string, k?: 'info' | 'good' | 'bad'): void; cut(): void; /** Does this device work the aircraft's physics? */ mine(): boolean; found(id: number): boolean }
 
 /** Seconds between a crash and being back on the water. */
 const PAUSE = 5;
@@ -43,7 +43,7 @@ export class Flight {
   rescue() {
     const { s } = this, b = s.player, env = s.env, near = (x: number, z: number) => runway(env.map, x, z, env.meanFrom, env.now.wind); let r = near(clamp(b.x, -HALF_X + 700, HALF_X - 700), clamp(b.z, -HALF_Z + 700, HALF_Z - 700));
     if (!r) { let best = 1e9, at = HARBOURS[0]; for (const h of HARBOURS) { const d = Math.hypot(h.x - b.x, h.z - b.z); if (d < best) { best = d; at = h; } } r = moor(env, at, 0); }
-    env.wind(r.x, r.z, b.wind); b.place(r.x, r.z, r.h); b.y += env.waves.height(r.x, r.z, env.map.shelterAt(r.x, r.z), 1); Object.assign(b.c, { motor: 0, stick: 0, steer: 0, pedals: 0 }); s.helm.hold = null; s.helm.steer = 0; this.over = this.still = 0; this.flew = false; s.cut(); s.toast(tr('Back on the water, ready to go again'), 'good');
+    env.wind(r.x, r.z, b.wind); b.place(r.x, r.z, r.h); b.y += env.waves.height(r.x, r.z, env.map.shelterAt(r.x, r.z), 1); Object.assign(b.c, { motor: 0, stick: 0, steer: 0, pedals: 0 }); s.helm.hold = null; s.helm.steer = s.helm.stick = 0; this.over = this.still = 0; this.flew = false; s.cut(); s.toast(tr('Back on the water, ready to go again'), 'good');
   }
 
   /** Now and then: barrels seen from above, and the edge of the world. */

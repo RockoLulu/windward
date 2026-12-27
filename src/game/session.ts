@@ -122,7 +122,7 @@ export class Session {
   paused = false; over = false;
   /** Heading held by the autopilot, or null. */
   hold: number | null = null;
-  steer = 0;
+  steer = 0; /** Of an aircraft: + lifts the nose, and the feet on the rudder. */ stick = 0; pedals = 0;
   /** Time multiplier for solo cruising. */
   speed = 1;
   waypoint: { x: number; z: number } | null = null;
@@ -281,7 +281,7 @@ export class Session {
       env.setTime(env.t + DT * 2);
       env.shadowers = this.boats.filter((b) => !b.capsized && !b.spec.engine && !(this.meet && this.remote.has(b.id))).map((b) => { const v = Math.max(0.5, b.aws); return { id: b.id, x: b.x, z: b.z, h: b.spec.mast.height, wx: (b.wind.x - b.vx) / v, wz: (b.wind.z - b.vz) / v, power: 1 - 0.7 * b.sails[0].luff }; });
       if (this.traffic) this.commerce(this.traffic);
-      if (this.company) this.company.tick(DT * 2, env.t); else if (this.hold !== null) { steerTo(p, this.hold); this.steer = p.c.steer; } else p.c.steer = this.steer;
+      if (this.company) this.company.tick(DT * 2, env.t); else if (this.hold !== null) { steerTo(p, this.hold); this.steer = p.c.steer; } else { p.c.steer = this.steer; if (this.flight) { p.c.stick = this.stick; p.c.pedals = this.pedals; } }
       if (this.race) {
         this.race.update(env.t - this.race.cfg.countdown); this.race.contacts();
         // Racers have met in there already; whoever watches is as solid, but nobody's fault.

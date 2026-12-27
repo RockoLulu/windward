@@ -87,7 +87,7 @@ describe('on deck', () => {
 
 /** Two devices sailing one boat, with a line between them that is slow and loses messages. */
 function pair(id: BoatId, o: { delay?: number; loss?: number; twa?: number; wind?: number } = {}) {
-  const envs = [steady(o.wind ?? 11), steady(o.wind ?? 11)], twa = o.twa ?? 60, A = boat(id, twa), B = boat(id, twa), ship: Ship = { id: 's', owner: 'ann', crew: ['ann', 'bo'] }, helms: Helm[] = [{ steer: 0, hold: null }, { steer: 0, hold: null }];
+  const envs = [steady(o.wind ?? 11), steady(o.wind ?? 11)], twa = o.twa ?? 60, A = boat(id, twa), B = boat(id, twa), ship: Ship = { id: 's', owner: 'ann', crew: ['ann', 'bo'] }, helms: Helm[] = [{ steer: 0, hold: null, stick: 0, pedals: 0 }, { steer: 0, hold: null, stick: 0, pedals: 0 }];
   const a = new Company(A, helms[0], 'ann', ship, 0), b = new Company(B, helms[1], 'bo', ship, 0), q: { at: number; f: () => void }[] = []; let i = 0, r = 5; const said: string[][] = [[], []]; a.say = (s) => said[0].push(s); b.say = (s) => said[1].push(s);
   const send = (f: () => void) => { r = (r * 16807) % 2147483647; if (r / 2147483647 >= (o.loss ?? 0)) q.push({ at: i * DT + (o.delay ?? 0) / 1000, f }); }, on = [true, true];
   const p = { A, B, a, b, helms, said, on, get t() { return i * DT; }, gap: () => Math.hypot(A.x - B.x, A.z - B.z), run(secs: number, each?: (t: number) => void) {
