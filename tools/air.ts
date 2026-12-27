@@ -1,7 +1,7 @@
 /**
  * The worlds from the air: pictures from a free camera, gathered on one sheet, or frame times along a straight flight.
  * node tools/air.ts out.png '[{"region":"sweden","hour":14,"weather":"fair","x":0,"z":0,"h":300,"hd":40,"pitch":-12}]' http://localhost:5340/
- * With "fly": seconds at 60 m/s are flown and measured instead; "tier":"low" is the quality of a phone.
+ * With "fly": seconds at 60 m/s are flown and measured instead; "tier":"low" is the quality of a phone, "vw" and "vh" the size of the picture.
  */
 import { chromium, type Page } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ mkdirSync(dirname(out), { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
 let page: Page | null = null, was = '';
 for (const o of list) {
-  const w = o.w ?? 800, h = o.h ?? 500, tier = o.tier ?? 'high', key = JSON.stringify([o.region, o.weather, o.hour, tier, w, h, o.boat, o.eval]);
+  const w = o.vw ?? 800, h = o.vh ?? 500, tier = o.tier ?? 'high', key = JSON.stringify([o.region, o.weather, o.hour, tier, w, h, o.boat, o.eval]);
   if (key !== was) {
     was = key; await page?.close(); page = await browser.newPage({ locale: 'en-US', viewport: { width: w, height: h }, deviceScaleFactor: o.dpr ?? 1 });
     page.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 600)); }); page.on('pageerror', (e) => console.log('pageerror', e.message));

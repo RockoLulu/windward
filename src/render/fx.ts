@@ -1,3 +1,5 @@
+import type { Plane } from '../sim/seaplane.ts';
+import { FLOAT } from '../sim/seaplaneShape.ts';
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Jet } from '../sim/jetski.ts';
@@ -69,7 +71,31 @@ export class Spray {
     const i = this.i; this.i = (i + 1) % this.N;
     this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = life; this.a[i * 2] = 0.8; this.a[i * 2 + 1] = size;
   }
+  private readonly dry = new Map<string, { wet: number; mishap: string }>();
+  /** Floats: a sheet from under each chine, high while they plough and flat once they plane, a burst when they touch down, and drops that run off them for a while in the air. */
+  private floats(b: BoatSim, E: Plane, dt: number) {
+    const R = b.R, v = Math.hypot(b.vx, b.vz); let was = this.dry.get(b.id); if (!was) this.dry.set(b.id, was = { wet: 0, mishap: E.mishap });
+    if (E.mishap !== was.mishap) { was.mishap = E.mishap; if (E.mishap && E.agl < 6 && E.mishap !== 'land' && E.mishap !== 'house' && E.mishap !== 'tree') for (const x of [-3, 0, 3]) this.burst(b.x + R[0] * x, Math.max(b.waterY, b.y - 1), b.z + R[6] * x, 90, 8); }
+    if (E.airborne) {
+      if ((was.wet -= dt) <= 0) return; const n = Math.floor(was.wet ** 2 * 7 * dt * this.rate + Math.random());
+      for (let i = 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, lx = Math.random() < 0.6 ? FLOAT.step + 0.1 : lerp(FLOAT.stern, FLOAT.step, Math.random() ** 2), y = FLOAT.keel(lx, false) - b.cg0y, z = s * FLOAT.z + (Math.random() - 0.5) * 0.3; this.emit(b.x + R[0] * lx + R[1] * y + R[2] * z, b.y + R[3] * lx + R[4] * y + R[5] * z, b.z + R[6] * lx + R[7] * y + R[8] * z, b.vx * 0.985, b.vy - 0.4 * Math.random(), b.vz * 0.985, 0.03 + 0.1 * Math.random() ** 2, 0.7 + Math.random() * 0.8); } return;
+    }
+    was.wet = Math.min(5, was.wet + dt * 3); const slam = clamp((E.slam - 0.8) * 0.45, 0, 1.6), p = E.plane, hump = smooth(3, 9, v) * (1 - 0.6 * p), front = clamp(E.front, FLOAT.step + 0.15, 2.9);
+    for (const [i, side] of [-1, 1].entries()) {
+      const wet = smooth(0.0, 0.1, E.sunk[i]); if (wet <= 0 || v < 1.5) continue; const n = Math.floor((hump * 420 + smooth(9, 20, v) * 240 + slam * smooth(3, 12, v) * 650) * wet * dt * this.rate + Math.random());
+      for (let j = 0; j < n; j++) {
+        // Between the floats the two sheets meet and go up; outside they fly free.
+        const s = Math.random() < 0.55 ? side : -side, inner = s !== side, q = Math.random(), lx = front - 0.1 - q * q * lerp(2, 0.7, p), lz = side * FLOAT.z + s * FLOAT.halfAt(lx) * (0.85 + 0.2 * q), hard = 1 + slam * 0.6, out = s * v * (0.12 + 0.22 * Math.random()) * hard * (inner ? 0.5 : 1), up = (0.25 + Math.random() ** 2 * 1.6) * (0.35 + v * lerp(0.075, 0.03, p)) * hard * (inner ? 1.15 : 1), on = 0.74 + 0.16 * Math.random();
+        this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.06 + Math.random() ** 2 * (0.4 + 0.35 * slam), 0.35 + Math.random() * 0.6);
+      }
+      // Torn water behind the step.
+      const m = Math.floor(smooth(8, 18, v) * 90 * wet * dt * this.rate + Math.random()); for (let j = 0; j < m; j++) { const lx = FLOAT.step - 0.3 - Math.random() * 1.4, lz = side * FLOAT.z + (Math.random() - 0.5) * 0.7; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * 0.5, 0.4 + Math.random() * 1.3, b.vz * 0.5, 0.05 + Math.random() ** 2 * 0.25, 0.3 + Math.random() * 0.4); }
+    }
+    // At full throttle and little speed the propeller tears a mist off the water and blows it aft along the body.
+    const mist = Math.floor(smooth(1500, 2200, E.rpm) * (1 - smooth(4, 11, v)) * 60 * dt * this.rate + Math.random()); for (let i = 0; i < mist; i++) { const lx = 2.6 - Math.random() * 1.6, lz = (Math.random() - 0.5) * 2; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.1, b.z + R[6] * lx + R[8] * lz, b.vx - R[0] * (5 + 6 * Math.random()), 0.6 + 1.6 * Math.random(), b.vz - R[6] * (5 + 6 * Math.random()), 0.08 + 0.3 * Math.random() ** 2, 0.4 + 0.5 * Math.random()); }
+  }
   boat(b: BoatSim, dt: number) {
+    if (b.spec.id === 'seaplane') { this.floats(b, b.engine as Plane, dt); return; }
     if (b.engine) { if (b.spec.id === 'yacht80') this.yacht(b, b.engine as Twin, dt); else if (b.spec.id === 'jetski') this.jetski(b, b.engine as Jet, dt); else this.planing(b, b.engine, dt); return; }
     if (b.spec.square) { this.ship(b, dt); return; }
     if (b.spec.flight) { this.foils(b, dt); if (b.foiling > 0.85) return; }
