@@ -202,11 +202,13 @@ export class Ocean {
           vec4 sea = mix(mix(vec4(vS, 0.0, 0.0), sw, vIn.y), sn, vIn.x); vec2 slope = sea.xy;
           float var = max(vVar, 0.0); // multisampling can extrapolate below zero at the rim
           // Gusts: the same field the sails feel, drawn as cat's paws.
-          vec2 X = vW.xz - uDrift, X2 = vW.xz - uDrift2;
+          vec2 X = vW.xz - uDrift, X2 = vW.xz - uDrift2, bent = vec2(0.0); float up = smoothstep(60.0, 400.0, cameraPosition.y);
+          // One sees many tiles at once from the air: bend them out of their rows.
+          if (up > 0.0) { bent = up * 900.0 * (vec2(texture2D(uNoise, vQ / 6100.0).r, texture2D(uNoise, vQ.yx / 5300.0 + 0.4).r) - 0.5); X += bent; X2 += bent * 0.7; }
           float gust = 0.62 * (texture2D(uNoise, X / 1100.0).r * 2.0 - 1.0) + 0.38 * (texture2D(uNoise, X2 / 370.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0);
           float local = uWind * max(0.25, 1.0 + uGust * gust * 1.7) * mix(0.45, 1.0, smoothstep(0.1, 0.6, vAtt));
           // Within a gust the wind strikes in patches; in light air some water stays slick.
-          float paw = texture2D(uNoise, vec2(dot(X2, uWindDir) / 210.0, dot(X2, vec2(-uWindDir.y, uWindDir.x)) / 120.0)).r, slick = texture2D(uNoise, vQ / 340.0).r;
+          float paw = texture2D(uNoise, vec2(dot(X2, uWindDir) / 210.0, dot(X2, vec2(-uWindDir.y, uWindDir.x)) / 120.0)).r, slick = texture2D(uNoise, (vQ + bent * 1.6) / 340.0).r; slick = mix(slick, 0.5 * slick + 0.5 * texture2D(uNoise, (vQ.yx - bent) / 1130.0).r, up);
           local *= 1.0 + (paw - 0.5) * 0.7 * min(1.0, uGust * 4.0);
           // Cox and Munk: mean square slope grows with the wind.
           float mss = 0.0012 + 0.0030 * local;
@@ -234,7 +236,7 @@ export class Ocean {
           float sg = sqrt(var), sun = max(uSunDir.y, 0.0);
           vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y); Rf = normalize(Rf + vec3(0.0, sg * 0.75 * (1.0 - Rf.y) + 0.004, 0.0));
           float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0 * exp(-2.69 * sg)) / (1.0 + 22.7 * pow(sg, 1.5));
-          vec3 sky = min(skyAt(Rf, clamp(1.6 + log2(1.0 + sg * 42.0), 0.0, 5.5)), vec3(9.0));
+          float sl = clamp(1.6 + log2(1.0 + sg * 42.0), 0.0, 5.5); vec3 sky = skyAt(Rf, sl); if (up > 0.0) { vec3 sd = vec3(-Rf.z, 0.0, Rf.x) * 0.0046 * exp2(sl), m = sky * 0.4 + 0.3 * (skyAt(normalize(Rf + sd), sl) + skyAt(normalize(Rf - sd), sl)); sky = mix(sky, m, up); } sky = min(sky, vec3(9.0));
           // Shade of the mountains, and the mountains themselves: they fill the lower sky the way they do in a real fjord.
           float lit = uShadeK.y > 0.0 ? texture2D(uShade, vW.xz * uShadeK.xz + 0.5).r : 1.0;
           if (uFarOn > 0.0) {

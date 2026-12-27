@@ -27,7 +27,7 @@ function noiseVolume(r: THREE.WebGLRenderer, N: number): THREE.WebGL3DRenderTarg
  * cross-faded into a small mip-mapped copy that everything else reads for reflections and haze.
  */
 export class SkyPanorama {
-  readonly u: Record<string, THREE.IUniform>;
+  readonly u: Record<string, THREE.IUniform>; /** Tileable noise the clouds are made of. */ readonly billows: THREE.Texture;
   private readonly rts: THREE.WebGLRenderTarget[]; readonly mix: THREE.WebGLRenderTarget;
   private readonly mat: THREE.ShaderMaterial; private readonly blend: THREE.ShaderMaterial; private readonly mesh: THREE.Mesh; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera();
   private strip = 0; private readonly strips: number; private readonly w: number; private readonly h: number; private frame = 0;
@@ -38,7 +38,7 @@ export class SkyPanorama {
     const o: THREE.RenderTargetOptions = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping };
     this.rts = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(this.w, this.h, o));
     this.mix = new THREE.WebGLRenderTarget(high ? 1024 : 512, high ? 256 : 128, { ...o, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const vol = noiseVolume(renderer, high ? 96 : 64);
+    const vol = noiseVolume(renderer, high ? 96 : 64); this.billows = vol.texture;
     this.u = { uA: { value: this.rts[0].texture }, uB: { value: this.rts[1].texture }, uMix: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { STEPS: high ? 110 : 60, LIGHT: high ? 6 : 4 }, uniforms: { ...shared, uVol: { value: vol.texture }, uFrame: { value: 0 } }, vertexShader: VERT, fragmentShader: /* glsl */ `
       precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm, uEyeKm; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff;
