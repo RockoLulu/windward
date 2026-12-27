@@ -60,7 +60,7 @@ const tail = (): Strip[] => [-1.75, -0.65, 0.65, 1.75].map((z) => ({ x: tailX, y
 /** Fin above and the smaller one under the tail that floats make necessary. */
 const fin = (): Strip[] => [{ x: -4.7, y: 3.6 - CG, z: 0, cy: 0, cz: 1, area: 0.95, chord: 1.3, kind: 1, sep: 0, wash: 0.5 }, { x: -4.55, y: 2.9 - CG, z: 0, cy: 0, cz: 1, area: 1.35, chord: 1.8, kind: 1, sep: 0, wash: 1 }, { x: -4.2, y: 2.0 - CG, z: 0, cy: 0, cz: 1, area: 0.55, chord: 1.2, kind: 0, sep: 0, wash: 0.6 }];
 /** Where the air pushes on what is not wing: along, up, area from the side and from below, and flat plate from ahead. */
-const BULK: [x: number, y: number, z: number, side: number, under: number, front: number][] = [[2.4, 2.0, 0, 1.0, 0.9, 0.24], [0.8, 2.0, 0, 1.9, 1.7, 0.1], [-0.8, 2.0, 0, 1.8, 1.6, 0.08], [-2.4, 2.1, 0, 1.1, 0.9, 0], [-3.7, 2.2, 0, 0.7, 0.5, 0], [1.6, 0.05, FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, FLOAT.z, 1.5, 2, 0.09], [1.6, 0.05, -FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, -FLOAT.z, 1.5, 2, 0.09], [0.1, 2.2, 2.3, 0.1, 0.3, 0.1], [0.1, 2.2, -2.3, 0.1, 0.3, 0.1], [0, 0.9, 0, 0.5, 0.2, 0.1]];
+const BULK: [x: number, y: number, z: number, side: number, under: number, front: number][] = [[2.4, 2.0, 0, 1.0, 0.9, 0.21], [0.8, 2.0, 0, 1.9, 1.7, 0.1], [-0.8, 2.0, 0, 1.8, 1.6, 0.08], [-2.4, 2.1, 0, 1.1, 0.9, 0], [-3.7, 2.2, 0, 0.7, 0.5, 0], [1.6, 0.05, FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, FLOAT.z, 1.5, 2, 0.09], [1.6, 0.05, -FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, -FLOAT.z, 1.5, 2, 0.09], [0.1, 2.2, 2.3, 0.1, 0.3, 0.1], [0.1, 2.2, -2.3, 0.1, 0.3, 0.1], [0, 0.9, 0, 0.5, 0.2, 0.1]];
 
 // ---------------------------------------------------------------- floats
 
