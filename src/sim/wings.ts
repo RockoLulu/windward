@@ -7,14 +7,14 @@ import { HALF_X, HALF_Z, terrainHeight } from './world.ts';
 /** What everything with wings has in common: how a wing meets the air, the state that others look at, and how somebody else's aircraft is shown. */
 
 const cut = { cl: 0, cd: 0, cm: 0, sep: 0 };
-/** A wing section at any angle: `a` angle of attack, `lift` turned up by flap or rudder (radians of angle), `top` where it stalls, `sep` how much of it has let go. */
-function section(a: number, zero: number, lift: number, top: number, cd0: number, cm0: number, sep: number) {
+/** A wing section at any angle: `a` angle of attack, `lift` turned up by flap or rudder (radians of angle), `top` where it stalls, `sep` how much of it has let go, `wide` how much the drag grows with the lift. */
+function section(a: number, zero: number, lift: number, top: number, cd0: number, cm0: number, sep: number, wide = 0.0075) {
   const s = Math.sin(a), c = Math.cos(a), back = c < 0 ? 0.7 : 1, on = (5.9 * Math.sin(a - zero + lift)) * (c < 0 ? 0.6 : 1), off = 2.1 * s * c + 0.9 * lift * Math.abs(c), want = c < 0 ? smooth(10 * DEG, 18 * DEG, Math.PI - Math.abs(a)) : a > 0 ? smooth(top - 1 * DEG, top + 7 * DEG, a) : smooth(top - 1 * DEG, top + 7 * DEG, -a + 2 * zero - 0.5 * Math.max(0, lift));
-  cut.sep = want; cut.cl = (on * (1 - sep) + off * sep) * back; cut.cd = cd0 + (1 - sep) * 0.0075 * cut.cl * cut.cl + sep * (0.05 + 1.85 * s * s); cut.cm = cm0 * (1 - sep) - sep * 0.2 * (cut.cl * c + cut.cd * s);
+  cut.sep = want; cut.cl = (on * (1 - sep) + off * sep) * back; cut.cd = cd0 + (1 - sep) * wide * cut.cl * cut.cl + sep * (0.05 + 1.85 * s * s); cut.cm = cm0 * (1 - sep) - sep * 0.2 * (cut.cl * c + cut.cd * s);
 }
 export interface Strip { x: number; y: number; z: number; /** Lies along the span at `cy`, `cz` of its upward normal. */ cy: number; cz: number; area: number; chord: number; kind: 0 | 1 | 2; sep: number; /** Share of it in the wash of the propeller. */ wash: number }
 
-export type Mishap = '' | 'hard' | 'land' | 'water' | 'tree' | 'house' | 'bridge' | 'mast' | 'ship';
+export type Mishap = '' | 'hard' | 'land' | 'water' | 'tree' | 'house' | 'bridge' | 'mast' | 'ship' | 'fast';
 /** Above this the air thins out, and this far inside the edge of the world the pilot turns back, metres. */
 export const CEILING = 1500, TURN_BACK = 600;
 
@@ -51,8 +51,8 @@ export abstract class Aircraft extends Motor {
   crash(why: Mishap) { if (this.mishap) return; this.mishap = why; this.b.events.push('crash'); }
 
   /** One piece of wing in the air it meets; gives its lift coefficient. */
-  protected strip(s: Strip, dt: number, u: number, n: number, zero: number, lift: number, top: number, cd0: number, cm0: number, seat: number) {
-    const V2 = u * u + n * n; if (V2 < 0.5) return 0; const V = Math.sqrt(V2), cx = u / V, cn = n / V; section(Math.atan2(-n, u) + seat, zero, lift, top, cd0, cm0, s.sep);
+  protected strip(s: Strip, dt: number, u: number, n: number, zero: number, lift: number, top: number, cd0: number, cm0: number, seat: number, wide?: number) {
+    const V2 = u * u + n * n; if (V2 < 0.5) return 0; const V = Math.sqrt(V2), cx = u / V, cn = n / V; section(Math.atan2(-n, u) + seat, zero, lift, top, cd0, cm0, s.sep, wide);
     // The flow lets go and comes back within a few chords.
     s.sep += (cut.sep - s.sep) * Math.min(1, (dt * V) / (s.chord * (cut.sep > s.sep ? 4 : 7)));
     const q = 0.5 * RHO_A * V2 * s.area, Fn = q * (cut.cl * cx - cut.cd * cn); this.add(s.x, s.y, s.z, q * (-cut.cl * cn - cut.cd * cx), Fn * s.cy, Fn * s.cz);

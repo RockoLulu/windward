@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Env } from '../sim/weather.ts';
-import { CELL, cumulus, type Cumulus } from '../sim/cumuli.ts';
+import { CELL, SKY, coverOf, cumulus, type Cumulus } from '../sim/cumuli.ts';
 import { clamp, hash2, lerp, smooth } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { Atmosphere } from './sky.ts';
@@ -43,7 +43,7 @@ export class Cumuli {
   /** `up` 0..1: how much of them is to be seen. */
   update(env: Env, cam: THREE.Vector3, cover: number, up: number) {
     this.mesh.visible = up > 0.01; if (!this.mesh.visible) { this.at.x = 1e9; return; } this.u.uShow.value = up;
-    const dx = env.driftX * 1.3, dz = env.driftZ * 1.3, C = CELL, key = cover.toFixed(1); this.u.uMove.value.set(dx, dz); if (key !== this.key || this.known.size > 1500) { this.known.clear(); this.key = key; this.at.x = 1e9; }
+    const dx = env.driftX * SKY, dz = env.driftZ * SKY, C = CELL, key = String(coverOf(cover)); this.u.uMove.value.set(dx, dz); if (key !== this.key || this.known.size > 1500) { this.known.clear(); this.key = key; this.at.x = 1e9; }
     if (--this.wait > 0 && this.at.distanceToSquared(cam) < 400) return; this.wait = 40; this.at.copy(cam);
     const list: { d: number; p: number[]; i: number }[] = [], n = Math.ceil(this.far / C), ci = Math.floor((cam.x - dx) / C), cj = Math.floor((cam.z - dz) / C);
     // Kept as they are without drift, moved when they are written.

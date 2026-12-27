@@ -102,7 +102,7 @@ export class Plane extends Aircraft {
     const b = this.b, { R } = b, k = b.mods;
     this.FX = this.FY = this.FZ = this.TX = this.TY = this.TZ = 0;
     const h = b.y - CG - Math.max(b.waterY, terrainHeight(b.x, b.z)); this.agl = h;
-    if (this.fresh || (this.clock++ & 1) === 0) env.air(b.x, Math.max(0.5, b.y - CG), b.z, this.air, b.wind, R[2], R[8]);
+    if (this.fresh || (this.clock++ & 1) === 0) env.air(b.x, Math.max(0.5, b.y - CG), b.z, this.air, b.wind, R[2], R[8], 0.5);
     // --- through the air, body axes
     const A = this.air, wx = b.vx - A.x, wy = b.vy - A.y, wz = b.vz - A.z, u = R[0] * wx + R[3] * wy + R[6] * wz, n = R[1] * wx + R[4] * wy + R[7] * wz, v = R[2] * wx + R[5] * wy + R[8] * wz, V = Math.sqrt(u * u + n * n + v * v);
     this.airspeed = V; this.climbing = b.vy; this.alpha = V > 2 ? Math.atan2(-n, u) : 0; this.slip = V > 2 ? Math.asin(clamp(v / V, -1, 1)) : 0;

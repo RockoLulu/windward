@@ -9,7 +9,36 @@ export const CELL = 1150;
  * everybody finds the same clouds in the same places without anybody having to tell.
  */
 export function cumulus(i: number, j: number, dx: number, dz: number, cover: number): Cumulus | null {
-  const h = hash2(i, j, 211); if (h > 0.62 * smooth(0.08, 0.6, cover) * (1 - smooth(0.7, 0.9, cover))) return null; const s = hash2(i, j, 213), x = (i + 0.2 + 0.6 * hash2(i, j, 214)) * CELL + dx, z = (j + 0.2 + 0.6 * hash2(i, j, 215)) * CELL + dz, r = lerp(150, 430, s * s), base = 960 + 170 * hash2(i, j, 216);
+  const c = heap(i, j, dx, dz, cover); if (!c) return null; const { x, z, r, base } = c;
   // Not where a mountain stands.
-  if (Math.max(terrainHeight(x, z), terrainHeight(x + r, z), terrainHeight(x - r, z), terrainHeight(x, z + r), terrainHeight(x, z - r)) > base - 120) return null; return { x, z, base, r, tall: clamp(r * lerp(0.5, 0.95, hash2(i, j, 217)), 90, 380), seed: h * 1000 + s };
+  if (Math.max(terrainHeight(x, z), terrainHeight(x + r, z), terrainHeight(x - r, z), terrainHeight(x, z + r), terrainHeight(x, z - r)) > base - 120) return null; return c;
+}
+function heap(i: number, j: number, dx: number, dz: number, cover: number): Cumulus | null {
+  const h = hash2(i, j, 211); if (h > 0.62 * smooth(0.08, 0.6, cover) * (1 - smooth(0.7, 0.9, cover))) return null; const s = hash2(i, j, 213), r = lerp(150, 430, s * s);
+  return { x: (i + 0.2 + 0.6 * hash2(i, j, 214)) * CELL + dx, z: (j + 0.2 + 0.6 * hash2(i, j, 215)) * CELL + dz, base: 960 + 170 * hash2(i, j, 216), r, tall: clamp(r * lerp(0.5, 0.95, hash2(i, j, 217)), 90, 380), seed: h * 1000 + s };
+}
+/** How fast the squares of the sky go, compared with the gusts: for the picture and for whoever flies under them. */
+export const SKY = 1.3;
+/** The cover as the clouds are laid out for it: in steps, so that they do not come and go all the time. */
+export const coverOf = (cloud: number) => Number(cloud.toFixed(1));
+
+/** Air that rises under a cloud: `up` in m/s with the sink around it, and how far one is inside, 0..1. */
+export interface Thermal { up: number; inside: number }
+/** Half the width of the rising air under a cloud, metres. */
+export const column = (c: Cumulus) => 110 + 0.38 * c.r;
+/** Strongest lift in the middle, m/s, over warm land at noon. */
+export const vigour = (c: Cumulus) => lerp(2.5, 4.6, smooth(150, 400, c.r));
+/**
+ * Lift under the clouds that are to be seen, a pure function of place and time. `sun` 0..1 is how strongly the ground is heated, `land` how much
+ * of the ground at a place is dry, `above` the height over the ground. It begins near the ground, is full from 300 m on and ends in the cloud; around each column the air comes down again.
+ */
+export function thermals(x: number, h: number, above: number, z: number, dx: number, dz: number, cover: number, sun: number, land: (x: number, z: number) => number, out: Thermal): Thermal {
+  out.up = out.inside = 0; if (sun <= 0 || above < 5) return out; const i0 = Math.floor((x - dx) / CELL), j0 = Math.floor((z - dz) / CELL), low = smooth(10, 260, above);
+  for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
+    const c = heap(i, j, dx, dz, cover); if (!c) continue; const R = column(c), q = ((x - c.x) ** 2 + (z - c.z) ** 2) / (R * R); if (q > 7) continue;
+    let dry = 2 * land(c.x, c.z); for (let k = 0; k < 6; k++) dry += land(c.x + Math.cos(k * 1.047) * R * 1.5, c.z + Math.sin(k * 1.047) * R * 1.5);
+    const e = Math.exp(-q) * (1 - smooth(c.base + 0.25 * c.tall, c.base + 0.8 * c.tall, h)) * lerp(0.2, 1, dry / 8); out.up += vigour(c) * (1 - q) * e; out.inside = Math.max(out.inside, Math.exp(-q * 0.6) * Math.min(1, e * 4));
+  }
+  // What goes up in one place comes down everywhere else.
+  out.up = (out.up * low - 0.22 * low * smooth(0.1, 0.4, cover) * (1 - out.inside)) * sun; out.inside *= low * sun; return out;
 }

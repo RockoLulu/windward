@@ -3,6 +3,7 @@ import { txt } from '../ui/lang.ts';
 import { FLIES, type BoatId, type BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
 import { SKI, YACHT } from '../sim/motorHulls.ts';
+import { GLIDER } from '../sim/gliderShape.ts';
 import { PLANE } from '../sim/seaplaneShape.ts';
 import { STEP_IN } from '../sim/righting.ts';
 
@@ -53,6 +54,8 @@ const STATIONS: Record<BoatId, Station[]> = {
   jetski: [{ id: 'helm', job: 'helm', name: txt('Handlebar and throttle'), stance: 'role', n: 0, x: SKI.seats[0].x, z: 0 }, free('pillion', txt('Seat behind the rider'), 'role', SKI.seats[1].x, 0, { n: 1 })],
   // Two yokes in front: whoever sits beside the pilot can fly her too.
   seaplane: ([['helm', 'helm', txt('Pilot')], ['mate', 'helm', txt('Seat beside the pilot')], ['midP', 'free', txt('Middle row, port')], ['midS', 'free', txt('Middle row, starboard')], ['aftP', 'free', txt('Back row, port')], ['aftS', 'free', txt('Back row, starboard')]] as const).map(([id, job, name], n) => ({ id, name, job, stance: 'role', n, x: PLANE.seats[n].x, z: PLANE.seats[n].z })),
+  // One behind the other, a stick each.
+  glider: ([['helm', txt('Front seat')], ['mate', txt('Rear seat')]] as const).map(([id, name], n) => ({ id, name, job: 'helm', stance: 'role', n, x: GLIDER.seats[n].x, z: 0 })),
 };
 export const stationsOf = (id: BoatId) => STATIONS[id];
 /** How many players find room on a boat: her real crew on the small ones, one to a seat on the coach's boat, the whole room on the big ones. */
