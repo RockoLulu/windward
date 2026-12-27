@@ -292,6 +292,8 @@ export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
 export const SAILING = BOAT_IDS.filter((id) => !BOATS[id].engine);
 /** She is for exploring: nobody races her. */
 export const FLIES = (id: BoatId) => BOATS[id].engine?.drive === 'air';
+/** Two floats under a body: she takes off from the water and lies at a quay. */
+export const FLOATS = (id: BoatId) => BOATS[id].hull.chined === 'floats';
 export const RACING = BOAT_IDS.filter((id) => !FLIES(id));
 
 // ---------------------------------------------------------------- upgrades

@@ -4,7 +4,7 @@ import { BoatSim } from '../sim/boat.ts';
 import { Coxswain } from '../sim/coxswain.ts';
 import { kindOf } from '../sim/motors.ts';
 import type { Motor } from '../sim/planing.ts';
-import type { Plane } from '../sim/seaplane.ts';
+import type { Aircraft } from '../sim/wings.ts';
 import { anchorage, roads } from '../sim/barque.ts';
 import { FLIES, airDraft, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
@@ -32,7 +32,7 @@ import type { Livery } from '../render/boatParts.ts';
 import type { Sound } from './audio.ts';
 import { Company, Mate } from './company.ts';
 import { Dock, type Order } from './dock.ts';
-import { Flight, MISHAPS, flying, moor } from './flight.ts';
+import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
 import { Meet } from './meet.ts';
 import { cleanPack, type OpenWater } from '../net/openwater.ts';
 import { COLORS, type Profile } from './profile.ts';
@@ -150,7 +150,7 @@ export class Session {
   /** Berths, lines and fenders while exploring. */
   readonly dock: Dock | null = null;
   /** Everything that comes with wings, when the player flies. */
-  readonly flight: Flight | null = null;
+  readonly flight: Flying | null = null;
   readonly traffic: Traffic | null = null; readonly sports: Watersports | null = null; private readonly heard: TrafficSound; private readonly motors: OutboardSound; private struck = -9;
 
   /** `t`: seconds already sailed, when a boat is put back where she was. */
@@ -387,7 +387,7 @@ export class Session {
     for (const e of b.events.splice(0)) {
       if (!near) continue;
       if (e === 'gybe') { this.sound.whoosh(); if (mine) this.view.jolt(Math.min(0.8, b.aws * 0.05)); }
-      if (e === 'crash') { const E = b.engine as Plane; this.sound.thump(1); if (b.waterY > b.y - 6) { this.sound.splash(1.6); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 80, 4.5); } if (mine) { this.view.jolt(1); if (E.mishap) this.toast(tr(MISHAPS[E.mishap]), 'bad'); if (this.may('steer')) this.hold = null; } continue; }
+      if (e === 'crash') { const E = b.engine as Aircraft; this.sound.thump(1); if (b.waterY > b.y - 6) { this.sound.splash(1.6); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 80, 4.5); } if (mine) { this.view.jolt(1); if (E.mishap) this.toast(tr(MISHAPS[E.mishap]), 'bad'); if (this.may('steer')) this.hold = null; } continue; }
       if (e === 'capsize') { this.sound.splash(1.4); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 60, 3.2); this.view.wake.splash(b.x, b.z, 3); if (mine) { this.toast(tr('Capsized'), 'bad'); if (this.may('steer')) this.hold = null; } }
       if (e === 'righted' && mine) { this.toast(b.spec.engine ? tr('Back up') : tr('Back up. Take the helm and sheet in gently.'), 'good'); this.sound.splash(0.6); }
       if (e === 'knock' && this.t - this.knocked > 1.5) { this.knocked = this.t; this.sound.thump(mine ? 0.7 : 0.3); if (mine) { this.view.jolt(0.3); this.toast(tr('You hit a buoy'), 'bad'); } }

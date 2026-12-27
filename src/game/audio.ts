@@ -1,7 +1,8 @@
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth } from '../sim/math.ts';
-import type { Plane } from '../sim/seaplane.ts';
+import { FLIES } from '../sim/boats.ts';
+import type { Aircraft } from '../sim/wings.ts';
 import { SeaSound } from './seaSound.ts';
 import { clockStuck, type ClockMark } from './audioClock.ts';
 
@@ -105,7 +106,7 @@ export class Sound {
 
   update(b: BoatSim, env: Env, t: number) {
     if (!this.ctx || !this.enabled) return; if (this.ctx.state === 'running') this.frozen(this.ctx as AudioContext);
-    const a = b.aws, v = Math.abs(b.stw), loa = b.spec.hull.loa, L = Math.sqrt(loa / 5), air = b.spec.engine?.drive === 'air' ? (b.engine as Plane) : null, low = air ? 1 / (1 + (Math.max(0, air.agl - 2) / 28) ** 1.4) : 1, fly = air ? 1 - Math.min(1, air.wet * 3 + air.plane * +!air.airborne) : b.foiling, hs = env.waves.hs, main = b.sails[0] as BoatSim['sails'][number] | undefined, now = this.ctx.currentTime;
+    const a = b.aws, v = Math.abs(b.stw), loa = b.spec.hull.loa, L = Math.sqrt(loa / 5), air = FLIES(b.spec.id) ? (b.engine as Aircraft) : null, low = air ? 1 / (1 + (Math.max(0, air.agl - 2) / 28) ** 1.4) : 1, fly = air ? 1 - Math.min(1, air.wet * 3 + air.plane * +!air.airborne) : b.foiling, hs = env.waves.hs, main = b.sails[0] as BoatSim['sails'][number] | undefined, now = this.ctx.currentTime;
     this.set('wind', air ? 0.28 * smooth(3, 75, a) + clamp(a * a * 0.0004, 0, 0.06) : clamp(a * a * 0.0011, 0, 0.3), 260 + Math.min(a, 30) * 34); const wires = b.spec.square ? 0.6 : 1; this.set('whistle', smooth(10 * wires, 24, a) * 0.05 / wires, (1100 + Math.min(a, 30) * 45) * wires);
 
     // Water along the hull: gurgle when slow, rush and hiss when fast, near silence on the foils.
@@ -138,7 +139,7 @@ export class Sound {
     if (pull > 1e-4 && now > this.clickAt) { this.clickAt = now + (loa > 9 ? 0.085 : 0.055); this.burst(loa > 9 ? 2100 : 3600, 0.022, loa > 9 ? 0.1 : 0.06, 'bandpass'); }
   }
   /** What an aircraft adds: the reed in the wing that sings before the stall, the shaking in it, and the floats touching. */
-  private flight(E: Plane | null, a: number, now: number) {
+  private flight(E: Aircraft | null, a: number, now: number) {
     if (!E) { this.reed?.g.gain.setTargetAtTime(0, now, 0.03); return; } const c = this.ctx!;
     if (!this.reed) { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 520; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.6; g.gain.value = 0; o.connect(f).connect(g).connect(this.master); o.start(); this.reed = { o, g }; }
     this.reed.g.gain.setTargetAtTime(E.horn ? 0.13 : 0, now, 0.03); this.reed.o.frequency.setTargetAtTime(500 + 90 * E.stall + a, now, 0.1);
