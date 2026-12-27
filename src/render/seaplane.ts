@@ -40,7 +40,7 @@ export class SeaplaneModel implements BoatView {
   private readonly prop: THREE.Mesh; private readonly disc: THREE.Mesh; private readonly yokes: THREE.Mesh[] = []; private readonly levers: THREE.Mesh[] = []; private readonly parts: Record<string, { m: THREE.Mesh; axis: THREE.Vector3 }> = {}; private readonly stars: { m: THREE.Mesh; kind: 'steady' | 'beacon' | 'strobe' | 'landing' }[] = []; private readonly q = new THREE.Quaternion(); private turn = 0;
 
   constructor(sim: BoatSim, l: Livery) {
-    this.livery = l; const k = planeParts(), root = this.root, Q = this.paint = motorMaterial(l.accent, l.accent), m = Q.material;
+    this.livery = l; const k = planeParts(), root = this.root, Q = this.paint = motorMaterial(l.accent, l.accent), m = Q.material; Q.room.value = [new THREE.Vector3(-2.9, 1.35, -0.66), new THREE.Vector3(1.12, 2.93, 0.66)];
     const add = (g: THREE.BufferGeometry, q: THREE.Material = m, shadow = true, p: THREE.Object3D = root) => { const e = new THREE.Mesh(g, q); e.castShadow = shadow; e.receiveShadow = true; e.userData.shared = true; p.add(e); return e; };
     add(k.body); this.fine.push(add(k.fine)); this.inside.push(add(k.cabin, m, false)); add(k.glass, clearGlass(), false).renderOrder = 6;
     for (const [n, v] of Object.entries(k.moving)) { const e = add(v.g); e.position.copy(v.at); this.parts[n] = { m: e, axis: v.axis }; }

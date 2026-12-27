@@ -86,7 +86,7 @@ export class Spray {
       for (let j = 0; j < n; j++) {
         // Between the floats the two sheets meet and go up; outside they fly free.
         const s = Math.random() < 0.55 ? side : -side, inner = s !== side, q = Math.random(), lx = front - 0.1 - q * q * lerp(2, 0.7, p), lz = side * FLOAT.z + s * FLOAT.halfAt(lx) * (0.85 + 0.2 * q), hard = 1 + slam * 0.6, out = s * v * (0.12 + 0.22 * Math.random()) * hard * (inner ? 0.5 : 1), up = (0.25 + Math.random() ** 2 * 1.6) * (0.35 + v * lerp(0.075, 0.03, p)) * hard * (inner ? 1.15 : 1), on = 0.74 + 0.16 * Math.random();
-        this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.08 + Math.random() ** 2 * (0.55 + 0.35 * hump + 0.4 * slam), 0.4 + Math.random() * 0.75);
+        this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.08 + Math.random() ** 2 * (0.55 + 0.35 * hump + 0.4 * slam), 0.55 + Math.random() * 1.0);
       }
       // Torn water behind the step.
       const m = Math.floor(smooth(4, 14, v) * 320 * wet * dt * this.rate + Math.random()); for (let j = 0; j < m; j++) { const lx = FLOAT.step - 0.3 - Math.random() * 1.4, lz = side * FLOAT.z + (Math.random() - 0.5) * 0.7; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * 0.5, 0.5 + Math.random() * 1.9, b.vz * 0.5, 0.08 + Math.random() ** 2 * 0.45, 0.35 + Math.random() * 0.55); }

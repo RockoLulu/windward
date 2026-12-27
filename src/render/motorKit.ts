@@ -20,16 +20,16 @@ const night = { uNight: { value: 0 }, uGlow: { value: 1 } };
 export const dusk = (day: number, glow: number) => { night.uNight.value = clamp((0.5 - day) / 0.42, 0, 1); night.uGlow.value = glow; };
 export const dark = () => night.uNight.value;
 
-export interface Paint { material: THREE.MeshStandardMaterial; accent: THREE.Color; hull: THREE.Color; time: { value: number }; wet: { value: number }; /** Instruments of an aircraft: airspeed, height, climb, engine speed as needle angles; bank, pitch, heading, turn; boost, height by the thousand, slip. */ dial: { value: THREE.Vector4[] } }
+export interface Paint { material: THREE.MeshStandardMaterial; accent: THREE.Color; hull: THREE.Color; time: { value: number }; wet: { value: number }; /** Instruments of an aircraft: airspeed, height, climb, engine speed as needle angles; bank, pitch, heading, turn; boost, height by the thousand, slip. */ dial: { value: THREE.Vector4[] }; /** Two corners of the room whose lamps are on by night; everywhere under a roof unless told otherwise. */ room: { value: THREE.Vector3[] } }
 /** Panels are seen from both sides and their normals may point inwards; the offset against shadow acne has to go towards the light all the same. */
 const TOWARDS = THREE.ShaderChunk.shadowmap_vertex.replace('shadowWorldNormal * directionalLightShadows', '( dot( shadowWorldNormal, vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) ) > 0.0 ? - 1.0 : 1.0 ) * shadowWorldNormal * directionalLightShadows');
 /** One per boat, for her colours; the program is shared. */
 export function motorMaterial(accent: string, hull: string): Paint {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), p: Paint = { material: m, accent: new THREE.Color(accent), hull: new THREE.Color(hull), time: { value: 0 }, wet: { value: 0 }, dial: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] } };
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), p: Paint = { material: m, accent: new THREE.Color(accent), hull: new THREE.Color(hull), time: { value: 0 }, wet: { value: 0 }, dial: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, room: { value: [V(-1e4, -1e4, -1e4), V(1e4, 1e4, 1e4)] } };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, night, { uAccent: { value: p.accent }, uHull: { value: p.hull }, uT: p.time, uWet: p.wet, uDial: p.dial });
+    Object.assign(s.uniforms, night, { uAccent: { value: p.accent }, uHull: { value: p.hull }, uT: p.time, uWet: p.wet, uDial: p.dial, uRoom: p.room });
     s.vertexShader = 'attribute vec4 aFin; varying vec4 vFin; varying vec2 vM; varying vec3 vOb;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vM = uv; vOb = position;').replace('#include <shadowmap_vertex>', TOWARDS);
-    s.fragmentShader = /* glsl */ `varying vec4 vFin; varying vec2 vM; varying vec3 vOb; uniform vec3 uAccent, uHull; uniform float uNight, uGlow, uT, uWet; uniform vec4 uDial[3]; float gR, gB; vec3 gE;
+    s.fragmentShader = /* glsl */ `varying vec4 vFin; varying vec2 vM; varying vec3 vOb; uniform vec3 uAccent, uHull; uniform float uNight, uGlow, uT, uWet; uniform vec4 uDial[3]; uniform vec3 uRoom[2]; float gR, gB; vec3 gE;
       float h1(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); }
       float v1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
       float line(float x, float w) { float a = fwidth(x); return smoothstep(w + a, w, abs(x)) * smoothstep(0.7, 0.2, a); }
@@ -92,7 +92,7 @@ export function motorMaterial(accent: string, hull: string): Paint {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.04, 1.0);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;')
       .replace('#include <aomap_fragment>', /* glsl */ `{ float ao = clamp(vFin.w, 0.0, 1.0); reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= clamp(ao * 1.35 - 0.12 + 0.2 * ao * ao, 0.0, 1.0); reflectedLight.directDiffuse *= mix(1.0, ao, 0.25);
         // Lit from within: what stands under a roof catches the lamps there.
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.68, 0.4) * uNight * uGlow * 0.55 * smoothstep(0.62, 0.3, ao); }`)
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.68, 0.4) * uNight * uGlow * 0.55 * smoothstep(0.62, 0.3, ao) * step(3.0, dot(step(uRoom[0], vOb) * step(vOb, uRoom[1]), vec3(1.0))); }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;');
   };
   m.customProgramCacheKey = () => 'motor'; return p;
