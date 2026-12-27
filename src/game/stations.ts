@@ -3,6 +3,7 @@ import { txt } from '../ui/lang.ts';
 import type { BoatId, BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
 import { SKI, YACHT } from '../sim/motorHulls.ts';
+import { PLANE } from '../sim/seaplaneShape.ts';
 import { STEP_IN } from '../sim/righting.ts';
 
 /** Who does what on board. Pure rules, no rendering and no network: the owner's device keeps the only copy that counts. */
@@ -50,6 +51,8 @@ const STATIONS: Record<BoatId, Station[]> = {
   // Where one steps up to a seat; the seats themselves are in the plan of the yacht, by role.
   yacht80: ([['helm', txt('Helm on the flybridge'), 0.4, 0.12], ['mate', txt('Seat beside the helm'), 0.2, -0.12], ['sofa', txt('Sofa on the flybridge'), -2.4, -0.45], ['pad', txt('Sun pad'), -6.1, 0.6], ['aft', txt('Aft deck'), -9.3, 1.75], ['fore', txt('Lounge on the foredeck'), 5.75, 1.8]] as const).map(([id, name, x, z], n) => ({ id, name, job: n ? 'free' : 'helm', stance: 'role', n, x, z, face: YACHT.seats[n].face })),
   jetski: [{ id: 'helm', job: 'helm', name: txt('Handlebar and throttle'), stance: 'role', n: 0, x: SKI.seats[0].x, z: 0 }, free('pillion', txt('Seat behind the rider'), 'role', SKI.seats[1].x, 0, { n: 1 })],
+  // Two yokes in front: whoever sits beside the pilot can fly her too.
+  seaplane: ([['helm', 'helm', txt('Pilot')], ['mate', 'helm', txt('Seat beside the pilot')], ['midP', 'free', txt('Middle row, port')], ['midS', 'free', txt('Middle row, starboard')], ['aftP', 'free', txt('Back row, port')], ['aftS', 'free', txt('Back row, starboard')]] as const).map(([id, job, name], n) => ({ id, name, job, stance: 'role', n, x: PLANE.seats[n].x, z: PLANE.seats[n].z })),
 };
 export const stationsOf = (id: BoatId) => STATIONS[id];
 /** How many players find room on a boat: her real crew on the small ones, one to a seat on the coach's boat, the whole room on the big ones. */
