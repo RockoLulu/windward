@@ -16,7 +16,7 @@ export const GLIDER = {
   /** The engine sits in the body, the propeller on a pylon that swings up out of a hatch about its foot, from lying aft (0) to upright (1). */
   pylon: { x: -0.82, y: 0.84, long: 1.36, r: 0.76 }, hatch: { x0: -3, x1: -0.66, half: 0.15 },
   /** One behind the other, on their backs. The first is the pilot's. `y` is under the seat. */
-  seats: [{ x: 1.62, y: 0.42, z: 0, back: 0.62 }, { x: 0.52, y: 0.47, z: 0, back: 0.5 }], canopy: { x0: -0.42, x1: 2.34 }, eye: { x: 1.13, y: 1.13, z: 0 },
+  seats: [{ x: 1.62, y: 0.42, z: 0, back: 0.62 }, { x: 0.52, y: 0.47, z: 0, back: 0.5 }], canopy: { x0: -0.42, x1: 2.34 }, eye: { x: 1.375, y: 1.163, z: 0 },
   /** Leading edge and chord at a distance from the middle. */
   plan(z: number): [le: number, chord: number] { const W = this.wing.at, a = Math.min(Math.abs(z), 9); let i = 1; while (i < W.length - 1 && a > W[i][0]) i++; const p = W[i - 1], q = W[i], t = clamp((a - p[0]) / (q[0] - p[0]), 0, 1); return [lerp(p[1], q[1], t), lerp(p[2], q[2], t)]; },
   /** How far a wing under load has come up at a distance from the middle; `tip` is that at the very end. */

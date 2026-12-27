@@ -21,7 +21,7 @@ export function sill(x: number) {
   const base = 0.955 - 0.03 * smooth(1.2, 2, x) + 0.215 * smooth(0.62, 0.12, x), q = Math.max(0, (x - 1.7) / (C.x1 - 1.7), (0.02 - x) / (0.02 - C.x0)); return q > 0 ? over(x, wide(x, base) * Math.sqrt(Math.max(0, 1 - q * q))) : base;
 }
 /** Half width of the engine hatch, which narrows with the body. */
-const hatch = (x: number) => Math.min(H.half, sect(x).w * 0.7), BAY = { x0: -0.12, x1: 0.37, half: 0.115 };
+const hatch = (x: number) => Math.min(H.half, sect(x).w * 0.7), BAY = { x0: G.wheel.x - 0.24, x1: G.wheel.x + 0.25, half: 0.115 };
 
 export function body(k: Kit, fine: Kit, glass: Kit) {
   const n = hi() ? 14 : 8, skin = (g: number, x0: number, x1: number, lo: (x: number) => number, up: (x: number) => number, nx: number, ny = n, f = GEL) => side(k, f, g, x0, x1, lo, up, nx, ny, 0, 0, true), seam = (g: number, x0: number, x1: number, y: (x: number) => number, nx = 12, w = 0.0035) => side(fine, GAP, g, x0, x1, (x) => y(x) - w, (x) => y(x) + w, nx, 1, 0.0016, 0);
@@ -45,7 +45,7 @@ export function body(k: Kit, fine: Kit, glass: Kit) {
   }
   // Dark rooms behind the openings: engine bay and wheel box.
   k.put(patch((u, v) => { const x = lerp(H.x0 + 0.005, H.x1 - 0.005, u), a = lerp(-Math.PI / 2, Math.PI / 2, v), h = hatch(x) + 0.012, y0 = Math.max(bot(x) + 0.05, 0.62), y1 = over(x, hatch(x)) - 0.004; return [x, y1 - (y1 - y0) * Math.cos(a) ** 0.4, h * Math.sin(a)]; }, 10, 10, 0.6), HOLE); for (const x of [H.x0 + 0.005, H.x1 - 0.005]) k.put(patch((u, v) => [x, lerp(Math.max(bot(x) + 0.05, 0.62), over(x, hatch(x)) - 0.004, v), lerp(-1, 1, u) * hatch(x)], 1, 1), HOLE);
-  k.put(patch((u, v) => { const x = lerp(BAY.x0, BAY.x1, u), a = lerp(-Math.PI / 2, Math.PI / 2, v), y0 = over(x, BAY.half, -1) + 0.003; return [x, y0 + (0.76 - y0) * Math.cos(a) ** 0.3, (BAY.half + 0.01) * Math.sin(a)]; }, 4, 10, 0.6), HOLE); for (const x of [BAY.x0, BAY.x1]) k.put(patch((u, v) => [x, lerp(bot(x) + 0.02, 0.76, v), lerp(-1, 1, u) * BAY.half], 1, 1), HOLE);
+  k.put(patch((u, v) => { const x = lerp(BAY.x0, BAY.x1, u), a = lerp(-Math.PI / 2, Math.PI / 2, v), y0 = over(x, BAY.half, -1) + 0.003; return [x, y0 + (0.76 - 0.2 * smooth(0.3, 0.45, x) - y0) * Math.cos(a) ** 0.3, (BAY.half + 0.01) * Math.sin(a)]; }, 4, 10, 0.6), HOLE); for (const x of [BAY.x0, BAY.x1]) k.put(patch((u, v) => [x, lerp(bot(x) + 0.02, x > 0.3 ? 0.56 : 0.76, v), lerp(-1, 1, u) * BAY.half], 1, 1), HOLE);
   // Engine: two cylinders lying in the bay, seen when the hatch is open.
   fine.soft(0.26, 0.16, 0.2, 0.03, fin(0x3c4043, 0.5, 0.5), M(-0.98, 0.72, 0)); fine.both((g) => { for (let i = 0; i < 5; i++) fine.box(0.19, 0.006, 0.075, METAL, M(-0.98, 0.79 + i * 0.016, g * 0.055)); }); fine.pipe([V(-1.08, 0.78, 0.05), V(-1.3, 0.82, 0.07), V(-1.55, 0.8, 0.02)], 0.03, fin(0x6e5a4a, 0.5, 0.7));
   // Rubbing strip under the nose, tow hook, pitot, tail wheel in its fairing, aerial.

@@ -96,17 +96,17 @@ export class Airfields {
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(V(0, -1, 0), 5); const sock = new THREE.Mesh(g, cloth); sock.position.set(m.x, y + 6.95, m.z); sock.castShadow = high; this.root.add(sock); this.socks.push({ s, x: m.x, y: y + 6.95, z: m.z, mesh: sock, from: 0, lift: 0.5, k });
     });
   }
-  /** Cloth hangs until the wind fills it: flat out at sixteen knots, swinging with every gust. */
+  /** Cloth hangs until the wind fills it: flat out at fourteen knots, swinging with every gust. */
   update(t: number, cam: THREE.Vector3, env: Env) {
     const dt = clamp(t - this.last, 0, 0.1); this.last = t;
     for (const q of this.socks) {
       const d = Math.hypot(cam.x - q.x, cam.y - q.y, cam.z - q.z); this.fields[q.k].visible = d < 7000; q.mesh.visible = d < 4500; if (!q.mesh.visible) continue;
-      const w = env.wind(q.x, q.z, this.o), sp = Math.hypot(w.x, w.z), full = smooth(0.4, 8.2, sp), turn = Math.atan2(w.x, -w.z), first = q.from === 0; let e = turn - q.from; e = Math.atan2(Math.sin(e), Math.cos(e)); q.from += first ? e : e * Math.min(1, dt * (0.3 + sp * 0.2)); q.lift += (full - q.lift) * (first ? 1 : Math.min(1, dt * 1.6));
+      const w = env.wind(q.x, q.z, this.o), sp = Math.hypot(w.x, w.z), full = smooth(0, 7, sp), turn = Math.atan2(w.x, -w.z), first = q.from === 0; let e = turn - q.from; e = Math.atan2(Math.sin(e), Math.cos(e)); q.from += first ? e : e * Math.min(1, dt * (0.3 + sp * 0.2)); q.lift += (full - q.lift) * (first ? 1 : Math.min(1, dt * 1.6));
       const along = Math.cos(q.from - q.s.h); if (Math.abs(along) > 0.12) TEE.value[q.k] = along > 0 ? -1 : 1; if (d > 2500 && !first) continue;
       const p = q.mesh.geometry.attributes.position as THREE.BufferAttribute, N = q.mesh.geometry.attributes.normal as THREE.BufferAttribute; let x = 0.12, y = 0, pit = lerp(-1.15, -0.03, q.lift); const step = LONG / (RINGS - 1) * 2, yaw = q.from + Math.sin(t * 1.3 + q.k) * 0.07 + Math.sin(t * 3.1) * 0.03, fx = Math.sin(yaw), fz = -Math.cos(yaw);
       for (let i = 0; i < RINGS; i++) {
         // The half of the sock behind the last filled band falls first.
-        const u = Math.floor((i + 1) / 2) / ((RINGS - 1) / 2), bend = lerp(-1.5, -0.04, smooth(u * 0.5 - 0.1, u * 0.35 + 0.5, q.lift)) + Math.sin(t * (5 + sp * 0.5) - u * 5) * 0.09 * u; if (i % 2) { pit = bend; x += Math.cos(pit) * step; y += Math.sin(pit) * step; }
+        const u = Math.floor((i + 1) / 2) / ((RINGS - 1) / 2), bend = lerp(-1.5, -0.04, smooth(u * 0.4 - 0.15, u * 0.4 + 0.4, q.lift)) + Math.sin(t * (5 + sp * 0.5) - u * 5) * 0.09 * u; if (i % 2) { pit = bend; x += Math.cos(pit) * step; y += Math.sin(pit) * step; }
         const r = lerp(0.42, 0.2, u) * lerp(0.72, 1, smooth(u - 0.3, u + 0.2, q.lift + 0.25)), cp = Math.cos(pit), sp2 = Math.sin(pit); for (let j = 0; j <= SEG; j++) { const a = (j / SEG) * Math.PI * 2, up = Math.cos(a), sd = Math.sin(a), k = i * (SEG + 1) + j, h = -sp2 * up * r; p.setXYZ(k, (x + h) * fx - sd * r * fz, y + cp * up * r, (x + h) * fz + sd * r * fx); N.setXYZ(k, -sp2 * up * fx - sd * fz, cp * up, -sp2 * up * fz + sd * fx); }
       }
       p.needsUpdate = N.needsUpdate = true;

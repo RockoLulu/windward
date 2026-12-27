@@ -1,4 +1,5 @@
 import type { BoatSim } from '../sim/boat.ts';
+import type { Glider } from '../sim/glider.ts';
 import { DEG, clamp } from '../sim/math.ts';
 
 /** What the pictures need to know of the motor glider. Signs: `pull` + nose up, `roll` + right wing down, `yaw` + nose to starboard; angles in radians. */
@@ -14,7 +15,7 @@ export interface Gliding {
 const S: Gliding = { out: 0, rpm: 0, wheel: 1, brakes: 0, pull: 0, roll: 0, yaw: 0, elevator: 0, port: 0, starboard: 0, rudder: 0, speed: 0, height: 0, climb: 0, load: 0, slip: 0, stall: 0, air: false, bank: 0, pitch: 0 };
 /** One object for everybody: read it at once, do not keep it. */
 export function gliding(b: BoatSim): Gliding {
-  const E = b.engine as any, R = b.R, a = E.ailerons ?? 0; S.out = E.out ?? 0; S.rpm = E.rpm ?? 0; S.wheel = E.gear ?? 1; S.brakes = E.brakes ?? 0; S.pull = E.elevator ?? 0; S.roll = a; S.yaw = E.rudder ?? 0;
+  const E = b.engine as Glider, R = b.R, a = E.ailerons; S.out = E.out; S.rpm = E.rpm; S.wheel = E.gear; S.brakes = E.brakes; S.pull = E.elevator; S.roll = a; S.yaw = E.rudder;
   S.elevator = S.pull * (S.pull > 0 ? 25 : 18) * DEG; S.starboard = a * (a > 0 ? 24 : 14) * DEG; S.port = -a * (a < 0 ? 24 : 14) * DEG; S.rudder = S.yaw * 28 * DEG;
-  S.speed = E.airspeed ?? 0; S.height = Math.max(0, E.agl ?? 0); S.climb = E.vario ?? E.climbing ?? 0; S.load = E.load ?? 0; S.slip = E.slip ?? 0; S.stall = E.stall ?? 0; S.air = E.airborne ?? (E.wet ?? 1) <= 0; S.bank = Math.atan2(-R[5], R[4]); S.pitch = Math.asin(clamp(R[3], -1, 1)); return S;
+  S.speed = E.airspeed; S.height = Math.max(0, E.agl); S.climb = E.vario; S.load = E.load; S.slip = E.slip; S.stall = E.stall; S.air = E.wet <= 0; S.bank = Math.atan2(-R[5], R[4]); S.pitch = Math.asin(clamp(R[3], -1, 1)); return S;
 }
