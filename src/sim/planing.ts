@@ -35,8 +35,8 @@ export interface Bottom {
   on: [number, number]; hump: [number, number, number, number]; slope: [number, number];
   /** Stern wave that catches up: deceleration it takes, m/s2, metres for each m/s2 beyond, and the most. */
   surge: [number, number, number];
-  /** Deepest the keel line counts sideways, and height the side force passes at on the plane. */
-  bite: [number, number];
+  /** Deepest the keel line counts sideways, height the side force passes at on the plane, and how hard it holds. */
+  bite: [number, number, number];
   /** Damping by the water, per kilo: standing still and per m/s, about the axes along, up and across. */
   roll: [number, number]; yaw: [number, number]; nod: number;
   /** How hard the people on board stand against the lean, N m per kilo, and the area of a transom going first. */
@@ -121,7 +121,7 @@ export abstract class Motor {
         }
         const wet = this.ds * w * Math.sqrt(1 + tn * tn) * 0.92, Rf = 0.5 * RHO_W * wet * Cf * un * Math.abs(un); this.add(X, Y, zz, -Rf, 0, 0);
         // Keel, strakes and chines hold her sideways, the deeper the better. At speed they push up as much as across, so the force passes close under the centre of gravity.
-        const dk = Math.min(d, P.bite[0]); this.add(X, lerp(Y + dk * 0.45, P.bite[1], this.plane), 0, 0, 0, -0.25 * RHO_W * this.ds * dk * (1.15 * Math.abs(vz) + 0.62 * au) * vz);
+        const dk = Math.min(d, P.bite[0]); this.add(X, lerp(Y + dk * 0.45, P.bite[1], this.plane), 0, 0, 0, -P.bite[2] * RHO_W * this.ds * dk * (1.15 * Math.abs(vz) + 0.62 * au) * vz);
         if (w > 0.12) front = Math.max(front, X);
       }
     }

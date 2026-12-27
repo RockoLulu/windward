@@ -55,7 +55,7 @@ export type VeeShape = InstanceType<ReturnType<typeof veeOf>>;
 
 const f: FoilOut = { cl: 0, cd: 0, stall: 0 };
 const BOTTOM: Bottom = {
-  on: [0.75, 1.45], hump: [0.22, 0.5, 0.75, 1.5], slope: [0.1, -0.05], surge: [1.2, 0.05, 0.2], bite: [0.45, -0.12],
+  on: [0.75, 1.45], hump: [0.22, 0.5, 0.75, 1.5], slope: [0.1, -0.05], surge: [1.2, 0.05, 0.2], bite: [0.45, -0.12, 0.25],
   roll: [0.3, 0.13], yaw: [0.35, 0.045], nod: 0.13, brace: 0.7, flat: 0.42, chop: 0.05, windage: [0.25, 0.75, 1.35, 4.6],
 };
 
