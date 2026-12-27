@@ -1,5 +1,6 @@
 import type { BoatSim } from './boat.ts';
 import type { HullShape } from './boats.ts';
+import type { Env } from './weather.ts';
 import { G, RHO_A, RHO_W, clamp, lerp, smooth } from './math.ts';
 
 /**
@@ -7,8 +8,8 @@ import { G, RHO_A, RHO_W, clamp, lerp, smooth } from './math.ts';
  * aside by the bottom, worked out in slices along the hull; what drives her is up to the boat: see rib.ts, yacht.ts, jetski.ts.
  */
 export interface EngineSpec {
-  /** Leg on the transom, two shafts with rudders behind them, or a pump that throws a jet. */
-  drive: 'outboard' | 'shafts' | 'jet';
+  /** Leg on the transom, two shafts with rudders behind them, a pump that throws a jet, or a propeller in the air. */
+  drive: 'outboard' | 'shafts' | 'jet' | 'air';
   /** Centre of gravity along the hull; the engine keeps it well aft. */
   cg: number;
   /** Propeller or nozzle diameter, metres, and turns of the engine for one of the propeller. */
@@ -140,6 +141,8 @@ export abstract class Motor {
     const W = b.wind, ax = R[0] * W.x + R[6] * W.z - (R[0] * b.vx + R[3] * b.vy + R[6] * b.vz), az = R[2] * W.x + R[8] * W.z - (R[2] * b.vx + R[5] * b.vy + R[8] * b.vz), qa = 0.5 * RHO_A * Math.hypot(ax, az);
     this.add(P.windage[0], P.windage[1] - cg, 0, qa * P.windage[2] * ax, 0, qa * P.windage[3] * az);
   }
+  /** Boats that are something else altogether: the whole step in place of the usual one, being watched from afar, what counts as turned over, and their weight. */
+  whole?(dt: number, env: Env): void; follow?(p: number[], age: number, dt: number, env: Env): void; upset?(): void; get mass(): number | undefined { return undefined; }
   /** Whatever else at the side of a slice touches the water: returns how hard it pushes up. */
   protected beside(_i: number, _s: number, _yk: number, _Y: number, _sea: number, _rate: number, _vY: number, _u: number) { return 0; }
   /** Engine, propeller and rudder: adds its forces. */

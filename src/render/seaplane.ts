@@ -55,8 +55,8 @@ export class SeaplaneModel implements BoatView {
     const R = b.R, cg = b.cg0y, s = flying(b), night = dark(); this.root.position.set(b.x - R[1] * cg, b.y - R[4] * cg, b.z - R[7] * cg); this.root.quaternion.set(b.qx, b.qy, b.qz, b.qw);
     this.paint.time.value = t; this.paint.wet.value = Math.max(rain * 0.7, 0); const hi = quality.high, near = detail && dist < (hi ? 130 : 60); for (const q of this.fine) q.visible = near; for (const q of this.inside) q.visible = dist < (hi ? 90 : 45); this.crew.root.visible = dist < (hi ? 260 : 130);
     const set = (n: string, a: number) => { const p = this.parts[n]; p.m.quaternion.setFromAxisAngle(p.axis, a); };
-    // Axes point to starboard and up: a positive turn lifts the trailing edge, and swings a rudder's to starboard.
-    const droop = s.flaps * 0.25; set('flapL', s.flaps); set('flapR', s.flaps); set('aileronR', -s.aileron + droop); set('aileronL', s.aileron + droop); set('elevator', -s.elevator); set('rudder', s.rudder);
+    // Axes point to starboard and up: a positive turn lowers the trailing edge, and swings a rudder's to starboard.
+    set('flapL', s.flaps); set('flapR', s.flaps); set('aileronR', -s.starboard); set('aileronL', -s.port); set('elevator', -s.elevator); set('rudder', s.rudder);
     for (const n of ['waterL', 'waterR']) { const p = this.parts[n].m; p.quaternion.setFromAxisAngle(p.up, s.rudder * 0.9 * (1 - s.water)).multiply(this.q.setFromAxisAngle(this.parts[n].axis, -1.75 * s.water)); }
     // Slow enough to follow, the blades themselves; faster, the disc they smear into.
     const w = (s.rpm / 60) * TAU, blur = smooth(260, 620, Math.abs(s.rpm)); this.turn = (this.turn + w * dt) % TAU; this.prop.rotation.x = -this.turn; this.prop.visible = blur < 1; this.disc.visible = blur > 0; const D = (this.disc.material as THREE.ShaderMaterial).uniforms; D.uOn.value = blur; D.uTurn.value = t * (5 + s.rpm * 0.004); 

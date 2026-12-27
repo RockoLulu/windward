@@ -7,10 +7,10 @@ export const FLOAT = {
   bow: 3.3, step: -0.45, stern: -4.45, half: 0.45, z: 1.45, draft: 0.445,
   halfAt(x: number): number { return this.half * (x >= this.step ? Math.sqrt(Math.max(0, 1 - clamp((x - 0.7) / (this.bow - 0.7), 0, 1) ** 2.6)) : lerp(0.97, 0.34, clamp((this.step - x) / (this.step - this.stern), 0, 1) ** 1.5)); },
   /** The step is 7 cm high; `before` picks its front side at the very step. */
-  keel(x: number, before = x >= -0.45): number { return before ? -this.draft + (0.2 + this.draft) * clamp((x - 0.6) / (this.bow - 0.6), 0, 1) ** 2.2 : -this.draft + 0.07 + 0.09 * (this.step - x); },
+  keel(x: number, before?: boolean): number { return before ?? x >= this.step ? -this.draft + (0.2 + this.draft) * clamp((x - 0.6) / (this.bow - 0.6), 0, 1) ** 2.2 : -this.draft + 0.07 + 0.09 * (this.step - x); },
   /** Slope of the bottom from keel to chine. */
   rise(x: number): number { return x >= this.step ? lerp(0.4, 0.8, clamp((x - 1) / (this.bow - 1), 0, 1)) : 0.42; },
-  chine(x: number, before = x >= -0.45): number { return this.keel(x, before) + this.halfAt(x) * this.rise(x); },
+  chine(x: number, before?: boolean): number { return this.keel(x, before) + this.halfAt(x) * this.rise(x); },
   /** Deck, at the sides; it is 4 cm higher in the middle. People walk on it from `walk[0]` to `walk[1]`. */
   deck(x: number): number { return lerp(0.3, 0.4, clamp((x - this.stern) / 4, 0, 1)) + 0.05 * clamp((x - 1.5) / 1.8, 0, 1) ** 2; }, walk: [-3.6, 2.6] as [number, number],
   /** Water rudder at each stern: hinge, depth below the hinge when down, chord. Lifted, it folds up aft about the hinge by 100 degrees. */

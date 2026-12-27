@@ -1,6 +1,6 @@
 import { txt } from '../ui/lang.ts';
-import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, wrap } from './math.ts';
-import { DepthMap, REGIONS, type RegionId } from './world.ts';
+import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, vecBearing, wrap } from './math.ts';
+import { DepthMap, REGIONS, terrainHeight, type RegionId } from './world.ts';
 import type { Wash } from './wash.ts';
 import { WaveField } from './waves.ts';
 
@@ -36,6 +36,8 @@ export interface EnvConfig {
   /** In-game hours per real second. */
   dayRate: number;
 }
+/** Moving air at a height: east, up, south, and how much faster it rises at the starboard wing tip than in the middle. m/s. */
+export interface Air { x: number; y: number; z: number; roll: number }
 export interface WindSample { x: number; z: number; speed: number; from: number }
 /** Anything whose rig takes wind from others. */
 export interface Shadower { id: string; x: number; z: number; h: number; wx: number; wz: number; power: number }
@@ -126,6 +128,23 @@ export class Env {
     const [ux, uz] = bearingVec(from);
     out.x = -ux * v; out.z = -uz * v; out.speed = v; out.from = wrap(from);
     return out;
+  }
+
+  /**
+   * Wind for whoever flies: stronger with height, its shadow behind hills only as deep as the hills, lifted where it runs up a slope,
+   * rough in the lee, over rough water and under squalls. `ex`, `ez` point along the starboard wing. `out` is in m/s, `w` the level part of it.
+   */
+  air(x: number, h: number, z: number, out: Air, w: WindSample, ex = 0, ez = 0): Air {
+    const now = this.now, g = this.gustAt(x, z) * 1.5, turn = this.map.windTurn(x, z, this.meanFrom), low = Math.exp(-h / 120), from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG + turn * low;
+    const sx = Math.sin(from), sz = -Math.cos(from); let hill = 0; if (h < 600) for (const d of [60, 180, 420]) hill = Math.max(hill, terrainHeight(x + sx * d, z + sz * d));
+    const under = h < 600 ? 1 - smooth(0.7 * hill, 1.5 * hill + 25, h) : 0, shade = under > 0 ? this.map.windShadow(x, z, from) * under : 0, tall = Math.pow(clamp(h, 1, 400) / 10, 0.12);
+    const v = now.wind * tall * Math.max(0.25, 1 + now.gust * g * (0.45 + 0.55 * Math.exp(-h / 250))) * (1 - shade);
+    // Eddies drift along with the wind; the smallest are a few wing spans long.
+    const rough = v * (0.035 + 0.05 * Math.exp(-h / 90)) + now.wind * (0.32 * shade + 0.1 * now.rain * now.gust * 2 * (1 - smooth(500, 1300, h))), X = x + sx * now.wind * this.t, Z = z + sz * now.wind * this.t, n = (dx: number, k: number, s: number) => this.gusts.sample((X + ex * dx) / k + s, (Z + ez * dx) / k + h / k + s * 0.7), up = (dx: number) => (n(dx, 900, 0.13) + 0.6 * n(dx, 310, 0.57)) * rough;
+    // Air has to follow the ground: up the weather side of a hill, down the lee side.
+    let rise = 0; if (h < 500 && hill + terrainHeight(x, z) > 2) { const e = 45, q = Math.exp(-Math.max(0, h - Math.max(0, terrainHeight(x, z))) / 90), a = Math.max(0, terrainHeight(x - sx * e, z - sz * e)), b = Math.max(0, terrainHeight(x + sx * e, z + sz * e)); rise = clamp((a - b) / (2 * e), -0.5, 0.5) * now.wind * tall * q * 0.7; }
+    const s = up(6), p = up(-6), side = n(0, 640, 0.31) * rough, along = n(0, 780, 0.83) * rough; out.y = clamp((s + p) / 2 + rise, -9, 9) * smooth(0, 14, h); out.roll = ((s - p) / 2) * smooth(0, 14, h);
+    out.x = -sx * (v + along) - sz * side; out.z = -sz * (v + along) + sx * side; w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
   }
 
   /** Sun direction (towards the sun) and altitude-derived daylight 0..1. */

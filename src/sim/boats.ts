@@ -5,13 +5,14 @@ import { G, RHO_W, clamp, lerp } from './math.ts';
 import type { EngineSpec } from './planing.ts';
 import { jetskiOf, yachtOf } from './motorHulls.ts';
 import { veeOf, type VeeSpec } from './rib.ts';
+import { SEAPLANE, floatsOf } from './seaplane.ts';
 import { YACHT80 } from './yacht.ts';
 
 /**
  * Body frame used everywhere: x forward, y up, z to starboard, origin amidships on the
  * design waterline. Dimensions follow published data where available; the rest is estimated.
  */
-export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'dragon' | 'barque' | 'rib' | 'yacht80' | 'jetski';
+export type BoatId = 'laser' | 'moth' | 'skiff49' | 'j70' | 'comfortina39' | 'swan60' | 'ac75' | 'dragon' | 'barque' | 'rib' | 'yacht80' | 'jetski' | 'seaplane';
 
 export interface HullSpec {
   loa: number; lwl: number; beam: number;
@@ -29,7 +30,7 @@ export interface HullSpec {
   /** Hard-chined bottom between air tubes instead of round sections. */
   vee?: VeeSpec;
   /** Hard-chined planing hull without tubes: which lines, in motorHulls.ts. */
-  chined?: 'yacht' | 'jetski';
+  chined?: 'yacht' | 'jetski' | 'floats';
 }
 export interface FoilSpec {
   x: number;
@@ -282,13 +283,16 @@ export const BOATS: Record<BoatId, BoatSpec> = {
     reefs: 3, planing: false, resid: 1.35, trimRate: 0.14, heelTarget: 14, upTwa: 65, downTwa: 160,
     hullColor: '#f2f2ee', motorKn: 15.5, cda: 270, thrust: 0.0165, helm: 0.02, whip: 0.02,
   },
-  rib: RIB as BoatSpec, yacht80: YACHT80 as BoatSpec, jetski: JETSKI as BoatSpec,
+  rib: RIB as BoatSpec, yacht80: YACHT80 as BoatSpec, jetski: JETSKI as BoatSpec, seaplane: SEAPLANE as BoatSpec,
 };
 /** Height of the highest thing on board above the water, for bridges. */
 export const airDraft = (s: BoatSpec) => (s.engine ? s.mast.deckY : 0) + s.mast.height;
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
 /** Boats with sails: the ones that have a speed table and turn up on their own. */
 export const SAILING = BOAT_IDS.filter((id) => !BOATS[id].engine);
+/** She is for exploring: nobody races her. */
+export const FLIES = (id: BoatId) => BOATS[id].engine?.drive === 'air';
+export const RACING = BOAT_IDS.filter((id) => !FLIES(id));
 
 // ---------------------------------------------------------------- upgrades
 
@@ -375,7 +379,7 @@ export class HullShape {
   }
 }
 
-const Vee = veeOf(HullShape), Chined = { yacht: yachtOf(HullShape), jetski: jetskiOf(HullShape) };
+const Vee = veeOf(HullShape), Chined = { yacht: yachtOf(HullShape), jetski: jetskiOf(HullShape), floats: floatsOf(HullShape) };
 const shapeOf = (h: HullSpec, tc: number): HullShape => new (h.vee ? Vee : h.chined ? Chined[h.chined] : HullShape)(h, tc);
 
 export interface Voxels { n: number; x: Float64Array; y: Float64Array; z: Float64Array; v: Float64Array; dx: number; dy: number; dz: number }
