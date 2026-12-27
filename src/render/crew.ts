@@ -298,7 +298,7 @@ export class Crew {
       if (big) { w.fixed = [true, true]; w.hand[0].set(x + sg * 0.17, deck + 0.33, sg * (half * 0.96 - 0.02)); w.hand[1].set(x - sg * 0.17, deck + 0.33, sg * (half * 0.96 - 0.02)); if (i % 3 === 2) { w.fixed = [false, false]; both(0.16, -0.26, 0.28); } } else both(0.15, -0.24, 0.3);
       S.solve(dt);
     });
-    this.hats.forEach((q, i) => { this.sailors[i].wear(q); q.visible = this.sailors[i].group.visible && !this.sailors[i].headless; });
+    this.hats.forEach((q, i) => { this.sailors[i].wear(q); q.visible = this.sailors[i].group.visible && !this.sailors[i].headless && !(this.flies && this.sailors[i].arms); });
   }
   /** Walk from one side to the other, bent double under the boom. False once there, or while still waiting for the others to clear the way. */
   private cross(S: Sailor, i: number, dt: number, x: number, from: number, s: BoatSpec, floor: (x: number, z: number) => number, up: THREE.Vector3, F: THREE.Vector3, Fc: THREE.Vector3, Uc: THREE.Vector3, look: THREE.Vector3, tall: boolean): boolean {

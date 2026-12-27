@@ -118,14 +118,14 @@ export class Ocean {
   private readonly u; private readonly ripples: Ripples; private readonly sea: SeaMap; private readonly mirror: Mirror; private readonly far: Mirror; private readonly atm: Atmosphere;
   constructor(renderer: THREE.WebGLRenderer, atm: Atmosphere, wake: Wake, high: boolean) {
     this.ripples = new Ripples(high); this.mirror = new Mirror(high); this.far = new Mirror(high, high ? 768 : 320); this.atm = atm;
-    const rings = high ? 230 : 150, seg = high ? 256 : 168, R0 = 0.35, R1 = 15000;
-    const pos = new Float32Array((rings * seg + 1) * 3), cell = new Float32Array(rings * seg + 1), idx: number[] = [];
+    const rings = high ? 230 : 150, seg = high ? 256 : 168, R0 = 0.35, R1 = 15000, OUT = [30000, 60000, 118000]; // the last few only show from the air
+    const all = rings + OUT.length, pos = new Float32Array((all * seg + 1) * 3), cell = new Float32Array(all * seg + 1), idx: number[] = [];
     // Even spacing near the boat, then geometric growth to the horizon.
     let r = R0; const grow = (rr: number) => Math.max(high ? 0.28 : 0.42, rr * ((Math.PI * 2) / seg) * (rr > 900 ? 3.2 : 1.1));
     cell[0] = R0;
-    for (let i = 0; i < rings; i++) {
+    for (let i = 0; i < all; i++) {
       const step = grow(r);
-      if (i === rings - 1) r = R1;
+      if (i >= rings - 1) r = i < rings ? R1 : OUT[i - rings];
       for (let j = 0; j < seg; j++) {
         const a = ((j + (i % 2) * 0.5) / seg) * Math.PI * 2, k = 1 + i * seg + j;
         pos[k * 3] = Math.cos(a) * r; pos[k * 3 + 2] = Math.sin(a) * r;

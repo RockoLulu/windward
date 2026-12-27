@@ -43,7 +43,7 @@ export class Atmosphere {
     uCloudSun: { value: C(1, 1, 1) }, uAmbTop: { value: C(1, 1, 1) }, uAmbLow: { value: C(1, 1, 1) },
     uCover: { value: 0 }, uStorm: { value: 0 }, uHaze: { value: 1 }, uVisKm: { value: 40 }, uDay: { value: 1 }, uFlash: { value: 0 },
     uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null },
-    uCloudOff: { value: new THREE.Vector2() },
+    uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 },
     uFogDensity: { value: 0.0001 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
     uAmp: { value: new Array(WAVES).fill(0) as number[] },
@@ -121,6 +121,11 @@ export class Atmosphere {
     this.u.uNoise.value = t; this.stale = true;
   }
 
+  /** Kilometres flown under the clouds, and thinner air as seen from above. */
+  private readonly flown = new THREE.Vector2(); private thin = 1;
+  /** For aircraft: how high the eye is, and how far it has come since the last picture. */
+  aloft(h: number, dx: number, dz: number) { this.u.uEyeKm.value = h / 1000; this.thin = h > 30 ? (1 - Math.exp(-(h - 30) / 1200)) / ((h - 30) / 1200) : 1; if (h > 0 && Math.hypot(dx, dz) < 60) { this.flown.x += dx / 1000; this.flown.y += dz / 1000; } }
+
   update(env: Env, dt: number, scene: THREE.Scene, focus: THREE.Vector3, span: number) {
     this.focus.copy(focus); const s = env.sun(), [clear, few] = AIR[env.map.region], w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
@@ -140,8 +145,8 @@ export class Atmosphere {
       u.uAmbLow.value.copy(clear).multiplyScalar(0.5).add(down.clone().multiplyScalar(0.12)).lerp(grey, cov);
       this.skyMean.copy(clear).add(down.multiplyScalar(0.16 * w.cloud)).lerp(grey, cov); u.uSkyLight.value.copy(this.skyMean); this.rim.setRGB(rim[0], rim[1], rim[2]).add(n).lerp(grey, cov * 0.9);
     }
-    u.uCloudOff.value.set(-env.driftX * 0.0013, -env.driftZ * 0.0013);
-    u.uFogDensity.value = 1.5 / w.vis; u.uFogCol.value.copy(this.rim);
+    u.uCloudOff.value.set(this.flown.x - env.driftX * 0.0013, this.flown.y - env.driftZ * 0.0013);
+    u.uFogDensity.value = (1.5 / w.vis) * this.thin; u.uFogCol.value.copy(this.rim);
     this.fog.color.copy(this.rim); this.fog.density = u.uFogDensity.value;
     u.uTime.value = env.t;
     // Lightning.

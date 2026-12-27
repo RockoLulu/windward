@@ -10,5 +10,7 @@ let done: PlaneParts | null = null;
 export function planeParts(): PlaneParts {
   if (done) return done; const b = new Kit(), f = new Kit(), g = new Kit(), c = new Kit(); body(b, f, g); engine(b, f); wing(b, f); floats(b, f); cabin(c); const cell = quality.high ? 0.11 : 0.16;
   done = { body: b.build(cell, undefined, [c]), fine: f.build(cell, undefined, [b]), cabin: c.build(cell, undefined, [b]), glass: g.build(), prop: propeller(), yoke: yoke(), levers: levers(), moving: surfaces() };
+  // Light comes in through windows on all sides and is thrown about between bright walls: the cabin is dim, not dark.
+  { const w = done.cabin.attributes.aFin; for (let i = 0; i < w.count; i++) w.setW(i, 0.45 + 0.55 * w.getW(i)); }
   for (const q of [done.body, done.fine, done.cabin, done.glass, done.prop, done.yoke, ...done.levers, ...Object.values(done.moving).map((m) => m.g)]) q.userData.shared = true; return done;
 }

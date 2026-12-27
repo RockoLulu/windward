@@ -82,17 +82,17 @@ export class Spray {
     }
     was.wet = Math.min(5, was.wet + dt * 3); const slam = clamp((E.slam - 0.8) * 0.45, 0, 1.6), p = E.plane, hump = smooth(3, 9, v) * (1 - 0.6 * p), front = clamp(E.front, FLOAT.step + 0.15, 2.9);
     for (const [i, side] of [-1, 1].entries()) {
-      const wet = smooth(0.0, 0.1, E.sunk[i]); if (wet <= 0 || v < 1.5) continue; const n = Math.floor((hump * 420 + smooth(9, 20, v) * 240 + slam * smooth(3, 12, v) * 650) * wet * dt * this.rate + Math.random());
+      const wet = smooth(0.0, 0.1, E.sunk[i]); if (wet <= 0 || v < 1.5) continue; const n = Math.floor((hump * 1000 + smooth(9, 18, v) * 700 + slam * smooth(3, 12, v) * 1300) * wet * dt * this.rate + Math.random());
       for (let j = 0; j < n; j++) {
         // Between the floats the two sheets meet and go up; outside they fly free.
         const s = Math.random() < 0.55 ? side : -side, inner = s !== side, q = Math.random(), lx = front - 0.1 - q * q * lerp(2, 0.7, p), lz = side * FLOAT.z + s * FLOAT.halfAt(lx) * (0.85 + 0.2 * q), hard = 1 + slam * 0.6, out = s * v * (0.12 + 0.22 * Math.random()) * hard * (inner ? 0.5 : 1), up = (0.25 + Math.random() ** 2 * 1.6) * (0.35 + v * lerp(0.075, 0.03, p)) * hard * (inner ? 1.15 : 1), on = 0.74 + 0.16 * Math.random();
-        this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.06 + Math.random() ** 2 * (0.4 + 0.35 * slam), 0.35 + Math.random() * 0.6);
+        this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.08 + Math.random() ** 2 * (0.55 + 0.35 * hump + 0.4 * slam), 0.4 + Math.random() * 0.75);
       }
       // Torn water behind the step.
-      const m = Math.floor(smooth(8, 18, v) * 90 * wet * dt * this.rate + Math.random()); for (let j = 0; j < m; j++) { const lx = FLOAT.step - 0.3 - Math.random() * 1.4, lz = side * FLOAT.z + (Math.random() - 0.5) * 0.7; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * 0.5, 0.4 + Math.random() * 1.3, b.vz * 0.5, 0.05 + Math.random() ** 2 * 0.25, 0.3 + Math.random() * 0.4); }
+      const m = Math.floor(smooth(4, 14, v) * 320 * wet * dt * this.rate + Math.random()); for (let j = 0; j < m; j++) { const lx = FLOAT.step - 0.3 - Math.random() * 1.4, lz = side * FLOAT.z + (Math.random() - 0.5) * 0.7; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * 0.5, 0.5 + Math.random() * 1.9, b.vz * 0.5, 0.08 + Math.random() ** 2 * 0.45, 0.35 + Math.random() * 0.55); }
     }
     // At full throttle and little speed the propeller tears a mist off the water and blows it aft along the body.
-    const mist = Math.floor(smooth(1500, 2200, E.rpm) * (1 - smooth(4, 11, v)) * 60 * dt * this.rate + Math.random()); for (let i = 0; i < mist; i++) { const lx = 2.6 - Math.random() * 1.6, lz = (Math.random() - 0.5) * 2; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.1, b.z + R[6] * lx + R[8] * lz, b.vx - R[0] * (5 + 6 * Math.random()), 0.6 + 1.6 * Math.random(), b.vz - R[6] * (5 + 6 * Math.random()), 0.08 + 0.3 * Math.random() ** 2, 0.4 + 0.5 * Math.random()); }
+    const mist = Math.floor(smooth(1500, 2200, E.rpm) * (1 - smooth(4, 11, v)) * 110 * dt * this.rate + Math.random()); for (let i = 0; i < mist; i++) { const lx = 2.6 - Math.random() * 1.6, lz = (Math.random() - 0.5) * 2; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.1, b.z + R[6] * lx + R[8] * lz, b.vx - R[0] * (5 + 6 * Math.random()), 0.6 + 1.6 * Math.random(), b.vz - R[6] * (5 + 6 * Math.random()), 0.08 + 0.3 * Math.random() ** 2, 0.4 + 0.5 * Math.random()); }
   }
   boat(b: BoatSim, dt: number) {
     if (b.spec.id === 'seaplane') { this.floats(b, b.engine as Plane, dt); return; }

@@ -34,7 +34,11 @@ float fogAmount(float d) { float f = d * uFogDensity; return 1.0 - exp(-f * f - 
 
 /** Haze takes the colour of the sky behind it, so distance glows towards the sun; in rain that of the deck above. Needs PANO_GLSL and FOG_GLSL. */
 export const HAZE_GLSL = /* glsl */ `
-vec3 hazeAt(vec3 dir) { float wet = smoothstep(2e-4, 4e-4, uFogDensity); return mix(uFogCol, skyAt(normalize(vec3(dir.x, mix(0.035, 0.3, wet), dir.z)), 4.0 + wet), 0.75); }`;
+vec3 hazeAt(vec3 dir) {
+  float wet = smoothstep(2e-4, 4e-4, uFogDensity), up = smoothstep(60.0, 400.0, cameraPosition.y); vec3 d = normalize(vec3(dir.x, mix(0.035, 0.3, wet), dir.z)), c = skyAt(d, 4.0 + wet);
+  // From high up the haze fills a tall band, where the few columns of the small picture would show as stripes.
+  if (up > 0.0) { vec3 s = vec3(-d.z, 0.0, d.x), m = vec3(0.0); for (int i = -3; i <= 3; i++) m += skyAt(normalize(d + s * float(i) * 0.09), 4.0 + wet) * (4.0 - abs(float(i))); c = mix(c, m / 16.0, up); }
+  return mix(uFogCol, c, 0.75); }`;
 
 /** Single scattering through air, haze and ozone, in kilometres. Mirrored in sky.ts. */
 export const ATMO_GLSL = /* glsl */ `

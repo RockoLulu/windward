@@ -5,6 +5,7 @@ import { PLANE as P } from '../sim/seaplaneShape.ts';
 import { facing, type Sailor } from './crew.ts';
 import { fin, Kit, M } from './motorKit.ts';
 import { jolt } from './ribCrew.ts';
+import { QUADRANT } from './seaplaneCabin.ts';
 import { flying } from './seaplaneState.ts';
 import { V } from './boatParts.ts';
 import { quality } from './assets.ts';
@@ -32,13 +33,13 @@ export function aboard(S: Sailor, n: number, b: BoatSim, t: number, dt: number) 
   if (pilot) {
     // The right hand goes to the throttle for take-off and landing and while the lever moves.
     w.fixed[0] = w.fixed[1] = true; yokeGrip(b, seat.z, -1, w.hand[0]); w.hand[0].x -= 0.07; w.hand[0].y -= 0.02; w.hand[0].z -= 0.015;
-    if (!s.air || s.height < 25 || Math.abs(b.c.motor - s.throttle) > 0.03 || Math.sin(t * 0.19) > 0.82) { const a = lever(s.throttle), Q = P.panel; w.hand[1].set(Q.x - 0.03 + 0.12 * Math.sin(a) - 0.09, Q.top + 0.05 + 0.12 * Math.cos(a), -0.055); } else { yokeGrip(b, seat.z, 1, w.hand[1]); w.hand[1].x -= 0.07; w.hand[1].y -= 0.02; w.hand[1].z += 0.015; }
+    if (!s.air || s.height < 25 || Math.abs(b.c.motor - s.throttle) > 0.03 || Math.sin(t * 0.19) > 0.82) { const a = lever(s.throttle); w.hand[1].set(QUADRANT.x + 0.12 * Math.sin(a) - 0.08, QUADRANT.y + 0.12 * Math.cos(a) - 0.01, QUADRANT.z - 0.042); } else { yokeGrip(b, seat.z, 1, w.hand[1]); w.hand[1].x -= 0.07; w.hand[1].y -= 0.02; w.hand[1].z += 0.015; }
   } else if (shake > 0.6 || s.stall > 0.5) { w.fixed[0] = w.fixed[1] = true; for (const j of [0, 1]) w.hand[j].set(seat.x + 0.14, seat.y + 0.04, seat.z + (j ? 1 : -1) * 0.2); } // Hold on to the seat.
   else { w.fixed[0] = w.fixed[1] = false; w.hand[0].set(0.13, -0.27, 0.27 + 0.03 * wob); w.hand[1].set(-0.12, -0.26, 0.3); if (i % 3 === 2 && g > 0.6) w.hand[0].set(0.05, 0.12, 0.34); }
   S.solve(dt, pilot ? 14 : 8);
 }
 /** Lean of the throttle lever, radians; forward is open. */
-export const lever = (m: number) => lerp(-0.55, 0.6, clamp(m, 0, 1));
+export const lever = (m: number) => lerp(-0.75, 0.3, clamp(m, 0, 1));
 
 /** Headset round the head joint: band, cups, a boom to the mouth. */
 export function headsetGeometry(): THREE.BufferGeometry {

@@ -83,7 +83,7 @@ export function motorMaterial(accent: string, hull: string): Paint {
             else if (di == 5) { NEEDLE(uDial[0].z, 0.74, 0.03) }
             else if (di == 6) { s = mix(s, vec3(0.05, 0.5, 0.12), step(0.82, r) * step(r, 0.89) * step(2.6, A) * step(A, 4.1)); s = mix(s, vec3(0.8, 0.05, 0.03), smoothstep(0.03, 0.02, abs(A - 4.75)) * step(0.7, r) * step(r, 0.95)); NEEDLE(uDial[0].w, 0.72, 0.035) }
             else { NEEDLE(uDial[2].x, 0.72, 0.035) } }
-          c = s * 0.8 * step(r, 1.0) + vec3(0.02) * step(1.0, r); gE = s * uNight * uGlow * 0.32 * step(r, 0.98); gR = 0.2; }
+          c = s * 1.0 * step(r, 1.0) + vec3(0.02) * step(1.0, r); gE = s * uGlow * (0.05 * (1.0 - uNight) + 0.32 * uNight) * step(r, 0.98); gR = 0.2; }
         else if (vFin.z > 0.5) { vec2 p = vec2(vM.x * 8.0, vM.y); float w = smoothstep(1.1, 0.35, fwidth(p.y)); vec2 q = vec2(p.x + p.y, p.x - p.y), f = fract(q) - 0.5; float tr = floor(vFin.z - 0.5); vec3 tc = tr < 0.5 ? c : tr < 1.5 ? vec3(0.02, 0.06, 0.26) : tr < 2.5 ? vec3(0.42, 0.02, 0.03) : tr < 3.5 ? vec3(0.02, 0.24, 0.08) : vec3(0.02);
           c = mix(c, tc, step(0.72, fract(q.x * 0.25)) * mix(0.28, 1.0, w)); c *= 1.0 - w * 0.6 * smoothstep(0.35, 0.95, abs(f.x) * abs(f.y) * 4.0); }
         // Wet: darker where it soaks in, shinier everywhere.
