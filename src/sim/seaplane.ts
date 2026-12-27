@@ -1,7 +1,7 @@
 import { txt } from '../ui/lang.ts';
 import type { BoatSim } from './boat.ts';
 import type { BoatSpec, HullShape as Shape, UpgradeId, UPGRADES } from './boats.ts';
-import { DEG, G, KN, RHO_A, RHO_W, approach, clamp, lerp, smooth } from './math.ts';
+import { DEG, G, RHO_A, RHO_W, approach, clamp, lerp, smooth, wrap } from './math.ts';
 import { Motor, type Bottom } from './planing.ts';
 import { FLOAT, PLANE, floats } from './seaplaneShape.ts';
 import type { Air, Env } from './weather.ts';
@@ -60,7 +60,7 @@ const tail = (): Strip[] => [-1.75, -0.65, 0.65, 1.75].map((z) => ({ x: tailX, y
 /** Fin above and the smaller one under the tail that floats make necessary. */
 const fin = (): Strip[] => [{ x: -4.7, y: 3.6 - CG, z: 0, cy: 0, cz: 1, area: 0.95, chord: 1.3, kind: 1, sep: 0, wash: 0.5 }, { x: -4.55, y: 2.9 - CG, z: 0, cy: 0, cz: 1, area: 1.35, chord: 1.8, kind: 1, sep: 0, wash: 1 }, { x: -4.2, y: 2.0 - CG, z: 0, cy: 0, cz: 1, area: 0.55, chord: 1.2, kind: 0, sep: 0, wash: 0.6 }];
 /** Where the air pushes on what is not wing: along, up, area from the side and from below, and flat plate from ahead. */
-const BULK: [x: number, y: number, z: number, side: number, under: number, front: number][] = [[2.4, 2.0, 0, 1.0, 0.9, 0.3], [0.8, 2.0, 0, 1.9, 1.7, 0.1], [-0.8, 2.0, 0, 1.8, 1.6, 0.08], [-2.4, 2.1, 0, 1.1, 0.9, 0], [-3.7, 2.2, 0, 0.7, 0.5, 0], [1.6, 0.05, FLOAT.z, 1.7, 2, 0.12], [-2.2, 0.05, FLOAT.z, 1.5, 2, 0.12], [1.6, 0.05, -FLOAT.z, 1.7, 2, 0.12], [-2.2, 0.05, -FLOAT.z, 1.5, 2, 0.12], [0.1, 2.2, 2.3, 0.1, 0.3, 0.1], [0.1, 2.2, -2.3, 0.1, 0.3, 0.1], [0, 0.9, 0, 0.5, 0.2, 0.1]];
+const BULK: [x: number, y: number, z: number, side: number, under: number, front: number][] = [[2.4, 2.0, 0, 1.0, 0.9, 0.24], [0.8, 2.0, 0, 1.9, 1.7, 0.1], [-0.8, 2.0, 0, 1.8, 1.6, 0.08], [-2.4, 2.1, 0, 1.1, 0.9, 0], [-3.7, 2.2, 0, 0.7, 0.5, 0], [1.6, 0.05, FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, FLOAT.z, 1.5, 2, 0.09], [1.6, 0.05, -FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, -FLOAT.z, 1.5, 2, 0.09], [0.1, 2.2, 2.3, 0.1, 0.3, 0.1], [0.1, 2.2, -2.3, 0.1, 0.3, 0.1], [0, 0.9, 0, 0.5, 0.2, 0.1]];
 
 // ---------------------------------------------------------------- floats
 
@@ -77,11 +77,10 @@ const POINTS: Knock[] = [at(3.2, 0.1, FLOAT.z, 0, 0, true), at(3.2, 0.1, -FLOAT.
 
 export type Mishap = '' | 'hard' | 'land' | 'water' | 'tree' | 'house' | 'bridge' | 'mast' | 'ship';
 /** Angle of the flaps for each notch: up, take-off, landing. */
-export const NOTCHES = [0, 0.44, 1];
+export const NOTCHES = [0, 0.5, 1];
 const FLAP = 50 * DEG;
 /** Above this she thins out, and this far inside the edge of the world the pilot turns back, metres. */
 export const CEILING = 1500, TURN_BACK = 260;
-const v3 = { x: 0, y: 0, z: 0 };
 
 /** Everything that makes her float, plane, fly and fall, in full attitude. She does not use the step of the other motor boats at all. */
 export class Plane extends Motor {
@@ -106,7 +105,7 @@ export class Plane extends Motor {
   /** Pull of the propeller, N, and the speed it adds to the air behind it. */
   pull = 0; washed = 0;
   private readonly wing = wing(); private readonly tail = tail(); private readonly fin = fin(); private readonly air: Air = { x: 0, y: 0, z: 0, roll: 0 };
-  private down = 0; private twist = 0; private trimmed = 0; private lean = 0; private clock = 0; private fresh = true;
+  private down = 0; private twist = 0; private trimmed = 0; private lean = 0; private clock = 0; private fresh = true; /** Push of the bottom this moment, and over the twentieth of a second that breaks things, g. */ private now = 0; private blow = 0; /** Course kept on the water while nobody steers. */ private keep: number | null = null;
   private readonly added = new Float64Array(4 * N); private readonly h = new Float64Array(10); private readonly hr = new Float64Array(10);
   private readonly wave: WaveSample = { h: 0, sx: 0, sz: 0, vx: 0, vy: 0, vz: 0, dx: 0, dz: 0 }; private readonly amp = new Float64Array(WAVES);
   // Her floats are worked out here, not by the parent.
@@ -116,26 +115,26 @@ export class Plane extends Motor {
   /** Moving through the air with nothing of her in the water. */
   get airborne() { return this.wet < 0.001 && this.agl > 0.15; }
   /** Stalling speed as she is now, straight and level without power, m/s. */
-  get slowest() { return lerp(29.4, 24.2, smooth(0, 1, this.flaps * 1.1)) * Math.sqrt(this.b.mass / 2300) / Math.sqrt(this.b.mods.foilMax); }
-  override reset() { super.reset(); this.elevator = this.ailerons = this.rudder = this.lifted = this.airspeed = this.climbing = this.alpha = this.slip = this.stall = this.aloft = this.down = this.twist = this.trimmed = this.lean = this.pull = this.washed = 0; this.mishap = ''; this.horn = this.astray = false; this.wet = this.g = 1; this.fresh = true; this.added.fill(0); for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
+  get slowest() { return lerp(29.8, 24.4, 1 - (1 - this.flaps) ** 2) * Math.sqrt(this.b.mass / 2300) / Math.sqrt(this.b.mods.foilMax); }
+  override reset() { super.reset(); this.elevator = this.ailerons = this.rudder = this.lifted = this.airspeed = this.climbing = this.alpha = this.slip = this.stall = this.aloft = this.down = this.twist = this.trimmed = this.lean = this.pull = this.washed = this.now = this.blow = 0; this.keep = null; this.mishap = ''; this.horn = this.astray = false; this.wet = this.g = 1; this.fresh = true; this.added.fill(0); for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
   protected drive() {}
 
   override whole(dt: number, env: Env) {
-    const b = this.b, { R, c } = b, k = b.mods;
+    const b = this.b, { R } = b, k = b.mods;
     this.FX = this.FY = this.FZ = this.TX = this.TY = this.TZ = 0;
     const h = b.y - CG - Math.max(b.waterY, terrainHeight(b.x, b.z)); this.agl = h;
     if (this.fresh || (this.clock++ & 1) === 0) env.air(b.x, Math.max(0.5, b.y - CG), b.z, this.air, b.wind, R[2], R[8]);
     // --- through the air, body axes
     const A = this.air, wx = b.vx - A.x, wy = b.vy - A.y, wz = b.vz - A.z, u = R[0] * wx + R[3] * wy + R[6] * wz, n = R[1] * wx + R[4] * wy + R[7] * wz, v = R[2] * wx + R[5] * wy + R[8] * wz, V = Math.sqrt(u * u + n * n + v * v);
     this.airspeed = V; this.climbing = b.vy; this.alpha = V > 2 ? Math.atan2(-n, u) : 0; this.slip = V > 2 ? Math.asin(clamp(v / V, -1, 1)) : 0;
-    this.pilot(dt, V, env);
+    this.pilot(dt, V);
     this.weigh(k.hullMass);
     this.engine(dt, u, V, k);
     this.aero(dt, u, n, v, V, h, k);
     this.water(dt, env, h);
     this.touch(dt, h);
     this.move(dt);
-    this.fresh = false; void c;
+    this.fresh = false;
   }
   private weigh(light: number) {
     const b = this.b, { R, spec: s } = b, m = s.hullMass * light, p = s.crew.mass, put = (x: number, y: number, z: number, w: number) => this.add(x, y - CG, z, -G * R[3] * w, -G * R[4] * w, -G * R[5] * w);
@@ -171,15 +170,15 @@ export class Plane extends Motor {
   }
   private aero(dt: number, u: number, n: number, v: number, V: number, h: number, k: BoatSim['mods']) {
     const { wx, wy, wz } = this.b, air = this.air, best = k.foilMax, slick = k.foilDrag / 1.2, near = Math.max(1, h + W.y), g = ((16 * near) / PLANE.span) ** 2, free = g / (1 + g);
-    const f = this.flaps * FLAP, bite = f * lerp(0.44, 0.34, this.flaps), droop = this.flaps * 17 * DEG, a = this.ailerons, tilt = V > 3 ? (h < 6 ? 1 : 1) : 0;
+    const f = this.flaps * FLAP, bite = f * lerp(0.44, 0.385, this.flaps), droop = this.flaps * 20 * DEG, a = this.ailerons;
     let mean = 0, turn = 0, gone = 0, edge = -1;
     for (const s of this.wing) {
       const w = s.wash * this.washed, uu = u - wz * s.y + wy * s.z + w, z = s.z / HALF, vv = v + wx * s.y - wy * s.x, nn = (n + wz * s.x - wx * s.z - air.roll * z) * s.cy + vv * s.cz;
       // The wing meets air that it has pushed down itself: less so close to the surface, more so where the lift is lopsided.
-      const own = tilt * (this.down * (0.86 + 0.34 * z * z) * free + this.lean * z) * Math.abs(uu);
-      const ail = s.kind === 2 ? (s.z > 0 ? -a : a) * (((s.z > 0 ? -a : a) > 0 ? 15 : 25) * DEG) : 0, lift = s.kind === 1 ? bite : s.kind === 2 ? 0.42 * (ail + droop) : 0, top = (12.6 - (s.kind === 1 ? 2.6 * this.flaps : 0.8 * this.flaps) - (ail > 0 ? 6 * ail : 0) + (Math.abs(z) > 0.55 ? 1.4 : 0)) * DEG * best;
-      const cl = this.strip(s, dt, uu, nn + own, -2.6 * DEG, lift, top, (0.0105 + (s.kind === 1 ? 0.062 * this.flaps ** 1.6 : 0.012 * this.flaps) + 0.03 * ail * ail) * slick, -0.045 - 0.2 * lift, W.incidence) * (s.kind ? 1 : 0.85);
-      mean += (cl * s.area) / AREA; turn += (cl * z * s.area) / AREA; gone += (s.sep * s.area) / AREA; edge = Math.max(edge, Math.atan2(-(nn + own), uu) + W.incidence - top + 2.4 * DEG);
+      const own = (this.down * (0.86 + 0.34 * z * z) * free + this.lean * z) * Math.abs(uu);
+      const ail = s.kind === 2 ? (s.z > 0 ? -a : a) * (((s.z > 0 ? -a : a) > 0 ? 15 : 25) * DEG) : 0, lift = s.kind === 1 ? bite : s.kind === 2 ? 0.42 * (ail + droop) : 0, top = (12.6 - (s.kind === 1 ? 1.7 * this.flaps : 0.8 * this.flaps) - (ail > 0 ? 6 * ail : 0) + (Math.abs(z) > 0.55 ? 1.4 : 0)) * DEG * best;
+      const cl = this.strip(s, dt, uu, nn + own, -2.6 * DEG, lift, top, (0.0105 + (s.kind === 1 ? 0.13 * this.flaps ** 1.8 : 0.012 * this.flaps) + 0.03 * ail * ail) * slick, -0.045 - 0.2 * lift, W.incidence) * (s.kind ? 1 : 0.85);
+      mean += (cl * s.area) / AREA; turn += (cl * z * s.area) / AREA; gone += (s.sep * s.area) / AREA; edge = Math.max(edge, Math.atan2(-(nn + own), uu) + W.incidence - top + 1.2 * DEG);
     }
     const quick = Math.min(1, dt * Math.max(6, V * 0.5)); this.down += ((mean / (Math.PI * AR * 0.82)) - this.down) * quick; this.lean += (((turn * 6) / (Math.PI * AR * 0.82)) - this.lean) * quick;
     this.stall = gone; this.horn = V > 12 && edge > 0 && !this.mishap && this.wet < 0.4;
@@ -187,7 +186,9 @@ export class Plane extends Motor {
     const e = this.elevator * (this.elevator > 0 ? 28 : 20) * DEG;
     for (const s of this.tail) { const w = s.wash * this.washed, uu = u - wz * s.y + wy * s.z + w, nn = n + wz * s.x - wx * s.z + Math.abs(u) * this.down * 1.55 * lerp(0.75, 1, free); this.strip(s, dt, uu, nn, 0, -0.55 * e, 15 * DEG, 0.011 + 0.05 * e * e, 0, -2.2 * DEG); }
     const r = this.rudder * 25 * DEG;
-    for (const s of this.fin) { const uu = u - wz * s.y + s.wash * this.washed, nn = v + wx * s.y - wy * s.x - s.wash * this.twist * (s.y > 0.5 ? 1 : -0.4); this.strip(s, dt, uu, nn, 0, s.kind ? -0.52 * r : 0, 17 * DEG, 0.012 + 0.05 * r * r, 0, 0); }
+    for (const s of this.fin) { const uu = u - wz * s.y + s.wash * this.washed, nn = v + wx * s.y - wy * s.x - s.wash * this.twist * (s.y > 0.5 ? 1 : -0.4); this.strip(s, dt, uu, nn, 0, s.kind ? -0.52 * r : 0, 17 * DEG, 0.012 + 0.05 * r * r, 0, -0.55 * DEG); }
+    // Rigged so that she flies straight at cruising speed against the turning of the propeller.
+    this.TX += 0.24 * RHO_A * u * Math.abs(u);
     // --- everything that is only in the way
     for (const [x, Y, z, side, under, front] of BULK) { const y = Y - CG, ux = u - wz * y + wy * z, uy = n + wz * x - wx * z, uz = v + wx * y - wy * x, q = 0.5 * RHO_A * Math.sqrt(ux * ux + uy * uy + uz * uz); this.add(x, y, z, -q * front * slick * ux, -q * under * 0.95 * uy, -q * side * 0.85 * uz); }
   }
@@ -196,7 +197,7 @@ export class Plane extends Motor {
   private water(dt: number, env: Env, h: number) {
     const b = this.b, { R, wx, wy, wz } = b, k = b.mods, W = env.waves;
     this.slam *= 1 - dt * 5; this.front = FLOAT.stern;
-    if (h > 14) { if ((this.clock & 15) === 0) b.waterY = 0; b.sub = this.wet = this.plane = 0; this.sunk[0] = this.sunk[1] = 0; this.added.fill(0); this.fresh = true; return; }
+    if (h > 14) { if ((this.clock & 15) === 0) b.waterY = 0; b.sub = this.wet = this.plane = this.now = 0; this.sunk[0] = this.sunk[1] = 0; this.added.fill(0); this.fresh = true; return; }
     const cutK = 3.2 / 1.6, att = env.map.shelterAt(b.x, b.z), wv = W.sample(b.x, b.z, att, cutK, this.wave), first = this.fresh;
     b.shX = wv.dx; b.shZ = wv.dz; b.waterY = wv.h + (env.wash?.height(b.x, b.z) ?? 0);
     if (first || (this.clock & 1) === 0) {
@@ -208,7 +209,8 @@ export class Plane extends Motor {
     const ax = b.vx - 0.75 * wv.vx, az = b.vz - 0.75 * wv.vz, u = R[0] * ax + R[3] * b.vy + R[6] * az, n = R[1] * ax + R[4] * b.vy + R[7] * az, v = R[2] * ax + R[5] * b.vy + R[8] * az, au = Math.abs(u), m = b.mass, up = Math.max(0.25, Math.abs(R[4])), flat = smooth(0.35, 0.65, R[4]);
     const nx = R[3] - (R[0] * wv.sx + R[6] * wv.sz), ny = R[4] - (R[1] * wv.sx + R[7] * wv.sz), nz = R[5] - (R[2] * wv.sx + R[8] * wv.sz);
     // Past a few knots the water leaves the bottom at the step and runs on straight, so that the after part hangs clear of it.
-    const apart = smooth(3.5, 8, u) * flat, Cf = (0.075 / (Math.log10(Math.max(3e5, (au * 4) / 1.19e-6)) - 2) ** 2) * k.friction, i0 = FX.findIndex((x) => x >= STEP); let vol = 0, hit = 0, push = 0;
+    // On glassy water no air gets under the floats, and she sticks to it.
+    const apart = smooth(3.5, 8, u) * flat, Cf = (0.075 / (Math.log10(Math.max(3e5, (au * 4) / 1.19e-6)) - 2) ** 2) * k.friction * (1.12 - 0.12 * smooth(0.02, 0.12, W.hs * att)), i0 = FX.findIndex((x) => x >= STEP); let vol = 0, hit = 0, push = 0;
     for (let j = 0; j < 2; j++) {
       const sd = j ? 1 : -1, zf = sd * FLOAT.z; let line = 1e9; this.sunk[j] = 0;
       const sea = (x: number, a: Float64Array) => { const t = clamp((x - SEE[0]) / 1.88, 0, 3.999), i = t | 0; return lerp(a[i * 2 + j], a[i * 2 + 2 + j], t - i); };
@@ -235,7 +237,7 @@ export class Plane extends Motor {
         if (d > 0.03) this.front = Math.max(this.front, X);
       }
     }
-    const share = vol * RHO_W / m; this.wet = Math.min(1.5, share + push / (m * G) * 0.5); b.sub = Math.min(1.5, share); this.lift += (hit / (m * G) - this.lift) * Math.min(1, dt * 6); this.slam = Math.max(this.slam, hit / (m * G));
+    const share = vol * RHO_W / m; this.wet = Math.min(1.5, share + push / (m * G) * 0.5); b.sub = Math.min(1.5, share); this.lift += (hit / (m * G) - this.lift) * Math.min(1, dt * 6); this.slam = Math.max(this.slam, hit / (m * G)); this.now = hit / (m * G);
     this.plane += ((share < 0.02 && push < 1 ? 0 : smooth(0.35, 0.8, push / Math.max(1, (push + share * m * G)))) - this.plane) * Math.min(1, dt * 4);
     if (share > 0.002) {
       // Waves of her own making: the hump she has to climb before she planes.
@@ -271,9 +273,9 @@ export class Plane extends Motor {
 
   // ---------------------------------------------------------------- pilot
   /** Hands and feet. With simple steering the stick asks for a bank and a climb, and the pilot does the rest with the same rudders anybody has. */
-  private pilot(dt: number, V: number, env: Env) {
-    const b = this.b, { R, c, wx, wy, wz } = b, k = b.mods, dead = !!this.mishap || b.capsized, water = b.sub > 0.02 || this.wet > 0.02;
-    this.aloft = approach(this.aloft, water ? 0 : 1, dt * (water ? 2.5 : 1.2)); void env;
+  private pilot(dt: number, V: number) {
+    const b = this.b, { c, wx, wy, wz } = b, k = b.mods, dead = !!this.mishap || b.capsized, water = b.sub > 0.02 || this.wet > 0.02;
+    this.aloft = approach(this.aloft, water ? 0 : 1, dt * (water ? 2.5 : 1.2));
     this.flaps = approach(this.flaps, dead ? this.flaps : clamp(c.flaps, 0, 1), dt * 0.22 * k.rate);
     const slow = V < 11 && water; this.lifted = approach(this.lifted, dead || (c.assist ? slow : c.skegs) ? 0 : 1, dt * 0.8);
     let e = clamp(c.stick, -1, 1), a = clamp(c.steer, -1, 1), r = clamp(c.pedals, -1, 1);
@@ -281,12 +283,13 @@ export class Plane extends Motor {
     else if (c.assist || this.astray) {
       const heel = b.heel, q = Math.max(120, 0.5 * RHO_A * V * V), soft = Math.min(3, 1100 / q), vs = this.slowest, path = V > 5 ? Math.asin(clamp(b.vy / V, -1, 1)) : 0;
       const bank = a * lerp(24, 50, smooth(vs * 1.1, vs * 1.9, V)) * DEG, wantRoll = clamp((bank - heel) * 2.6, -1, 1), airA = clamp((wantRoll - wx) * 0.75 * soft, -1, 1);
-      // Climb asked for, less whatever the speed does not allow: hands off she keeps flying, but whoever pulls gets what he pulls for.
-      let g = e > 0 ? e * 12 * DEG : e * 16 * DEG; if (e < 0.12) g -= clamp((vs * 1.3 - V) * 0.03, 0, 0.25);
-      const lift = G / Math.max(18, V), wantPitch = (g - path) * 1.5 * (1 + 0.6 * Math.abs(e)) + lift * Math.sin(heel) * Math.tan(clamp(heel, -1.1, 1.1)), err = clamp(wantPitch, -0.35, 0.45) - wz;
+      // Climb asked for, less whatever the speed does not allow. Without power, whoever pulls gets what he pulls for.
+      let g = e > 0 ? e * 12 * DEG : e * 16 * DEG; g -= clamp((vs * (e < 0.12 ? 1.3 : 1.18) - V) * 0.035, 0, 0.3) * (e < 0.12 ? 1 : smooth(0.1, 0.5, this.lever));
+      const lift = G / Math.max(18, V), wantPitch = (g - path) * 1.5 * (1 + 0.6 * Math.abs(e)) + lift * Math.sin(heel) * Math.tan(clamp(heel, -1.1, 1.1)), most = e < 0.12 && V > 8 ? clamp((12 * DEG - this.alpha) * 3.5, -0.5, 0.45) : 0.45, err = clamp(wantPitch, -0.35, most) - wz;
       this.trimmed = clamp(this.trimmed + err * soft * 1.5 * dt * this.aloft, -0.8, 1); const airE = this.trimmed + err * 1.1 * soft, airR = clamp((this.slip * 2.2 + (wy + lift * Math.sin(heel)) * 0.8) * Math.min(1.6, soft), -1, 1);
       // On the water the same thumb turns her with the rudders, and the stick finds the angle at which the floats run best.
-      const goal = (V < 9 ? 4 : lerp(7, 5.2, smooth(12, 20, V)) + 3.5 * smooth(vs * 1.02, vs * 1.15, V)) * DEG + (e > 0 ? e * 5 : e * 7) * DEG, wetE = clamp((goal - b.pitch) * 5.5 - wz * 1.6 + (V < 11 ? 0.5 : 0.12), -1, 1), wetA = clamp((-heel * 3 - wx) * Math.min(3, soft), -1, 1), wetR = clamp(a + (Math.abs(a) < 0.05 ? wy * 1.6 * smooth(4, 10, V) : 0), -1, 1), f = this.aloft;
+      const goal = (V < 9 ? 4 : lerp(7, 5.2, smooth(12, 20, V)) + 4 * smooth(vs * 0.96, vs * 1.08, V)) * DEG + (e > 0 ? e * 5 : e * 7) * DEG, wetE = clamp((goal - b.pitch) * 5.5 - wz * 1.6 + (V < 11 ? 0.5 : 0.12), -1, 1), wetA = clamp((-heel * 3 - wx) * Math.min(3, soft), -1, 1), going = this.lever > 0.03 || b.sog > 2; if (Math.abs(a) > 0.05 || !going || this.aloft > 0.5) this.keep = null; else this.keep ??= b.heading;
+      const wetR = clamp(this.keep === null ? a : wrap(this.keep - b.heading) * 2.5 + wy * 1.8, -1, 1), f = this.aloft;
       if (f < 0.05) this.trimmed = clamp(wetE * 0.4, -0.2, 0.3);
       e = lerp(wetE, airE, f); a = lerp(wetA, airA, f); r = lerp(wetR, airR, f);
     } else {
@@ -294,7 +297,7 @@ export class Plane extends Motor {
       this.trimmed = clamp(this.trimmed + e * dt * 0.12 * this.aloft, -0.5, 0.6); e = e * lerp(1, 0.55, smooth(28, 60, V)) + this.trimmed; if (!water || b.c.pedals) r = c.pedals;
     }
     const rate = dt * 3.4 * k.rate; this.elevator = approach(this.elevator, clamp(e, -1, 1), rate); this.ailerons = approach(this.ailerons, clamp(a, -1, 1), rate); this.rudder = approach(this.rudder, clamp(r, -1, 1), rate * 0.8);
-    b.rudder = this.rudder * b.spec.rudder.max * DEG; void R;
+    b.rudder = this.rudder * b.spec.rudder.max * DEG;
   }
 
   private move(dt: number) {
@@ -304,8 +307,8 @@ export class Plane extends Motor {
     this.g += (this.FY / (m * G) + R[4] - this.g) * Math.min(1, dt * 12);
     const ax = this.FX / m, ay = this.FY / m, az = this.FZ / m; b.vx += (R[0] * ax + R[1] * ay + R[2] * az) * dt; b.vy += (R[3] * ax + R[4] * ay + R[5] * az) * dt; b.vz += (R[6] * ax + R[7] * ay + R[8] * az) * dt;
     b.wx = clamp(wx + ((this.TX - (Iz - Iy) * wy * wz) / Ix) * dt, -6, 6); b.wy = clamp(wy + ((this.TY - (Ix - Iz) * wz * wx) / Iy) * dt, -4, 4); b.wz = clamp(wz + ((this.TZ - (Iy - Ix) * wx * wy) / Iz) * dt, -4, 4);
-    if (!this.mishap && this.slam > 7) this.crash('hard');
-    b.travel(dt); void v3; void KN;
+    this.blow += (this.now - this.blow) * Math.min(1, dt * 18); if (!this.mishap && this.blow > 4.7) this.crash('hard');
+    b.travel(dt);
   }
   /** Turned over in the water, and up again. */
   override upset() { const b = this.b; if (!b.capsized && this.wet + b.sub > 0.02 && b.sog < 9 && b.R[4] < 0.1 && this.agl < 3) { b.capsized = true; b.c.motor = 0; b.events.push('capsize'); } else if (b.capsized && b.R[4] > 0.9) { b.capsized = false; b.soak = 0; b.c.motor = 0; b.events.push('righted'); } }
