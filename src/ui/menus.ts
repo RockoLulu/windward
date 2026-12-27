@@ -5,7 +5,7 @@ import { COLORS } from '../game/profile.ts';
 import { places } from '../game/stations.ts';
 import { cleanCode, inRace, MAX_PLAYERS } from '../net/room.ts';
 import { SHIP_UPGRADES } from '../sim/barque.ts';
-import { BOATS, BOAT_IDS, TOP_KN, UPGRADES, airDraft, hullSpeed, upgradePrice, type BoatId, type BoatSpec, type UpgradeId } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, FLIES, RACING, TOP_KN, UPGRADES, airDraft, hullSpeed, upgradePrice, type BoatId, type BoatSpec, type UpgradeId } from '../sim/boats.ts';
 import { BoatSim } from '../sim/boat.ts';
 import { kindOf } from '../sim/motors.ts';
 import { fmtTime } from '../sim/race.ts';
@@ -40,10 +40,12 @@ const weight = (s: BoatSpec) => { const kg = s.hullMass + s.mast.mass + s.board.
 const topSpeed = (s: BoatSpec, engine: number) => `${s.engine ? kindOf(s).top[engine] : TOP_KN[s.id]} kn`;
 const sailArea = (s: BoatSpec) => `${grouped(Math.round(s.main.area + (s.jib?.area ?? 0) + (s.square ? s.square.area * s.square.masts.length : 0)))} m²`;
 const power = (s: BoatSpec, engine: number) => `${kindOf(s).hp[engine].toLocaleString(lang())} ${t('hp')}`;
+/** The figures that count in the air. */
+const wings = (s: BoatSpec, engine: number) => { const k = kindOf(s), a = k.air!; return [fact(txt('Cruises at'), `${a.cruise} kn`), fact(txt('Top speed'), topSpeed(s, engine)), fact(txt('Takes off at'), `${a.off} kn`), fact(txt('Stalls at'), `${a.stall} kn`), fact(txt('Wingspan'), `${fixed(a.span, 1)} m`), fact(txt('Length'), `${fixed(s.hull.loa, 1)} m`), fact(txt('Draught'), draught(s.id)), fact(txt('Weight'), weight(s)), fact(txt('Engine'), power(s, engine)), fact(txt('Places'), String(places(s)))]; };
 /** What one wants to know before choosing a boat; `engine` is the level of the engine fitted. */
-export const specs = (id: BoatId, engine: number) => { const s = BOATS[id]; return h('dl.facts.specs', { 'aria-label': t('Boat data') },
+export const specs = (id: BoatId, engine: number) => { const s = BOATS[id]; return h('dl.facts.specs', { 'aria-label': t('Boat data') }, ...(FLIES(id) ? wings(s, engine) : [
   fact(txt('Top speed'), topSpeed(s, engine)), fact(txt('Draught'), draught(id)), fact(txt('Length'), `${fixed(s.hull.loa, 1)} m`), fact(txt('Beam'), `${fixed(s.wingBeam ?? s.hull.beam, 1)} m`),
-  fact(txt('Height'), `${fixed(airDraft(s), 1)} m`), fact(txt('Weight'), weight(s)), s.engine ? fact(txt('Engine'), power(s, engine)) : fact(txt('Sail area'), sailArea(s)), s.engine ? fact(txt('Places'), String(places(s))) : fact(txt('Crew'), String(s.crew.n))); };
+  fact(txt('Height'), `${fixed(airDraft(s), 1)} m`), fact(txt('Weight'), weight(s)), s.engine ? fact(txt('Engine'), power(s, engine)) : fact(txt('Sail area'), sailArea(s)), s.engine ? fact(txt('Places'), String(places(s))) : fact(txt('Crew'), String(s.crew.n))])); };
 export class Menus {
   readonly root = h('div.menu');
   private readonly panel = h('section.panel');
@@ -164,7 +166,7 @@ export class Menus {
     this.show('boats', t('Boats'), back, [
       h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, t(BOATS[id].name)))),
       h('p.blurb', null, h('b', null, t(s.kind) + '. '), t(s.blurb)),
-      s.engine ? h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(H.beam)} m`), fact(txt('Engine'), power(s, up.sails)), fact(txt('Top speed'), topSpeed(s, up.sails)), fact(txt('Planes from'), `${kindOf(s).planes} kn`), fact(s.engine.drive === 'outboard' ? txt('Engine down') : txt('Draught'), draught(P.boat)), fact(txt('Weight'), weight(s)), fact(txt('Places'), String(places(s)))) : h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(s.wingBeam ?? H.beam)} m`), fact(F ? txt('Foils reach down') : s.square ? txt('Draught') : s.board.type === 'daggerboard' ? txt('Daggerboard') : s.board.type === 'lifting' ? txt('Lifting keel') : txt('Fixed keel'), `${draft} m`), F ? fact(txt('Foil span'), `${f(F.span)} m`) : fact(txt('Ballast'), s.board.ballast ? `${s.board.ballast.toLocaleString(lang())} kg` : t('none')), fact(s.square ? txt('Sail area') : txt('Upwind sail'), sailArea(s)), F ? fact(txt('Flies at'), `${f(F.ride)} m`) : s.square ? fact(txt('Sails'), t('23 on 3 masts')) : fact(s.kite?.pole ? txt('Spinnaker') : txt('Gennaker'), s.kite ? `${Math.round(s.kite.area)} m²` : t('none')), fact(txt('Crew'), String(s.crew.n)), F ? fact(txt('Lifts off at'), `${f(F.takeoff)} kn`) : fact(txt('Hull speed'), `${f(hullSpeed(s) * 1.944)} kn`), fact(txt('Top speed'), topSpeed(s, 0)), fact(txt('Weight'), weight(s))),
+      FLIES(P.boat) ? h('dl.facts', null, ...wings(s, up.sails)) : s.engine ? h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(H.beam)} m`), fact(txt('Engine'), power(s, up.sails)), fact(txt('Top speed'), topSpeed(s, up.sails)), fact(txt('Planes from'), `${kindOf(s).planes} kn`), fact(s.engine.drive === 'outboard' ? txt('Engine down') : txt('Draught'), draught(P.boat)), fact(txt('Weight'), weight(s)), fact(txt('Places'), String(places(s)))) : h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(s.wingBeam ?? H.beam)} m`), fact(F ? txt('Foils reach down') : s.square ? txt('Draught') : s.board.type === 'daggerboard' ? txt('Daggerboard') : s.board.type === 'lifting' ? txt('Lifting keel') : txt('Fixed keel'), `${draft} m`), F ? fact(txt('Foil span'), `${f(F.span)} m`) : fact(txt('Ballast'), s.board.ballast ? `${s.board.ballast.toLocaleString(lang())} kg` : t('none')), fact(s.square ? txt('Sail area') : txt('Upwind sail'), sailArea(s)), F ? fact(txt('Flies at'), `${f(F.ride)} m`) : s.square ? fact(txt('Sails'), t('23 on 3 masts')) : fact(s.kite?.pole ? txt('Spinnaker') : txt('Gennaker'), s.kite ? `${Math.round(s.kite.area)} m²` : t('none')), fact(txt('Crew'), String(s.crew.n)), F ? fact(txt('Lifts off at'), `${f(F.takeoff)} kn`) : fact(txt('Hull speed'), `${f(hullSpeed(s) * 1.944)} kn`), fact(txt('Top speed'), topSpeed(s, 0)), fact(txt('Weight'), weight(s))),
       h('h2', null, t('Upgrades')),
       h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
         const U = (s.square ? SHIP_UPGRADES : s.engine ? kindOf(s).upgrades : UPGRADES)[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
@@ -174,7 +176,8 @@ export class Menus {
       h('h2', null, t('Colour')),
       h('div.colors', null, ...COLORS.map((c) => h('button', { type: 'button', style: `background:${c}`, 'aria-label': t('Colour {c}', { c }), 'aria-pressed': String(c === P.color), onclick: () => { P.color = c; this.app.save(); this.app.showBoat(); this.boats(back); } })))]);
   }
-  private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, t('Boat')), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, t(BOATS[id].name)))), specs(P.boat, P.upgrades[P.boat].sails)); }
+  /** `list`: what is on offer here. */
+  private boatRow(again: () => void, list = BOAT_IDS) { const P = this.app.profile; return h('fieldset', null, h('legend', null, t('Boat')), h('div.seg', null, ...list.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, t(BOATS[id].name)))), specs(P.boat, P.upgrades[P.boat].sails)); }
 
   /** Whose map the Schlei is made from; the licence asks for it wherever it is shown. */
   private credit(id: RegionId) { return id === 'schlei' ? h('p.note.credit', null, t('Map data') + ' ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors')) : null; }
@@ -188,10 +191,14 @@ export class Menus {
     return h('div', null, this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, t(REGIONS[P.region].blurb)), this.credit(P.region), this.preview());
   }
 
+  /** An aircraft stays at its mooring when there is a race: back to a boat that may start. */
+  private grounded() { const P = this.app.profile; if (!FLIES(P.boat)) return false; P.boat = 'laser'; this.app.save(); this.app.showBoat(); return true; }
+
   raceSetup() {
+    this.grounded();
     const r = this.race, motor = !!BOATS[this.app.profile.boat].engine, me = () => this.raceSetup(), set = <K extends keyof RaceSetup>(k: K) => (v: RaceSetup[K]) => { r[k] = v; me(); };
     this.show('race', r.format === 'match' ? t('Match race') : t('Fleet race'), () => this.main(), [
-      this.boatRow(me),
+      this.boatRow(me, RACING),
       this.regionRow(me),
       this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course')),
       this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps')),
@@ -239,7 +246,8 @@ export class Menus {
 
   lobby() {
     const R = this.app.room; if (!R) return this.main();
-    const r = R.rules, P = this.app.profile, link = this.app.inviteLink(), local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname);
+    const r = R.rules, P = this.app.profile, ids = r.mode === 'race' ? RACING : BOAT_IDS; if (r.mode === 'race' && FLIES(R.me.boat)) { if (!FLIES(P.boat) || this.grounded()) R.setMe({ boat: P.boat, up: P.upgrades[P.boat] }); }
+    const link = this.app.inviteLink(), local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(location.hostname);
     const out = h('input', { type: 'text', readOnly: true, value: link, 'aria-label': t('Invite link'), onclick: (e: Event) => (e.target as HTMLInputElement).select() });
     const share = h('button.primary', { type: 'button', onclick: async () => {
       if (navigator.share) { try { await navigator.share({ title: 'Windward', text: t('Race me in Windward. Room {code}', { code: R.code }), url: link }); } catch { /* cancelled */ } return; }
@@ -253,12 +261,12 @@ export class Menus {
       h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.id === R.me.id ? t('{name} (you)', { name: m.name }) : m.name), h('span', null, r.mode === 'cruise' && m.with ? t('with {name}', { name: R.members.find((q) => q.id === m.with)?.name ?? '' }) : r.mode === 'race' && !inRace(m, r.boat) ? t('{boat}, watching', { boat: t(BOATS[r.boat ?? m.boat].name) }) : t(BOATS[r.boat ?? m.boat].name)), h('em', null, i === 0 ? t('Host') : m.ready ? t('Ready') : t('Not ready'))))),
       R.host && R.door ? h('p.note', { role: 'status' }, R.door) : null,
       r.mode === 'cruise' && r.share ? this.aboard() : null,
-      !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, t('Your boat')), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, t(BOATS[id].name)))), data(P.boat)) : null,
+      !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, t('Your boat')), h('div.seg', null, ...ids.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, t(BOATS[id].name)))), data(P.boat)) : null,
       r.mode === 'race' && BOATS[r.boat ?? R.me.boat].engine ? this.pick(t('In your motor boat'), [[false, t('Race')], [true, t('Only watch')]], !!R.me.watch, (v) => { R.setMe({ watch: v || undefined }); this.lobby(); }) : null,
       r.mode === 'race' && (!r.boat || BOATS[r.boat].engine) ? h('p.note', null, r.boat ? t('Between motor boats, whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.') : t('Motor boats can race too, or only come along to watch. Power gives way to sail.')) : null,
-      this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, set('mode'), !R.host),
+      this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, (v) => R.setRules({ mode: v, ...(v === 'race' && r.boat && FLIES(r.boat) ? { boat: null } : {}) }), !R.host),
       this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), r.region, set('region'), !R.host), this.credit(r.region),
-      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...BOAT_IDS.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host), r.boat && data(r.boat),
+      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...ids.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host), r.boat && data(r.boat), r.mode === 'cruise' && !R.flown && [r.boat, ...R.members.map((m) => m.boat)].some((b) => b && FLIES(b)) ? h('p.note', null, t('Somebody here has an older version, sees a RIB in place of the seaplane and cannot fly along.')) : null,
       this.pick(t('Equipment'), [['yes', t('One design')], ['no', t('Own upgrades')]], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course'), !R.host) : null,
       r.mode === 'race' ? this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
@@ -320,7 +328,8 @@ export class Menus {
       this.toggle(t('Automatic sail trim'), t('The crew handles the sheets'), S.autoTrim, (v) => set('autoTrim', v)),
       this.toggle(t('Automatic hiking'), t('The crew moves to keep the boat flat'), S.autoHike, (v) => set('autoHike', v)),
       this.pick(t('Steering'), [['simple', t('Simple')], ['real', t('Real rudder')]], S.steering, (v) => { set('steering', v); this.settings(back); }),
-      h('p.note', null, S.steering === 'real' ? t('Laser, Moth, 49er, J/70 and Dragon: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan, AC75, Coach RIB and Motor Yacht 80: you turn the wheel. Jetski: you turn the handlebar.') : t('The boat turns the way you push.')),
+      h('p.note', null, S.steering === 'real' ? t('Laser, Moth, 49er, J/70 and Dragon: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan, AC75, Coach RIB and Motor Yacht 80: you turn the wheel. Jetski: you turn the handlebar. Seaplane: the stick moves the ailerons and the elevator, and the rudder gets pedals of its own.') : t('The boat turns the way you push. The seaplane banks, climbs and levels out by herself.')),
+      this.toggle(t('Up means up'), t('Seaplane: push the stick up to climb, instead of pulling it down'), S.upIsUp, (v) => set('upIsUp', v)),
       this.toggle(t('Helm stays put'), t('The helm does not centre when you let go'), S.holdHelm, (v) => set('holdHelm', v)),
       this.keepAwake(S.keepAwake, (v) => set('keepAwake', v)),
       this.toggle(t('Sound'), t('Wind, water, sails, engines and signals'), S.sound, (v) => set('sound', v)),
@@ -360,13 +369,15 @@ export class Menus {
       h('p', null, t('The Coach RIB has a throttle in place of the sheet. Push it up to go ahead, pull it down to go astern; in the middle the engine is out of gear. Give her enough to climb over her own bow wave, then ease off once she planes. The engine is also the rudder: without throttle or speed she hardly turns, and in a hard turn at full speed the propeller loses its grip. Slow down for waves.')),
       h('p', null, t('The Motor Yacht 80 weighs 62 tonnes: start your turns early and count on 130 metres to stop. At a crawl the wheel works both engines and the bow thruster, so she turns on the spot; take the way off her, turn, then ease her in. She stands 7.5 metres above the water, so some bridges have to open for her.')),
       h('p', null, t('The Jetski steers with the jet of water alone: close the throttle and she runs straight on. Pull the lever down and a bucket turns the jet forward, which brakes. She leans into her turns by herself; full bar at full throttle in rough water can throw you off. Then swim to the stern, roll her upright and climb back on with the large button.')),
+      h('p', null, t('The Seaplane takes off from water. Set half flaps, point her into the wind and push the lever right up. At 60 knots pull the stick down a little: like a real one, down lifts the nose. In the air, sideways banks and turns, and let go she levels out. Flaps up once you have height, and Hold keeps heading and height.')),
+      h('p', null, t('To land, look for a kilometre of open water, best into the wind. Close the throttle, set full flaps and come down at about 60 knots. Just above the water, raise the nose a little and let her settle. If the horn sounds she is about to stall: stick up, more power. Taxi slowly, make fast like any boat, and keep clear of trees, bridges and masts.')),
       h('p', null, t('In a race, tap the chart in the corner to see the way round the course: where to tack or gybe, which side to leave each mark on, and which mark comes after. On the water the next mark stands in a magenta light, with an arrow that shows which way to turn round it. The Guide button draws the whole way on the water, with a big arrow for where to steer and a call before each tack or gybe.')),
       h('p', null, t('Switch on the Trainer when you set up a race to see the fastest way this boat could sail from here to the finish. It knows every shift and gust still to come, and what land does to the wind. Follow the yellow line. Under the big arrow you read where to tack or gybe and why; below the clock stand your speed and your angle to the wind next to the best ones, and the seconds lost against a perfect run. After the finish you see where the time went. Other boats are not part of the reckoning: give way when you have to. You can also sail with no opponents at all.')),
       h('p', null, t('Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.')),
       h('p', null, t('In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.')),
       h('p', null, t('Exploring on a keelboat, you can leave the helm: tap On board and choose a place, or Walk about. Your crew holds the course. Push the stick the way you want to go, drag to look around, and stop at a free place to take it.')),
       h('p', null, t('With friends, choose Sail together in the lobby, then Own boat or a place on somebody else’s. One steers, one has the sheets, and with three the headsail gets its own hand; on the biggest boats two can steer. Ask for a place that is taken and its holder hands it over with one tap: you change places. Whatever nobody holds, the skipper works, or the crew. If the skipper leaves the room, the boat passes to somebody on board.')),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? t('tiller or wheel left / right') : t('steer')), dt('W / S', t('ease / pull in sheet; motor boats: more / less throttle')), dt('R / F', t('board up / down')), dt('Q / E', t('weight in / out')), dt('G', t('gennaker or spinnaker')), dt('X', t('flatten sails')), dt('V', t('reef')), dt('T', t('auto trim')), dt('H', t('hold course')), dt('N', t('engine or paddle ahead; motor boats: neutral')), dt('J', t('astern')), dt('K', t('moor / cast off')), dt(t('Space'), t('right the boat')), dt('C', t('camera')), dt('M', t('chart, with the way round the race course')), dt('L', t('racing: guide on the water')), dt('B', t('hold to talk on the radio')), dt('P', t('places on board, then a number')), dt('L', t('exploring: leave your place and walk')), dt(t('Arrows'), t('walk, when not at the helm')), dt('Y / U', t('hand over your place / keep it')), dt(t('Drag'), t('look around'))) : h('p', null, t('Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.'))]);
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? t('tiller or wheel left / right') : t('steer')), dt('W / S', t('ease / pull in sheet; motor boats: more / less throttle')), dt(t('Arrows'), t('seaplane: stick, down lifts the nose')), dt('F', t('seaplane: flaps')), dt('Q / E', t('seaplane with the real rudder: pedals')), dt('R / F', t('board up / down')), dt('Q / E', t('weight in / out')), dt('G', t('gennaker or spinnaker')), dt('X', t('flatten sails')), dt('V', t('reef')), dt('T', t('auto trim')), dt('H', t('hold course')), dt('N', t('engine or paddle ahead; motor boats: neutral')), dt('J', t('astern')), dt('K', t('moor / cast off')), dt(t('Space'), t('right the boat')), dt('C', t('camera')), dt('M', t('chart, with the way round the race course')), dt('L', t('racing: guide on the water')), dt('B', t('hold to talk on the radio')), dt('P', t('places on board, then a number')), dt('L', t('exploring: leave your place and walk')), dt(t('Arrows'), t('walk, when not at the helm')), dt('Y / U', t('hand over your place / keep it')), dt(t('Drag'), t('look around'))) : h('p', null, t('Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.'))]);
   }
 
   /** Who is about, real players and computer boats kept apart. */

@@ -12,7 +12,7 @@ import { peerBroker } from './net/broker.ts';
 import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
-import { BOATS, noUpgrades } from './sim/boats.ts';
+import { BOATS, FLIES, noUpgrades } from './sim/boats.ts';
 import { DEG, clamp } from './sim/math.ts';
 import type { WeatherId } from './sim/weather.ts';
 import { Hud } from './ui/hud.ts';
@@ -64,7 +64,7 @@ export class App {
   }
   get sailing() { return this.session.cfg.mode !== 'show'; }
   save() { this.profiles.save(); }
-  applySettings() { const s = this.profile.settings; setLang(s.lang ?? browserLang()); this.sound.setEnabled(s.sound); this.sound.setLoud(s.loud); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; this.hud.attach(this.session); } }
+  applySettings() { const s = this.profile.settings; setLang(s.lang ?? browserLang()); this.sound.setEnabled(s.sound); this.sound.setLoud(s.loud); this.keepAwake(); this.radio.apply(); if (this.session.meet && !s.openWater) { this.session.meet.dispose(); this.session.meet = null; } if (this.sailing) { const S = this.session; if (S.may('sheet')) S.player.c.autoTrim = s.autoTrim; if (S.may('hike')) S.player.c.autoHike = s.autoHike; S.player.c.assist = s.steering !== 'real'; if (S.company) S.company.own = S.player.c.assist; this.hud.attach(this.session); } }
 
   keepAwake() { this.awake.set(this.sailing && this.profile.settings.keepAwake); }
 
@@ -131,7 +131,7 @@ export class App {
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
   async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void, key?: string) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1 }, cancel, tell, key);
+    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1 }, cancel, tell, key);
     this.room = room; this.radio.attach(room);
     this.saved = { code: room.code, host: room.host, key: room.proof }; keepRoom(this.saved);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); };
@@ -158,8 +158,9 @@ export class App {
       race: r.mode === 'race' ? { course: r.course, laps: r.laps, length: 1, countdown: ship ? 120 : big ? 90 : 60, match: racers === 2, entries: Math.max(2, racers) } : null });
   }
   private netStart(i: StartInfo) {
-    const p = this.profile, me = this.room!.me, id = i.ships ? shipOf(i.ships, me.id)?.id ?? me.id : me.id, her = id === me.id ? undefined : i.entries.find((m) => m.id === id), boat = i.boat ?? (her ?? me).boat; this.view.mode = 'chase'; this.room!.patience = 15000;
+    const p = this.profile, me = this.room!.me, id = i.ships ? shipOf(i.ships, me.id)?.id ?? me.id : me.id, her = id === me.id ? undefined : i.entries.find((m) => m.id === id), mine = i.entries.find((m) => m.id === me.id), boat = i.boat ?? (her ?? mine ?? me).boat; this.view.mode = 'chase'; this.room!.patience = 15000;
     this.begin({ mode: i.mode, env: i.env, race: i.race ?? undefined, boat, upgrades: i.oneDesign ? noUpgrades() : { ...(her?.up ?? p.upgrades[boat]) }, room: this.room!, info: i });
+    if (!i.boat && !her && FLIES(me.boat) && boat !== me.boat) this.hud.toast(i.mode === 'race' ? tr('The seaplane does not race; you sail the {boat}', { boat: tr(BOATS[boat].name) }) : tr('This room was opened with an older version that has no seaplane'));
   }
   /** Back from a race. Somebody who was away in the menus stays where they are. */
   private toLobby() {

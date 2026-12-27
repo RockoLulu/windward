@@ -27,6 +27,8 @@ function assign(e: HTMLElement, k: string, v: unknown) {
 export const put = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
 
 const P: Record<string, string> = {
+  flaps: 'M3 10c4-4 10-4 14-2M17 8l4 7M3 10h11',
+  skegs: 'M4 9h16M16 9v9h4V9M4 6h16',
   kite: 'M12 3c5 3 7 8 6 13-3 2-9 2-12 0C5 11 7 6 12 3zM12 3v18M6 16l6 5 6-5',
   reef: 'M8 3v18M8 4c6 4 9 9 10 14H8M8 13h8M8 9.500h5',
   flat: 'M7 3v18M7 4c3 5 5 9 6 15H7M16 8l4 4-4 4',

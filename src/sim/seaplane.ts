@@ -33,7 +33,7 @@ export const SEAPLANE_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[Upgrade
 /** The two floats as one shape, for mooring lines and whoever asks how deep she lies. */
 export const floatsOf = (Base: typeof Shape) => class extends Base {
   private at(s: number) { return clamp(this.x(s), FLOAT.stern, FLOAT.bow); }
-  override half(s: number) { return FLOAT.z + FLOAT.halfAt(this.at(s)); }
+  /** Ahead of the floats and behind them only the body is left. */ override half(s: number) { const x = this.x(s); return x > FLOAT.bow + 0.05 || x < FLOAT.stern - 0.05 ? 0.6 : FLOAT.z + FLOAT.halfAt(this.at(s)); }
   override sheer(s: number) { return FLOAT.deck(this.at(s)); }
   override keel(s: number) { return FLOAT.keel(this.at(s)); }
   chine(s: number) { return FLOAT.halfAt(this.at(s)); }
@@ -60,7 +60,7 @@ const tail = (): Strip[] => [-1.75, -0.65, 0.65, 1.75].map((z) => ({ x: tailX, y
 /** Fin above and the smaller one under the tail that floats make necessary. */
 const fin = (): Strip[] => [{ x: -4.7, y: 3.6 - CG, z: 0, cy: 0, cz: 1, area: 0.95, chord: 1.3, kind: 1, sep: 0, wash: 0.5 }, { x: -4.55, y: 2.9 - CG, z: 0, cy: 0, cz: 1, area: 1.35, chord: 1.8, kind: 1, sep: 0, wash: 1 }, { x: -4.2, y: 2.0 - CG, z: 0, cy: 0, cz: 1, area: 0.55, chord: 1.2, kind: 0, sep: 0, wash: 0.6 }];
 /** Where the air pushes on what is not wing: along, up, area from the side and from below, and flat plate from ahead. */
-const BULK: [x: number, y: number, z: number, side: number, under: number, front: number][] = [[2.4, 2.0, 0, 1.0, 0.9, 0.24], [0.8, 2.0, 0, 1.9, 1.7, 0.1], [-0.8, 2.0, 0, 1.8, 1.6, 0.08], [-2.4, 2.1, 0, 1.1, 0.9, 0], [-3.7, 2.2, 0, 0.7, 0.5, 0], [1.6, 0.05, FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, FLOAT.z, 1.5, 2, 0.09], [1.6, 0.05, -FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, -FLOAT.z, 1.5, 2, 0.09], [0.1, 2.2, 2.3, 0.1, 0.3, 0.1], [0.1, 2.2, -2.3, 0.1, 0.3, 0.1], [0, 0.9, 0, 0.5, 0.2, 0.1]];
+const BULK: [x: number, y: number, z: number, side: number, under: number, front: number][] = [[2.4, 2.0, 0, 1.0, 0.9, 0.21], [0.8, 2.0, 0, 1.9, 1.7, 0.1], [-0.8, 2.0, 0, 1.8, 1.6, 0.08], [-2.4, 2.1, 0, 1.1, 0.9, 0], [-3.7, 2.2, 0, 0.7, 0.5, 0], [1.6, 0.05, FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, FLOAT.z, 1.5, 2, 0.09], [1.6, 0.05, -FLOAT.z, 1.7, 2, 0.1], [-2.2, 0.05, -FLOAT.z, 1.5, 2, 0.09], [0.1, 2.2, 2.3, 0.1, 0.3, 0.1], [0.1, 2.2, -2.3, 0.1, 0.3, 0.1], [0, 0.9, 0, 0.5, 0.2, 0.1]];
 
 // ---------------------------------------------------------------- floats
 
@@ -115,7 +115,7 @@ export class Plane extends Motor {
   override get px() { return PLANE.prop.x; }
   override get py() { return PLANE.prop.y; }
   /** Moving through the air with nothing of her in the water. */
-  get airborne() { return this.wet < 0.001 && this.agl > 0.15; }
+  override get airborne() { return this.wet < 0.001 && this.agl > 0.15; }
   /** Stalling speed as she is now, straight and level without power, m/s. */
   get slowest() { return lerp(29.8, 24.4, 1 - (1 - this.flaps) ** 2) * Math.sqrt(this.b.mass / 2300) / Math.sqrt(this.b.mods.foilMax); }
   override reset() { super.reset(); this.elevator = this.ailerons = this.rudder = this.lifted = this.airspeed = this.climbing = this.alpha = this.slip = this.stall = this.aloft = this.down = this.twist = this.trimmed = this.lean = this.pull = this.washed = this.now = this.blow = 0; this.keep = this.level = null; this.auto = 0; this.mishap = ''; this.horn = this.astray = false; this.wet = this.g = 1; this.fresh = true; this.added.fill(0); for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
@@ -171,7 +171,7 @@ export class Plane extends Motor {
     const m = q * s.chord * cut.cm; this.TZ += m * s.cy; if (s.cz) this.TY -= m * s.cz; return cut.cl;
   }
   private aero(dt: number, u: number, n: number, v: number, V: number, h: number, k: BoatSim['mods']) {
-    const { wx, wy, wz } = this.b, air = this.air, best = k.foilMax, slick = k.foilDrag / 1.2, near = Math.max(1, h + W.y), g = ((16 * near) / PLANE.span) ** 2, free = g / (1 + g);
+    const { wx, wy, wz } = this.b, air = this.air, best = k.foilMax, slick = 0.6 + k.foilDrag / 3, near = Math.max(1, h + W.y), g = ((16 * near) / PLANE.span) ** 2, free = g / (1 + g);
     const f = this.flaps * FLAP, bite = f * lerp(0.44, 0.385, this.flaps), droop = this.flaps * 20 * DEG, a = this.ailerons;
     let mean = 0, turn = 0, gone = 0, edge = -1;
     for (const s of this.wing) {
@@ -350,5 +350,6 @@ export class Plane extends Motor {
     super.mirror(p, o, k); const b = this.b; if (p.length < o + 14) return; this.elevator += (p[o + 6] - this.elevator) * k; this.ailerons += (p[o + 7] - this.ailerons) * k; this.flaps += (p[o + 8] - this.flaps) * k; this.lifted += (p[o + 9] - this.lifted) * k; this.stall = p[o + 10]; this.wet = b.sub = p[o + 11]; this.horn = p[o + 12] > 0; this.mishap = p[o + 13] > 0 ? this.mishap || 'land' : '';
     this.rudder = b.rudder / (b.spec.rudder.max * DEG); this.climbing = b.vy; this.airspeed = Math.hypot(b.vx - b.wind.x, b.vy, b.vz - b.wind.z); this.aloft = this.wet > 0.01 ? 0 : 1; this.agl = b.y - CG - Math.max(b.waterY, terrainHeight(b.x, b.z)); this.washed = this.lever > 0.02 ? 14 * Math.sqrt(this.lever) : 0; const d = Math.max(0, FLOAT.draft - this.agl); this.sunk[0] = this.sunk[1] = this.wet > 0 ? d : 0;
   }
+  override agree(p: number[], o: number, k: number) { if (p.length < o + 14) return; this.flaps += (p[o + 8] - this.flaps) * k; this.lifted += (p[o + 9] - this.lifted) * k; if (p[o + 13] > 0) this.mishap ||= 'land'; else this.mishap = ''; }
   protected override reach() { return this.wet > 0.02 ? lerp(3.1, 0.2, this.plane) : FLOAT.stern; }
 }

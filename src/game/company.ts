@@ -5,7 +5,8 @@ import { DEG, clamp, wrap } from '../sim/math.ts';
 import { steerTo } from '../sim/pilot.ts';
 import type { Env } from '../sim/weather.ts';
 import { headroom } from './deck.ts';
-import { Watch, apply, encode, ownWeight, type Ctl, type Station } from './stations.ts';
+import { TOUCH, Watch, apply, encode, levers, ownWeight, wings, type Ctl, type Station } from './stations.ts';
+import { FLIES } from '../sim/boats.ts';
 import { Walker } from './walk.ts';
 import { low, t } from '../ui/lang.ts';
 
@@ -20,7 +21,7 @@ export class Mate {
   hike = 0;
   readonly hand: Hand = { x: 0, y: 0, z: 0 };
   /** Last word from their device, and the requests from it already dealt with. */
-  heard = 0; n = -1; w = 0; y: number | null = 0; h: number | null = 0; o: number | null = 0; c: number[] | null = null; auto = true; out = 0;
+  heard = 0; n = -1; w = 0; y: number | null = 0; h: number | null = 0; o: number | null = 0; c: number[] | null = null; /** Lever moves of theirs already dealt with. */ touch = -1; auto = true; out = 0;
   private tx = 0; private tz = 0; private tyaw = 0; private fresh = true;
   constructor(id: string) { this.id = id; }
   aim(p: Place | [number, number, number, number, number]) { this.tx = p[0]; this.tz = p[1]; this.tyaw = p[2]; this.gait = Math.round(clamp(p[3], 0, 2)); this.u = clamp(p[4], -1, 1); }
@@ -33,7 +34,7 @@ export class Mate {
 }
 
 /** What the company shares with the session: the wheel and the autopilot. */
-export interface Helm { steer: number; hold: number | null }
+export interface Helm { steer: number; hold: number | null; /** On an aircraft: height and rudder. */ stick: number; pedals: number }
 
 /** Everybody on board of the boat this device is on. Exists only while somebody shares her or walks about. */
 export class Company {
@@ -44,11 +45,11 @@ export class Company {
   readonly body = { autoHike: true, hike: 0 };
   say: (text: string) => void = () => {}; onOrder: (o: number) => void = () => {};
   readonly walker: Walker; readonly follow = new Follower();
-  private readonly helm: Helm; private wind = 1; private turned = 0; private t = 0; private near = 0; private shun = ''; private strolled = false; private lastHold: number | null; private quiet = 0; private had = false; private manual: boolean; private asked = ''; private deck: DeckState | null = null; private count = 0;
+  private readonly helm: Helm; private wind = 1; private turned = 0; private t = 0; private near = 0; private shun = ''; private strolled = false; private lastHold: number | null; private quiet = 0; private had = false; private manual: boolean; private asked = ''; private deck: DeckState | null = null; private count = 0; private readonly flies: boolean; /** Levers as they were, so that a move made here can be told from one made by the other pilot. */ private seen = [0, 0, 0]; private touch = 0; private shifted = -9; /** How this player steers an aircraft: with help, or by hand. */ own: boolean;
   private readonly out: { w: [number, string]; y: [number, string, number]; h: [number, number | null]; m: [number, number] } = { w: [0, ''], y: [0, '', 0], h: [0, null], m: [0, 0] };
 
   constructor(b: BoatSim, helm: Helm, me: string, ship: Pick<Ship, 'owner' | 'crew'>, t: number) {
-    this.b = b; this.helm = helm; this.watch = new Watch(b.spec); this.owner = ship.owner === me; this.t = t; this.lastHold = helm.hold; this.manual = !b.c.autoTrim; this.wind = b.twa < 0 ? -1 : 1;
+    this.b = b; this.flies = FLIES(b.spec.id); this.own = b.c.assist; this.helm = helm; this.watch = new Watch(b.spec); this.owner = ship.owner === me; this.t = t; this.lastHold = helm.hold; this.manual = !b.c.autoTrim; this.wind = b.twa < 0 ? -1 : 1;
     this.watch.deal(ship.crew); for (const id of ship.crew) this.board(id);
     this.me = this.mates.find((m) => m.id === me)!; this.me.me = true; this.out.w[1] = this.watch.post(me)?.at ?? '';
     this.walker = new Walker(b, this.me.x, this.me.z); this.walker.yaw = this.me.yaw; this.body.autoHike = b.c.autoHike; if (ownWeight(b.spec)) b.c.autoHike = true;
@@ -80,13 +81,13 @@ export class Company {
   // ------------------------------------------------------------ network
   /** For the owner's device, some twenty times a second. */
   input(): CrewInput {
-    const m = this.me, r = (v: number) => Math.round(v * 100) / 100, c = encode(this.b.c, this.helm.steer); if (ownWeight(this.b.spec)) { c[5] = +this.body.autoHike; c[6] = r(this.body.hike); }
+    const m = this.me, r = (v: number) => Math.round(v * 100) / 100, c = this.flies ? wings({ ...this.b.c, assist: this.own }, this.helm.steer, this.helm.stick, this.helm.pedals, this.touch) : encode(this.b.c, this.helm.steer); if (ownWeight(this.b.spec)) { c[5] = +this.body.autoHike; c[6] = r(this.body.hike); }
     return { n: ++this.count, s: m.at?.id ?? '', w: this.out.w, y: this.out.y, h: this.out.h, m: this.out.m, c, p: [r(m.x), r(m.z), r(m.yaw), m.gait, r(this.watch.may(m.id, 'steer') ? clamp(this.helm.steer, -1, 1) : 0)] };
   }
   /** For everybody else, with every report of the boat. */
   report(): DeckState {
     const r = (v: number) => Math.round(v * 100) / 100, own = ownWeight(this.b.spec);
-    return { c: encode(this.b.c, this.b.c.steer), h: this.helm.hold, a: this.watch.asks.map((a) => [a.from, a.to, a.station]),
+    return { c: this.flies ? wings(this.b.c, this.b.c.steer, this.b.c.stick, this.b.c.pedals, 0) : encode(this.b.c, this.b.c.steer), h: this.helm.hold, a: this.watch.asks.map((a) => [a.from, a.to, a.station]),
       p: this.mates.map((m) => [m.id, m.at?.id ?? '', m.w, this.watch.post(m.id)?.on ? 1 : 0, r(m.x), own && m.at ? r(m.hike) : r(m.z), r(m.yaw), m.gait, r(m === this.me ? (this.watch.may(m.id, 'steer') ? this.helm.steer : 0) : m.u)]) };
   }
   /** Owner: one of the crew has sent something. It has been checked for form, not for sense. */
@@ -112,6 +113,7 @@ export class Company {
     }
     this.watch.asks = d.a.filter((a) => this.mate(a[0]) && this.mate(a[1]) && this.watch.station(a[2])).map((a) => ({ from: a[0], to: a[1], station: a[2], t: this.watch.asks.find((q) => q.from === a[0] && q.station === a[2])?.t ?? this.t }));
     if (this.t > this.quiet) this.helm.hold = this.lastHold = d.h;
+    if (this.flies) { apply(this.b.c, d.c, (k) => k === 'steer' ? !this.may('steer') : !this.may(k) || this.t - this.shifted > 0.8, this.b.spec); this.note(); return; }
     apply(this.b.c, d.c, (k) => !this.may(k), this.b.spec); if (d.c[11] > 0) this.b.c.righting = true;
   }
   /** Somebody came, left or took over the boat. */
@@ -137,7 +139,7 @@ export class Company {
   private moved(was: Station | null) {
     const s = this.me.at; if (s) { const p = this.spot(s); this.walker.go(p[0], p[1], p[2]); this.near = 0; if (s.job !== 'rail' && s.job !== 'free') this.say(t('You have the {place}', { place: title(s) })); }
     else if (was?.job === 'helm' && !this.watch.who('steer').length) this.say(t('The autopilot holds the course'));
-    if (this.watch.job(this.me.id) !== 'helm') this.helm.steer = 0; if (s) this.asked = '';
+    if (this.watch.job(this.me.id) !== 'helm') this.helm.steer = this.helm.stick = this.helm.pedals = 0; if (s) this.asked = '';
   }
   private feet(dt: number) {
     const m = this.me, w = this.walker, s = m.at, pushing = Math.hypot(...this.push) > 0.3, light = w.deck.dinghy;
@@ -157,20 +159,30 @@ export class Company {
   /** Nearest station within reach. */
   close(): Station | null { let best = 0.6, r: Station | null = null; for (const s of this.watch.stations) { const p = this.spot(s), d = Math.hypot(p[0] - this.walker.x, p[1] - this.walker.z); if (d < best) { best = d; r = s; } } return r; }
 
+  private note() { const c = this.b.c; this.seen[0] = c.motor; this.seen[1] = c.flaps; this.seen[2] = +c.skegs; }
+  /** Two pilots: both sticks add up, and a lever stays where it was put last. */
+  private fly(mine: boolean, hands: string[]) {
+    const c = this.b.c, h = this.helm, near = (a: number, b: number) => Math.abs(a - b) < 1e-3; if (!near(c.motor, this.seen[0]) || !near(c.flaps, this.seen[1]) || +c.skegs !== this.seen[2]) { this.touch++; this.shifted = this.t; }
+    let v = mine ? h.stick : 0, r = mine ? h.pedals : 0, flown = mine && Math.abs(h.steer) + Math.abs(h.stick) + Math.abs(h.pedals) > 0.06 ? this.own : null;
+    for (const m of this.mates) { if (m === this.me || !m.c || !hands.includes(m.id)) continue; if (this.owner) { if (m.touch >= 0 && m.touch !== m.c[TOUCH]) levers(c, m.c); m.touch = m.c[TOUCH]; } v += m.c[2]; r += m.c[3]; if (flown === null && Math.abs(m.c[0]) + Math.abs(m.c[2]) + Math.abs(m.c[3]) > 0.06) flown = m.c[1] > 0; }
+    if (this.owner && h.hold !== null && Math.abs(v) > 0.1) h.hold = this.lastHold = null; if (flown !== null) c.assist = flown; c.stick = clamp(v, -1, 1); c.pedals = clamp(r, -1, 1); this.note();
+  }
+
   private controls() {
     const b = this.b, c = b.c, h = this.helm, W = this.watch, hands = W.who('steer'), mine = W.may(this.me.id, 'steer');
     // A hold switched on or off here since the last tick is this player's doing, and theirs to do only at the helm.
     if (h.hold !== this.lastHold) { if (mine) { this.out.h = [this.out.h[0] + 1, h.hold]; this.quiet = this.t + 0.7; } else h.hold = this.lastHold; }
-    if (!mine) h.steer = 0;
+    if (!mine) h.steer = h.stick = h.pedals = 0;
     if (this.owner) {
-      for (const m of this.mates) if (m !== this.me && m.c && W.post(m.id)?.on) apply(c, m.c, (k) => k !== 'steer' && !(k === 'hike' && ownWeight(b.spec)) && W.may(m.id, k), b.spec);
+      if (!this.flies) for (const m of this.mates) if (m !== this.me && m.c && W.post(m.id)?.on) apply(c, m.c, (k) => k !== 'steer' && !(k === 'hike' && ownWeight(b.spec)) && W.may(m.id, k), b.spec);
       if (!hands.length) h.hold ??= b.heading; else if (h.hold !== null && this.mates.some((m) => m !== this.me && Math.abs(m.u) > 0.06 && hands.includes(m.id))) h.hold = null;
       if (!W.who('sheet').length) c.autoTrim = true;
       if (!W.split) c.head = null; else if (c.head === null) c.head = c.autoTrim ? 'auto' : c.sheet;
-    } else if (this.deck) apply(c, this.deck.c, (k) => !this.may(k) && !(k === 'hike' && ownWeight(b.spec)), b.spec);
+    } else if (this.deck && !this.flies) apply(c, this.deck.c, (k) => !this.may(k) && !(k === 'hike' && ownWeight(b.spec)), b.spec);
     // Back at the sheets, the player finds automatic trim the way they left it.
     const sheet = W.may(this.me.id, 'sheet'); if (sheet && !this.had && this.manual && c.autoTrim) { c.autoTrim = false; c.sheet = b.sails[0]?.pos ?? 0; } if (sheet) this.manual = !c.autoTrim; this.had = sheet;
     if (!W.who('righting').length) c.righting = false;
+    if (this.flies) this.fly(mine, hands);
     this.lastHold = h.hold;
     if (h.hold !== null) { steerTo(b, h.hold); if (mine) h.steer = c.steer; return; }
     let u = mine ? h.steer : 0; for (const m of this.mates) if (m !== this.me && hands.includes(m.id)) u += m.u; c.steer = clamp(u, -1, 1);

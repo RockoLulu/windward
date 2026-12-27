@@ -142,7 +142,9 @@ export abstract class Motor {
     this.add(P.windage[0], P.windage[1] - cg, 0, qa * P.windage[2] * ax, 0, qa * P.windage[3] * az);
   }
   /** Boats that are something else altogether: the whole step in place of the usual one, being watched from afar, what counts as turned over, and their weight. */
-  whole?(dt: number, env: Env): void; hold?(heading: number): void; follow?(p: number[], age: number, dt: number, env: Env): void; upset?(): void; get mass(): number | undefined { return undefined; }
+  whole?(dt: number, env: Env): void; hold?(heading: number): void; /** Settles small differences with the device that owns her. */ agree?(p: number[], o: number, k: number): void; follow?(p: number[], age: number, dt: number, env: Env): void; upset?(): void; get mass(): number | undefined { return undefined; }
+  /** Off the water altogether. */
+  get airborne() { return false; }
   /** Whatever else at the side of a slice touches the water: returns how hard it pushes up. */
   protected beside(_i: number, _s: number, _yk: number, _Y: number, _sea: number, _rate: number, _vY: number, _u: number) { return 0; }
   /** Engine, propeller and rudder: adds its forces. */

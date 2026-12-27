@@ -218,7 +218,7 @@ export class BoatSim {
   steady(dt: number) { this.wx += (this.R[5] * 14 - this.wx * 4) * dt; }
 
   step(dt: number, env: Env) {
-    if (this.engine?.whole) { this.engine.whole(dt, env); return; }
+    if (this.engine?.whole) { this.haul(dt); this.engine.whole(dt, env); return; }
     const { R, spec: s, d, mods: k, c, engine: E } = this;
     const h = s.hull;
     this.FX = this.FY = this.FZ = this.TX = this.TY = this.TZ = 0;
@@ -942,7 +942,7 @@ export class BoatSim {
   get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0) + (this.engine?.packed ?? 0); }
   /** Follow a remote boat: dead-reckon its last report and ease towards it. */
   mirror(p: number[], age: number, dt: number, env: Env) {
-    if (this.engine?.follow) { this.engine.follow(p, age, dt, env); return; }
+    if (this.engine?.follow) { this.haul(dt); this.engine.follow(p, age, dt, env); return; }
     const a = clamp(age, 0, 1.2), k = 1 - Math.exp(-dt * 9), tx = p[0] + p[7] * a, ty = p[1] + p[8] * a * 0.3, tz = p[2] + p[9] * a;
     const j = Math.hypot(tx - this.x, tz - this.z) > 25 ? 1 : k;
     this.vx = p[7]; this.vy = p[8]; this.vz = p[9]; this.wx = p[10]; this.wy = p[11]; this.wz = p[12];
