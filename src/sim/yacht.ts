@@ -13,10 +13,10 @@ export const YACHT80: Omit<BoatSpec, 'main'> = {
   hullMass: 61200, hullCg: 0.95,
   crew: { n: 4, mass: 80, arm: 0, y: 4.6, x: 0.2, trapeze: false },
   board: { type: 'fixed', x: -8.7, yTop: -0.9, span: 0.9, chord: 0.5, tipChord: 0.4, sweep: 0, cd0: 0.02, ballast: 0, travel: 0, bulb: 0 },
-  rudder: { x: -9.95, yTop: -0.7, span: 0.95, chord: 0.62, tipChord: 0.5, sweep: 0, cd0: 0.012, max: 32, rate: 14 },
+  rudder: { x: -9.95, yTop: -0.7, span: 0.95, chord: 0.62, tipChord: 0.5, sweep: 0, cd0: 0.012, max: 26, rate: 13 },
   mast: { x: -5.6, height: 3.4, mass: 480, deckY: 4.05, seal: 0 },
   reefs: 0, planing: true, resid: 1, trimRate: 1, heelTarget: 25, upTwa: 0, downTwa: 180,
-  hullColor: '#f1f3f3', motorKn: 33, cda: 17, engine: { drive: 'shafts', cg: -1.75, prop: 0.92, gear: 2.3, torque: 6250, rpm: 2300, idle: 620 },
+  hullColor: '#f1f3f3', motorKn: 33, cda: 17, engine: { drive: 'shafts', cg: -1.75, prop: 0.92, gear: 1.95, torque: 5950, rpm: 2300, idle: 620 },
 };
 export const YACHT_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[UpgradeId], 'name' | 'effect' | 'levels'>> = {
   sails: { name: txt('Engines'), effect: txt('More power: sooner over the bow wave and faster beyond it'), levels: [txt('2 × 1,900 hp'), txt('2 × 2,100 hp'), txt('2 × 2,300 hp'), txt('2 × 2,470 hp')] },
@@ -28,8 +28,8 @@ export const YACHT_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[UpgradeId]
 };
 
 const BOTTOM: Bottom = {
-  on: [0.45, 0.95], hump: [0.2, 0.46, 0.5, 1.05], slope: [0.085, -0.02], surge: [0.6, 0.12, 0.35], bite: [1.0, -0.1],
-  roll: [2.2, 0.35], yaw: [6, 1.1], nod: 0.9, brace: 0, flat: 9, chop: 0.03, windage: [0.6, 2.5, 15, 62], lag: 0.08,
+  on: [0.45, 0.95], hump: [0.2, 0.46, 0.5, 1.05], slope: [0.085, -0.02], surge: [0.6, 0.12, 0.35], bite: [1.0, -1.02, 0.45],
+  roll: [2.2, 0.35], yaw: [6, 2.4], nod: 0.9, brace: 0, flat: 9, chop: 0.03, windage: [0.6, 2.5, 15, 62], lag: 0.08,
 };
 /** Propellers either side of the middle, and where the bow thruster sits. */
 const OFF = 1.15, TUNNEL = 8.4;
@@ -57,15 +57,15 @@ export class Twin extends Motor {
     this.thruster = approach(this.thruster, want, dt * 2.5); const deep = smooth(-0.4, 0.2, this.over(TUNNEL, hNow) - (b.y + R[3] * TUNNEL + R[4] * (-0.5 - cg)));
     this.add(TUNNEL, -0.5 - cg, 0, 0, 0, 5200 * this.thruster * deep);
     const wet = smooth(-0.3, 0.45, this.over(X, hNow) - (b.y + R[3] * X + R[4] * Y)); this.vent += clamp(1 - wet - this.vent, -dt * 1.5, dt * 6); const solid = 1 - 0.9 * this.vent;
-    const hp = 1 + (k.lift - 1) * 3, slip = 1 + (1 - k.mast) * 0.09; let push = 0;
+    const hp = 1 + (k.lift - 1) * 2, slip = 1 + (1 - k.mast) * 0.09; let push = 0;
     for (let i = 0; i < 2; i++) {
-      const s = i ? 1 : -1, L = this.levers[i] = approach(this.levers[i], clamp(this.lever - s * 0.26 * want, -1, 1), dt * 1.4 * k.rate), dir = Math.abs(L) < DETENT * 0.9 ? 0 : Math.sign(L), open = clamp((Math.abs(L) - DETENT) / (1 - DETENT), 0, 1);
+      const s = i ? 1 : -1, L = this.levers[i] = approach(this.levers[i], clamp(this.lever - s * want * (s * want > 0 ? 0.33 : 0.18), -1, 1), dt * 1.4 * k.rate), dir = Math.abs(L) < DETENT * 0.9 ? 0 : Math.sign(L), open = clamp((Math.abs(L) - DETENT) / (1 - DETENT), 0, 1);
       // Just out of neutral the clutch slips, as with a trolling valve, or she would never go slowly enough for a berth.
       const troll = lerp(0.18, 1, smooth(0, 0.22, open)), w = i ? this.w : this.w0, r = (w * 9.55) / e.rpm;
       const most = e.torque * hp * lerp(0.55, 1, smooth(0.25, 0.55, r)) * (1 - 0.55 * (r - 0.68) ** 2) * (r > 1.05 ? 0 : 1), goal = (e.idle + (dir < 0 ? 0.75 : 1.02) * (e.rpm - e.idle) * open * (dir ? 1 : 0)) / 9.55;
       const nD = (w / e.gear / 6.2832) * D * Math.sqrt(troll), un = u + wy * s * OFF, ua = dir < 0 ? -un : un, back = dir < 0 ? 0.62 : 1;
       const T = dir ? RHO_W * D * D * KT * back * Math.max(-0.25 * nD * nD, nD * nD - (nD * ua) / (KT0 * slip)) * solid : 0, Q = dir ? RHO_W * D ** 3 * KQ * Math.max(0.05 * nD * nD, nD * nD - (nD * ua) / (KQ0 * slip)) * (0.12 + 0.88 * solid) : 0;
-      const n = Math.max(30, w + ((clamp((goal - w) * 260, -900, most) - Q / (e.gear * 0.96)) / 55) * dt); if (i) this.w = n; else this.w0 = n;
+      const n = Math.max(30, w + ((clamp((goal - w) * 1400, -900, most) - Q / (e.gear * 0.96)) / 55) * dt); if (i) this.w = n; else this.w0 = n;
       this.turns[i] = (dir * n * Math.sqrt(troll)) / e.gear;
       // Out of gear the propellers are dragged round by the water. The shafts slope down a little.
       const F = T * dir - (dir ? 0 : 0.5 * RHO_W * 0.035 * u * Math.abs(u)); this.add(X, Y, s * OFF, F, F * 0.05, 0); if (dir > 0) push += T;
@@ -81,7 +81,7 @@ export class Twin extends Motor {
       this.add(rx, ry, 0, q * A * (-f.cd * cx + f.cl * cz), 0, q * A * (-f.cd * cz - f.cl * cx));
     }
     // Brackets, shafts and bossings.
-    this.add(X, Y + 0.3, 0, -0.5 * RHO_W * 0.055 * k.foilDrag * u * Math.abs(u) * wet, 0, -0.5 * RHO_W * 1.1 * v * Math.abs(v) * wet - RHO_W * 0.25 * Math.abs(u) * v * wet);
+    this.add(X, Y + 0.3, 0, -0.5 * RHO_W * 0.135 * k.foilDrag * u * Math.abs(u) * wet, 0, -0.5 * RHO_W * 1.1 * v * Math.abs(v) * wet - RHO_W * 0.25 * Math.abs(u) * v * wet);
   }
   override get packed() { return 11; }
   override pack() { const r = (v: number) => Math.round(v * 100) / 100; return [...super.pack(), r(this.levers[0]), r(this.levers[1]), r(this.w0 / 1000), r(this.thruster), r(this.tabs)]; }
