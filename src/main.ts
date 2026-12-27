@@ -183,10 +183,10 @@ export class App {
       const o = pts.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); v.idle = 0;
       // From outside, the boat turns with the finger; through the sailor's eyes, the sea does.
       if (pts.size === 1) { v.yaw += dx * (v.mode === 'helm' && !v.showroom ? 0.006 : -0.006); v.tilt = v.showroom ? clamp(v.tilt + dy * 0.004, -0.6, 1.1) : clamp(v.tilt - dy * 0.006, -1.6, 1.1); }
-      else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (span) v.zoom = clamp((v.zoom * span) / d, 0.4, 4); span = d; }
+      else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (span) v.zoomBy(span / d); span = d; }
     });
     const up = (e: PointerEvent) => { pts.delete(e.pointerId); span = 0; v.held = pts.size > 0; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    el.addEventListener('wheel', (e) => { e.preventDefault(); v.zoom = clamp(v.zoom * Math.exp(e.deltaY * 0.001), 0.4, 4); }, { passive: false });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); v.zoomBy(Math.exp(e.deltaY * 0.001)); }, { passive: false });
     for (const t of ['pointerup', 'keydown', 'touchend']) addEventListener(t, () => this.sound.unlock());
     for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (!(e.target as HTMLElement).closest?.('input, textarea')) e.preventDefault(); });
   }
