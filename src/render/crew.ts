@@ -18,7 +18,7 @@ type Name = Base | `${Base}w`;
 const WARM = new Set<RegionId>(['caribbean', 'mediterranean']);
 /** The sailor `n` as dressed in the region being sailed. */
 export const worn = (n: Base): Name => (WARM.has(REGION.id) ? `${n}w` : n);
-interface Kit { bones: string[]; groups: [number, number][]; J: Record<string, THREE.Vector3>; geo: THREE.BufferGeometry; maps: Record<'albedo' | 'normal' | 'orm', THREE.Texture> }
+interface Kit { bones: string[]; groups: [number, number][]; J: Record<string, THREE.Vector3>; geo: THREE.BufferGeometry; /** Views of `geo` left by people who have gone. Disposing of one would take the buffers from everybody else. */ spare: THREE.BufferGeometry[]; maps: Record<'albedo' | 'normal' | 'orm', THREE.Texture> }
 const kits = new Map<Name, Promise<Kit>>();
 
 async function load(name: Name): Promise<Kit> {
@@ -34,7 +34,7 @@ async function load(name: Name): Promise<Kit> {
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(cut(n * 4)), 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(cut(n * 4)), 4, true));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf.slice(o)), 1));
-  return { bones: h.bones, groups: h.groups, J: Object.fromEntries(Object.entries(h.J).map(([k, v]) => [k, new THREE.Vector3(...v)])), geo: g, maps: { albedo, normal, orm } };
+  return { bones: h.bones, groups: h.groups, J: Object.fromEntries(Object.entries(h.J).map(([k, v]) => [k, new THREE.Vector3(...v)])), geo: g, spare: [], maps: { albedo, normal, orm } };
 }
 const kit = (n: Name) => { let k = kits.get(n); if (!k) kits.set(n, k = load(n)); return k; };
 
@@ -74,7 +74,7 @@ class Sailor {
   private readonly len: { a: number; f: number; t: number; s: number }[];
   constructor(k: Kit, mat: THREE.Material, hairMat: THREE.Material) {
     this.k = k; this.rig = new Rig(k.bones.length);
-    const mk = (m: THREE.Material) => { const g = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(k.geo.attributes)) g.setAttribute(n, a); g.setIndex(k.geo.index); const q = new THREE.SkinnedMesh(g, m); q.bindMode = THREE.DetachedBindMode; q.bind(this.rig, new THREE.Matrix4()); q.castShadow = q.receiveShadow = true; q.boundingSphere = new THREE.Sphere(v3(), 1.4); q.userData.shared = true; this.group.add(q); return q; };
+    const mk = (m: THREE.Material) => { const g = k.spare.pop() ?? new THREE.BufferGeometry(); if (!g.index) { for (const [n, a] of Object.entries(k.geo.attributes)) g.setAttribute(n, a); g.setIndex(k.geo.index); } const q = new THREE.SkinnedMesh(g, m); q.bindMode = THREE.DetachedBindMode; q.bind(this.rig, new THREE.Matrix4()); q.castShadow = q.receiveShadow = true; q.boundingSphere = new THREE.Sphere(v3(), 1.4); q.userData.shared = true; this.group.add(q); return q; };
     this.body = mk(mat); this.hair = mk(hairMat);
     const J = k.J; this.leg = J.thighL.distanceTo(J.shinL) + J.shinL.distanceTo(J.footL); this.ankle = J.footL.y;
     this.at = k.bones.map(() => v3());
@@ -157,7 +157,7 @@ class Sailor {
     for (let i = o; i < o + n; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.some((v) => gone[sk.getX(v)] && w.getX(v) > 0.5)) continue; idx.push(...t.map(add)); }
     return { pos, nor, uv, idx };
   }
-  dispose() { this.rig.dispose(); }
+  dispose() { this.rig.dispose(); this.k.spare.push(this.body.geometry, this.hair.geometry); }
 }
 
 /** Open-faced sailing helmet around the head joint: a shell with a rim that drops over the ears and the neck. */
