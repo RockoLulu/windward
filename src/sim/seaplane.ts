@@ -33,7 +33,7 @@ export const SEAPLANE_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[Upgrade
 /** The two floats as one shape, for mooring lines and whoever asks how deep she lies. */
 export const floatsOf = (Base: typeof Shape) => class extends Base {
   private at(s: number) { return clamp(this.x(s), FLOAT.stern, FLOAT.bow); }
-  override half(s: number) { return FLOAT.z + FLOAT.halfAt(this.at(s)); }
+  /** Ahead of the floats and behind them only the body is left. */ override half(s: number) { const x = this.x(s); return x > FLOAT.bow + 0.05 || x < FLOAT.stern - 0.05 ? 0.6 : FLOAT.z + FLOAT.halfAt(this.at(s)); }
   override sheer(s: number) { return FLOAT.deck(this.at(s)); }
   override keel(s: number) { return FLOAT.keel(this.at(s)); }
   chine(s: number) { return FLOAT.halfAt(this.at(s)); }
