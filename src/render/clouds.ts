@@ -41,7 +41,7 @@ export class SkyPanorama {
     const vol = noiseVolume(renderer, high ? 96 : 64);
     this.u = { uA: { value: this.rts[0].texture }, uB: { value: this.rts[1].texture }, uMix: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { STEPS: high ? 110 : 60, LIGHT: high ? 6 : 4 }, uniforms: { ...shared, uVol: { value: vol.texture }, uFrame: { value: 0 } }, vertexShader: VERT, fragmentShader: /* glsl */ `
-      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff;
+      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm, uEyeKm; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff;
       ${ATMO_GLSL}
       float shell(vec3 d, float h) { float b = RE * d.y; return -b + sqrt(b * b + 2.0 * RE * h + h * h); }
       float cloud(vec3 p, float h, bool fine) {
@@ -63,7 +63,8 @@ export class SkyPanorama {
         vec3 air = atmosphere(d) + uNight * (1.6 - y);
         // Thick weather flattens the sky towards the light under the cloud.
         vec3 L = vec3(0.0); float T = 1.0, reach = 0.0, wt = 0.0;
-        float h0 = mix(1.15, 0.75, uStorm), h1 = h0 + mix(1.25, 2.1, uCover), t0 = shell(d, h0), t1 = min(shell(d, h1), t0 + 9.0), mu = dot(d, uSunDir);
+        // The deck comes nearer as the eye climbs, but stays above it.
+        float h0 = mix(1.15, 0.75, uStorm) - 0.35 * uEyeKm, h1 = h0 + mix(1.25, 2.1, uCover), t0 = shell(d, h0), t1 = min(shell(d, h1), t0 + 9.0), mu = dot(d, uSunDir);
         // Thin high ice cloud.
         vec2 ci = (d.xz * shell(d, 8.0) + uCloudOff * 1.7) / 58.0; float cw = textureLod(uVol, vec3(ci.x * 0.5, ci.y * 1.7, 0.15), 0.0).r, cs = textureLod(uVol, vec3(ci.x * 2.2 + cw * 0.35, ci.y * 9.0, 0.6), 0.0).b;
         float ice = smoothstep(0.42, 0.75, cw) * smoothstep(0.25, 0.85, cs) * 0.42 * smoothstep(0.02, 0.2, d.y);

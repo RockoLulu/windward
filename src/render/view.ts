@@ -14,6 +14,8 @@ import { JetskiModel } from './jetski.ts';
 import { dusk } from './motorKit.ts';
 import { RibModel } from './rib.ts';
 import { SeaplaneModel } from './seaplane.ts';
+import { AirCam } from './aircam.ts';
+import type { Plane } from '../sim/seaplane.ts';
 import { YachtModel } from './yacht.ts';
 import { BarqueModel, lanterns } from './barque.ts';
 import { DragonModel } from './dragon.ts';
@@ -43,6 +45,9 @@ export const CAMS: CamMode[] = ['chase', 'helm', 'bird'];
 /** With people on deck: over the player's shoulder, and through their own eyes in place of the view from the helm. */
 export const ON_DECK: CamMode[] = ['deck', 'helm', 'chase', 'bird'];
 
+/** Seen through the eyes of whoever steers. */
+const EYES = new Set<string>(['yacht80', 'jetski', 'seaplane']);
+
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -67,8 +72,9 @@ export class View {
   private readonly eye = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly focus = new THREE.Vector3();
   private readonly head = new THREE.Vector3(); private readonly ride = new THREE.Vector3(); private over = 0;
   private readonly glimmer = new THREE.Color();
-  private readonly last = new THREE.Vector2(); private side = 1;
+  private readonly last = new THREE.Vector2(); private height = 0; private readonly was = new THREE.Vector2(); private side = 1;
   private azimuth = 0; private snap = true; private slow = 0; private before = 0; private stuck = 0; private frames = 0; private shake = 0;
+  private readonly air = new AirCam(); private readonly upward = new THREE.Vector3(); private readonly light = new THREE.Vector3(); /** Inside an aircraft: she is drawn by herself on top of the world, so that the far land keeps its depth. */ private inside = false;
   private lastDraw = 0; private readonly post: Post | null;
 
   constructor(canvas: HTMLCanvasElement, quality: 'auto' | 'low' | 'high') {
@@ -122,13 +128,14 @@ export class View {
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
-    this.atm.update(env, dt, this.scene, this.focus, L > 40 || player.spec.id === 'yacht80' ? L * 0.95 : clamp(L * 2.2, 14, 46));
+    const plane = player.spec.id === 'seaplane' ? (player.engine as Plane) : null, high = plane ? Math.max(0, this.camera.position.y - 6) * plane.aloft : 0; this.atm.aloft(high, player.x - this.was.x, player.z - this.was.y); this.was.set(player.x, player.z);
+    this.atm.update(env, dt, this.scene, this.light.set(player.x, plane ? Math.max(0, player.y - player.cg0y) * plane.aloft : 0, player.z), L > 40 || player.spec.id === 'yacht80' ? L * 0.95 : clamp(L * 2.2, 14, 46));
     setGlow(this.atm.glow); dusk(this.atm.day, this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
       m.update(b, t, dt, d, env.now.rain, b === player || d < 60 + b.spec.hull.loa);
-      if (d < 200 + b.spec.hull.loa * 2) { this.wake.track(b, dt); if (b.spec.flight) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90 + b.spec.hull.loa) this.spray.boat(b, dt); }
+      if (d < 200 + b.spec.hull.loa * 2) { this.wake.track(b, dt); if (b.spec.flight || b.spec.id === 'seaplane') this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90 + b.spec.hull.loa) this.spray.boat(b, dt); }
     }
     for (const [i, w] of AFLOAT.entries()) this.wake.stern(`w${i}`, w.x, w.z, w.heading, w.spec.hull.loa, w.spec.hull.beam, w.sog, dt);
     if (this.fleet) { this.fleet.update(env, t, dt, this.camera.position, this.atm.day, this.atm.glow, this.spray); setWash(this.fleet.traffic.wash); }
@@ -142,31 +149,42 @@ export class View {
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
     this.course?.way.update(env, t, best ? null : way, player, this.camera.position); this.course?.best.update(env, best ? way : null, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
-    const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
+    const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && !(b.spec.id === 'seaplane' && (b.engine as Plane).agl > 40) && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
     if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     if (this.beach && this.high && this.beach.nearest < 120) near.add(this.beach.root);
-    this.ocean.reflect(this.renderer, this.scene, this.camera, player.waterY, near);
-    if (this.post) this.post.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
+    this.ocean.reflect(this.renderer, this.scene, this.camera, plane && plane.agl > 14 ? 0 : player.waterY, near);
+    const own = this.inside ? this.models.get(player.id)?.root : null, all = () => (own ? this.apart(own) : this.renderer.render(this.scene, this.camera)); if (this.post) this.post.render(this.renderer, all); else all();
+  }
+
+  /** The world without her, then she alone in front of it with a depth of her own. */
+  private apart(own: THREE.Object3D) {
+    const r = this.renderer, S = this.scene, C = this.camera, near = C.near, far = C.far; own.visible = false; r.render(S, C); own.visible = true;
+    const vis = S.children.map((o) => o.visible), auto = r.autoClear; for (const o of S.children) if (o !== own && !(o as THREE.Light).isLight) o.visible = false;
+    C.near = 0.07; C.far = 60; C.updateProjectionMatrix(); r.autoClear = false; r.clearDepth(); r.render(S, C); r.autoClear = auto; C.near = near; C.far = far; C.updateProjectionMatrix(); S.children.forEach((o, i) => { o.visible = vis[i]; });
   }
 
   zoomBy(k: number) { const up = this.mode === 'bird' && !this.showroom; this.zoom = clamp(this.zoom * k, up ? this.low : 0.4, up ? 9 : 4); }
 
   private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {
     const L = b.spec.hull.loa, mast = b.spec.mast.height, e = this.eye, l = this.look;
-    this.idle = this.held ? 0 : this.idle + dt; if (!this.self && (b.spec.id === 'yacht80' || b.spec.id === 'jetski') && (this.mode !== 'helm' || this.showroom)) this.models.get(b.id)?.people?.through(false, this.head);
+    this.idle = this.held ? 0 : this.idle + dt; if (!this.self && EYES.has(b.spec.id) && (this.mode !== 'helm' || this.showroom)) this.models.get(b.id)?.people?.through(false, this.head);
     if (!this.showroom && this.mode !== 'bird' && this.idle > 5 && !(this.self?.roams && (this.mode === 'deck' || this.mode === 'helm'))) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * 5);
     const hx = -b.heading; // screen yaw follows the bow, lagging so tacks read clearly
     this.azimuth = this.snap ? hx : this.azimuth + wrap(hx - this.azimuth) * (1 - Math.exp(-dt * (this.mode === 'helm' || this.mode === 'deck' ? 8 : 1.5)));
     const portrait = innerHeight > innerWidth ? 1.35 : 1;
-    const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5);
+    const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5), plane = b.spec.id === 'seaplane' ? (b.engine as Plane) : null; let roll = 0; this.inside = false; this.upward.set(0, 1, 0);
     const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
     if (this.showroom) {
       const a = t * 0.07 + this.yaw, r = (L * (L > 20 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
       e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
       l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
-    } else if (this.mode === 'chase' || (this.mode === 'deck' && !this.self)) {
+    } else if (plane && this.mode === 'helm' && !(this.self && this.self.y < 1.1)) {
+      const o = this.head, f = this.self ? this.models.get(b.id)?.people?.eye(this.self.id, true, o) : this.models.get(b.id)?.people?.through(true, o); if (!f) o.copy(AirCam.EYE); if (this.snap || this.ride.distanceToSquared(o) > 1) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * 10));
+      this.air.cockpit(b, this, this.ride, portrait > 1, e, l, this.upward); this.inside = true;
+    } else if (plane && (this.mode === 'chase' || (this.mode === 'deck' && !(this.self && this.self.y < 1.1 && plane.aloft < 0.5)))) roll = this.air.chase(b, this, wy, dt, this.snap, portrait, e, l);
+    else if (this.mode === 'chase' || (this.mode === 'deck' && !this.self)) {
       const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L > 40 ? L * 1.05 + mast * 0.5 : L * (b.spec.id === 'yacht80' ? 1.08 : 1.55) + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp((L > 40 || b.engine ? 0.17 : 0.24) + this.tilt, 0.02, 1.35);
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
@@ -202,22 +220,23 @@ export class View {
       const far = (L * (L > 20 ? 2.2 : 2.6) + (b.spec.id === 'yacht80' ? 8 : 16)) * portrait, r = far * this.zoom, [fx, fz] = dir(this.yaw); this.low = Math.min(1, (b.spec.mast.deckY + mast + Math.max(4, L * 0.5)) / far);
       // At foiling speed the next minute of racing lies far ahead: slide the picture that way.
       const lead = b.spec.flight || b.engine ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
-      e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);
+      const y = plane ? Math.max(0, b.y - b.cg0y) : 0; e.set(cx - fx * r * 0.18, y + r, cz - fz * r * 0.18); l.set(cx, y, cz);
     }
     const helm = (this.mode === 'helm' || (this.mode === 'deck' && !!this.self)) && !this.showroom, c = this.camera.position;
     if (helm || this.snap) c.copy(e); else {
       // Ride along with the boat as drawn: at 40 knots the odd extra physics step in a frame is a visible jerk.
-      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = (b.spec.flight || b.engine) && Math.hypot(mx, mz) < 6; c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; c.lerp(e, k);
+      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = (b.spec.flight || b.engine) && Math.hypot(mx, mz) < (plane ? 25 : 6); c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; if (plane) c.y += clamp(b.y - this.height, -9, 9) * plane.aloft; c.lerp(e, k);
     }
-    this.last.set(b.x, b.z);
+    this.last.set(b.x, b.z); this.height = b.y;
     const floor = Math.max(env.waves.height(c.x, c.z, env.map.shelterAt(c.x, c.z)), terrainHeight(c.x, c.z)) + 0.55;
     if (c.y < floor && !helm) c.y = floor;
     if (this.shake > 0.001) { c.x += (Math.random() - 0.5) * this.shake * 0.25; c.y += (Math.random() - 0.5) * this.shake * 0.25; this.shake *= Math.exp(-dt * 5); }
-    this.camera.up.set(0, 1, 0);
-    this.camera.lookAt(l);
-    if (helm) this.camera.rotateZ(-b.heel * (this.mode === 'deck' ? 0.15 : 0.35) * Math.cos(this.yaw));
+    this.camera.up.copy(this.upward);
+    this.camera.lookAt(l); if (roll) this.camera.rotateZ(roll);
+    if (helm && !this.inside) this.camera.rotateZ(-b.heel * (this.mode === 'deck' ? 0.15 : 0.35) * Math.cos(this.yaw));
     this.snap = false;
-    this.camera.near = helm ? 0.12 : lerp(0.3, 1, clamp(L / 20, 0, 1));
+    // The higher the eye, the farther the horizon, and the less there is close to it.
+    const up = plane ? smooth(8, 60, c.y) : 0; this.camera.near = this.inside ? lerp(0.5, 2, up) : helm ? 0.12 : lerp(lerp(0.3, 1, clamp(L / 20, 0, 1)), clamp(0.12 * c.distanceTo(l), 0.6, 4), up); this.camera.far = up > 0 ? 120000 : 24000;
     this.camera.updateProjectionMatrix();
   }
 

@@ -24,7 +24,7 @@ for (const o of list) {
     await page.evaluate((q) => {
       const app = (window as any).app, P = app.profile; P.boat = q.boat ?? 'rib'; P.region = q.region ?? 'sweden'; app.startCruise({ weather: q.weather ?? 'fair', hour: q.hour ?? 14, from: '' }); app.hud.root.hidden = true; app.view.adapt = () => {};
       const v = app.view, s = app.session, mv = v.moveCamera.bind(v); s.paused = true;
-      v.moveCamera = (e: any, b: any, dt: number, t: number) => { mv(e, b, dt, t); const c = (window as any).air; if (!c) return; const a = c.hd * Math.PI / 180, p = c.pitch * Math.PI / 180, C = v.camera; C.position.set(c.x, c.h, c.z); C.up.set(0, 1, 0); C.lookAt(c.x + Math.sin(a) * Math.cos(p), c.h + Math.sin(p), c.z - Math.cos(a) * Math.cos(p)); C.rotateZ((c.roll ?? 0) * Math.PI / 180); if (c.fov) C.fov = c.fov; C.near = c.near ?? 1; C.updateProjectionMatrix(); };
+      v.moveCamera = (e: any, b: any, dt: number, t: number) => { mv(e, b, dt, t); const c = (window as any).air; if (!c) return; const a = c.hd * Math.PI / 180, p = c.pitch * Math.PI / 180, C = v.camera; C.position.set(c.x, c.h, c.z); C.up.set(0, 1, 0); C.lookAt(c.x + Math.sin(a) * Math.cos(p), c.h + Math.sin(p), c.z - Math.cos(a) * Math.cos(p)); C.rotateZ((c.roll ?? 0) * Math.PI / 180); if (c.fov) C.fov = c.fov; C.near = c.near ?? 1; C.far = 120000; C.updateProjectionMatrix(); const A = v.atm; if (A.aloft && !A.held) { A.held = A.aloft.bind(A); A.aloft = () => {}; } A.held?.(c.h, 0, 0); };
       if (q.eval) (0, eval)(q.eval);
     }, o as any); await page.waitForTimeout(1500);
   }

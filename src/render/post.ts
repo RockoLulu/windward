@@ -20,10 +20,11 @@ export class Post {
         gl_FragColor.rgb += (fract(52.98 * fract(dot(gl_FragCoord.xy + seed, vec2(0.0671, 0.00584)))) - 0.5) / 160.0; }`, { t: { value: this.rt.texture }, b: { value: this.mips[0].texture }, seed: { value: 0 } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.out); this.quad.frustumCulled = false; this.scene.add(this.quad);
   }
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera) {
+  /** `draw` renders the picture itself. */
+  render(r: THREE.WebGLRenderer, draw: () => void) {
     r.getDrawingBufferSize(this.size); const { x: w, y: h } = this.size;
     if (this.rt.width !== w || this.rt.height !== h) { this.rt.setSize(w, h); this.mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)))); }
-    r.setRenderTarget(this.rt); r.render(scene, cam);
+    r.setRenderTarget(this.rt); draw();
     const pass = (m: THREE.ShaderMaterial, src: THREE.WebGLRenderTarget | null, dst: THREE.WebGLRenderTarget | null) => { if (src) { m.uniforms.t.value = src.texture; m.uniforms.px.value.set(1 / src.width, 1 / src.height); } this.quad.material = m; r.setRenderTarget(dst); r.render(this.scene, this.cam); };
     this.mips.forEach((m, i) => { this.down.uniforms.first.value = i ? 0 : 1; pass(this.down, i ? this.mips[i - 1] : this.rt, m); });
     const auto = r.autoClear; r.autoClear = false; for (let i = this.mips.length - 1; i > 0; i--) pass(this.up, this.mips[i], this.mips[i - 1]); r.autoClear = auto;
