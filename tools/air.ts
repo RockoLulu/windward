@@ -22,13 +22,22 @@ for (const o of list) {
     // The quality is read once, when the page opens.
     if (await page.evaluate((t) => { const P = (window as any).app.profile; if (P.settings.quality === t) return false; P.settings.quality = t; (window as any).app.save(); return true; }, tier)) { await page.reload(); await page.waitForFunction('window.app'); }
     await page.evaluate((q) => {
-      const app = (window as any).app, P = app.profile; P.boat = q.boat ?? 'rib'; P.region = q.region ?? 'sweden'; app.startCruise({ weather: q.weather ?? 'fair', hour: q.hour ?? 14, from: '' }); app.hud.root.hidden = true; app.view.adapt = () => {};
+      const app = (window as any).app, P = app.profile; P.boat = q.boat ?? 'rib'; P.region = q.region ?? 'sweden'; app.startCruise({ weather: q.weather ?? 'fair', hour: q.hour ?? 14, from: '' }); app.hud.root.hidden = !q.hud; app.view.adapt = () => {};
       const v = app.view, s = app.session, mv = v.moveCamera.bind(v); s.paused = true;
-      v.moveCamera = (e: any, b: any, dt: number, t: number) => { mv(e, b, dt, t); const c = (window as any).air; if (!c) return; const a = c.hd * Math.PI / 180, p = c.pitch * Math.PI / 180, C = v.camera; C.position.set(c.x, c.h, c.z); C.up.set(0, 1, 0); C.lookAt(c.x + Math.sin(a) * Math.cos(p), c.h + Math.sin(p), c.z - Math.cos(a) * Math.cos(p)); C.rotateZ((c.roll ?? 0) * Math.PI / 180); if (c.fov) C.fov = c.fov; C.near = c.near ?? 1; C.far = 120000; C.updateProjectionMatrix(); const A = v.atm; if (A.aloft && !A.held) { A.held = A.aloft.bind(A); A.aloft = () => {}; } A.held?.(c.h, 0, 0); };
+      v.moveCamera = (e: any, b: any, dt: number, t: number) => { mv(e, b, dt, t); const c = (window as any).air; if (!c) { v.idle = -1e9; return; } const a = c.hd * Math.PI / 180, p = c.pitch * Math.PI / 180, C = v.camera; C.position.set(c.x, c.h, c.z); C.up.set(0, 1, 0); C.lookAt(c.x + Math.sin(a) * Math.cos(p), c.h + Math.sin(p), c.z - Math.cos(a) * Math.cos(p)); C.rotateZ((c.roll ?? 0) * Math.PI / 180); if (c.fov) C.fov = c.fov; C.near = c.near ?? 1; C.far = 120000; C.updateProjectionMatrix(); const A = v.atm; if (A.aloft && !A.held) { A.held = A.aloft.bind(A); A.aloft = () => {}; } A.held?.(c.h, 0, 0); };
       if (q.eval) (0, eval)(q.eval);
     }, o as any); await page.waitForTimeout(1500);
   }
-  await page!.evaluate((q) => { const app = (window as any).app, p = app.session.player, c = { x: 0, z: 0, h: 300, hd: 0, pitch: -12, ...q }; (window as any).air = c; p.x = c.x; p.z = c.z; app.view.cut(); }, o as any);
+  await page!.evaluate((q) => { const app = (window as any).app, p = app.session.player, c = { x: 0, z: 0, h: 300, hd: 0, pitch: -12, ...q }; (window as any).air = q.cam ? null : c; if (q.cam) return; p.x = c.x; p.z = c.z; app.view.cut(); }, o as any);
+  // With "cam" the aircraft itself flies here at 105 knots in one of the game's own views; "secs" of flight first, "c" for the controls, "afloat" to begin on the water.
+  await page!.evaluate((q) => {
+    const app = (window as any).app, v = app.view, s = app.session, p = s.player, a = (q.hd ?? 0) * Math.PI / 180; if (!q.cam) return; (window as any).air = null; v.mode = q.cam; v.yaw = q.yaw ?? 0; v.tilt = q.tilt ?? 0; v.zoom = q.zoom ?? 1; v.idle = -1e9; s.dock = null;
+    p.capsized = false; p.engine.reset?.(); p.place(q.x ?? p.x, q.z ?? p.z, a, q.v ?? (q.afloat ? 0 : 54)); if (!q.afloat) { p.y = (q.h ?? 300) + p.cg0y; p.engine.rpm = 2000; p.engine.w = 209; p.engine.lever = 0.6; }
+    Object.assign(p.c, { assist: true, motor: q.afloat ? 0 : 0.6, steer: 0, stick: 0, flaps: 0 }, q.c ?? {}); s.steer = q.c?.steer ?? 0;
+    for (let i = 0; i < 120 * (q.secs ?? 3); i++) { s.steer = q.c?.steer ?? 0; Object.assign(p.c, q.c ?? {}); s.fixed(); if (i % 4 === 0) { v.wake.track(p, 1 / 30); v.spray.boat(p, 1 / 30); v.spray.update(1 / 30, p.wind.x, p.wind.z, 900); v.wake.render(v.renderer, 1 / 30, p.x, p.z); } }
+    v.cut(); v.idle = -1e9;
+    if (q.live) s.paused = false;
+  }, o as any);
   if (o.fly) {
     const r = await page!.evaluate((q) => new Promise<any>((done) => {
       const app = (window as any).app, c = (window as any).air, p = app.session.player, a = c.hd * Math.PI / 180, R = app.view.renderer, ms: number[] = [], cpu: number[] = [], V = q.speed ?? 60; let t0 = 0, last = 0, calls = 0, tris = 0, n = 0; R.info.autoReset = false;
@@ -42,7 +51,7 @@ for (const o of list) {
   }
   await page!.waitForTimeout(o.wait ?? 700);
   const label = o.label ?? `${o.region ?? 'sweden'} ${o.h ?? 300} m ${o.hour ?? 14} h ${o.weather ?? 'fair'}${tier === 'low' ? ' phone' : ''}`; shots.push({ png: (await page!.screenshot()).toString('base64'), label });
-  console.log(label, JSON.stringify(await page!.evaluate(() => { const r = (window as any).app.view.renderer.info.render; return { calls: r.calls, tris: r.triangles }; })));
+  console.log(label, JSON.stringify(await page!.evaluate(() => { const r = (window as any).app.view.renderer.info.render; const p = (window as any).app.session.player; return { calls: r.calls, tris: r.triangles, kn: +(Math.hypot(p.vx, p.vz) * 1.944).toFixed(0), y: +p.y.toFixed(1), bank: +(p.heel * 57.3).toFixed(0), pitch: +(p.pitch * 57.3).toFixed(1), mishap: p.engine?.mishap }; })));
 }
 await page?.close();
 if (shots.length === 1) writeFileSync(out, Buffer.from(shots[0].png, 'base64'));
