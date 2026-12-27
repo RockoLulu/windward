@@ -114,8 +114,17 @@ export class Kit {
 
   /** `cell` is the size of the boxes in which the bake looks for whatever takes the light away; `still` parts were given their light already. */
   build(cell = 0, rays = quality.high ? 26 : 16, others: Kit[] = []) {
-    if (cell) this.shade(cell, rays, others); const g = new THREE.BufferGeometry();
+    this.weld(); if (cell) this.shade(cell, rays, others); const g = new THREE.BufferGeometry();
     for (const [n, a, k] of [['position', this.pos, 3], ['normal', this.nor, 3], ['color', this.col, 3], ['aFin', this.fn, 4], ['uv', this.uv, 2]] as const) g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); g.setIndex(this.idx); g.computeBoundingSphere(); return g;
+  }
+  /** Corners that agree in everything become one: a creased surface arrives with three of its own for every triangle. */
+  private weld() {
+    const n = this.pos.length / 3, K = 14, Q = new Int32Array(n * K), src: [number[], number, number][] = [[this.pos, 3, 4000], [this.nor, 3, 50], [this.uv, 2, 1000], [this.col, 3, 400], [this.fn, 3, 100]]; let size = 4; while (size < n * 2) size *= 2; const T = new Int32Array(size).fill(-1), to = new Int32Array(n); let m = 0;
+    for (let i = 0; i < n; i++) {
+      let o = i * K, h = 0; for (const [a, w, k] of src) for (let j = 0; j < w; j++) { const v = Math.round(a[i * w + (w === 3 && a === this.fn ? i : 0) + j] * k); Q[o++] = v; h = Math.imul(h ^ v, 0x5bd1e995); h ^= h >>> 13; }
+      let q = h & (size - 1); for (;; q = (q + 1) & (size - 1)) { const e = T[q]; if (e < 0) { T[q] = i; to[i] = m; for (const [a, w] of [[this.pos, 3], [this.nor, 3], [this.uv, 2], [this.col, 3], [this.fn, 4]] as const) for (let j = 0; j < w; j++) a[m * w + j] = a[i * w + j]; m++; break; } let same = true; for (let j = 0; j < K && same; j++) same = Q[e * K + j] === Q[i * K + j]; if (same) { to[i] = to[e]; break; } }
+    }
+    for (const [a, w] of [[this.pos, 3], [this.nor, 3], [this.uv, 2], [this.col, 3], [this.fn, 4]] as const) a.length = m * w; for (let i = 0; i < this.idx.length; i++) this.idx[i] = to[this.idx[i]];
   }
   /** How much of the sky every corner sees, found by walking through a coarse grid of what is there. */
   private shade(cell: number, rays: number, others: Kit[]) {

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
+import type { Jet } from '../sim/jetski.ts';
 import type { Motor } from '../sim/planing.ts';
+import type { Twin } from '../sim/yacht.ts';
 import type { Env } from '../sim/weather.ts';
-import { clamp, smooth } from '../sim/math.ts';
+import { clamp, lerp, smooth } from '../sim/math.ts';
 import { glowMaterial } from './assets.ts';
 import { FOG_GLSL } from './glsl.ts';
 import { V, box, merge, tube } from './boatParts.ts';
@@ -68,7 +70,7 @@ export class Spray {
     this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = life; this.a[i * 2] = 0.8; this.a[i * 2 + 1] = size;
   }
   boat(b: BoatSim, dt: number) {
-    if (b.engine) { this.planing(b, b.engine, dt); return; }
+    if (b.engine) { if (b.spec.id === 'yacht80') this.yacht(b, b.engine as Twin, dt); else if (b.spec.id === 'jetski') this.jetski(b, b.engine as Jet, dt); else this.planing(b, b.engine, dt); return; }
     if (b.spec.square) { this.ship(b, dt); return; }
     if (b.spec.flight) { this.foils(b, dt); if (b.foiling > 0.85) return; }
     const L = b.spec.hull.loa, v = b.stw, fr = v / Math.sqrt(9.81 * b.spec.hull.lwl);
@@ -92,6 +94,30 @@ export class Spray {
     // Water torn up by the propeller, and what comes off the leg.
     const m = Math.floor((smooth(5, 14, v) * 90 + E.vent * smooth(2, 8, v) * 150) * Math.min(1, E.revs) * dt * this.rate + Math.random());
     for (let i = 0; i < m; i++) { const lx = E.px - 0.3 - Math.random() * 0.5, lz = (Math.random() - 0.5) * 0.5, o = (Math.random() - 0.5) * 2.2; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.05, b.z + R[6] * lx + R[8] * lz, b.vx * 0.45 + R[2] * o, 0.6 + Math.random() * (1.3 + 2 * E.vent), b.vz * 0.45 + R[8] * o, 0.05 + Math.random() ** 2 * 0.24, 0.3 + Math.random() * 0.45); }
+  }
+  /** Sixty tonnes on the plane: a low, heavy sheet that peels off each chine and falls back beside her, and boiling water where the shafts come out astern. */
+  private yacht(b: BoatSim, E: Twin, dt: number) {
+    const R = b.R, v = Math.max(0, b.stw), L = b.spec.hull.loa; if (v < 2.5) return; const slam = clamp((E.slam - 1.2) * 0.4, 0, 1.6), wet = Math.min(1, b.sub * 4), fast = smooth(4, 13, v), front = clamp(E.front, -4, 9.5), n = Math.floor((fast * 520 + smooth(2.5, 6, v) * 90 + slam * 900) * wet * dt * this.rate + Math.random());
+    for (let i = 0; i < n; i++) {
+      const s = Math.random() < 0.5 + clamp(b.heel * 1.6, -0.35, 0.35) ? 1 : -1, q = Math.random(), lx = front - 0.4 - q ** 1.5 * 8.5, lz = s * (b.d.shape.half(clamp(lx / L + 0.5, 0.05, 0.97)) * lerp(0.86, 0.97, q) + 0.1), k = 1 - 0.55 * q, out = s * v * (0.12 + 0.24 * Math.random()) * k * (1 + slam * 0.4), up = (0.5 + Math.random() ** 2 * 2.6) * (0.3 + v * 0.05) * k * (1 + slam * 0.7), on = 0.72 + 0.16 * Math.random();
+      this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.1, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.14 + Math.random() ** 2 * (0.95 + 0.6 * slam), 0.5 + Math.random() * 0.8);
+    }
+    const m = Math.floor((smooth(4, 13, v) * 150 + smooth(0.3, 1, E.revs) * 40) * dt * this.rate + Math.random());
+    for (let i = 0; i < m; i++) { const lx = -L * 0.5 - 0.3 - Math.random() * 2.6, lz = (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 1.6), o = (Math.random() - 0.5) * 2.4; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.08, b.z + R[6] * lx + R[8] * lz, b.vx * 0.34 + R[2] * o, 0.7 + Math.random() * (0.8 + v * 0.13), b.vz * 0.34 + R[8] * o, 0.14 + Math.random() ** 2 * 0.62, 0.4 + Math.random() * 0.6); }
+  }
+  /** Thin sheets off a small, hard bottom, the arc of the jet behind it, and a wall of water on the outside of a turn. */
+  private jetski(b: BoatSim, E: Jet, dt: number) {
+    const R = b.R, v = b.stw, slam = clamp((E.slam - 1.4) * 0.35, 0, 1.5), wet = Math.min(1, b.sub * 6), turn = clamp(Math.abs(b.wy) * 0.9, 0, 1.2) * smooth(4, 10, v), n = v < 1.5 ? 0 : Math.floor((smooth(3, 9, v) * 210 + turn * 420 + slam * 420) * wet * dt * this.rate + Math.random());
+    for (let i = 0; i < n; i++) {
+      const s = Math.random() < 0.5 + clamp(b.heel * 1.2, -0.45, 0.45) ? 1 : -1, q = Math.random(), lx = clamp(E.front, -0.9, 1.3) - 0.05 - q * q * 1.3, lz = s * (0.4 + 0.18 * Math.min(1, q * 2)), hard = 1 + slam * 0.5 + turn * 0.45, out = s * v * (0.12 + 0.22 * Math.random()) * hard, up = (0.25 + Math.random() ** 2 * 1.3) * (0.3 + v * 0.05) * hard, on = 0.76 + 0.15 * Math.random();
+      this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.04, b.z + R[6] * lx + R[8] * lz, b.vx * on + R[2] * out, up, b.vz * on + R[8] * out, 0.04 + Math.random() ** 2 * (0.28 + 0.2 * (slam + turn)), 0.3 + Math.random() * 0.55);
+    }
+    // The jet leaves the nozzle as one rope of water, lifts into an arc and falls apart; the bucket turns it down and forward.
+    const pump = E.flow * smooth(0.12, 0.75, E.revs) * (Math.abs(E.lever) > 0.05 ? 1 : 0.25), m = Math.floor(pump * 330 * dt * this.rate + Math.random()), a = E.nozzle, back = E.bucket > 0.85, jet = 4 + 17 * E.revs;
+    for (let i = 0; i < m; i++) {
+      const q = Math.random(), lx = E.px - 0.12 - q * 0.35, lz = (Math.random() - 0.5) * 0.1 + Math.sin(a) * q * 0.35, w = (Math.random() - 0.5) * (back ? 3.4 : 0.9), rel = back ? 2.2 : -jet * (0.62 + 0.3 * Math.random()), X = rel * Math.cos(a), Z = -rel * Math.sin(a) + w, u = back ? 0.5 + Math.random() : (0.16 + 0.17 * Math.random() ** 0.6) * jet, y = b.y + R[3] * lx + R[4] * (E.py - b.cg0y);
+      this.emit(b.x + R[0] * lx + R[2] * lz, Math.max(y, b.waterY + 0.03), b.z + R[6] * lx + R[8] * lz, b.vx + R[0] * X + R[2] * Z, u * smooth(1.5, 7, v + 2 * E.revs), b.vz + R[6] * X + R[8] * Z, 0.05 + Math.random() ** 2 * 0.3, 0.45 + Math.random() * 0.65);
+    }
   }
   /** Spray at a ship's stem: a curl on each bow, and a burst when she puts her head into a sea. */
   private ship(b: BoatSim, dt: number) {

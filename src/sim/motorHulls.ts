@@ -79,7 +79,7 @@ export const YACHT = {
   /** Places, one per role: helm, seat beside it, sofa on the flybridge, sun pad, aft deck, foredeck. `face` as for stations; `y` is what they sit on. */
   seats: [
     { x: 0.46, z: 0.72, y: 4.72, face: 0 }, { x: 0.28, z: -0.62, y: 4.6, face: 0 }, { x: -2.4, z: -1.82, y: 4.5, face: 1.57 },
-    { x: -7.1, z: 0.6, y: 4.48, face: 0 }, { x: -9.3, z: 0.55, y: 2.1, face: 0 }, { x: 5.75, z: 0.5, y: 3.18, face: 0 },
+    { x: -7.1, z: 0.6, y: 4.48, face: Math.PI }, { x: -9.3, z: 0.55, y: 2.1, face: 0 }, { x: 5.75, z: 0.5, y: 3.18, face: 0 },
   ],
 };
 /** The jetski: footwells either side of the saddle, bar, seats, and the platform one climbs back on by. */

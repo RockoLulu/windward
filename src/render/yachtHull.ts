@@ -36,7 +36,7 @@ function windows(k: Kit, h: ChinedShape) {
   const mid = (u: number) => 1.0 + 0.42 * u + 0.18 * u * u, tall = (u: number) => 0.27 * smooth(-0.015, 0.07, u) * (1 - 0.86 * smooth(0.5, 1, u) ** 1.5);
   blade(-4.9, 7.9, (u) => mid(u) - tall(u) - 0.035, (u) => mid(u) + tall(u) + 0.03, 0.004, INOXS); blade(-4.84, 7.78, (u) => mid(u) - tall(u), (u) => mid(u) + tall(u), 0.011, DARKGLASS);
   // Thin line of colour under the glass that runs out to the bow.
-  blade(-8.9, 11.2, (u) => 0.62 + 0.52 * u ** 1.5 + 0.55 * u ** 5, (u) => 0.62 + 0.52 * u ** 1.5 + 0.55 * u ** 5 + 0.055 * smooth(0, 0.3, u) * smooth(1, 0.8, u), 0.007, OWN);
+  { const low = (u: number) => mid((lerp(-9.4, 6.6, u) + 4.84) / 12.62) - 0.36 + 0.07 * u; blade(-9.4, 6.6, low, (u) => low(u) + 0.075 * smooth(0, 0.25, u) * smooth(1, 0.7, u), 0.016, OWN); }
   // Air intakes of the engine room: a slanted recess with fins.
   blade(-8.3, -5.95, (u) => 1.52 + 0.1 * u, (u) => 1.52 + 0.1 * u + 0.36 * smooth(0, 0.22, u) * smooth(1.02, 0.86, u), 0.006, MATT, 14);
   k.both((g) => { for (let i = 0; i < 11; i++) { const x = -7.95 + i * 0.175, s = S(x), y = 1.55 + 0.1 * ((x + 8.3) / 2.35); k.rod(V(x, y + 0.02, g * (h.side(s, y) + 0.028)), V(x + 0.1, y + 0.3, g * (h.side(s, y + 0.3) + 0.03)), 0.011, INOXS, 0.011, 4); } });
@@ -71,7 +71,7 @@ function decks(k: Kit, h: ChinedShape) {
   // Planked, with a white waterway along the bulwark.
   strip(a.x1, house.x1 + 0.2, inn, (x) => Math.max(inn(x), edgeAt(h, x) - 0.09), camber, DECKING, n, 2); strip(a.x1, 11.85, (x) => Math.max(0, edgeAt(h, x) - 0.1), (x) => edgeAt(h, x) + 0.02, (x, z) => camber(x, z) - 0.002, GEL, n, 1); strip(house.x1 + 0.2, 11.7, () => 0, (x) => Math.max(0, edgeAt(h, x) - 0.09), camber, DECKING, hi ? 22 : 12, 4);
   // Step down to the aft deck, its floor, sides.
-  strip(a.x0, a.x1, () => 0, () => 2.86, () => a.y, DECKING, 8, 4); k.both((g) => { k.box(0.03, Y.deck(a.x1) - a.y, 0.78, GEL, M(a.x1 + 0.005, (Y.deck(a.x1) + a.y) / 2, g * 2.55)); k.box(0.3, 0.12, 0.62, GEL, M(a.x1 - 0.15, a.y + 0.06, g * 2.52)); k.box(0.27, 0.012, 0.58, DECKING, M(a.x1 - 0.15, a.y + 0.125, g * 2.52)); k.box(0.012, 0.03, 0.12, COURTESY, M(a.x1 - 0.005, a.y + 0.2, g * 2.55)); });
+  strip(a.x0, a.x1, () => 0, (x) => Math.min(2.86, edgeAt(h, x) + 0.01), () => a.y, DECKING, 8, 4); k.both((g) => { k.box(0.03, Y.deck(a.x1) - a.y, 0.78, GEL, M(a.x1 + 0.005, (Y.deck(a.x1) + a.y) / 2, g * 2.55)); k.box(0.3, 0.12, 0.62, GEL, M(a.x1 - 0.15, a.y + 0.06, g * 2.52)); k.box(0.27, 0.012, 0.58, DECKING, M(a.x1 - 0.15, a.y + 0.125, g * 2.52)); k.box(0.012, 0.03, 0.12, COURTESY, M(a.x1 - 0.005, a.y + 0.2, g * 2.55)); });
 }
 
 /** Shafts on brackets. Propellers and rudders turn, and are made elsewhere. */

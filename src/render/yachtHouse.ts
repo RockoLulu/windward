@@ -54,6 +54,7 @@ function trunk(k: Kit) {
 /** Everything one sees through the glass: a floor, sofas, a table laid for six, the galley and the inside helm. */
 export function interior(k: Kit) {
   const y = H.floor, dim = 0.62, W = (f: Fin): Fin => ({ ...f, a: dim }), WALNUT = W(fin(0x5a3a24, 0.3, 0, WOODEN)), OAK = W(fin(0x9c7a55, 0.35, 0, WOODEN)), CREAM = W(LEATHER), STONE = W(fin(0xd9d5cc, 0.15)), CEIL = W(fin(0xe8e4da, 0.7)), WARM: Fin = fin(0xffc98a, 0.5, 0, LAMP), rug = W(fin(0xbdb3a2, 0.95));
+  { const lin = (w: number, f: number, y: Ring['y']): Ring => ({ w, k: 2.2, f, p: 2.3, a: H.x0 + 0.06, y }); k.put(wall([lin(2.17, 4.55, y), lin(2.17, 4.62, (x) => belt(x) - 0.03)]), CREAM); }
   k.put(patch((u, v) => { const x = lerp(H.x0, 4.3, u); return [x, y, lerp(-1, 1, v) * (x > 2.2 ? 2.15 * Math.sqrt(1 - ((x - 2.2) / 2.4) ** 2) : 2.15)]; }, 14, 4), OAK); k.put(patch((u, v) => { const x = lerp(H.x0, 2.1, u); return [x, 3.8, lerp(1, -1, v) * (x > 0.4 ? 2.0 * Math.sqrt(Math.max(0, 1 - ((x - 0.4) / 1.85) ** 2.4)) : 2.05)]; }, 12, 2), CEIL);
   for (const z of [-1.1, 1.1]) k.box(5.6, 0.02, 0.05, WARM, M(-3.2, 3.785, z)); k.box(2.6, 0.012, 1.9, rug, M(-4.55, y + 0.006, 0.75));
   // Sofa to starboard, armchairs, low table, lamps.
@@ -78,7 +79,7 @@ export function flybridge(k: Kit, glass: Kit) {
   const hi = quality.high, a = F.x0, fall = (x: number) => smooth(-4.6, -8.9, x), cope = (x: number) => F.coaming - 0.34 * fall(x) - 0.2 * smooth(-1.5, 2.4, x), R = (w: number, f: number, y: Ring['y'], t = 0): Ring => ({ w, k: 0.5, f, p: 2.55, a, y, t });
   const under = 3.86, lip = (x: number) => 3.96 + 0.08 * smooth(-2, 3.4, x); k.put(wall([R(2.06, 2.16, under - 0.01), R(2.36, 3.3, (x) => under + 0.09 * smooth(-2, 3.4, x)), R(2.44, 3.52, lip), R(2.45, 3.5, (x) => lip(x) + 0.05), R(2.41, 3.1, (x) => lerp(lip(x), cope(x), 0.36)), R(2.35, 2.68, (x) => lerp(lip(x), cope(x), 0.8)), R(2.31, 2.54, cope), R(2.27, 2.47, (x) => cope(x) + 0.03), R(2.2, 2.38, (x) => cope(x) + 0.02), R(2.17, 2.33, (x) => cope(x) - 0.04), R(2.15, 2.28, F.y)]), GEL);
   // Shadow gap and a line of colour along the moulding.
-  k.put(wall([R(2.434, 3.29, (x) => lerp(lip(x), cope(x), 0.21)), R(2.424, 3.19, (x) => lerp(lip(x), cope(x), 0.29))]), OWN);
+  { const lo = R(2.45, 3.5, (x) => lip(x) + 0.05), up = R(2.41, 3.1, (x) => lerp(lip(x), cope(x), 0.36)), on = (v: number) => { const r = between(lo, up, v); return { ...r, w: r.w + 0.006, f: r.f + 0.012 }; }; k.put(wall([on(0.42), on(0.82)]), OWN); }
   // Ceiling over the aft deck, with lamps; edge at the aft end.
   const st = Y.stairs, hole = st.z1 + 0.06; k.put(patch((u, v) => [lerp(a, H.x0 + 0.06, u), under, lerp(2.36, hole, v)], 5, 5), GELS); k.put(patch((u, v) => [lerp(st.x1 + 0.1, H.x0 + 0.06, u), under, lerp(hole, -2.36, v)], 1, 3), GELS); k.box(0.05, F.y - under, 2.3 - hole, GEL, M(a, (F.y + under) / 2, (2.3 + hole) / 2)); k.box(st.x1 - a + 0.1, F.y - under, 0.04, GEL, M((st.x1 + a) / 2 + 0.05, (F.y + under) / 2, hole)); k.box(0.04, F.y - under, 0.8, GEL, M(st.x1 + 0.1, (F.y + under) / 2, -1.86));
   for (const x of [-6.95, -7.75, -8.5]) for (const z of [-0.6, 0.6, 1.75]) k.cyl(0.05, 0.05, 0.012, COURTESY, M(x, under - 0.006, z), 10);
