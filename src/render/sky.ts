@@ -42,7 +42,7 @@ export class Atmosphere {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: C(1, 1, 1) }, uSkyLight: { value: C(0.3, 0.4, 0.5) }, uNight: { value: C(0, 0, 0) },
     uCloudSun: { value: C(1, 1, 1) }, uAmbTop: { value: C(1, 1, 1) }, uAmbLow: { value: C(1, 1, 1) },
     uCover: { value: 0 }, uStorm: { value: 0 }, uHaze: { value: 1 }, uVisKm: { value: 40 }, uDay: { value: 1 }, uFlash: { value: 0 },
-    uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null },
+    uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null }, uRing: { value: null as THREE.Texture | null },
     uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
     uFogDensity: { value: 0.0001 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
@@ -68,7 +68,7 @@ export class Atmosphere {
   day = 1; exposure = 0; get billows() { return this.pano.billows; }
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: number, high: boolean) {
-    this.renderer = renderer; this.u.uShade.value = this.noShade; this.pmrem = new THREE.PMREMGenerator(renderer); this.pano = new SkyPanorama(renderer, high, this.u); this.u.uPano.value = this.pano.mix.texture;
+    this.renderer = renderer; this.u.uShade.value = this.noShade; this.pmrem = new THREE.PMREMGenerator(renderer); this.pano = new SkyPanorama(renderer, high, this.u); this.u.uPano.value = this.pano.mix.texture; this.u.uRing.value = this.pano.ring.texture;
     const vertexShader = 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }';
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.pano.u }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, vertexShader,
@@ -193,7 +193,7 @@ export class Atmosphere {
 export function hazed<M extends THREE.Material>(m: M, atm: Atmosphere): M {
   const old = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
-    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
+    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uRing = atm.u.uRing; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL} uniform sampler2D uShade; uniform vec3 uShadeK;
       // The lamp is dimmed for the boats' place already; this trades their shade for the mountain shade right here.
       float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return texture2D(uShade, p * uShadeK.xz + 0.5).r / uShadeK.y; }`)

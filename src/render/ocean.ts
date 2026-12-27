@@ -238,7 +238,7 @@ export class Ocean {
           float sg = sqrt(var), sun = max(uSunDir.y, 0.0);
           vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y); Rf = normalize(Rf + vec3(0.0, sg * 0.75 * (1.0 - Rf.y) + 0.004, 0.0));
           float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0 * exp(-2.69 * sg)) / (1.0 + 22.7 * pow(sg, 1.5));
-          float sl = clamp(1.6 + log2(1.0 + sg * 42.0), 0.0, 5.5); vec3 sky = skyAt(Rf, sl); if (up > 0.0) { vec3 sd = vec3(-Rf.z, 0.0, Rf.x) * 0.0046 * exp2(sl), m = sky * 0.4 + 0.3 * (skyAt(normalize(Rf + sd), sl) + skyAt(normalize(Rf - sd), sl)); sky = mix(sky, m, up); } sky = min(sky, vec3(9.0));
+          float sl = clamp(1.6 + log2(1.0 + sg * 42.0), 0.0, 5.5); vec3 sky = skyAt(Rf, sl); if (${high} && up > 0.0) { vec3 sd = vec3(-Rf.z, 0.0, Rf.x) * 0.0046 * exp2(sl), m = sky * 0.4 + 0.3 * (skyAt(normalize(Rf + sd), sl) + skyAt(normalize(Rf - sd), sl)); sky = mix(sky, m, up); } sky = min(sky, vec3(9.0));
           // Shade of the mountains, and the mountains themselves: they fill the lower sky the way they do in a real fjord.
           float lit = uShadeK.y > 0.0 ? texture2D(uShade, vW.xz * uShadeK.xz + 0.5).r : 1.0;
           if (uFarOn > 0.0) {

@@ -255,7 +255,7 @@ export class Flora {
     this.standing.set(i, a); return a;
   }
   update(t: number, cam: THREE.Vector3, wind: number) {
-    this.u.uTime.value = t; this.u.uWind.value = Math.min(1.4, wind / 11); for (const M of this.inland) M.visible = cam.y > 30 && M.geometry.boundingSphere!.distanceToPoint(cam) < 9000; if (!this.ready || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) < 3) return; this.at.copy(cam);
+    this.u.uTime.value = t; this.u.uWind.value = Math.min(1.4, wind / 11); for (const M of this.inland) M.visible = cam.y > 30 && M.geometry.boundingSphere!.distanceToPoint(cam) < (quality.high ? 9000 : 5000); if (!this.ready || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) < 3) return; this.at.copy(cam);
     const D = this.d, R = this.reach, C = this.cell, hits: [number, number][] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0), pos = V(0, 0, 0), sc = V(0, 0, 0), max = quality.high ? 420 : 70, { types } = this.p;
     for (let gx = Math.floor((cam.x - R) / C); gx <= Math.floor((cam.x + R) / C); gx++) for (let gz = Math.floor((cam.z - R) / C); gz <= Math.floor((cam.z + R) / C); gz++) for (const i of this.grid.get(gx * 4096 + gz) ?? []) { const k = i * F, d = Math.hypot(D[k] - cam.x, D[k + 1] - cam.y, D[k + 2] - cam.z); if (d < R) hits.push([d, i]); }
     // Nearest first; where a stand is too dense for the budget, pictures take over sooner.
