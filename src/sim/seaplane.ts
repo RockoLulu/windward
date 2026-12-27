@@ -171,7 +171,7 @@ export class Plane extends Motor {
     const m = q * s.chord * cut.cm; this.TZ += m * s.cy; if (s.cz) this.TY -= m * s.cz; return cut.cl;
   }
   private aero(dt: number, u: number, n: number, v: number, V: number, h: number, k: BoatSim['mods']) {
-    const { wx, wy, wz } = this.b, air = this.air, best = k.foilMax, slick = k.foilDrag / 1.2, near = Math.max(1, h + W.y), g = ((16 * near) / PLANE.span) ** 2, free = g / (1 + g);
+    const { wx, wy, wz } = this.b, air = this.air, best = k.foilMax, slick = 0.6 + k.foilDrag / 3, near = Math.max(1, h + W.y), g = ((16 * near) / PLANE.span) ** 2, free = g / (1 + g);
     const f = this.flaps * FLAP, bite = f * lerp(0.44, 0.385, this.flaps), droop = this.flaps * 20 * DEG, a = this.ailerons;
     let mean = 0, turn = 0, gone = 0, edge = -1;
     for (const s of this.wing) {

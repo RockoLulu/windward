@@ -276,7 +276,7 @@ export class Hud {
     }
     if (r && !s.me) { const rt = s.raceT; put(this.clock, rt < 0 ? `−${fmtTime(Math.ceil(-rt))}` : fmtTime(rt)); put(this.leg, s.player.spec.id === 'rib' ? t('You are the coach') : t('You are watching')); }
     const el = this.mini, w = el.clientWidth, g = fit(el, w, w);
-    drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / 2600 }, false, this.profile.found);
+    drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / (this.plane?.airborne ? 5200 : 2600) }, false, this.profile.found);
   }
   private figures(s: Session) {
     const T = s.tutor!, l = T.lesson, p = s.player, U = this.units, n = l?.lost === null || !l ? null : Math.round(l.lost);
