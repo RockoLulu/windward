@@ -16,7 +16,7 @@ export function simulate(id: BoatId, weather: WeatherId = 'fair', skill: Skill =
   const ai: Skipper[] = [];
   let caps = 0, pens = 0;
   for (let i = 0; i < n; i++) {
-    const b = new BoatSim('ai' + i, id), s = race.slot(i, b.spec.hull.loa), v = b.spec.square ? 3 : 1.5;
+    const b = new BoatSim('ai' + i, id), s = race.slot(i, b.spec), v = b.spec.square ? 3 : 1.5;
     env.wind(s.x, s.z, b.wind);
     b.place(s.x, s.z, s.heading, v);
     const r = newRacer('ai' + i, 'AI ' + i, b, true, true);

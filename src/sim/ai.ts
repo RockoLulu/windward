@@ -1,7 +1,7 @@
 import type { BoatSim } from './boat.ts';
 import { DEG, KN, bearingVec, clamp, mulberry, vecBearing, wrap } from './math.ts';
 import { steerTo } from './pilot.ts';
-import { giveWay, type Race, type Racer } from './race.ts';
+import { giveWay, runup, type Race, type Racer } from './race.ts';
 import { buoyAhead } from './seamarks.ts';
 import { SEAMARKS, terrainHeight } from './world.ts';
 
@@ -87,7 +87,7 @@ export class Skipper {
   private runUp(T: number, px: number, pz: number): number {
     const b = this.r.boat, co = this.race.course, wf = b.wind.from, dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz);
     // Count on flying home when there is wind enough for it.
-    const v = Math.max(2, b.stw, b.tws * KN > 8.5 && this.tack < 0 ? (b.spec.flight!.takeoff / KN) * 1.35 : 0), under = -this.race.line(b.x, b.z).up - b.spec.hull.loa * 0.5, low = under / co.runup, far = (this.race.line(b.x, b.z).f - 0.5) * Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
+    const v = Math.max(2, b.stw, b.tws * KN > 8.5 && this.tack < 0 ? (b.spec.flight!.takeoff / KN) * 1.35 : 0), under = -this.race.line(b.x, b.z).up - b.spec.hull.loa * 0.5, low = under / runup(b.spec), far = (this.race.line(b.x, b.z).f - 0.5) * Math.hypot(co.boat.x - co.pin.x, co.boat.z - co.pin.z);
     if (this.tack < 0) {
       // The fleet turns together, outermost first, so nobody meets a boat still outward bound.
       const n = this.race.racers.length, turn = (b.spec.flight!.arm ? 34 : 27) + (this.race.racers.indexOf(this.r) - (n - 1) / 2) * 1.2;

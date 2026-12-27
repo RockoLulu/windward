@@ -39,7 +39,7 @@ describe('race route', () => {
   });
 
   it.each([['laser', 'wl', true], ['laser', 'tri', false], ['moth', 'wl', false]] as [BoatId, CourseKind, boolean][])('a %s that follows it finishes (%s, match %s)', (id, course, match) => {
-    setRegion('sweden'); const map = new DepthMap(0), wf = 77 * DEG, env = new Env({ seed: 77, region: 'sweden', weather: 'fair', windFrom: wf, hour: 12, dayRate: 0 }, map), { race, r, b } = setup(id, course, match, wf, 1), s = race.slot(0, b.spec.hull.loa), dt = 1 / 120;
+    setRegion('sweden'); const map = new DepthMap(0), wf = 77 * DEG, env = new Env({ seed: 77, region: 'sweden', weather: 'fair', windFrom: wf, hour: 12, dayRate: 0 }, map), { race, r, b } = setup(id, course, match, wf, 1), s = race.slot(0, b.spec), dt = 1 / 120;
     env.wind(s.x, s.z, b.wind); b.place(s.x, s.z, s.heading, 2); Object.assign(b.c, { autoTrim: true, autoHike: true });
     let wind = b.wind.from, board = 1, want = s.heading;
     for (let i = 0; i < 700 / dt && r.finish === null; i++) {

@@ -58,7 +58,7 @@ describe('tall ship', () => {
   it('gets a sensible way round the course from the race guide', () => {
     for (const course of ['wl', 'tri'] as const) for (const w of [0, 100, 230]) {
       const cfg = { course, laps: 1, length: 1, countdown: 120, match: course === 'wl', entries: 4 }, race = new Race(cfg, buildCourse(S, cfg, w * DEG)), c = race.course, b = ship(90, 4), me = newRacer('t', 't', b, true, false); race.racers.push(me);
-      let from = race.slot(1, S.hull.loa) as { x: number; z: number };
+      let from = race.slot(1, S) as { x: number; z: number };
       for (let leg = -1; leg <= c.legs.length; leg++) {
         me.started = leg >= 0; me.leg = Math.max(0, leg); const to = race.target(me); b.place(from.x, from.z, Math.atan2(to.x - from.x, -(to.z - from.z)), 4);
         const g = plan(race, me, w * DEG); let L = 0; for (let i = 1; i <= g.bend; i++) L += Math.hypot(g.path[i].x - g.path[i - 1].x, g.path[i].z - g.path[i - 1].z);

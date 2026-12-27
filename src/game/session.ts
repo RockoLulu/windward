@@ -3,7 +3,7 @@ import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
 import type { Outboard } from '../sim/rib.ts';
 import { anchorage, roads } from '../sim/barque.ts';
-import { BOATS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { CROSSINGS, openCrossings, type Mover } from '../sim/crossings.ts';
 import { DEEPEST } from '../sim/schlei.ts';
@@ -12,7 +12,7 @@ import { OUTINGS } from '../sim/schleswig.ts';
 import { LOCAL, WORKBOATS, Workboat, setAfloat } from '../sim/workboats.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Outing, Roads, crewNames, jog } from '../sim/voyage.ts';
-import { Race, buildCourse, collide, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
+import { Race, collide, layCourse, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
 import { reserved, solidsNear } from '../sim/ports.ts';
 import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
 import { plan, type Guide } from '../sim/route.ts';
@@ -22,7 +22,7 @@ import { Env, type EnvConfig } from '../sim/weather.ts';
 import { OutboardSound } from './outboardSound.ts';
 import { TrafficSound } from './trafficSound.ts';
 import { DepthMap, HARBOURS, HALF_X, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, arena, berth, setRegion, terrainHeight } from '../sim/world.ts';
-import type { BoatState, Member, Room, StartInfo } from '../net/room.ts';
+import { inRace, type BoatState, type Member, type Room, type StartInfo } from '../net/room.ts';
 import { shipOf, type Row } from '../net/crewlink.ts';
 import type { View } from '../render/view.ts';
 import type { Livery } from '../render/boatParts.ts';
@@ -161,19 +161,16 @@ export class Session {
     const st = profile.settings; Object.assign(this.player.c, { autoTrim: st.autoTrim, autoHike: st.autoHike });
 
     if (cfg.mode === 'race' && cfg.race) {
-      const members: { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ai: boolean }[] = net
-        ? net.entries.map((m) => ({ ...this.entry(m, net), ai: false }))
-        : [{ id: 'me', name: profile.name || tr('You'), boat: cfg.boat, up: cfg.upgrades, color: profile.color, ai: false }, ...Array.from({ length: cfg.ai ?? 1 }, (_, i) => ({ id: `ai${i}`, name: AI_NAMES[(i + cfg.env.seed) % AI_NAMES.length], boat: cfg.boat, up: this.aiUpgrades(cfg), color: ['#c8202c', '#138a4b', '#e39a12', '#7a3fa8', '#0f8f9c'][i % 5], ai: true }))];
-      // The coach comes along in the RIB: on the water with the others, but not in the race.
-      const sailing = members.filter((m) => !BOATS[m.boat].engine), spec = this.player.spec.engine ? BOATS[sailing[0].boat] : this.player.spec;
-      // Boats of several classes sail where the one that needs most water can.
-      const mid = sailing.reduce((a, m) => { const q = arena(new BoatSim('', m.boat).draft, !!BOATS[m.boat].flight); return q.x > a.x ? q : a; }, arena(new BoatSim('', sailing[0].boat).draft, !!spec.flight));
-      const race = this.race = new Race(cfg.race, buildCourse(spec, cfg.race, cfg.env.windFrom, mid.x, mid.z));
+      const members: { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ai: boolean; races: boolean }[] = net
+        ? net.entries.map((m) => ({ ...this.entry(m, net), ai: false, races: inRace(m, net.boat) }))
+        : [{ id: 'me', name: profile.name || tr('You'), boat: cfg.boat, up: cfg.upgrades, color: profile.color, ai: false, races: true }, ...Array.from({ length: cfg.ai ?? 1 }, (_, i) => ({ id: `ai${i}`, name: AI_NAMES[(i + cfg.env.seed) % AI_NAMES.length], boat: cfg.boat, up: this.aiUpgrades(cfg), color: ['#c8202c', '#138a4b', '#e39a12', '#7a3fa8', '#0f8f9c'][i % 5], ai: true, races: true }))];
+      const race = this.race = new Race(cfg.race, layCourse(members.filter((m) => m.races).map((m) => m.boat), cfg.race, cfg.env.windFrom)); let place = 0;
       members.forEach((m, i) => {
         const b = m.id === myId ? this.player : new BoatSim(m.id, m.boat, m.up);
         this.enter(b, m.up, m.color, m.name, i);
-        if (b.spec.engine) { const c = race.course, k = 25 + 12 * i, L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z) || 1; this.spawn(b, c.boat.x + ((c.boat.x - c.pin.x) / L) * k, c.boat.z + ((c.boat.z - c.pin.z) / L) * k, cfg.env.windFrom); return; }
-        const s = race.slot(i, spec.hull.loa); this.spawn(b, s.x, s.z, s.heading);
+        // A coach comes along in the RIB: on the water with the others, but not in the race.
+        if (!m.races) { const c = race.course, k = 25 + 12 * i, L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z) || 1; this.spawn(b, c.boat.x + ((c.boat.x - c.pin.x) / L) * k, c.boat.z + ((c.boat.z - c.pin.z) / L) * k, cfg.env.windFrom); return; }
+        const s = race.slot(place++, b.spec); this.spawn(b, s.x, s.z, s.heading);
         const r = newRacer(m.id, m.name, b, m.id === myId || m.ai, m.ai); race.racers.push(r);
         if (b === this.player) this.me = r;
         if (m.ai) this.skippers.push(new Skipper(r, race, cfg.skill ?? 'national', cfg.env.seed + i * 17));
@@ -280,7 +277,8 @@ export class Session {
       if (this.company) this.company.tick(DT * 2, env.t); else if (this.hold !== null) { steerTo(p, this.hold); this.steer = p.c.steer; } else p.c.steer = this.steer;
       if (this.race) {
         this.race.update(env.t - this.race.cfg.countdown); this.race.contacts();
-        for (const b of this.boats) if (b.spec.engine) for (const o of this.boats) if (o !== b) collide(b, o, !this.remote.has(b.id), !this.remote.has(o.id));
+        // Racers have met in there already; whoever watches is as solid, but nobody's fault.
+        const all = this.boats, out = all.map((b) => !this.race!.racers.some((r) => r.boat === b)); for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (out[i] || out[j]) collide(all[i], all[j], !this.remote.has(all[i].id), !this.remote.has(all[j].id));
         for (const s of this.skippers) s.update(DT * 2);
       } else {
         // Whoever is out of sight comes back.
@@ -448,7 +446,8 @@ export class Session {
     if (b.aground) return tr('Aground: pull the lever back and go off the way you came');
     if (this.traffic?.threat(b)) return tr('A ship is coming straight at you: get out of the fairway');
     if (this.dock?.hint) return this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast');
-    if (this.dock && this.dock.offer < 0 && b.c.motor === 0 && Math.abs(kn) < 1) return tr('Push the throttle forward to move off');
+    if (this.me?.penalty) return kn > 16 ? tr('Slow down for the penalty turn: she turns tighter') : '';
+    if ((this.dock ? this.dock.offer < 0 : !!this.me && !this.me.started && this.raceT > -10) && b.c.motor === 0 && Math.abs(kn) < 1) return tr('Push the throttle forward to move off');
     if (E.slam > 5 && kn > 22) return tr('She slams hard: slow down for these waves');
     if (E.vent > 0.6 && kn > 5) return tr('The propeller is drawing air: straighten up or ease the throttle');
     if (kn > 8 && kn < 13 && b.pitch > 4 * DEG && b.c.motor > 0.3) return tr('More throttle brings the bow down and gets her planing');

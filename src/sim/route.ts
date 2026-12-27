@@ -1,7 +1,7 @@
 import { fixed, low, t } from '../ui/lang.ts';
 import type { BoatSpec } from './boats.ts';
 import { DEG, bearingVec, clamp, vecBearing, wrap } from './math.ts';
-import type { Course, Mark, Race, Racer } from './race.ts';
+import { runup, type Course, type Mark, type Race, type Racer } from './race.ts';
 
 export interface Pt { x: number; z: number }
 export interface Guide {
@@ -22,6 +22,7 @@ export interface Guide {
 
 /** Boards from `p` to `q` for a boat that cannot sail straight there, kept within `room` metres of the axis `axis` through `q`. */
 export function boards(p: Pt, q: Pt, spec: BoatSpec, windFrom: number, tack: number, axis: number, room: number, least = 0): Pt[] {
+  if (spec.engine) return [];
   const out: Pt[] = [], up = (spec.upTwa + 1) * DEG, down = spec.downTwa * DEG, side = bearingVec(axis + Math.PI / 2); let c = p, t = tack || 1;
   for (let i = 0; i < 8; i++) {
     const dx = q.x - c.x, dz = q.z - c.z, off = Math.abs(wrap(windFrom - vecBearing(dx, dz)));
@@ -61,7 +62,7 @@ export function around(p: Pt, m: Mark, q: Pt, r: number, turn: number, whole = t
 }
 
 /** Room a boat needs to turn round a mark without touching it. */
-export const turnRoom = (s: BoatSpec) => Math.max(7, s.hull.loa * (s.flight ? 2.2 : 1.15));
+export const turnRoom = (s: BoatSpec) => Math.max(7, s.hull.loa * (s.engine ? 3 : s.flight ? 2.2 : 1.15));
 
 /** How far the middle of the boat keeps from things she passes, on top of their own size. */
 const berth = (s: BoatSpec) => s.hull.loa * 0.6 + (s.flight ? 5 + s.hull.loa * 0.4 : 0);
@@ -92,7 +93,7 @@ function dodge(path: Pt[], things: (Pt & { r: number })[]): Pt[] {
 
 /** The way ahead for one racer. `wind` is the direction the wind comes from as the crew has seen it lately, `at` a place on the start line to make for. */
 export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(wind - me.boat.heading)) || 1, at?: Pt): Guide {
-  const c = race.course, b = me.boat, s = b.spec, r = turnRoom(s), turn = -c.side, side = c.side > 0 ? 'port' : 'starboard', axis = c.axis, room = Math.max(60, c.leg * 0.32), low = Math.max(s.hull.loa * 2.5, 18) + c.runup * 0.6;
+  const c = race.course, b = me.boat, s = b.spec, r = turnRoom(s), turn = -c.side, side = c.side > 0 ? 'port' : 'starboard', axis = c.axis, room = Math.max(60, c.leg * 0.32), low = Math.max(s.hull.loa * 2.5, 18) + runup(s) * 0.6;
   const home = { ...race.target({ ...me, started: true, leg: c.legs.length }) }, stop = (i: number): Pt & { name: string } => (i < c.legs.length ? c.marks[c.legs[i]] : home);
   const start: Pt = { x: b.x, z: b.z }; let path: Pt[] = [start], corners = new Set<Pt>();
   const beat = (p: Pt, q: Pt, t: number) => { const w = boards(p, q, s, wind, t, axis, room); for (const o of w) corners.add(o); return w; };
@@ -102,10 +103,10 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
     const p = path[path.length - 1], q = crossing(c, s, at ?? p, over), way = [p, ...beat(p, q, t), q], [lo, hi] = gap(c, s);
     const meets = way.some((o, i) => { if (!i) return false; const a = race.line(way[i - 1].x, way[i - 1].z), b = race.line(o.x, o.z); if (a.up * b.up > 0) return false; const f = a.f + (b.f - a.f) * (a.up / (a.up - b.up || 1)); return f > lo * 0.9 && f < 1 - (1 - hi) * 0.9; });
     if (meets) { path.push(...way.slice(1)); return; }
-    const x = crossing(c, s, at ?? p, 0), up = over > 0, beam = axis !== c.windFrom, a = (beam ? 90 : up ? s.upTwa + 4 : s.flight ? s.downTwa - 4 : 180) * DEG; let best: Pt[] = [], least = Infinity;
+    const x = crossing(c, s, at ?? p, 0), up = over > 0, beam = axis !== c.windFrom, a = (s.engine ? 0 : beam ? 90 : up ? s.upTwa + 4 : s.flight ? s.downTwa - 4 : 180) * DEG; let best: Pt[] = [], least = Infinity;
     for (const k of [1, -1]) {
       // Where the line lies along the wind, as for ships, only one tack leads over it the right way.
-      const [dx, dz] = bearingVec(wind - k * a); if (beam && (dx * c.ux + dz * c.uz) * over < 0) continue;
+      const [dx, dz] = bearingVec(s.engine ? (up ? axis : axis + Math.PI) : wind - k * a); if (beam && (dx * c.ux + dz * c.uz) * over < 0) continue;
       const n = Math.max(0.3, Math.abs(dx * c.ux + dz * c.uz)), w = { x: x.x - dx * low / n, z: x.z - dz * low / n }, side = race.line(w.x, w.z).f, len = Math.hypot(w.x - p.x, w.z - p.z) + low / n + (side < -0.5 || side > 1.5 ? low : 0);
       if (len < least) { least = len; best = [w, { x: x.x + dx * Math.abs(over) / n, z: x.z + dz * Math.abs(over) / n }]; }
     }
@@ -142,7 +143,7 @@ export function plan(race: Race, me: Racer, wind: number, tack = Math.sign(wrap(
   const end = path[bend], w = berth(s); path = dodge(path, [{ ...c.pin, r: 4 + w }, { ...c.boat, r: 7 + w }, ...c.marks.map((m) => ({ ...m, r: Math.min(r * 0.8, 3 + w) }))]); bend = path.indexOf(end);
   // Points on a curve come too quickly to steer by one at a time.
   const ahead = Math.max(s.hull.loa * 1.5, 8), aim = path.find((o, k) => k > 0 && (corners.has(o) || Math.hypot(o.x - b.x, o.z - b.z) > ahead)) ?? path[path.length - 1], dist = Math.hypot(aim.x - b.x, aim.z - b.z);
-  const rel = wrap(wind - vecBearing(aim.x - b.x, aim.z - b.z)), up = Math.abs(rel) < Math.PI / 2, kind = up ? 'tack' : 'gybe', now = Math.abs(rel) < (s.upTwa + 5) * DEG && rel * tack < 0 || !!s.flight && Math.abs(rel) > (s.downTwa - 5) * DEG && rel * tack < 0;
+  const rel = wrap(wind - vecBearing(aim.x - b.x, aim.z - b.z)), up = Math.abs(rel) < Math.PI / 2, kind = up ? 'tack' : 'gybe', now = !s.engine && Math.abs(rel) < (s.upTwa + 5) * DEG && rel * tack < 0 || !!s.flight && Math.abs(rel) > (s.downTwa - 5) * DEG && rel * tack < 0;
   const turns = path.slice(1, bend).flatMap((o, i) => (corners.has(o) ? [{ ...o, kind: Math.abs(wrap(wind - vecBearing(o.x - path[i].x, o.z - path[i].z))) < Math.PI / 2 ? 'tack' as const : 'gybe' as const }] : []));
   return { corners: turns, path, bend, aim, dist, mark, next, leave, then, turn: now || corners.has(aim) ? kind : null, now };
 }
@@ -151,7 +152,7 @@ const metric = (d: number) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : t('{n
 /** The way ahead in words. */
 export function describe(g: Guide, from: Pt, owes = false, far = metric): string {
   const turns = g.corners.length, tack = g.now ? g.turn === 'tack' : turns > 0 && g.corners[0].kind === 'tack';
-  return [owes && t('You owe a penalty: sail one full circle first.'), t('Next is the {mark}, {dist} away.', { mark: low(t(g.mark.name)), dist: far(Math.hypot(g.mark.x - from.x, g.mark.z - from.z)) }),
+  return [owes && t('You owe a penalty: make one full circle first.'), t('Next is the {mark}, {dist} away.', { mark: low(t(g.mark.name)), dist: far(Math.hypot(g.mark.x - from.x, g.mark.z - from.z)) }),
     g.leave && (g.leave === 'port' ? t('Leave it to port.') : t('Leave it to starboard.')), g.now ? (tack ? t('Tack now.') : t('Gybe now.')) : turns > 0 && (tack ? t('Tack in {dist}.', { dist: far(g.dist) }) : t('Gybe in {dist}.', { dist: far(g.dist) })),
     g.next && t('Then the {mark}.', { mark: low(t(g.next.name)) })].filter(Boolean).join(' ');
 }
