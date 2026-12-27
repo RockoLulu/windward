@@ -6,7 +6,7 @@ import { kindOf } from '../sim/motors.ts';
 import type { Motor } from '../sim/planing.ts';
 import type { Aircraft } from '../sim/wings.ts';
 import { anchorage, roads } from '../sim/barque.ts';
-import { FLIES, airDraft, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { FLIES, WHEELS, airDraft, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { CROSSINGS, openCrossings, type Mover } from '../sim/crossings.ts';
 import { DEEPEST } from '../sim/schlei.ts';
@@ -24,7 +24,7 @@ import { Watersports } from '../sim/watersports.ts';
 import { Env, type EnvConfig } from '../sim/weather.ts';
 import { OutboardSound } from './outboardSound.ts';
 import { TrafficSound } from './trafficSound.ts';
-import { DepthMap, HARBOURS, HALF_X, HALF_Z, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, arena, berth, setRegion, terrainHeight } from '../sim/world.ts';
+import { AIRFIELDS, DepthMap, HARBOURS, HALF_X, HALF_Z, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, arena, berth, setRegion, terrainHeight } from '../sim/world.ts';
 import { inRace, type BoatState, type Member, type Room, type StartInfo } from '../net/room.ts';
 import { shipOf, type Row } from '../net/crewlink.ts';
 import type { View } from '../render/view.ts';
@@ -32,6 +32,7 @@ import type { Livery } from '../render/boatParts.ts';
 import type { Sound } from './audio.ts';
 import { Company, Mate } from './company.ts';
 import { Dock, type Order } from './dock.ts';
+import { Soaring, lineUp, nearest } from './soaring.ts';
 import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
 import { Meet } from './meet.ts';
 import { cleanPack, type OpenWater } from '../net/openwater.ts';
@@ -63,7 +64,7 @@ export interface SessionConfig {
 const CREWS: Record<string, [hull: string, country: string]> = { '#c8202c': ['#e9ebec', 'SUI'], '#138a4b': ['#10251c', 'ITA'], '#e39a12': ['#1d2a44', 'FRA'], '#7a3fa8': ['#e4e1ea', 'USA'], '#0f8f9c': ['#0d1013', 'NZL'], '#1f5fbf': ['#f1f2f0', 'SWE'], '#e0567a': ['#23262c', 'GBR'], '#2b2f36': ['#c9ced2', 'DEN'] };
 /** Dragons are varnished mahogany; some of the fleet is painted. */
 const DRAGONS: Record<string, string> = { '#138a4b': '#12362a', '#7a3fa8': '#16233f', '#0f8f9c': '#f1efe6' };
-export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', barque: '#f1f2ee', dragon: DRAGONS[color] ?? '#7a3517', rib: '#e8eaea', yacht80: '#f1f3f3', jetski: '#f2f3f2', seaplane: '#eef0ee' }[id], accent: color, kite: color, sailNo: no, country });
+export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', barque: '#f1f2ee', dragon: DRAGONS[color] ?? '#7a3517', rib: '#e8eaea', yacht80: '#f1f3f3', jetski: '#f2f3f2', seaplane: '#eef0ee', glider: '#f6f7f7' }[id], accent: color, kite: color, sailNo: no, country });
 
 /** Classes that computer sailors take out for a cruise. */
 const TAME: BoatId[] = ['comfortina39', 'j70', 'dragon', 'swan60', 'laser', 'comfortina39', 'skiff49'];
@@ -186,9 +187,9 @@ export class Session {
     } else {
       view.setCourse(null);
       const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
-      const flies = FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i)) : null, { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
+      const flies = WHEELS(this.player.spec.id) ? lineUp(this.env, cfg.mode === 'show' ? AIRFIELDS[0] : nearest(h.x, h.z)[0], Math.max(0, i)) : FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i)) : null, { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
       this.enter(this.player, cfg.upgrades, ship && mine ? mine.color : profile.color, profile.name || tr('You'), i);
-      const start = cfg.mode === 'show' ? this.mid : { x, z };
+      if (WHEELS(this.player.spec.id)) this.mid = { x, z }; const start = cfg.mode === 'show' ? this.mid : { x, z };
       this.env.wind(start.x, start.z, this.player.wind);
       this.spawn(this.player, start.x, start.z, cfg.mode === 'show' ? cfg.env.windFrom - 100 * DEG : this.reach(dir));
       if (net) for (const m of net.entries) if (m.id !== myId) { const e = this.entry(m, net), b = new BoatSim(m.id, e.boat, e.up); b.place(x, z, 0); this.enter(b, e.up, m.color, m.name, 0); }
@@ -215,7 +216,7 @@ export class Session {
     if (cfg.mode === 'cruise') { this.dock = new Dock({ boats: this.boats, player: this.player, env: this.env, toast, cut: () => view.cut(), 
       // Among strangers whoever was there first stays; only somebody who has just appeared in a berth looks for another.
       stays: (b, ago) => (this.meet ? ago < 20 : b.id < myId), local: (b) => !this.remote.has(b.id) && (b === this.player || !net), knock: (v) => { sound.thump(clamp(0.3 + v * 0.18, 0.4, 1)); view.jolt(clamp(v * 0.14, 0.15, 0.8)); } }); if (cfg.berth !== undefined) { this.dock.update(0); this.dock.easy(cfg.berth, true); } }
-    if (FLIES(this.player.spec.id) && cfg.mode === 'cruise') this.flight = new Flight({ player: this.player, boats: this.boats, env: this.env, ships: this.traffic?.ships ?? [], craft: this.afloat, toast, cut: () => view.cut(), mine: () => !this.company || this.company.owner, found: (id) => profile.found.includes(id), helm: this });
+    if (FLIES(this.player.spec.id) && cfg.mode === 'cruise') this.flight = new (WHEELS(this.player.spec.id) ? Soaring : Flight)({ player: this.player, boats: this.boats, env: this.env, ships: this.traffic?.ships ?? [], craft: this.afloat, toast, cut: () => view.cut(), mine: () => !this.company || this.company.owner, found: (id) => profile.found.includes(id), helm: this });
     view.setDock(this.dock); view.cut(); if (cfg.open) this.meet = new Meet(this, cfg.open);
   }
   /** Yachts on passage up and down the channel, some way off to either side of the player. */
@@ -235,7 +236,7 @@ export class Session {
     let n = 0; for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 900;
     this.view.addBoat(b, up, livery(color, b.spec.id, String(100 + n + i)));
   }
-  private spawn(b: BoatSim, x: number, z: number, h: number) { this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.engine ? 0 : b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
+  private spawn(b: BoatSim, x: number, z: number, h: number) { this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.engine ? 0 : b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); if (!WHEELS(b.spec.id)) b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
   /** Heading closest to `h` that the boat can actually sail. */
   private reach(h: number) { if (this.player.spec.engine) return h; const w = this.env.meanFrom, r = wrap(w - h); return Math.abs(r) < 70 * DEG ? w - (Math.sign(r) || 1) * 70 * DEG : h; }
 
