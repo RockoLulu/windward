@@ -10,6 +10,7 @@ import { LOCAL } from '../sim/workboats.ts';
 import { Town } from './schleswig.ts';
 import { WorkboatModels } from './workboats.ts';
 import { CrossingModels } from './crossings.ts';
+import { Airfields } from './airfields.ts';
 import { Props } from './props.ts';
 import { GroundMaterials } from './ground.ts';
 import { Land } from './land.ts';
@@ -55,14 +56,14 @@ function islandMesh(i: Island, high: boolean): THREE.BufferGeometry {
 /** Land, buildings, seamarks. */
 export class World {
   readonly root = new THREE.Group(); readonly region = REGION.id;
-  private readonly props: Props; readonly buoys: Buoys; private readonly crossings: CrossingModels | null = null; private readonly craft: WorkboatModels | null = null; private readonly town: Town | null = null;
+  private readonly props: Props; private readonly airfields: Airfields; readonly buoys: Buoys; private readonly crossings: CrossingModels | null = null; private readonly craft: WorkboatModels | null = null; private readonly town: Town | null = null;
   readonly treasures = new Map<number, THREE.Group>(); private readonly ground: GroundMaterials; readonly land: Land | null = null; private readonly falls: Falls | null = null; private readonly renderer: THREE.WebGLRenderer; private readonly atm: Atmosphere;
 
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
     this.renderer = renderer; this.atm = atm; this.ground = new GroundMaterials(REGION.id, atm); const land = this.ground.isles;
     if (LAND) { this.land = new Land(LAND, REGION.rough, REGION.id, high, renderer, atm, this.ground); this.root.add(this.land.mesh); if (REGION.id === 'norway') { this.falls = new Falls(LAND, atm); this.root.add(this.falls.root); } }
     for (const i of ISLANDS) if (!i.land) { const mesh = new THREE.Mesh(islandMesh(i, high), land); mesh.position.set(i.x, 0, i.z); mesh.receiveShadow = high; this.root.add(mesh); }
-    this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root); standing.look = this.look; this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root);
+    this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root); this.airfields = new Airfields(AIRFIELDS, REGION.id, this.props.paint, high, this.props.tops); this.root.add(this.airfields.root); standing.look = this.look; this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root);
     if (REGION.id === 'schlei') { this.crossings = new CrossingModels(this.props.paint, high); this.root.add(this.crossings.root); this.town = new Town(this.props.paint, atm, high, this.props.tops); this.root.add(this.town.root); }
 
     if (LOCAL[REGION.id]) { this.craft = new WorkboatModels(this.props.paint, high); this.root.add(this.craft.root); }
@@ -86,6 +87,6 @@ export class World {
   aim(cam: THREE.PerspectiveCamera) { if (!this.land) return; this.land.update(cam, this.renderer); this.atm.landSun += (Math.max(0.04, this.land.sunHere) - this.atm.landSun) * 0.03; }
 
   update(t: number, day: number, vis: number, cam: THREE.Vector3, wind: number, glow: number, env: Env) {
-    this.craft?.update(env, t); this.falls?.update(t); this.props.update(t, day, vis, cam, wind, glow); this.crossings?.update(t, day, glow); this.town?.update(cam, t, env.meanFrom, wind);
+    this.craft?.update(env, t); this.falls?.update(t); this.props.update(t, day, vis, cam, wind, glow); this.airfields.update(t, cam, env); this.crossings?.update(t, day, glow); this.town?.update(cam, t, env.meanFrom, wind);
   }
 }
