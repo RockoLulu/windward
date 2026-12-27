@@ -978,7 +978,7 @@ export const de: Record<string, string> = {
   "Push rods and electric flaps": "Stoßstangen und elektrische Klappen",
   "Back to the water": "Zurück aufs Wasser",
   "Flaps": "Klappen",
-  "Water rudders": "Wasserruder",
+  "Rudders": "Ruder",
   "Climb": "Steigen",
   "Artificial horizon": "Künstlicher Horizont",
   "rudder": "Seitenruder",
