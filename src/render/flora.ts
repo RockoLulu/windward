@@ -168,6 +168,12 @@ export class Flora {
     const S = PLANTS[region]; void loadTexture(`nature/${S.sheet}${quality.high ? '' : '-s'}.webp`, { srgb: true }).then((t) => { if (!this.gone) this.build(t, renderer, S.rows, S.hue); }).catch((e: unknown) => console.warn('Trees could not be loaded', e));
   }
   private key(x: number, z: number) { return Math.floor(x / this.cell) * 4096 + Math.floor(z / this.cell); }
+  /** Top of the highest plant whose crown reaches over a point. Crowns count as round and somewhat smaller than they are, for branches give way. */
+  top(x: number, z: number): number {
+    const D = this.d, C = this.cell; let top = -1e9;
+    for (let i = Math.floor((x - 15) / C); i <= Math.floor((x + 15) / C); i++) for (let j = Math.floor((z - 15) / C); j <= Math.floor((z + 15) / C); j++) for (const n of this.grid.get(i * 4096 + j) ?? []) { const k = n * F, y = D[k + 1] + D[k + 3]; if (y <= top || D[k + 3] < 3) continue; const r = D[k + 3] * D[k + 4] * this.p.types[D[k + 6]].half * 0.8, q = Math.hypot(D[k] - x, D[k + 2] - z) / Math.max(1, r); if (q < 1) top = Math.max(top, D[k + 1] + D[k + 3] * (1 - 0.6 * q * q)); }
+    return top;
+  }
   /** Frees what is not reachable through geometries and materials: pictures, instance buffers, the leaf sheet. */
   dispose() { this.gone = true; for (const t of this.trash) t.dispose(); this.trash.length = 0; this.grid.clear(); this.standing.clear(); }
 
