@@ -138,18 +138,23 @@ function mole(b: Builder, l: [number, number][], big: boolean, shut: boolean) {
   for (const [i, s] of [[0, 1], [N, -1]] as const) { const R = rows[i]; for (let v = 1; v < 4; v++) { const t: [P3, P3, P3] = [R[0], R[v], R[v + 1]]; if (s > 0) b.tri(t[0], t[1], t[2], k); else b.tri(t[2], t[1], t[0], k); } b.tri(R[0], s > 0 ? R[4] : R[5], s > 0 ? R[5] : R[4], k); }
 }
 
+/** Hedgerows between the fields whose middle lies so far from the water. */
+export function hedgeSchlei(put: (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: number; sink?: number }) => boolean, land: Relief, r: () => number, [from, to]: [number, number], gap: number, seen: boolean) {
+  // Field edges are worked out as the ground shader does it, so that hedges stand where they are painted.
+  const p = patches(), warp = (x: number, z: number) => [190 * p.sample(x / 3600, z / 3600), 190 * p.sample(z / 3100, x / 3100)], fr = (v: number) => v - Math.floor(v);
+  for (let fj = -80; fj < 80; fj++) for (let fi = -190; fi < 190; fi++) {
+    const odd = ((fj % 2) + 2) % 2, spot = (u: number, v: number): [number, number] => { const a = (fi + u - 0.5 * odd) * 215, c = (fj + v) * 330, fx = (0.94 * a - 0.34 * c) / 0.9992, fz = (0.34 * a + 0.94 * c) / 0.9992; let x = fx, z = fz; for (let i = 0; i < 4; i++) { const w = warp(x, z); x = fx - w[0]; z = fz - w[1]; } return [x, z]; };
+    if (fr(fr(Math.sin(fi * 12.7 + fj * 78.2) * 4371.5) * 7.7) < 0.22) continue; const [cx, cz] = spot(0.5, 0.5); if (Math.abs(cx) > 19000 || Math.abs(cz) > 12600 || land.inland(cx, cz) <= from || land.inland(cx, cz) > to) continue;
+    for (const [u0, v0, u1, v1, len] of [[0, 0, 1, 0, 215], [0, 0, 0, 1, 330]]) for (let t = r() * gap; t < len; t += gap * (0.8 + r() * 0.5)) { const [x, z] = spot(u0 + ((u1 - u0) * t) / len, v0 + ((v1 - v0) * t) / len); if (groundAt(x, z) || (seen && !land.visible(x, z))) continue; const d = land.inland(x, z); if (d < 32) continue; const k = r(); put(k < 0.84 ? 'thorn' : 'beech', x, z, k < 0.84 ? 3 + r() * 2.8 : 9 + r() * 7, { w: 1.15 + r() * 0.35 }); }
+  }
+}
+
 /** Beech woods where the map has them, hedgerows (Knicks) along the painted fields, reed along the quiet shores. */
 export function growSchlei(put: (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: number; sink?: number }) => boolean, land: Relief, high: boolean) {
   const r = mulberry(91), step = high ? 21 : 27, m = schleiMap();
   for (const w of m.woods) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of w) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     for (let j = Math.floor(z0 / step); j <= z1 / step; j++) for (let i = Math.floor(x0 / step); i <= x1 / step; i++) { const x = (i + hash2(i, j, 5)) * step, z = (j + hash2(i, j, 6)) * step; if (groundAt(x, z) !== 1 || !land.visible(x, z)) continue; const d = land.inland(x, z); if (d > 420 && (i + j) % 2) continue; if (d < 9) continue; land.take(x, z, 3); put(r() < 0.88 ? 'beechwood' : 'beech', x, z, (0.72 + r() * 0.3) * (d > 420 ? 1.3 : 1) * (high ? 1 : 1.15)); } }
-  // Field edges are worked out as the ground shader does it, so that hedges stand where they are painted.
-  const p = patches(), warp = (x: number, z: number) => [190 * p.sample(x / 3600, z / 3600), 190 * p.sample(z / 3100, x / 3100)], fr = (v: number) => v - Math.floor(v), gap = high ? 8 : 14;
-  for (let fj = -80; fj < 80; fj++) for (let fi = -190; fi < 190; fi++) {
-    const odd = ((fj % 2) + 2) % 2, spot = (u: number, v: number): [number, number] => { const a = (fi + u - 0.5 * odd) * 215, c = (fj + v) * 330, fx = (0.94 * a - 0.34 * c) / 0.9992, fz = (0.34 * a + 0.94 * c) / 0.9992; let x = fx, z = fz; for (let i = 0; i < 4; i++) { const w = warp(x, z); x = fx - w[0]; z = fz - w[1]; } return [x, z]; };
-    if (fr(fr(Math.sin(fi * 12.7 + fj * 78.2) * 4371.5) * 7.7) < 0.22) continue; const [cx, cz] = spot(0.5, 0.5); if (Math.abs(cx) > 19000 || Math.abs(cz) > 12600 || land.inland(cx, cz) > (high ? 1100 : 620)) continue;
-    for (const [u0, v0, u1, v1, len] of [[0, 0, 1, 0, 215], [0, 0, 0, 1, 330]]) for (let t = r() * gap; t < len; t += gap * (0.8 + r() * 0.5)) { const [x, z] = spot(u0 + ((u1 - u0) * t) / len, v0 + ((v1 - v0) * t) / len); if (groundAt(x, z) || !land.visible(x, z)) continue; const d = land.inland(x, z); if (d < 32) continue; const k = r(); put(k < 0.84 ? 'thorn' : 'beech', x, z, k < 0.84 ? 3 + r() * 2.8 : 9 + r() * 7, { w: 1.15 + r() * 0.35 }); }
-  }
+  hedgeSchlei(put, land, r, [-1, high ? 1100 : 620], high ? 8 : 14, true);
   for (const c of land.coast) {
     if (seaside(c.x, c.z)) { // Beach grass and wild roses on the open coast.
       for (let i = 0; i < (high ? 6 : 3); i++) { const a = 12 + r() * r() * 60, b = (r() - 0.5) * 44, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b, h = terrainHeight(x, z); if (h > 0.9 && h < 12) put(r() < 0.8 ? 'dunes' : 'roses', x, z, 0.75 + r() * 0.5); } continue; }

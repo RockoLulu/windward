@@ -12,7 +12,7 @@ import { Relief } from './relief.ts';
 import { type Atmosphere } from './sky.ts';
 import { Tops } from './tops.ts';
 import { Settlement } from './villages.ts';
-import { grow } from './woods.ts';
+import { grow, growInland } from './woods.ts';
 
 /** Ice-worn boulder: a few flat facets, rounded edges, small chips. */
 function boulder(detail: number): THREE.BufferGeometry {
@@ -37,7 +37,7 @@ export class Props {
   /** `land` is the ground material, for boulders. */
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere, land: THREE.Material) {
     const t0 = performance.now(), id = REGION.id, relief = new Relief(), plants = new Planting(id), t1 = performance.now(), built = new Settlement(id, relief, plants, high), t2 = performance.now();
-    grow(id, plants, relief, high); const t3 = performance.now();
+    grow(id, plants, relief, high); growInland(id, plants, relief, high); const t3 = performance.now();
     this.flora = new Flora(plants, id, renderer, atm); this.root.add(this.flora.root);
 
     const paint = buildingMaterial(atm, id !== 'sweden' && id !== 'norway'); this.glow = paint.glow; this.paint = paint.material; let quads = 0;
@@ -60,7 +60,7 @@ export class Props {
     this.fine = mk(high ? 9 : 4, Math.min(n, 90)); this.plain = mk(high ? 3 : 2, n);
     // World.dispose() frees geometries and materials; the rest goes with the first of them.
     this.plain.geometry.addEventListener('dispose', () => { this.flora.dispose(); paint.dispose(); this.fine.dispose(); this.plain.dispose(); for (const I of this.moored) I.dispose(); });
-    if (import.meta.env.DEV) { const now = performance.now(), info = { region: id, plants: plants.n, quads, rocks: this.rocks.length, relief: Math.round(t1 - t0), villages: Math.round(t2 - t1), grow: Math.round(t3 - t2), rest: Math.round(now - t3), total: Math.round(now - t0) }; Object.assign(window, { __props: info }); console.debug('props', JSON.stringify(info)); }
+    if (import.meta.env.DEV) { const now = performance.now(), info = { region: id, plants: plants.n, hidden: plants.n - plants.hidden, quads, rocks: this.rocks.length, relief: Math.round(t1 - t0), villages: Math.round(t2 - t1), grow: Math.round(t3 - t2), rest: Math.round(now - t3), total: Math.round(now - t0) }; Object.assign(window, { __props: info }); console.debug('props', JSON.stringify(info)); }
   }
 
   /** Highest thing built or grown over a point. */
