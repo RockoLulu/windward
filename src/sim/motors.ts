@@ -13,7 +13,7 @@ interface Kind { make: new (b: BoatSim) => Motor; upgrades: Record<UpgradeId, Pi
   hp: number[] }
 export const KINDS: Record<EngineSpec['drive'], Kind> = {
   outboard: { make: Outboard, upgrades: RIB_UPGRADES, top: TOP_SPEED, planes: 13, hp: [115, 125, 140, 150] },
-  shafts: { make: Twin, upgrades: YACHT_UPGRADES, top: [33, 35, 36, 37], planes: 17, hp: [3800, 4200, 4600, 4940] },
-  jet: { make: Jet, upgrades: JETSKI_UPGRADES, top: [55, 57, 59, 61], planes: 14, hp: [230, 254, 278, 300] },
+  shafts: { make: Twin, upgrades: YACHT_UPGRADES, top: [34, 35, 37, 38], planes: 17, hp: [3800, 4070, 4330, 4560] },
+  jet: { make: Jet, upgrades: JETSKI_UPGRADES, top: [53, 56, 58, 60], planes: 14, hp: [230, 246, 262, 276] },
 };
 export const kindOf = (s: BoatSpec) => KINDS[s.engine!.drive];
