@@ -54,7 +54,7 @@ export class Hud {
   private readonly sheet: Slider; private readonly board: Slider; private readonly hike: Slider; private readonly throttle: Slider;
   private readonly buttons = h('div.btns'); private readonly btn: Record<string, HTMLButtonElement> = {};
   private readonly people = new Crewboard(() => this.refresh());
-  private readonly depthName = h('span'); /** Feet on the rudder, for whoever flies by hand. */ private readonly feet = h('div.pedals', { hidden: true }, h('i.track'), h('i.knob'), h('span')); private feetId: number | null = null; private feetX = 0; private press = 0;
+  private readonly depthName = h('span'); /** Feet on the rudder, for whoever flies by hand. */ private readonly feet = h('div.pedals', { hidden: true }, h('i.track'), h('i.sole'), h('span')); private feetId: number | null = null; private feetX = 0; private press = 0;
   private readonly heelName = h('span'); private readonly vmgName = h('span'); private readonly aglName = h('span');
   private readonly righting = new Righting();
   private readonly keys = new Set<string>();
