@@ -284,6 +284,8 @@ export const BOATS: Record<BoatId, BoatSpec> = {
   },
   rib: RIB as BoatSpec, yacht80: YACHT80 as BoatSpec, jetski: JETSKI as BoatSpec,
 };
+/** Height of the highest thing on board above the water, for bridges. */
+export const airDraft = (s: BoatSpec) => (s.engine ? s.mast.deckY : 0) + s.mast.height;
 export const BOAT_IDS = Object.keys(BOATS) as BoatId[];
 /** Boats with sails: the ones that have a speed table and turn up on their own. */
 export const SAILING = BOAT_IDS.filter((id) => !BOATS[id].engine);

@@ -104,7 +104,7 @@ export class Hud {
     this.btn.fast.hidden = !!s.race || !!s.cfg.room; this.btn.fast.classList.toggle('off', !!s.meet); this.race.hidden = !s.race; this.btn.guide.hidden = !s.race || !s.me; this.root.classList.toggle('racing', !!s.race);
     // The trainer takes the place of the guide.
     if (s.tutor) this.btn.guide.hidden = true; this.pace.hidden = !s.tutor; this.root.classList.toggle('coached', !!s.tutor); this.order.hidden = !!s.race && s.race.racers.length < 2;
-    const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel');
+    const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); this.pad.classList.toggle('bar', helm === 'handlebar');
     this.people.attach(s); this.labels();
     this.dock.attach(s); this.righting.attach(s); this.refresh();
   }
@@ -114,8 +114,8 @@ export class Hud {
     this.board.name(sp.board.type === 'lifting' ? txt('Keel') : txt('Board'), txt('up'), txt('down')); if (sp.square) this.sheet.name(txt('Yards'), txt('square'), txt('brace up')); else this.sheet.name(txt('Sheet'), txt('ease'), txt('pull in'));
     const kite = sp.kite?.pole ? t('Spinnaker') : t('Gennaker'); put(this.btn.kite.lastChild as HTMLElement, kite); this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
     put(this.btn.motor.lastChild as HTMLElement, sp.hull.loa < 6 ? t('Paddle') : t('Engine'));
-    put(this.heelName, sp.engine ? t('Revs') : t('Heel')); put(this.vmgName, sp.engine ? t('Over ground') : t('VMG')); put(this.padLabel, t(helm));
-    this.pad.setAttribute('aria-label', helm === 'tiller' ? t('Tiller: push it left to turn right, and right to turn left') : helm === 'wheel' ? t('Wheel: drag left or right to steer') : t('Drag left or right to steer'));
+    put(this.heelName, sp.engine ? t('Revs') : t('Heel')); put(this.vmgName, sp.engine ? t('Over ground') : t('VMG')); put(this.padLabel, helm === 'tiller' ? t('tiller') : helm === 'wheel' ? t('wheel') : helm === 'handlebar' ? t('handlebar') : t('steer'));
+    this.pad.setAttribute('aria-label', helm === 'tiller' ? t('Tiller: push it left to turn right, and right to turn left') : helm === 'handlebar' ? t('Handlebar: drag left or right to steer') : helm === 'wheel' ? t('Wheel: drag left or right to steer') : t('Drag left or right to steer'));
   }
   /** The language changed: everything that was written once is written again. */
   relang() { this.labels(); this.people.relang(); this.righting.relang(); this.dock.relang(); for (const q of [this.sheet, this.board, this.hike, this.throttle]) q.relang(); this.post = ''; this.refresh(); this.slow = 0; }
@@ -166,8 +166,8 @@ export class Hud {
   get helmReport() { const g = this.grip; return `${g.grabs} grabs, ${g.splits} split, ${g.cancels} cancelled, biggest step ${g.step.toFixed(0)} px${g.gaps.length ? `, gaps ${g.gaps.slice(-8).join(' ')} ms` : ''}`; }
   /** The hand leaves the helm. A thumb that rolls loses contact for a moment, so the helm waits a little before it centres. */
   private letGo(now = false) { this.padId = null; this.pad.classList.remove('on'); this.slip = now ? 0 : SLIP; if (now) { this.touches.clear(); this.padSteer = 0; } }
-  /** What the hand is on: with real steering, boats under nine metres have a tiller. */
-  private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.hull.loa < 9 && !this.s!.player.spec.engine ? 'tiller' : 'wheel'; }
+  /** What the hand is on: with real steering, sailing boats under nine metres have a tiller. */
+  private helm() { return this.profile.settings.steering !== 'real' ? 'steer' : this.s!.player.spec.engine?.drive === 'jet' ? 'handlebar' : this.s!.player.spec.hull.loa < 9 && !this.s!.player.spec.engine ? 'tiller' : 'wheel'; }
   private reach() { return this.pad.clientWidth * 0.4; }
   private bindKeys() {
     addEventListener('keydown', (e) => {
@@ -214,7 +214,7 @@ export class Hud {
     const hi = (has('e') ? 1 : 0) - (has('q') ? 1 : 0); const own = this.own(); if (hi && !p.engine && s.may('hike') && !p.spec.square) { if (own.autoHike) { this.setHike(false); this.refresh(); } this.weight = clamp(this.weight + hi * dt * 1.1, 0, 1); }
     const wind = Math.sign(p.twa) || 1; if (!own.autoHike && s.may('hike')) { if (own !== c && s.company!.push[1]) this.weight = clamp((own.hike * wind + 0.4) / 1.4, 0, 1); else own.hike = (this.weight * 1.4 - 0.4) * wind; }
 
-    const kx = s.steer * dir * this.reach(); this.knob.style.transform = `translateX(${kx.toFixed(1)}px)${helm === 'wheel' ? ` rotate(${(s.steer * 150).toFixed(0)}deg)` : ''}`;
+    const kx = s.steer * dir * this.reach(); this.knob.style.transform = `translateX(${kx.toFixed(1)}px)${helm === 'wheel' ? ` rotate(${(s.steer * 150).toFixed(0)}deg)` : helm === 'handlebar' ? ` rotate(${(s.steer * 35).toFixed(0)}deg)` : ''}`;
     if (helm === 'tiller') { const y = this.pad.clientHeight / 2; this.stick.style.height = `${Math.hypot(kx, y).toFixed(1)}px`; this.stick.style.transform = `rotate(${Math.atan2(kx, y).toFixed(3)}rad)`; }
     this.ghost.style.transform = `translateX(${((p.rudder / (p.spec.rudder.max * DEG)) * dir * this.reach()).toFixed(1)}px)`;
     const main = line.sail, hint = trims && this.profile.settings.trimHints && main?.auto !== undefined && !line.auto;

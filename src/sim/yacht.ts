@@ -47,6 +47,8 @@ export class Twin extends Motor {
   tabs = 0;
   /** The port engine; `w` is the starboard one. */
   private w0: number;
+  /** Its revs per minute. */
+  get port() { return this.w0 * 9.55; }
   constructor(b: BoatSim) { super(b, BOTTOM, { transom: 0.0594 }); this.w0 = this.w; }
   override reset() { super.reset(); this.w0 = this.w; this.thruster = this.tabs = 0; this.levers.fill(0); this.turns.fill(0); }
   protected drive(dt: number, u: number, v: number, hNow: Float64Array) {

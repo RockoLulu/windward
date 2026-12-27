@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise, or take the coach's motor RIB out, or race her against your friends. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. Or leave the sails ashore and drive the coach's RIB, an 80-foot motor yacht or a jetski: exploring, racing against the computer, or racing your friends. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -17,7 +17,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 |---|---|---|
 | Steer | round pad, bottom left | A / D or ← → |
 | Sheet in / ease | right slider, down / up | S / W or ↓ ↑ |
-| Throttle of the RIB | right lever, up is ahead | W / S, N for neutral |
+| Throttle of a motor boat | right lever, up is ahead | W / S, N for neutral |
 | Board or keel | left slider | F down, R up |
 | Crew weight | turn off Auto hike | Q in, E out |
 | Gennaker or spinnaker, flatten, reef | buttons | G, X, V |
@@ -36,13 +36,19 @@ The scale at the top right shows the sheet as a black line and the best trim as 
 
 Ribbons on the sails show the flow: all streaming aft is right, fluttering to windward means pull in or bear away, drooping to leeward means ease or head up. The vane at the masthead points into the apparent wind; close-hauled, its tail sits over one of the two tabs.
 
-Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the larger boats have a wheel.
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the larger boats and the motor boats have a wheel, the jetski a handlebar.
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 
 The tall ship is a barque of 81 metres and 1,760 tonnes. She points no higher than about 60 degrees to the wind, needs a minute or two to tack, and in light air misses it: turn away from the wind instead. The sheet slider braces her yards, and *Reef* takes in the royals, then the topgallants, then the courses.
 
-The Coach RIB has an outboard instead of sails. Push the lever ahead and she lifts her bow, climbs over her own wave and planes from about 13 knots; flat out she makes about 37, less in a chop. She only steers while the propeller pushes or she has way on, and in a hard turn at speed the propeller can lose its grip: ease the throttle. She races against friends in a room, among RIBs or in a mixed fleet, or only comes along to watch; there are no computer opponents for her. Power gives way to sail. Between two RIBs, whoever has the other to starboard or overtakes gives way.
+Three boats have engines instead of sails. Push the lever ahead and they lift their bow, climb over their own wave and plane; pull it down for astern.
+
+- **Coach RIB**: 6.3 m, one outboard. Planes from about 13 knots and makes about 37 flat out, less in a chop. She only steers while the propeller pushes or she has way on, and in a hard turn at speed the propeller can lose its grip: ease the throttle.
+- **Motor Yacht 80**: 24.4 m, 62 tonnes, two diesels of 1,900 hp. Planes from about 17 knots, makes about 34, and needs about 130 m to stop from there with the engines astern. At a crawl the wheel works both engines and the bow thruster, so she turns on the spot. Her wash rocks everybody near by. She draws 1.8 m and stands 7.5 m above the water, so the bridges of the Schlei have to open for her. Guest pontoons and some quays have room for her; elsewhere she takes a yellow buoy.
+- **Jetski**: 3.4 m, 230 hp through a water jet. Planes within two seconds and makes about 53 knots on flat water. She steers with the jet alone, so without throttle she runs straight on; the lever astern drops a bucket over the jet, which brakes. She leans into turns, jumps off waves, and can throw you off: swim to the stern, roll her upright and climb back on with the large button. There is a seat for a friend.
+
+All three race against the computer in match and fleet races, one class at a time, and against friends in any mix, or only come along to watch. Power gives way to sail; between motor boats, whoever has the other to starboard gives way, and so does whoever overtakes. There is no trainer for them.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
@@ -54,7 +60,7 @@ Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig
 
 The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbean real shallows lie around the waterways. The instruments show the depth, yellow when the water under the keel or board gets thin and red just before it touches; the chart has depth contours, soundings when zoomed in, and the buoys. Coming in from sea, leave red cans to port and green cones to starboard; in the Caribbean the colours are the other way round, as they are in the real world. The buoys flash red and green at night.
 
-The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite; keelboats with deep keels, foilers and RIBs among themselves race off the mouth.
+The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite; keelboats with deep keels, foilers and motor boats among themselves race off the mouth.
 
 Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
 
@@ -68,7 +74,7 @@ Big foilers cannot lie beside anything, so the AC75 makes fast to a yellow buoy.
 
 *Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted: from the published page it works for anyone, from `npm run dev` only on the same network. Every push to `main` publishes the game to GitHub Pages; `dist/` from `npm run build` also runs on any other static host. No game server is needed.
 
-In a race the host picks a class, the Coach RIB among them, or leaves it at *Any boat*. In a mixed fleet the slowest class sets the length of the course and the biggest boat the length of the line and the room at the start. Whoever has the RIB chooses *Race* or *Only watch*.
+In a race the host picks a class, sail or motor, or leaves it at *Any boat*. In a mixed fleet the slowest class sets the length of the course and the biggest boat the length of the line and the room at the start. Whoever has a motor boat chooses *Race* or *Only watch*.
 
 Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Two devices on different networks, above all mobile ones, often cannot reach each other directly and need a relay (TURN server); without one, both are told that their networks are in the way. Broker and relay are set at build time, the relay's name and password end up in the public page:
 
@@ -89,7 +95,7 @@ Everybody in open water has the same weather, time of day and ships, worked out 
 
 ### Sharing a boat
 
-When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, five on the RIB, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75 and the tall ship two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
+When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, five on the RIB, two on the jetski, up to six on the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75 and the tall ship two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
 
 Everybody's weight counts where they stand, a lot on a skiff and little on a maxi. If the skipper leaves, somebody on board takes over; if the host leaves, the room closes. Sailing alone on a keelboat you can also leave the helm and walk about while the autopilot holds the course.
 
@@ -109,7 +115,7 @@ Each boat is simulated on one device, her skipper's, which reports her position,
 - **Sails**: each sail is a set of strips with lift and drag from its own angle of attack in the local apparent wind, including wind gradient, twist, luffing, stall, blanketing and boom inertia. A square rig is grouped by mast and braced no closer than 34° to the centreline; taken aback it stops the ship and drives her astern.
 - **Keel and rudder**: foils with finite aspect ratio, induced drag and stall. Raising the daggerboard cuts drag and increases leeway. The J/70 keel carries ballast, so lifting it also costs stiffness. At low speed the foils stall, which is how you end up in irons. One deliberate liberty: with way on, a helm past half lock turns the boat about twice as fast as life, so big boats tack in five to seven seconds.
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
-- **Outboard and planing hull**: the RIB rides on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. The engine follows its torque curve against the propeller, which slips, tilts, and races when it sucks air.
+- **Motor boats and planing hulls**: they ride on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. Engines follow their torque curve against the propeller, which slips and races when it sucks air. The yacht has two shafts with rudders in their wash, the jetski a pump that needs water in its intake.
 - **Crew**: movable weight, trapezes on the 49er. After a capsize they swim round to the board (the foil on the Moth), lean out until the sail lifts and drains, and climb in over the side; left alone a dinghy slowly turns upside down.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
 

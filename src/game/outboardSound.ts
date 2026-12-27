@@ -1,34 +1,55 @@
 import type { BoatSim } from '../sim/boat.ts';
+import type { Jet } from '../sim/jetski.ts';
 import { clamp, smooth } from '../sim/math.ts';
+import type { EngineSpec } from '../sim/planing.ts';
+import type { Twin } from '../sim/yacht.ts';
 import type { Sound } from './audio.ts';
 
-/** One four-stroke outboard: exhaust under water, whine of the gears above it, the jet of water and the slap of the hull. */
+/** How a kind of engine sounds. */
+interface Tone {
+  /** Orders of the wave: strength of each multiple of half a turn. */ wave: (i: number) => number;
+  /** Cut-off of the exhaust: idling, with revs, with load, with air in the propeller; and where the hull rings. */ cut: [number, number, number, number]; body: number;
+  /** Whine of gears, turbos or impeller, as a multiple of the turn, and how loud. */ whine: number; sing: number;
+  /** Unevenness at idle and at speed. */ rough: [number, number];
+  /** Water: loudness with revs, with speed, and where it hisses. */ churn: [number, number]; wet: [number, number, number];
+  /** Loudness idling and with revs, and metres it carries. */ vol: [number, number]; far: number;
+}
+const TONES: Record<EngineSpec['drive'], Tone> = {
+  // Four cylinders fire twice a turn, never quite alike: half and whole orders sit under the firing note.
+  outboard: { wave: (i) => (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.42 : 0.2 * (1 + ((i * 7) % 5) * 0.15)) / Math.pow(i, 0.72), cut: [190, 900, 700, 1500], body: 210, whine: 13.7, sing: 0.075, rough: [0.34, 0.1], churn: [0.5, 0.25], wet: [420, 900, 40], vol: [0.1, 0.17], far: 45 },
+  // Twelve cylinders fire six times a turn: a low, even note, with the turbos far above it.
+  shafts: { wave: (i) => (i % 12 === 0 ? 1.5 : i % 6 === 0 ? 1 : i % 3 === 0 ? 0.55 : 0.1) / Math.pow(i, 0.55), cut: [120, 260, 170, 200], body: 72, whine: 96, sing: 0.018, rough: [0.16, 0.05], churn: [0.34, 0.5], wet: [240, 260, 26], vol: [0.15, 0.2], far: 130 },
+  jet: { wave: (i) => (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.5 : 0.14) / Math.pow(i, 0.6), cut: [260, 1500, 900, 1900], body: 340, whine: 6.02, sing: 0.05, rough: [0.3, 0.06], churn: [0.75, 0.14], wet: [1300, 2300, 30], vol: [0.08, 0.16], far: 50 },
+};
+/** One engine room: exhaust under water, whine above it, the water it throws and the slap of the hull. */
 class Motor {
-  readonly b: BoatSim; private readonly fire: OscillatorNode; private readonly beat: OscillatorNode; private readonly whine: OscillatorNode; private readonly tone: BiquadFilterNode; private readonly thrum: GainNode; private readonly rough: GainNode; private readonly gear: GainNode; private readonly churn: GainNode; private readonly wet: BiquadFilterNode; private readonly vol: GainNode; private readonly pan: StereoPannerNode; private readonly noise: AudioBuffer; private hit = 0;
+  readonly b: BoatSim; private readonly fire: OscillatorNode; private readonly beat: OscillatorNode; private readonly whine: OscillatorNode; private readonly tone: BiquadFilterNode; private readonly thrum: GainNode; private readonly rough: GainNode; private readonly gear: GainNode; private readonly churn: GainNode; private readonly wet: BiquadFilterNode; private readonly vol: GainNode; private readonly pan: StereoPannerNode; private readonly noise: AudioBuffer; private hit = 0; private readonly tn: Tone; /** The other engine of two. */ private readonly twin: OscillatorNode | null = null;
   constructor(c: BaseAudioContext, out: AudioNode, b: BoatSim, noise: AudioBuffer) {
     this.b = b; this.noise = noise; const osc = (w: PeriodicWave | OscillatorType) => { const o = c.createOscillator(); if (w instanceof PeriodicWave) o.setPeriodicWave(w); else o.type = w; o.start(); return o; };
-    // Four cylinders fire twice a turn, never quite alike: half and whole orders sit under the firing note.
-    const n = 24, re = new Float32Array(n), im = new Float32Array(n); for (let i = 1; i < n; i++) im[i] = (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.42 : 0.2 * (1 + ((i * 7) % 5) * 0.15)) / Math.pow(i, 0.72);
-    this.fire = osc(c.createPeriodicWave(re, im)); this.beat = osc('sine'); this.whine = osc('triangle'); this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.Q.value = 1.1; const body = c.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 210; body.Q.value = 0.8; body.gain.value = 7;
+    const tn = this.tn = TONES[b.spec.engine!.drive], n = 36, re = new Float32Array(n), im = new Float32Array(n); for (let i = 1; i < n; i++) im[i] = i < 24 || tn !== TONES.outboard ? tn.wave(i) : 0;
+    this.fire = osc(c.createPeriodicWave(re, im)); this.beat = osc('sine'); this.whine = osc('triangle'); this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.Q.value = 1.1; const body = c.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = tn.body; body.Q.value = 0.8; body.gain.value = 7;
     const depth = this.rough = c.createGain(), sh = this.thrum = c.createGain(); depth.gain.value = 0.3; sh.gain.value = 0.7; this.beat.connect(depth).connect(sh.gain); this.fire.connect(this.tone).connect(body).connect(sh);
+    if (b.spec.engine!.drive === 'shafts') { this.twin = osc(c.createPeriodicWave(re, im)); this.twin.connect(this.tone); }
     this.gear = c.createGain(); this.gear.gain.value = 0; this.whine.connect(this.gear); const src = c.createBufferSource(); src.buffer = noise; src.loop = true; src.start(); this.wet = c.createBiquadFilter(); this.wet.type = 'bandpass'; this.wet.Q.value = 0.45; this.churn = c.createGain(); this.churn.gain.value = 0; src.connect(this.wet).connect(this.churn);
-    this.vol = c.createGain(); this.vol.gain.value = 0; this.pan = c.createStereoPanner(); for (const q of [sh, this.gear, this.churn]) q.connect(this.vol); this.vol.connect(this.pan).connect(out); this.stops = [this.fire, this.beat, this.whine, src];
+    this.vol = c.createGain(); this.vol.gain.value = 0; this.pan = c.createStereoPanner(); for (const q of [sh, this.gear, this.churn]) q.connect(this.vol); this.vol.connect(this.pan).connect(out); this.stops = [this.fire, this.beat, this.whine, src, ...(this.twin ? [this.twin] : [])];
   }
   private readonly stops: AudioScheduledSourceNode[];
   update(c: BaseAudioContext, ear: { x: number; z: number; az: number }, out: AudioNode) {
-    const b = this.b, E = b.engine!, now = c.currentTime, T = 0.045, dx = b.x + b.R[0] * E.px - ear.x, dz = b.z + b.R[6] * E.px - ear.z, d = Math.hypot(dx, dz), hz = E.rpm / 120, r = E.revs, load = clamp(Math.abs(E.lever), 0, 1) * (1 - 0.7 * E.vent), air = E.vent;
-    this.fire.frequency.setTargetAtTime(hz, now, T); this.beat.frequency.setTargetAtTime(hz / 2, now, T); this.whine.frequency.setTargetAtTime(hz * 13.7, now, T); this.rough.gain.setTargetAtTime(0.34 - 0.24 * smooth(0.15, 0.6, r), now, T);
+    const b = this.b, E = b.engine!, tn = this.tn, now = c.currentTime, T = 0.045, dx = b.x + b.R[0] * E.px - ear.x, dz = b.z + b.R[6] * E.px - ear.z, d = Math.hypot(dx, dz), hz = E.rpm / 120, r = E.revs, load = clamp(Math.abs(E.lever), 0, 1) * (1 - 0.7 * E.vent), air = E.vent, jet = b.spec.engine!.drive === 'jet', dry = jet && (E as Jet).dry;
+    if (this.twin) this.twin.frequency.setTargetAtTime(Math.max(1, (E as Twin).port / 120) * 1.007, now, T);
+    this.fire.frequency.setTargetAtTime(hz, now, T); this.beat.frequency.setTargetAtTime(dry && r > 0.9 ? 17 : hz / 2, now, T); this.whine.frequency.setTargetAtTime(hz * tn.whine, now, T); this.rough.gain.setTargetAtTime(dry && r > 0.9 ? 0.62 : tn.rough[0] - (tn.rough[0] - tn.rough[1]) * smooth(0.15, 0.6, r), now, T);
+    // Out of the water a jetski screams against its limiter, which cuts the spark in and out, and the hiss is gone.
     // The exhaust leaves through the propeller hub: muffled by the sea, open and hard as soon as it sucks air.
-    this.tone.frequency.setTargetAtTime((190 + 900 * r + 700 * load * r + 1500 * air * r) / (1 + d / 260), now, T); this.thrum.gain.setTargetAtTime(0.42 + 0.3 * load + 0.35 * air, now, T); this.gear.gain.setTargetAtTime(0.02 + 0.075 * smooth(0.35, 1, r), now, T);
-    this.churn.gain.setTargetAtTime((0.05 + 0.5 * r * load + 0.25 * smooth(4, 16, Math.abs(b.stw))) * (1 - 0.5 * air), now, T); this.wet.frequency.setTargetAtTime(420 + 900 * r + 40 * Math.abs(b.stw), now, T);
-    this.vol.gain.setTargetAtTime((0.1 + 0.17 * Math.sqrt(r)) / (1 + (Math.max(0, d - 6) / 45) ** 1.5), now, 0.06); this.pan.pan.setTargetAtTime(clamp(Math.sin(Math.atan2(dx, -dz) - ear.az) * 0.8, -1, 1) * smooth(3, 20, d), now, 0.08);
+    this.tone.frequency.setTargetAtTime((tn.cut[0] + tn.cut[1] * r + tn.cut[2] * load * r + tn.cut[3] * air * r) / (1 + d / 260), now, T); this.thrum.gain.setTargetAtTime(0.42 + 0.3 * load + 0.35 * air, now, T); this.gear.gain.setTargetAtTime(tn.sing * (0.27 + smooth(0.35, 1, r)), now, T);
+    this.churn.gain.setTargetAtTime((0.05 + tn.churn[0] * r * load + tn.churn[1] * smooth(4, 16, Math.abs(b.stw))) * (1 - (jet ? 0.92 : 0.5) * air), now, T); this.wet.frequency.setTargetAtTime(tn.wet[0] + tn.wet[1] * r + tn.wet[2] * Math.abs(b.stw), now, T);
+    this.vol.gain.setTargetAtTime((tn.vol[0] + tn.vol[1] * Math.sqrt(r)) / (1 + (Math.max(0, d - 6) / tn.far) ** 1.5), now, 0.06); this.pan.pan.setTargetAtTime(clamp(Math.sin(Math.atan2(dx, -dz) - ear.az) * 0.8, -1, 1) * smooth(3, 20, d), now, 0.08);
     // A hard bottom on a hard sea.
     if (E.slam > 2.2 && now > this.hit && d < 160) { this.hit = now + 0.22; const k = clamp((E.slam - 1.8) / 5, 0.1, 1) / (1 + d / 30), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(900, now); f.frequency.exponentialRampToValueAtTime(110, now + 0.25); g.gain.setValueAtTime(1.3 * k, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.34); s.connect(f).connect(g).connect(out); s.start(now, Math.random()); s.stop(now + 0.36); }
   }
   end(c: BaseAudioContext) { this.vol.gain.setTargetAtTime(0, c.currentTime, 0.1); for (const o of this.stops) o.stop(c.currentTime + 0.6); this.stops[0].onended = () => this.pan.disconnect(); }
 }
 
-/** The outboards of all RIBs on the water. */
+/** The engines of all motor boats on the water. */
 export class OutboardSound {
   private readonly sound: Sound; private motors: Motor[] = []; private noise: AudioBuffer | null = null; private on: BaseAudioContext | null = null;
   constructor(sound: Sound) { this.sound = sound; }
