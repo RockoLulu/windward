@@ -5,7 +5,8 @@ import { COLORS } from '../game/profile.ts';
 import { places } from '../game/stations.ts';
 import { cleanCode, inRace, MAX_PLAYERS } from '../net/room.ts';
 import { SHIP_UPGRADES } from '../sim/barque.ts';
-import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, TOP_KN, UPGRADES, airDraft, hullSpeed, upgradePrice, type BoatId, type BoatSpec, type UpgradeId } from '../sim/boats.ts';
+import { BoatSim } from '../sim/boat.ts';
 import { kindOf } from '../sim/motors.ts';
 import { fmtTime } from '../sim/race.ts';
 import { WEATHER, type WeatherId } from '../sim/weather.ts';
@@ -32,6 +33,17 @@ const cr = (n: number) => `${grouped(n)} cr`;
 /** One panel, many pages. The live sea stays visible beside (or above) it. */
 const HOURS: [number, string][] = [[5.5, txt('Dawn')], [14, txt('Afternoon')], [19.5, txt('Evening')], [23, txt('Night')]];
 const hours = (): [number, string][] => HOURS.map(([n, w]) => [n, t(w)]);
+const fact = (k: string, v: string) => h('div', null, h('dt', null, t(k)), h('dd', null, v));
+/** Water a boat needs under her, everything lowered: the depth the game grounds her at. */
+const draughts: Partial<Record<BoatId, number>> = {}, draught = (id: BoatId) => `${fixed((draughts[id] ??= new BoatSim('', id).draft), 1)} m`;
+const weight = (s: BoatSpec) => { const kg = s.hullMass + s.mast.mass + s.board.ballast; return kg > 2000 ? `${kg > 20000 ? grouped(Math.round(kg / 1000)) : fixed(kg / 1000, 1)} t` : `${grouped(kg > 200 ? Math.round(kg / 10) * 10 : kg)} kg`; };
+const topSpeed = (s: BoatSpec, engine: number) => `${s.engine ? kindOf(s).top[engine] : TOP_KN[s.id]} kn`;
+const sailArea = (s: BoatSpec) => `${grouped(Math.round(s.main.area + (s.jib?.area ?? 0) + (s.square ? s.square.area * s.square.masts.length : 0)))} m²`;
+const power = (s: BoatSpec, engine: number) => `${kindOf(s).hp[engine].toLocaleString(lang())} ${t('hp')}`;
+/** What one wants to know before choosing a boat; `engine` is the level of the engine fitted. */
+export const specs = (id: BoatId, engine: number) => { const s = BOATS[id]; return h('dl.facts.specs', { 'aria-label': t('Boat data') },
+  fact(txt('Top speed'), topSpeed(s, engine)), fact(txt('Draught'), draught(id)), fact(txt('Length'), `${fixed(s.hull.loa, 1)} m`), fact(txt('Beam'), `${fixed(s.wingBeam ?? s.hull.beam, 1)} m`),
+  fact(txt('Height'), `${fixed(airDraft(s), 1)} m`), fact(txt('Weight'), weight(s)), s.engine ? fact(txt('Engine'), power(s, engine)) : fact(txt('Sail area'), sailArea(s)), s.engine ? fact(txt('Places'), String(places(s))) : fact(txt('Crew'), String(s.crew.n))); };
 export class Menus {
   readonly root = h('div.menu');
   private readonly panel = h('section.panel');
@@ -149,11 +161,10 @@ export class Menus {
   boats(back: () => void) {
     const P = this.app.profile, s = BOATS[P.boat], up = P.upgrades[P.boat], H = s.hull;
     const f = (n: number, d = 1) => fixed(n, d), draft = f(-(s.board.yTop - s.board.span)), F = s.flight;
-    const fact = (k: string, v: string) => h('div', null, h('dt', null, t(k)), h('dd', null, v));
     this.show('boats', t('Boats'), back, [
       h('div.tabs', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id as BoatId; this.app.save(); this.app.showBoat(); this.boats(back); } }, t(BOATS[id].name)))),
       h('p.blurb', null, h('b', null, t(s.kind) + '. '), t(s.blurb)),
-      s.engine ? h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(H.beam)} m`), fact(txt('Engine'), `${kindOf(s).hp[up.sails].toLocaleString(lang())} ${t('hp')}`), fact(txt('Top speed'), `${kindOf(s).top[up.sails]} kn`), fact(txt('Planes from'), `${kindOf(s).planes} kn`), fact(s.engine.drive === 'outboard' ? txt('Engine down') : txt('Draught'), `${draft} m`), fact(txt('Weight'), H.loa > 9 ? `${Math.round((s.hullMass + s.mast.mass) / 1000)} t` : `${Math.round((s.hullMass + s.mast.mass) / 10) * 10} kg`), fact(txt('Places'), String(places(s)))) : h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(s.wingBeam ?? H.beam)} m`), fact(F ? txt('Foils reach down') : s.square ? txt('Draught') : s.board.type === 'daggerboard' ? txt('Daggerboard') : s.board.type === 'lifting' ? txt('Lifting keel') : txt('Fixed keel'), `${draft} m`), F ? fact(txt('Foil span'), `${f(F.span)} m`) : fact(txt('Ballast'), s.board.ballast ? `${s.board.ballast.toLocaleString(lang())} kg` : t('none')), fact(s.square ? txt('Sail area') : txt('Upwind sail'), `${Math.round(s.main.area + (s.jib?.area ?? 0) + (s.square ? s.square.area * s.square.masts.length : 0))} m²`), F ? fact(txt('Flies at'), `${f(F.ride)} m`) : s.square ? fact(txt('Sails'), t('23 on 3 masts')) : fact(s.kite?.pole ? txt('Spinnaker') : txt('Gennaker'), s.kite ? `${Math.round(s.kite.area)} m²` : t('none')), fact(txt('Crew'), String(s.crew.n)), F ? fact(txt('Lifts off at'), `${f(F.takeoff)} kn`) : fact(txt('Hull speed'), `${f(hullSpeed(s) * 1.944)} kn`)),
+      s.engine ? h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(H.beam)} m`), fact(txt('Engine'), power(s, up.sails)), fact(txt('Top speed'), topSpeed(s, up.sails)), fact(txt('Planes from'), `${kindOf(s).planes} kn`), fact(s.engine.drive === 'outboard' ? txt('Engine down') : txt('Draught'), draught(P.boat)), fact(txt('Weight'), weight(s)), fact(txt('Places'), String(places(s)))) : h('dl.facts', null, fact(txt('Length'), `${f(H.loa)} m`), fact(txt('Beam'), `${f(s.wingBeam ?? H.beam)} m`), fact(F ? txt('Foils reach down') : s.square ? txt('Draught') : s.board.type === 'daggerboard' ? txt('Daggerboard') : s.board.type === 'lifting' ? txt('Lifting keel') : txt('Fixed keel'), `${draft} m`), F ? fact(txt('Foil span'), `${f(F.span)} m`) : fact(txt('Ballast'), s.board.ballast ? `${s.board.ballast.toLocaleString(lang())} kg` : t('none')), fact(s.square ? txt('Sail area') : txt('Upwind sail'), sailArea(s)), F ? fact(txt('Flies at'), `${f(F.ride)} m`) : s.square ? fact(txt('Sails'), t('23 on 3 masts')) : fact(s.kite?.pole ? txt('Spinnaker') : txt('Gennaker'), s.kite ? `${Math.round(s.kite.area)} m²` : t('none')), fact(txt('Crew'), String(s.crew.n)), F ? fact(txt('Lifts off at'), `${f(F.takeoff)} kn`) : fact(txt('Hull speed'), `${f(hullSpeed(s) * 1.944)} kn`), fact(txt('Top speed'), topSpeed(s, 0)), fact(txt('Weight'), weight(s))),
       h('h2', null, t('Upgrades')),
       h('div.ups', null, ...(Object.keys(UPGRADES) as UpgradeId[]).map((u) => {
         const U = (s.square ? SHIP_UPGRADES : s.engine ? kindOf(s).upgrades : UPGRADES)[u], l = up[u], price = l < 3 ? upgradePrice(s, u, l + 1) : 0, can = P.credits >= price;
@@ -163,7 +174,7 @@ export class Menus {
       h('h2', null, t('Colour')),
       h('div.colors', null, ...COLORS.map((c) => h('button', { type: 'button', style: `background:${c}`, 'aria-label': t('Colour {c}', { c }), 'aria-pressed': String(c === P.color), onclick: () => { P.color = c; this.app.save(); this.app.showBoat(); this.boats(back); } })))]);
   }
-  private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, t('Boat')), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, t(BOATS[id].name))))); }
+  private boatRow(again: () => void) { const P = this.app.profile; return h('fieldset', null, h('legend', null, t('Boat')), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, t(BOATS[id].name)))), specs(P.boat, P.upgrades[P.boat].sails)); }
 
   /** Whose map the Schlei is made from; the licence asks for it wherever it is shown. */
   private credit(id: RegionId) { return id === 'schlei' ? h('p.note.credit', null, t('Map data') + ' ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors')) : null; }
@@ -236,18 +247,18 @@ export class Menus {
     } }, 'share' in navigator ? t('Send invite') : t('Copy link'));
     const set = <K extends keyof typeof r>(k: K) => (v: (typeof r)[K]) => R.setRules({ [k]: v } as Partial<typeof r>);
     const waiting = R.members.filter((m) => !m.ready && m.id !== R.members[0]?.id).length;
-    const idle = r.mode === 'race' && !R.racers;
+    const idle = r.mode === 'race' && !R.racers, data = (id: BoatId) => specs(id, r.oneDesign ? 0 : P.upgrades[id].sails);
     this.show('lobby', t('Room {code}', { code: R.code }), () => this.main(), [
       h('fieldset', null, h('legend', null, t('Invite')), h('div.join', null, out, share), local && h('p.note', null, location.hostname === 'localhost' || location.hostname.startsWith('127.') ? t('This link only works on this computer. Open the game on its network or public address to invite others.') : t('This link only works for people on the same Wi-Fi.'))),
       h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.id === R.me.id ? t('{name} (you)', { name: m.name }) : m.name), h('span', null, r.mode === 'cruise' && m.with ? t('with {name}', { name: R.members.find((q) => q.id === m.with)?.name ?? '' }) : r.mode === 'race' && !inRace(m, r.boat) ? t('{boat}, watching', { boat: t(BOATS[r.boat ?? m.boat].name) }) : t(BOATS[r.boat ?? m.boat].name)), h('em', null, i === 0 ? t('Host') : m.ready ? t('Ready') : t('Not ready'))))),
       R.host && R.door ? h('p.note', { role: 'status' }, R.door) : null,
       r.mode === 'cruise' && r.share ? this.aboard() : null,
-      !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, t('Your boat')), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, t(BOATS[id].name))))) : null,
+      !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, t('Your boat')), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, t(BOATS[id].name)))), data(P.boat)) : null,
       r.mode === 'race' && BOATS[r.boat ?? R.me.boat].engine ? this.pick(t('In your motor boat'), [[false, t('Race')], [true, t('Only watch')]], !!R.me.watch, (v) => { R.setMe({ watch: v || undefined }); this.lobby(); }) : null,
       r.mode === 'race' && (!r.boat || BOATS[r.boat].engine) ? h('p.note', null, r.boat ? t('Between motor boats, whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.') : t('Motor boats can race too, or only come along to watch. Power gives way to sail.')) : null,
       this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, set('mode'), !R.host),
       this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), r.region, set('region'), !R.host), this.credit(r.region),
-      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...BOAT_IDS.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host),
+      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...BOAT_IDS.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host), r.boat && data(r.boat),
       this.pick(t('Equipment'), [['yes', t('One design')], ['no', t('Own upgrades')]], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course'), !R.host) : null,
       r.mode === 'race' ? this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,

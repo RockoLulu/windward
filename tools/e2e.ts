@@ -33,7 +33,9 @@ try {
   const sent = new URL(await ev<string>(a, 'window.sent'));
   ok('feedback becomes a filled-in GitHub issue', sent.origin + sent.pathname === 'https://github.com/RockoLulu/windward/issues/new' && sent.searchParams.get('title') === 'Problem: Sheet jams & sail # flaps' && /Second line\n\n---\n- Version: \w{7}/.test(sent.searchParams.get('body')!), sent.searchParams.get('title')!);
   await click(a, 'Back');
-  await click(a, /^Match race/); await click(a, 'Triangle'); await click(a, 'Go to the start');
+  await click(a, /^Match race/); const data = () => a.locator('.specs').innerText().then((q) => q.replace(/\s+/g, ' ')), first = await data(); await click(a, 'Swan 60'); const swan = await data(); await click(a, 'Laser');
+  ok('boat data follow the boat chosen', /Top speed 12 kn Draught 0\.9 m/.test(first) && /Top speed 17 kn Draught 3\.8 m/.test(swan) && (await data()) === first, swan);
+  await click(a, 'Triangle'); await click(a, 'Go to the start');
   ok('solo race starts', await ev(a, 'app.session.race.racers.length === 2 && !app.hud.root.hidden'));
   // Steer with the touch pad.
   const pad = (await a.locator('.tiller').boundingBox())!, h0 = await ev<number>(a, 'app.session.player.heading');
@@ -209,6 +211,7 @@ try {
   const link = await host.getByLabel('Invite link').inputValue(); ok('invite link', /\?join=[A-Z0-9]{5}$/.test(link), link);
   const guest = await open(new URL(link).search, true); await guest.getByLabel('Your name').fill('Bo'); await click(guest, 'Join'); await guest.waitForSelector('.menu.lobby', { timeout: 20000 });
   ok('guest joins from the link', (await guest.locator('.members li').count()) === 2 && (await host.locator('.members li').count()) === 2);
+  ok('the room shows the data of one boat', (await host.locator('.specs').count()) === 1 && (await guest.locator('.specs').count()) === 1); if (process.env.SHOTS) { await guest.locator('.specs').scrollIntoViewIfNeeded(); await guest.screenshot({ path: `${process.env.SHOTS}/room-specs.png` }); }
   // Going back to the main menu keeps the room open for host and guest.
   const code = await ev<string>(host, 'app.room.code'), roomBtn = (p: Page, n = 2) => p.getByRole('button', { name: `Back to your room ${code} (${n} players)` });
   await click(host, 'Back'); await host.waitForSelector('.menu.main'); await click(guest, 'Back'); await guest.waitForSelector('.menu.main');

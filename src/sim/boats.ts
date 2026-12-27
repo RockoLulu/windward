@@ -435,4 +435,6 @@ export function derive(id: BoatId): Derived {
   return out;
 }
 
+/** Knots a sailing boat reaches at best, on her fastest course in up to a gale, as she comes; from the tables in polars.ts. */
+export const TOP_KN: Partial<Record<BoatId, number>> = { laser: 12, moth: 34, skiff49: 21, j70: 16, dragon: 11, comfortina39: 11, swan60: 17, ac75: 52, barque: 16 };
 export const hullSpeed = (s: BoatSpec) => 0.4 * Math.sqrt(G * s.hull.lwl);
