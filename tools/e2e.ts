@@ -167,6 +167,14 @@ try {
     ok(`${name}: a ${format.toLowerCase()} against the computer`, plain && r.t !== null && r.t > 90 && r.t < 290 && r.n === (format === 'Fleet race' ? 6 : 2) && r.all === r.n && !r.early, `place ${r.place} of ${r.n}, ${r.t?.toFixed(0)} s, up to ${r.kn.toFixed(0)} kn`);
     await mb.waitForSelector('.menu.results', { timeout: 8000 }); ok('and prize money', (await ev<number>(mb, 'app.profile.credits')) > purse); await click(mb, 'Done');
   }
+  // Both new boats come alongside with the throttle alone, are made fast and leave again.
+  for (const [name, from] of [['Motor Yacht 80', 70], ['Jetski', 20]] as const) {
+    await click(mb, /^Explore/); await click(mb, new RegExp(`^${name}`)); await click(mb, 'Cast off'); if (from === 70) await click(mb, 'No'); await skip(mb, 1);
+    const at = await ev<{ id: number; off: number }>(mb, `(async () => { const s = app.session, p = s.player, d = s.dock; d.update(0); await new Promise((r) => setTimeout(r, 300)); const q = d.free.find((b) => b.kind === 'quay'), f = [Math.sin(q.h), -Math.cos(q.h)], out = p.spec.hull.beam / 2 + 1.6;
+      p.place(q.x + q.nx * out - f[0] * ${from}, q.z + q.nz * out - f[1] * ${from}, q.h, 1); s.hold = q.h; const to = () => (q.x - p.x) * f[0] + (q.z - p.z) * f[1]; let i = 0; for (; i < 120 * 120; i++) { p.c.motor = to() > 5 + p.stw * 5 ? 0.2 : p.stw > 0.3 ? -0.3 : to() > 1 ? 0.2 : 0; s.fixed(); if (Math.abs(to()) < 2 && p.stw < 0.5) break; } p.c.motor = 0; return { id: q.id, off: to() }; })()`);
+    ok(`${name} comes alongside`, Math.abs(at.off) < 3 && (await soon(mb, 'app.session.dock.offer === ' + at.id)), `${at.off.toFixed(1)} m off`); await click(mb, 'Moor'); await skip(mb, 5); ok('is made fast', await ev(mb, `app.session.dock.tie.id === ${at.id}`)); if (process.env.SHOTS) await mb.screenshot({ path: `${process.env.SHOTS}/e2e-moored-${from}.png` });
+    await click(mb, 'Cast off'); await skip(mb, 4); ok('and leaves again', await ev(mb, 'app.session.dock.tie === null')); await ev(mb, 'app.quit()');
+  }
   await mb.context().close();
 
   // Players on one device.

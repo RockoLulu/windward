@@ -64,8 +64,9 @@ export class Jet extends Motor {
     const hp = 1 + (k.lift - 1) * 2, eff = 0.67 * (1 + (1 - k.mast) * 0.11), A = 0.785 * e.prop ** 2, full = e.rpm / 9.55, r = this.w / full;
     // Speed of the jet with the pump at full revs and the boat standing still, from the power the engine has.
     const j0 = 1.14 * Math.cbrt((2 * eff * e.torque * full) / (RHO_W * A)), jet = Math.sqrt(0.62 * u * Math.max(0, u) + (j0 * r) ** 2), mdot = RHO_W * A * jet * this.flow;
-    const load = (0.5 * mdot * (j0 * r) ** 2) / eff / Math.max(60, this.w), most = e.torque * hp * (1 - 0.7 * (r - 0.82) ** 2) * (r > 1.03 ? 0 : 1), goal = (e.idle + (dir < 0 ? 0.7 : 1.03) * (e.rpm - e.idle) * open * (dir ? 1 : 0)) / 9.55;
-    this.w = Math.max(60, this.w + ((clamp((goal - this.w) * 9, -30, most) - load) / 0.075) * dt);
+    const load = (0.5 * mdot * (j0 * r) ** 2) / eff / Math.max(60, this.w), most = e.torque * hp * (1 - 0.7 * (r - 0.82) ** 2) * (r > 1.03 ? 0 : 1), goal = off ? 0 : (e.idle + (dir < 0 ? 0.7 : 1.03) * (e.rpm - e.idle) * open * (dir ? 1 : 0)) / 9.55;
+    // Whoever falls off pulls the lanyard out, and the engine stops.
+    this.w = Math.max(off ? 0 : 60, this.w + ((clamp((goal - this.w) * 9, -30, most) - load) / 0.075) * dt);
     // --- thrust goes where the nozzle points; whoever closes the throttle has no rudder
     const a = b.rudder, way = lerp(1, -BACK, this.bucket), F = mdot * jet * way, un = Math.max(0, u - wz * Y);
     this.trim += (b.pitch - this.trim) * Math.min(1, dt * 3);

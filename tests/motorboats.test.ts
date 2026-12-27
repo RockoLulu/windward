@@ -52,8 +52,8 @@ describe('turning', () => {
 const tip = (b: BoatSim, deg: number) => { const a = (deg * DEG) / 2, h = Math.PI / 4 - b.heading / 2; b.qx = Math.sin(a) * Math.cos(h); b.qy = Math.cos(a) * Math.sin(h); b.qz = Math.sin(a) * Math.sin(h); b.qw = Math.cos(a) * Math.cos(h); };
 describe('upside down', () => {
   it('the rider of a jetski swims, rolls her over and climbs back on, but not by doing nothing', () => {
-    for (const deg of [95, 178]) { const b = boat('jetski'), e = sea(12), said: string[] = []; tip(b, deg); run(b, e, 12, () => said.push(...b.events.splice(0))); expect(said).toContain('capsize'); expect(b.crewWet && b.capsized).toBe(true); expect(b.climb).toBe(0); expect((b.engine as Jet).lever).toBe(0);
-      let t0 = 0; run(b, e, 30, (t) => { if (!t0) { b.c.righting = true; if (b.climb === 1) b.c.heave = 1; } if (b.events.splice(0).includes('righted')) t0 = t; }); expect(t0).toBeGreaterThan(5); expect(t0).toBeLessThan(25); expect(b.capsized || b.crewWet).toBe(false); b.c.motor = 1; run(b, e, 5); expect(b.stw * KN).toBeGreaterThan(15); }
+    for (const deg of [95, 178]) { const b = boat('jetski'), e = sea(12), said: string[] = []; tip(b, deg); run(b, e, 12, () => said.push(...b.events.splice(0))); expect(said).toContain('capsize'); expect(b.crewWet && b.capsized).toBe(true); expect(b.climb).toBe(0); expect((b.engine as Jet).lever).toBe(0); expect(b.engine!.rpm).toBeLessThan(50);
+      let t0 = 0; run(b, e, 30, (t) => { if (!t0) { b.c.righting = true; if (b.climb === 1) b.c.heave = 1; } if (b.events.splice(0).includes('righted')) t0 = t; }); expect(t0).toBeGreaterThan(5); expect(t0).toBeLessThan(25); expect(b.capsized || b.crewWet).toBe(false); expect(b.engine!.rpm).toBeGreaterThan(500); b.c.motor = 1; run(b, e, 5); expect(b.stw * KN).toBeGreaterThan(15); }
   });
   it('the yacht is pulled upright after a while', () => { const b = boat('yacht80'), e = sea(), said: string[] = []; tip(b, 178); run(b, e, 60, () => said.push(...b.events.splice(0))); expect(said).toEqual(['capsize', 'righted']); expect(Math.abs(b.heel)).toBeLessThan(5 * DEG); });
 });
