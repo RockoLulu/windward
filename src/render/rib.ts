@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Mate } from '../game/company.ts';
 import type { BoatSim } from '../sim/boat.ts';
+import { derive } from '../sim/boats.ts';
 import { COCKPIT as C } from '../sim/rib.ts';
 import { glowMaterial, quality } from './assets.ts';
 import type { BoatView } from './boatModel.ts';
@@ -18,7 +19,7 @@ export class RibModel implements BoatView {
   private readonly steer = new THREE.Group(); private readonly tilt = new THREE.Group(); private readonly prop: THREE.Mesh; private readonly wheel: THREE.Mesh; private readonly lever: THREE.Mesh; private readonly screen: THREE.MeshStandardMaterial;
 
   constructor(sim: BoatSim, l: Livery) {
-    this.livery = l; const k = ribParts(sim.d.shape), root = this.root, hw = hardwareMaterial(), mine = <T extends THREE.Material | THREE.BufferGeometry | THREE.Texture>(o: T) => { this.own.push(o); return o; };
+    this.livery = l; const k = ribParts(derive('rib').shape), root = this.root, hw = hardwareMaterial(), mine = <T extends THREE.Material | THREE.BufferGeometry | THREE.Texture>(o: T) => { this.own.push(o); return o; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Object3D = root, shadow = true) => { const q = new THREE.Mesh(g, m); q.castShadow = shadow; q.receiveShadow = true; q.userData.shared = true; p.add(q); return q; };
     const skin = mine(tubeTexture(l)); add(k.tubes, mine(new THREE.MeshStandardMaterial({ map: skin, roughness: 0.62 }))); add(k.body, hw); add(k.paint, mine(new THREE.MeshStandardMaterial({ color: l.accent, roughness: 0.4 }))); this.fine.push(add(k.fine, hw, root, quality.high));
     const pane = add(k.glass, glass ??= new THREE.MeshStandardMaterial({ color: 0x1a2328, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }), root, false); pane.renderOrder = 6;

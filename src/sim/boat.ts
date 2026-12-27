@@ -4,7 +4,8 @@ import { derive, modsFor, noUpgrades, type BoatId, type BoatSpec, type Derived, 
 import { DRAIN, LOOSE, PULLED, aboard, balance, crewRight, newPerch, over, perch } from './righting.ts';
 import { DEG, G, KN, RHO_A, RHO_W, approach, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
 import type { Env, WindSample } from './weather.ts';
-import { Outboard, PACKED } from './rib.ts';
+import { kindOf } from './motors.ts';
+import type { Motor } from './planing.ts';
 import { WAVES, type WaveSample } from './waves.ts';
 import { terrainHeight } from './world.ts';
 
@@ -87,8 +88,8 @@ export class BoatSim {
   /** Spinnaker pole: angle from the bow, + to starboard. */
   pole = 0;
   readonly sails: SailState[] = [];
-  /** Outboard and planing hull of a motor boat. */
-  readonly engine: Outboard | null = null;
+  /** Engine and planing hull of a motor boat. */
+  readonly engine: Motor | null = null;
   crewWet = false;
   /** Sails come down: wanted, and how far that has got, 0 set .. 1 stowed. */
   stow = false; furl = 0;
@@ -149,7 +150,7 @@ export class BoatSim {
     const am = s.flight?.arm, armY = am ? 2 * am.mass * (am.y - ARM_CG * am.length * Math.cos(am.down * DEG)) : 0;
     this.cg0y = (s.hullMass * s.hullCg + mc * s.crew.y + s.mast.mass * (s.mast.deckY + s.mast.height * 0.45) + b.ballast * bulbY + armY) / M;
     this.cut = 3.2 / (s.hull.loa / 4);
-    this.setMass(); if (s.engine) this.engine = new Outboard(this);
+    this.setMass(); if (s.engine) this.engine = new (kindOf(s).make)(this);
   }
   private mkSail(kind: SailState['kind'], spec: SailSpec): SailState {
     return { kind, spec, beta: 0, rate: 0, pos: 0.4, alpha: 0, load: 0, luff: 1 };
@@ -809,6 +810,7 @@ export class BoatSim {
       else t = Math.abs(h) > 4 * DEG ? -Math.sign(h) * smooth(3 * DEG, 11 * DEG, Math.abs(h)) : -Math.sign(w) * 0.2;
       c.hike = t;
     }
+    else if (this.engine) c.hike = this.engine.weight();
     if (!this.crewWet) this.hike = approach(this.hike, clamp(c.hike, -1, 1), (s.crew.n > 2 ? 0.55 : 1.7) * dt);
     // Weight moves aft as the boat planes.
     const fn = Math.abs(this.stw) / Math.sqrt(G * s.hull.lwl);
@@ -928,7 +930,7 @@ export class BoatSim {
     if (this.engine) o.push(...this.engine.pack());
     return o;
   }
-  get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0) + (this.engine ? PACKED : 0); }
+  get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0) + (this.engine?.packed ?? 0); }
   /** Follow a remote boat: dead-reckon its last report and ease towards it. */
   mirror(p: number[], age: number, dt: number, env: Env) {
     const a = clamp(age, 0, 1.2), k = 1 - Math.exp(-dt * 9), tx = p[0] + p[7] * a, ty = p[1] + p[8] * a * 0.3, tz = p[2] + p[9] * a;

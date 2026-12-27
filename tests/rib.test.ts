@@ -70,7 +70,7 @@ describe('coach RIB', () => {
 });
 
 describe('coach RIB in the game', () => {
-  it('is no racing boat', () => { expect(BOAT_IDS).toContain('rib'); expect(SAILING).not.toContain('rib'); expect(SAILING).toHaveLength(BOAT_IDS.length - 1); });
+  it('is no sailing boat', () => { expect(BOAT_IDS).toContain('rib'); expect(SAILING).not.toContain('rib'); expect(SAILING).toEqual(BOAT_IDS.filter((id) => !BOATS[id].engine)); });
   it('has a lever with a neutral that is easy to find', () => {
     expect(leverAt(REST)).toBe(0); expect(leverAt(REST + 0.03)).toBe(0); expect(leverAt(1)).toBeCloseTo(1); expect(leverAt(0)).toBeCloseTo(-1); expect(leverAt(REST + 0.04)).toBeGreaterThan(DETENT - 1e-9); expect(leverAt(REST - 0.04)).toBeLessThan(-DETENT + 1e-9);
     for (const m of [-1, -0.5, 0, 0.2, 0.7, 1]) expect(leverAt(leverPos(m))).toBeCloseTo(m); for (let v = 0; v < 1; v += 0.01) expect(leverAt(clamp(v + 0.01, 0, 1))).toBeGreaterThanOrEqual(leverAt(v));
