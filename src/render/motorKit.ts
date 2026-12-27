@@ -57,8 +57,8 @@ export function motorMaterial(accent: string, hull: string): Paint {
           s += vec3(0.1, 0.25, 0.3) * smoothstep(0.02, 0.0, abs(fract(d * 7.0) - 0.5) / 7.0 - 0.001) * step(0.31, d) * 0.6; s = mix(s, vec3(0.95, 0.2, 0.7), smoothstep(0.008, 0.003, abs((g.x - 0.75) * 0.92 - (g.y - 0.3) * 0.38)) * step(0.3, g.y)); s = mix(s, vec3(1.0), smoothstep(0.03, 0.02, length((g - vec2(0.75, 0.28)) * vec2(1.6, 1.0))));
           if (q.x > 0.76) { s = vec3(0.01, 0.015, 0.02); vec2 t = vec2((q.x - 0.79) / 0.03, q.y * 14.0); float row = floor(t.y); s += vec3(0.35, 0.95, 0.7) * step(0.35, fract(t.x)) * step(0.0, t.x) * step(t.x, 6.0) * step(0.3, fract(t.y)) * step(1.0, mod(row, 3.0)) * step(0.35, h1(vec2(floor(t.x), row + floor(uT * 0.7) * step(6.0, row)))); }
           c = vec3(0.01); gE = s * mix(0.75, 0.3 * uGlow, uNight); gR = 0.14; }
-        else if (k == ${GRAPHIC}) { // Swept bands on a runabout's side, in the owner's colour, with a dark edge.
-          float y = vOb.y - 0.16 * vOb.x, a = fwidth(y), b = smoothstep(0.29 - a, 0.29 + a, y + 0.03 * sin(vOb.x * 2.2)), e = smoothstep(0.225 - a, 0.225 + a, y + 0.03 * sin(vOb.x * 2.2)); c = mix(mix(c, vec3(0.012), e), uAccent, b); }
+        else if (k == ${GRAPHIC}) { // A runabout's deck: white aft, a slanted dark edge, then the owner's colour.
+          float q = vOb.x + 1.5 * (vOb.y - 0.42) + 0.12, a = fwidth(q); c = mix(c, vec3(0.012), smoothstep(-a, a, q)); c = mix(c, uAccent, smoothstep(-a, a, q - 0.075)); }
         else if (vFin.z > 0.5) { vec2 p = vec2(vM.x * 8.0, vM.y); float w = smoothstep(1.1, 0.35, fwidth(p.y)); vec2 q = vec2(p.x + p.y, p.x - p.y), f = fract(q) - 0.5; float tr = floor(vFin.z - 0.5); vec3 tc = tr < 0.5 ? c : tr < 1.5 ? vec3(0.02, 0.06, 0.26) : tr < 2.5 ? vec3(0.42, 0.02, 0.03) : tr < 3.5 ? vec3(0.02, 0.24, 0.08) : vec3(0.02);
           c = mix(c, tc, step(0.72, fract(q.x * 0.25)) * mix(0.28, 1.0, w)); c *= 1.0 - w * 0.6 * smoothstep(0.35, 0.95, abs(f.x) * abs(f.y) * 4.0); }
         // Wet: darker where it soaks in, shinier everywhere.

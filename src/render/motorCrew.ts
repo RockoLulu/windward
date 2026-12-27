@@ -34,7 +34,7 @@ export function lounge(S: Sailor, n: number, b: BoatSim, t: number, dt: number) 
   if (i === 0) {
     // One hand on the wheel, the other on the levers while they move or she manoeuvres; under way both on the wheel.
     const W = A.wheel, h = A.throttle, turn = clamp(helmTurn(b), -0.7, 0.7), at = (s: number, out: THREE.Vector3) => { const e = Math.PI / 2 + s * 1.18 + turn, y = Math.sin(e) * W.r; out.set(W.x - y * Math.sin(W.rake) - 0.075, W.y + y * Math.cos(W.rake) + 0.03, W.z + Math.cos(e) * W.r - s * 0.0); }; w.fixed[0] = w.fixed[1] = true; at(1, w.hand[0]);
-    const busy = b.stw < 5 || Math.abs(b.c.motor - E.lever) > 0.05 || Math.sin(t * 0.17) > 0.6, l = leverTurn((E.levers[0] + E.levers[1]) / 2); if (busy) w.hand[1].set(h.x + Math.sin(l) * 0.11 - 0.085, h.y + Math.cos(l) * 0.11 + 0.02, h.z); else at(-1, w.hand[1]);
+    const busy = b.stw < 5 || Math.abs(b.c.motor - E.lever) > 0.05 || Math.sin(t * 0.17) > 0.6, l = leverTurn((E.levers[0] + E.levers[1]) / 2); if (busy) w.hand[1].set(h.x + Math.sin(l) * 0.11 - 0.06, h.y + Math.cos(l) * 0.11 + 0.002, h.z); else at(-1, w.hand[1]);
   } else if (i === 3) { w.fixed[0] = false; w.hand[0].set(0.12, -0.22, 0.17); w.fixed[1] = false; w.hand[1].set(-0.3, -0.2, 0.02); } // One hand on the belly, the other beside.
   else if (i === 5) { w.fixed[0] = w.fixed[1] = true; for (const j of [0, 1]) w.hand[j].set(seat.x - 0.32, seat.y + 0.2, seat.z).addScaledVector(L, (j ? -1 : 1) * 0.31); }
   else { const lap = i === 1 ? 0.2 : 0.3; w.fixed[0] = w.fixed[1] = false; w.hand[0].set(0.15, -0.25, lap + 0.03 * wob); if (E.slam > 2 || o.rough > 0.7) { w.fixed[1] = true; w.hand[1].copy(w.hip).addScaledVector(L, -0.3).addScaledVector(F, 0.1); w.hand[1].y = seat.y + 0.03; } else w.hand[1].set(-0.13, -0.23, lap - 0.05); }

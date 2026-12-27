@@ -162,11 +162,11 @@ export class View {
     const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5);
     const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
     if (this.showroom) {
-      const a = t * 0.07 + this.yaw, r = (L * (L > 40 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
+      const a = t * 0.07 + this.yaw, r = (L * (L > 20 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
       e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
       l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
     } else if (this.mode === 'chase' || (this.mode === 'deck' && !this.self)) {
-      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L > 40 ? L * 1.05 + mast * 0.5 : L * 1.55 + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp((L > 40 || b.engine ? 0.17 : 0.24) + this.tilt, 0.02, 1.35);
+      const a = this.azimuth + this.yaw, [fx, fz] = dir(a), r = (L > 40 ? L * 1.05 + mast * 0.5 : L * (b.spec.id === 'yacht80' ? 1.25 : 1.55) + mast * 0.5 + 2) * (b.spec.flight?.arm ? 0.88 : 1) * this.zoom * portrait, p = clamp((L > 40 || b.engine ? 0.17 : 0.24) + this.tilt, 0.02, 1.35);
       l.set(b.x + fx * L * 0.35, wy * 0.6 + mast * 0.3, b.z + fz * L * 0.35);
       e.set(b.x - fx * r * Math.cos(p), wy * 0.4 + mast * 0.08 + 0.8 + r * Math.sin(p), b.z - fz * r * Math.cos(p));
       // On an upright phone the instruments cover the top of the picture: look up enough to keep the masthead vane below them.
@@ -188,7 +188,7 @@ export class View {
       const R = b.R, S = b.spec, small = L < 9, side = (b.sails[0]?.beta ?? 1) > 0 ? -1 : 1;
       let x = small ? S.rudder.x * 0.9 : S.rudder.x + 0.6, z = side * S.hull.beam * (small ? 0.12 : 0.3), y = (small ? 1.25 : S.hull.fStern + 1.55) - b.cg0y;
       // The new motor boats are steered through the eyes of whoever holds the wheel or the bar; until that person is there, from where the head will be.
-      if (S.id === 'yacht80' || S.id === 'jetski') { const o = this.head, ski = S.id === 'jetski'; if (!this.models.get(b.id)?.people?.through(true, o)) o.set(ski ? -0.1 : 0.55, ski ? 1.55 : 5.55, ski ? 0 : 0.72); if (this.snap || this.ride.distanceToSquared(o) > 4) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * 14)); x = this.ride.x - (portrait > 1 ? 0.12 : 0); y = this.ride.y + 0.03 - b.cg0y; z = this.ride.z; }
+      if (S.id === 'yacht80' || S.id === 'jetski') { const o = this.head, ski = S.id === 'jetski'; if (!this.models.get(b.id)?.people?.through(true, o)) o.set(ski ? -0.5 : 0.25, ski ? 1.65 : 5.62, ski ? 0 : 0.72); if (this.snap || this.ride.distanceToSquared(o) > 4) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * 14)); x = this.ride.x; y = this.ride.y + 0.03 - b.cg0y; z = this.ride.z; }
       else if (S.engine) { x = portrait > 1 ? -1.75 : -1.2; z = 0.42; y = 2 - b.cg0y; } // Over the driver's shoulder.
       else if (S.square) { x = S.rudder.x - 0.9; z = side * 2.5; y = S.hull.fStern + 2.05 - b.cg0y; } // Behind the wheels, on the weather side.
       else if (S.flight?.arm) { // Over the shoulder of the helm in the windward trench.
@@ -196,9 +196,9 @@ export class View {
       } else if (S.flight) { const e = sailorEye(b); x = e[0] - (portrait > 1 ? 0.6 : 0); y = e[1] - b.cg0y; z = e[2]; }
       e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z);
       if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
-      const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + 20 * Math.tan(clamp(Math.atan((wing ? -2.4 : S.engine ? -4 : 0.6) / 20) - this.tilt, -1.2, 1.45)), e.z + fz * 20);
+      const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + 20 * Math.tan(clamp(Math.atan((wing ? -2.4 : S.id === 'jetski' ? -7 : S.id === 'yacht80' ? -5.5 : S.engine ? -4 : 0.6) / 20) - this.tilt, -1.2, 1.45)), e.z + fz * 20);
     } else {
-      const far = (L * (L > 40 ? 2.2 : 2.6) + 16) * portrait, r = far * this.zoom, [fx, fz] = dir(this.yaw); this.low = Math.min(1, (b.spec.mast.deckY + mast + Math.max(4, L * 0.5)) / far);
+      const far = (L * (L > 20 ? 2.2 : 2.6) + (b.spec.id === 'yacht80' ? 8 : 16)) * portrait, r = far * this.zoom, [fx, fz] = dir(this.yaw); this.low = Math.min(1, (b.spec.mast.deckY + mast + Math.max(4, L * 0.5)) / far);
       // At foiling speed the next minute of racing lies far ahead: slide the picture that way.
       const lead = b.spec.flight || b.engine ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
       e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);

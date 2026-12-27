@@ -7,7 +7,7 @@ import { piercings } from './foilers.ts';
 const MAX = 900, LIFE = 22, SHADE = 8;
 /** Planing hulls: where the churned water starts and how wide, how far out the chines are, from where to where they are wet, and how strong it all is. */
 interface Track { aft: number; w: number; side: number; from: number; r: number; k: number }
-const RIB: Track = { aft: -3.5, w: 1, side: 0.92, from: -2.6, r: 1, k: 1 }, SKI: Track = { aft: -1.75, w: 0.62, side: 0.52, from: -1.4, r: 0.62, k: 0.9 };
+const RIB: Track = { aft: -3.5, w: 1, side: 0.92, from: -2.6, r: 1, k: 1 }, SKI: Track = { aft: -1.75, w: 0.85, side: 0.52, from: -1.4, r: 0.7, k: 1.1 };
 /**
  * Foam and disturbed water, splatted into a small top-down texture around the player
  * that the ocean shader reads. Kept by rest position: foam swings with the water it lies on. R = foam, G = calm/churn, B = shade under a hull in the air.
@@ -112,12 +112,12 @@ export class Wake {
     const at = (x: number, z: number): [number, number] => [b.x + b.shX + b.R[0] * x + b.R[2] * z, b.z + b.shZ + b.R[6] * x + b.R[8] * z], half = (x: number) => b.d.shape.half(clamp(x / L + 0.5, 0.05, 0.97)), front = clamp(E.front, 0, 9.5); let a = (this.acc.get(b.id) ?? 0) + v * dt;
     while (a > step) {
       a -= step; const len = step * 0.8 + 0.4;
-      for (const s of [-1, 1]) this.emit(...at(-12.4 - rnd() * 1.5, s * (1.15 + 0.5 * (rnd() - 0.5))), 0, 0, 0.85 + 0.5 * hump + 0.4 * rnd(), (0.18 + 0.72 * push) * (0.7 + 0.5 * rnd()), 7 + 14 * e, 0.13, len, ang);
-      this.emit(...at(-12.6, (rnd() - 0.5) * 3.4), 0, 0, 1.3 + 0.8 * rnd(), (0.12 + 0.42 * e) * (0.5 + 0.7 * rnd()), 9 + 13 * e, 0.12, len, ang); if (!ahead) continue;
+      for (const s of [-1, 1]) this.emit(...at(-12.4 - rnd() * 1.5, s * (1.4 + 0.7 * (rnd() - 0.5))), 0, 0, 0.85 + 0.5 * hump + 0.4 * rnd(), (0.18 + 0.72 * push) * (0.7 + 0.5 * rnd()), 7 + 14 * e, 0.13, len, ang);
+      this.emit(...at(-12.6, (rnd() - 0.5) * 4.6), 0, 0, 1.3 + 0.8 * rnd(), (0.12 + 0.42 * e) * (0.5 + 0.7 * rnd()), 9 + 13 * e, 0.12, len, ang); if (!ahead) continue;
       for (const s of [-1, 1]) {
-        const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, 2 * Math.abs(b.heel)) : 1 - 0.4 * Math.min(1, 2 * Math.abs(b.heel)), w = 0.12 * v * (1 - 0.3 * p), x = lerp(-11.5, front - 1, rnd());
+        const lee = s === Math.sign(b.heel) ? 1 + Math.min(0.5, 2 * Math.abs(b.heel)) : 1 - 0.4 * Math.min(1, 2 * Math.abs(b.heel)), w = 0.16 * v * (1 - 0.3 * p), x = lerp(-11.5, front - 1, rnd());
         this.emit(...at(x, s * (half(x) + 0.25)), -dz * s * w * 0.3, dx * s * w * 0.3, 0.42 + 0.3 * rnd(), (0.22 + 0.55 * e) * lee, 2.5 + 3 * e, 0.2, len, ang + s * 0.05);
-        this.emit(...at(front - 0.8, s * (half(front - 0.8) * 0.9 + 0.3)), -dz * s * w, dx * s * w, 0.45 + 0.55 * hump, (0.12 + 0.62 * e) * lee * (0.6 + 0.6 * rnd()), 2.5 + 5 * e, 0.27, len, ang + s * 0.2);
+        this.emit(...at(front - 0.8, s * (half(front - 0.8) * 0.9 + 0.3)), -dz * s * w, dx * s * w, 0.45 + 0.55 * hump, (0.12 + 0.72 * e) * lee * (0.6 + 0.6 * rnd()), 3 + 6 * e, 0.27, len, ang + s * 0.2);
         this.emit(...at(-12, s * (2.7 + 0.3 * rnd())), -dz * s * w * 0.45, dx * s * w * 0.45, 0.5 + 0.35 * rnd(), (0.1 + 0.5 * e) * lee, 5 + 7 * e, 0.16, len, ang + s * 0.08);
       }
     }
