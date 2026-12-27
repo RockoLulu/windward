@@ -10,6 +10,10 @@ import { BOATS, FLIES, RACING, noUpgrades, type Upgrades } from '../src/sim/boat
 import { DEG, KN, clamp, wrap } from '../src/sim/math.ts';
 import { kindOf } from '../src/sim/motors.ts';
 import { CEILING, type Plane } from '../src/sim/seaplane.ts';
+import { lie } from '../src/sim/mooring.ts';
+import { pierLamps, pilesOf, ports, quayLamps, suits } from '../src/sim/ports.ts';
+import { townLamps } from '../src/sim/schleswig.ts';
+import { PLANE } from '../src/sim/seaplaneShape.ts';
 import { standing } from '../src/sim/standing.ts';
 import { Env } from '../src/sim/weather.ts';
 import { DepthMap, HALF_X, HALF_Z, HARBOURS, REGION_IDS, setRegion, terrainHeight } from '../src/sim/world.ts';
@@ -121,4 +125,21 @@ describe('with friends', () => {
     expect(new BoatSim('x', 'rib').packLength).toBeLessThanOrEqual(new BoatSim('y', 'seaplane').packLength);
   });
   it('carries stick, pedals and flaps where others have sheets', () => { const { b } = make(), c = b.c, v = wings({ ...c, flaps: 0.5, motor: 0.7, assist: false, skegs: true }, 0.3, -0.4, 0.2, 13); expect(v.length).toBe(encode(c, 0).length); apply(c, v, () => true, b.spec); expect([c.stick, c.pedals, c.flaps, c.motor, c.assist, c.skegs]).toEqual([-0.4, 0.2, 0.5, 0.7, false, true]); });
+});
+
+describe('at the quay', () => {
+  it('no pile and no lamp stands in her wing or tail, at any port and wherever she comes alongside', () => {
+    const count: Record<string, number> = {};
+    for (const region of REGION_IDS) { setRegion(region); const tops: [number, number, number][] = [];
+      for (const s of ports().flatMap((p) => p.stages)) { const n = Math.max(2, Math.round(s.len / 12.5)), u = Math.sin(s.h), v = -Math.cos(s.h); for (const d of pilesOf(s)) tops.push([s.x + u * d + v * (s.w / 2 - 0.42), s.z + v * d - u * (s.w / 2 - 0.42), 2.95]); for (let i = 0; i < n; i++) { const d = ((i + 0.5 - n / 2) * s.len) / n + 1.4; tops.push([s.x + u * d, s.z + v * d, 1.9]); } }
+      if (region === 'schlei') { for (const l of townLamps()) tops.push([l.x, l.z, l.y + l.h]); for (const [x, z] of quayLamps()) tops.push([x, z, 5.15]); for (const high of [true, false]) for (const [x, z] of pierLamps(high)) tops.push([x, z, 3.05]); }
+      for (const p of ports()) { const b = make().b, quays = p.berths.filter((q) => q.kind === 'quay' && suits(q, b.spec, b.draft)); count[p.harbour.name] = quays.length;
+        for (const q of quays) for (const turn of [0, Math.PI]) for (let off = -q.len / 2; off <= q.len / 2; off += 0.5) {
+          b.place(q.x + Math.sin(q.h) * off + q.nx * 3, q.z - Math.cos(q.h) * off + q.nz * 3, q.h + turn, 0); const l = lie(q, b), f = Math.sin(l.h), g = -Math.cos(l.h), name = `${p.harbour.name} ${q.id} ${off}`; expect(Math.abs((l.x - q.x) * Math.sin(q.h) - (l.z - q.z) * Math.cos(q.h)), name).toBeLessThan(q.len / 2 - 4);
+          for (const [x, z, top] of tops) { const dx = x - l.x, dz = z - l.z, along = dx * f + dz * g, out = Math.abs(dx * g - dz * f), W = PLANE.wing, T = PLANE.tailplane;
+            if (out < PLANE.span / 2 + 0.5 && along < W.le + 0.5 && along > W.le - W.chord - 0.5) expect(top, `${name}: wing ${along.toFixed(2)} ${out.toFixed(2)}`).toBeLessThan(W.y - 0.15);
+            if (out < T.half + 0.3 && along < T.le + 0.3 && along > PLANE.tail - 0.3) expect(top, `${name}: tail`).toBeLessThan(T.y - 0.1); if (out < 1.95 && along < PLANE.nose && along > PLANE.tail) expect(top, `${name}: floats`).toBeLessThan(0); }
+        } } }
+    console.log(JSON.stringify(count)); for (const [name, n] of Object.entries(count)) expect(n, name).toBeGreaterThan(0);
+  });
 });

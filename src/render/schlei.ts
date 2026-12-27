@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { patches } from '../sim/cover.ts';
 import { hash2, mulberry, vnoise } from '../sim/math.ts';
-import { fronted, ports, reserved } from '../sim/ports.ts';
+import { fronted, pierLamps, ports, quayLamps, reserved } from '../sim/ports.ts';
 import { BLOCKS, PLACES, TURBINES } from '../sim/schlei-data.ts';
 import { groundAt, HAITHABU, schleiMap } from '../sim/schlei.ts';
 import { townPier } from '../sim/schleswig.ts';
@@ -97,13 +97,13 @@ function quays(q: Site) {
       const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * s, nz = ux * s, Y = 1.55, n = Math.max(1, Math.round(S / 12)), b = q.square(mx, mz), p = (t: number, o: number, y: number): P3 => [a[0] + ux * t + nx * o, y, a[1] + uz * t + nz * o]; b.at(0, 0, 0);
       const quad = (u: P3, v: P3, w: P3, z: P3, k: typeof wall) => (s > 0 ? b.quad(u, v, w, z, k) : b.quad(v, u, z, w, k)), back = (t: number) => { const o = p(t, -13, 0); return Math.max(Y, terrainHeight(o[0], o[2]) + 0.12); };
       quad(p(-1, 6, -2.5), p(S + 1, 6, -2.5), p(S + 1, 6, Y), p(-1, 6, Y), wall); quad(p(-1, 6, Y), p(S + 1, 6, Y), p(S + 1, 5.3, Y + 0.02), p(-1, 5.3, Y + 0.02), cap);
-      for (let k = 0; k < n; k++) { const t0 = (k * (S + 2)) / n - 1, t1 = ((k + 1) * (S + 2)) / n - 1; quad(p(t0, 5.3, Y + 0.02), p(t1, 5.3, Y + 0.02), p(t1, -4, Y + 0.02), p(t0, -4, Y + 0.02), pave); quad(p(t0, -4, Y + 0.02), p(t1, -4, Y + 0.02), p(t1, -13, back(t1)), p(t0, -13, back(t0)), pave); const o = p((t0 + t1) / 2, 4.9, Y); b.post(o[0], Y, o[2], 0.5, 0.17, post); if (k % 2) { const l = p(t0, 3, Y); lampPost(b, l[0], Y, l[2], 3.6, 0x33393b); } }
+      for (let k = 0; k < n; k++) { const t0 = (k * (S + 2)) / n - 1, t1 = ((k + 1) * (S + 2)) / n - 1; quad(p(t0, 5.3, Y + 0.02), p(t1, 5.3, Y + 0.02), p(t1, -4, Y + 0.02), p(t0, -4, Y + 0.02), pave); quad(p(t0, -4, Y + 0.02), p(t1, -4, Y + 0.02), p(t1, -13, back(t1)), p(t0, -13, back(t0)), pave); const o = p((t0 + t1) / 2, 4.9, Y); b.post(o[0], Y, o[2], 0.5, 0.17, post); }
       for (let t = 0; t < S; t += 5) { const o = p(t, 0, 0); q.land.take(o[0], o[2], 7); }
     }
   }
 }
 function piers(q: Site, r: Rnd) {
-  const { high } = q;
+  const { high } = q; for (const [x, z] of quayLamps()) { const b = q.square(x, z); b.at(0, 0, 0); lampPost(b, x, 1.55, z, 3.6, 0x33393b); } for (const [x, z] of pierLamps(high)) { const b = q.square(x, z); b.at(0, 0, 0); lampPost(b, x, 0.95, z, 2.1, 0x4a4f4e); }
   const m = schleiMap(), taken = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(x / 8) * 8192 + Math.floor(z / 8), hit = (x: number, z: number, R: number) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = taken.get(key(x + i * 8, z + j * 8)); if (t) for (let k = 0; k < t.length; k += 2) if ((t[k] - x) ** 2 + (t[k + 1] - z) ** 2 < R * R) return true; } return false; }, add = (x: number, z: number) => { const k = key(x, z), t = taken.get(k); if (t) t.push(x, z); else taken.set(k, [x, z]); };
   const deck = skin(0x9a8f7d, BOARDS), pile = skin(0x5f574c), rim = skin(0x746b5c), way = m.way.filter(([x]) => x > -17000);
   const wayGap = (x: number, z: number) => { let d = 1e9; for (let i = 1; i < way.length; i++) { const [a, b] = [way[i - 1], way[i]], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t)); } return d; };
@@ -120,7 +120,6 @@ function piers(q: Site, r: Rnd) {
       const [a, c] = [l[i - 1], l[i]], S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (S < 0.5) continue; const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * W, nz = ux * W, at = (t: number, s: number, h = y): P3 => [a[0] + ux * t + nx * s, h, a[1] + uz * t + nz * s], up = Math.max(0, terrainHeight(a[0], a[1]) - y + 0.1);
       b.quad(at(0, 1, y + up), at(S, 1), at(S, -1), at(0, -1, y + up), deck, null, [[0, 0], [0, S], [W * 2, S], [W * 2, 0]].map(([u, v]) => [v, u]) as [number, number][]); for (const s of [-1, 1]) { const [f, e] = s < 0 ? [0, S] : [S, 0]; b.quad(at(f, s, y - 0.26), at(e, s, y - 0.26), at(e, s), at(f, s), rim); }
       for (let t = 2; t < S; t += high ? 7 : 14) for (const s of [-1, 1]) { const o = at(t, s, 0), g = terrainHeight(o[0], o[2]); if (g < 0.4) b.lathe(o[0], Math.max(-3.5, g - 0.5), o[2], [[0.13, 0], [0.12, y + 0.35 - Math.max(-3.5, g - 0.5)], [0, y + 0.4 - Math.max(-3.5, g - 0.5)]], pile, high ? 5 : 4); }
-      if (len > 40) for (let t = 6; t < S; t += high ? 26 : 65) if (terrainHeight(a[0] + ux * t, a[1] + uz * t) < 0) { const o = at(t, 0); lampPost(b, o[0], y, o[2], 2.1, 0x4a4f4e); }
       // Boxes between posts, a yacht in most of them.
       if (len > 28) for (let t = 5; t < S - 2; t += 3.9 + r() * 0.5) for (const s of [-1, 1]) { const L0 = 7.4 + r() * r() * 5.6, o = W + 0.9 + L0 / 2, x = a[0] + ux * t - uz * s * o, z = a[1] + uz * t + ux * s * o, ex = a[0] + ux * t - uz * s * (o + L0 / 2), ez = a[1] + uz * t + ux * s * (o + L0 / 2); if (terrainHeight(x, z) > -0.75 || terrainHeight(ex, ez) > -0.7 || hit(x, z, 3.6) || hit(ex, ez, 3.4) || wayGap(ex, ez) < 34 || reserved(x, z)) continue; if (r() < 0.24) continue; add(x, z); add(ex, ez); add((x + a[0] + ux * t) / 2, (z + a[1] + uz * t) / 2); q.berths.push([x, z, Math.atan2(-ux * s, -uz * s) + (r() < 0.8 ? Math.PI : 0), L0]); }
     }

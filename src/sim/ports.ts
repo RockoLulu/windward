@@ -1,16 +1,19 @@
 import type { BoatSpec } from './boats.ts';
 import { clamp } from './math.ts';
 import { schleiMap } from './schlei.ts';
-import { townPier, townSolids } from './schleswig.ts';
+import { FLOAT, PLANE } from './seaplaneShape.ts';
+import { townLamps, townPier, townSolids } from './schleswig.ts';
 import { HARBOURS, REGION, terrainHeight, type Harbour } from './world.ts';
 import { SCHLEI_BERTHS, SCHLEI_STAGES, YELLOW } from './portdata.ts';
 
 /** Something a hull cannot go through: a box standing in the water, `half` long either way along (ux, uz) and `w` wide either way across it. */
 export interface Solid { x: number; z: number; ux: number; uz: number; half: number; w: number }
 /** A free length of quay. (x, z) is the middle of its edge, (nx, nz) points out over the water, `h` runs along it with the water to starboard. */
-export interface Berth { id: number; harbour: string; kind: 'quay' | 'buoy'; x: number; z: number; h: number; nx: number; nz: number; len: number; depth: number; top: number; guest: boolean; /** Only for boats too long for the others. */ long?: boolean }
+export interface Berth { id: number; harbour: string; kind: 'quay' | 'buoy'; x: number; z: number; h: number; nx: number; nz: number; len: number; depth: number; top: number; guest: boolean; /** Only for boats too long for the others. */ long?: boolean; /** What stands up into a wing over the quay: metres along `h`, and from the edge inland. */ posts?: [along: number, inland: number][] }
 /** A floating stage for visitors: middle, bearing, length and width, and the gangways that lead to it. */
 export interface Stage { x: number; z: number; h: number; len: number; w: number; walks: [number, number, number, number][] }
+/** Piles of a pontoon: metres along it from the middle, how far inside the seaward edge, and their height. */
+export const pilesOf = (s: Stage) => { const n = Math.max(2, Math.round(s.len / 12.5)); return Array.from({ length: n + 1 }, (_, i) => (i - n / 2) * (s.len / n) * 0.985); }, PILE = { in: 0.42, top: 2.95 };
 export interface Port { harbour: Harbour; solids: Solid[]; berths: Berth[]; stages: Stage[] }
 
 /** Height of a guest pontoon, a jetty, a pier and a town quay above the water. */
@@ -80,10 +83,34 @@ function shores(): Solid[] {
   return out;
 }
 
+/** Lamps on the town waterfronts, every other flag of the promenade, three metres behind the edge. */
+export function quayLamps(): [number, number][] {
+  const out: [number, number][] = []; for (const ring of schleiMap().water) { let turn = 0; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; turn += a[0] * b[1] - b[0] * a[1]; } const s = turn > 0 ? 1 : -1;
+    for (let i = 0; i < ring.length; i++) { const a = ring[i], c = ring[(i + 1) % ring.length], S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (!fronted((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, S)) continue; const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, n = Math.max(1, Math.round(S / 12)); for (let k = 1; k < n; k += 2) { const t = (k * (S + 2)) / n - 1; out.push([a[0] + ux * t - uz * s * 3, a[1] + uz * t + ux * s * 3]); } } }
+  return out;
+}
+/** Lamps on the long piers of the Schlei; a phone draws fewer. */
+export function pierLamps(high: boolean): [number, number][] {
+  const out: [number, number][] = []; for (const { l, kind } of schleiMap().piers) { if (kind || townPier(l) || !l.some(([x, z]) => terrainHeight(x, z) < 0.3)) continue; const S = l.map((p, i) => (i ? Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0)); if (S.reduce((u, v) => u + v, 0) <= 40) continue;
+    for (let i = 1; i < l.length; i++) for (let t = 6; t < S[i]; t += high ? 26 : 65) { const x = l[i - 1][0] + ((l[i][0] - l[i - 1][0]) * t) / S[i], z = l[i - 1][1] + ((l[i][1] - l[i - 1][1]) * t) / S[i]; if (terrainHeight(x, z) < 0) out.push([x, z]); } }
+  return out;
+}
+/** Everything by the quays that is taller than the underside of the seaplane's wing. */
+export function tall(all: Port[]): [x: number, z: number][] {
+  const out: [number, number][] = all.flatMap((p) => p.stages).flatMap((s) => pilesOf(s).map((d): [number, number] => { const o = s.w / 2 - PILE.in, u = Math.sin(s.h), v = -Math.cos(s.h); return [s.x + u * d + v * o, s.z + v * d - u * o]; }));
+  if (REGION.id === 'schlei') out.push(...townLamps().map((l): [number, number] => [l.x, l.z]), ...quayLamps(), ...pierLamps(true), ...pierLamps(false)); return out;
+}
+/** Where along a quay, near to `want`, a wing passes between what stands there; null when it does not. `dir` is 1 when she points along `h`. */
+export function between(b: Berth, want: number, dir: number, room: number): number | null {
+  const w = PLANE.wing, t = PLANE.tailplane, clear = (a: number) => (b.posts ?? []).every(([along, inland]) => { const x = (along - a) * dir, off = inland + FLOAT.z + FLOAT.half + 0.2; return (off > PLANE.span / 2 + 0.6 || x > w.le + 0.6 || x < w.le - w.chord - 0.6) && (off > t.half + 0.4 || x > t.le + 0.4 || x < PLANE.tail - 0.4); });
+  for (let k = 0; k <= room * 20 + 1; k++) for (const s of [1, -1]) { const a = clamp(want + s * k * 0.1, -room, room); if (clear(a)) return a; } return null;
+}
+
 let built = '', PORTS: Port[] = []; const CELL = 100, grid = new Map<number, Solid[]>(), key = (i: number, j: number) => i * 4096 + j;
 function build() {
   if (built === REGION.id) return; built = REGION.id; grid.clear();
   PORTS = HARBOURS.map((h, i) => (REGION.id === 'schlei' ? schlei(h, i) : coast(h, i)));
+  const up = tall(PORTS); for (const p of PORTS) for (const b of p.berths) { if (b.kind !== 'quay') continue; const l = up.map(([x, z]): [number, number] => { const dx = x - b.x, dz = z - b.z; return [dx * Math.sin(b.h) - dz * Math.cos(b.h), -dx * b.nx - dz * b.nz]; }).filter(([a, i]) => i > -3 && i < 9 && Math.abs(a) < b.len / 2 + 9); if (l.length) b.posts = l; }
   const all = PORTS.flatMap((p) => p.solids); if (REGION.id === 'schlei') all.push(...shores());
   for (const s of all) { const rx = Math.abs(s.ux) * s.half + Math.abs(s.uz) * s.w, rz = Math.abs(s.uz) * s.half + Math.abs(s.ux) * s.w; for (let i = Math.floor((s.x - rx) / CELL); i <= (s.x + rx) / CELL; i++) for (let j = Math.floor((s.z - rz) / CELL); j <= (s.z + rz) / CELL; j++) { const k = key(i, j), l = grid.get(k); if (l) l.push(s); else grid.set(k, [s]); } }
 }
@@ -100,4 +127,4 @@ export const berthOf = (id: number): Berth | null => ports()[Math.floor(id / PER
 /** Water kept free for visitors: a lane along each berth, and the circle a boat swings in round a buoy. */
 export function reserved(x: number, z: number): boolean { return ports().some((p) => p.berths.some((b) => { const dx = x - b.x, dz = z - b.z; if (b.kind === 'buoy') return dx * dx + dz * dz < 42 ** 2; const out = dx * b.nx + dz * b.nz; return out > -1 && out < 19 && Math.abs(dx * Math.sin(b.h) - dz * Math.cos(b.h)) < b.len / 2 + 4; })); }
 /** Does a boat of this class belong there? Room to get in and out, water under the keel, and no wider than fits. */
-export function suits(b: Berth, s: BoatSpec, draft: number): boolean { return !s.square && (!b.long || s.hull.loa > 22) && (b.kind === 'buoy' ? !!s.flight?.arm || s.hull.loa > 15 || s.hull.chined === 'floats' : !s.flight?.arm && (s.hull.chined !== 'floats' || b.top < 2.2)) && b.depth >= draft + (b.kind === 'buoy' ? 1 : 0.4) && (b.kind === 'buoy' || b.len >= s.hull.loa + 1.5); }
+export function suits(b: Berth, s: BoatSpec, draft: number): boolean { return !s.square && (!b.long || s.hull.loa > 22) && (b.kind === 'buoy' ? !!s.flight?.arm || s.hull.loa > 15 || s.hull.chined === 'floats' : !s.flight?.arm && (s.hull.chined !== 'floats' || b.top < 2.2)) && b.depth >= draft + (b.kind === 'buoy' ? 1 : 0.4) && (b.kind === 'buoy' || b.len >= s.hull.loa + 1.5) && (s.hull.chined !== 'floats' || !b.posts || [1, -1].every((d) => between(b, 0, d, b.len / 2 - s.hull.loa / 2 - 0.3) !== null)); }
