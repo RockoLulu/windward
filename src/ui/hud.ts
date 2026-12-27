@@ -7,8 +7,9 @@ import { CAMS, ON_DECK } from '../render/view.ts';
 import { fmtTime } from '../sim/race.ts';
 import { DETENT, REST, leverAt, leverPos } from '../sim/rib.ts';
 import type { Guide, Pt } from '../sim/route.ts';
-import { FLIES } from '../sim/boats.ts';
-import { NOTCHES, type Plane } from '../sim/seaplane.ts';
+import { FLIES, FLOATS } from '../sim/boats.ts';
+import { NOTCHES } from '../sim/seaplane.ts';
+import type { Aircraft } from '../sim/wings.ts';
 import { DEG, TAU, clamp, smooth, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
@@ -120,7 +121,7 @@ export class Hud {
     const kite = sp.kite?.pole ? t('Spinnaker') : t('Gennaker'); put(this.btn.kite.lastChild as HTMLElement, kite); this.btn.kite.title = kite; this.btn.kite.setAttribute('aria-label', kite);
     put(this.btn.motor.lastChild as HTMLElement, sp.hull.loa < 6 ? t('Paddle') : t('Engine'));
     put(this.heelName, sp.engine ? t('Revs') : t('Heel')); put(this.vmgName, sp.engine ? t('Over ground') : t('VMG')); put(this.padLabel, helm === 'tiller' ? t('tiller') : helm === 'wheel' ? t('wheel') : helm === 'handlebar' ? t('handlebar') : helm === 'stick' ? '' : t('steer')); put(this.depthName, t('Depth')); put(this.aglName, t('Revs')); put(this.feet.lastChild as HTMLElement, t('pedals')); this.feet.setAttribute('aria-label', t('Rudder pedals: drag left or right'));
-    this.throttle.name(txt('Throttle'), txt('ahead'), FLIES(sp.id) ? txt('paddle') : txt('astern'));
+    this.throttle.name(txt('Throttle'), txt('ahead'), FLOATS(sp.id) ? txt('paddle') : txt('astern'));
     this.pad.setAttribute('aria-label', helm === 'tiller' ? t('Tiller: push it left to turn right, and right to turn left') : helm === 'handlebar' ? t('Handlebar: drag left or right to steer') : helm === 'stick' ? t('Stick: sideways banks and steers, up and down lowers and lifts the nose') : helm === 'wheel' ? t('Wheel: drag left or right to steer') : t('Drag left or right to steer'));
   }
   /** The language changed: everything that was written once is written again. */
@@ -136,7 +137,7 @@ export class Hud {
   private get units() { return this.profile.settings.units; }
   private nextUnit(k: keyof Units) { const u = this.units; u[k] = (u[k] + 1) % UNITS[k].length; this.slow = 0; (document.activeElement as HTMLElement | null)?.blur(); this.act.save(); }
   private toggleHold() { const s = this.s!; s.hold = s.hold === null ? s.player.heading : null; this.padPull = 0; if (s.hold === null) this.padSteer = 0; }
-  private get plane() { const p = this.s?.player; return p && FLIES(p.spec.id) ? (p.engine as Plane) : null; }
+  private get plane() { const p = this.s?.player; return p && FLIES(p.spec.id) ? (p.engine as Aircraft) : null; }
   /** In the order of a flight: up once she is away, down for landing, back to the middle to go round. */
   private flaps() { const c = this.s!.player.c, i = NOTCHES.reduce((a, v, k) => (Math.abs(v - c.flaps) < Math.abs(NOTCHES[a] - c.flaps) ? k : a), 0); c.flaps = NOTCHES[i === 1 ? 0 : i === 0 ? 2 : 1]; }
   private reef() { const p = this.s!.player, c = p.c; c.reef = (Math.round(c.reef) + 1) % (p.spec.reefs + 1); if (p.spec.square) this.toast(t([txt('All sail set'), txt('Royals and light staysails in'), txt('Topgallants in'), txt('Courses in: topsails and lower staysails')][c.reef])); }
@@ -156,7 +157,7 @@ export class Hud {
     // Everybody finds the controls of their own station; the rest is somebody else's job.
     const bare = s.player.stow, fast = !!s.dock?.tie, may = (...l: Ctl[]) => l.some((q) => s.may(q) && !(bare && SAILING.includes(q)) && !fast), sp = s.player.spec, power = !!sp.engine, line = !power && may('sheet', 'head'), free = s.company?.station?.job !== 'helm' && !!s.company;
     this.pad.hidden = !may('steer') || free; this.sheet.root.hidden = !line; this.btn.auto.hidden = !line; this.btn.hold.hidden = !may('steer'); this.btn.kite.hidden = !sp.kite || !may('kite'); this.btn.flat.hidden = !!sp.square || power || !may('flat'); this.btn.reef.hidden = !sp.reefs || !may('reef'); this.btn.motor.hidden = !!s.race || power || !may('motor'); this.throttle.root.hidden = !power || !may('motor'); this.btn.hike.hidden = !!sp.square || power || !may('hike');
-    const fly = FLIES(sp.id); this.btn.flaps.hidden = !fly || fast || !s.may('motor'); this.btn.skegs.hidden = !fly || fast || c.assist || !s.may('motor'); this.feet.hidden = !fly || fast || !this.bare() || !s.may('steer') || free; on('flaps', c.flaps > 0.1, c.flaps < 0.2 ? t('Flaps up') : c.flaps < 0.8 ? t('Flaps 1') : t('Flaps 2')); on('skegs', c.skegs); this.root.classList.toggle('feet', !this.feet.hidden);
+    const fly = FLIES(sp.id); this.btn.flaps.hidden = !FLOATS(sp.id) || fast || !s.may('motor'); this.btn.skegs.hidden = !FLOATS(sp.id) || fast || c.assist || !s.may('motor'); this.feet.hidden = !fly || fast || !this.bare() || !s.may('steer') || free; on('flaps', c.flaps > 0.1, c.flaps < 0.2 ? t('Flaps up') : c.flaps < 0.8 ? t('Flaps 1') : t('Flaps 2')); on('skegs', c.skegs); this.root.classList.toggle('feet', !this.feet.hidden);
     this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel || !may('board'); this.root.classList.toggle('onfoot', free); if (!sp.square) this.sheet.name(lineOf(s).head ? (s.player.kiteUp > 0.5 ? txt('Kite') : txt('Jib')) : s.company?.watch.split ? txt('Main') : txt('Sheet'));
     const lazy = power || this.own().autoHike || !may('hike'); this.hike.root.hidden = lazy; this.root.classList.toggle('three', !lazy && !this.board.root.hidden);
   }
@@ -348,7 +349,7 @@ export class Hud {
   }
 
   /** Artificial horizon: sky and earth behind a fixed wing, bank along the rim, the wind and the way to go as seen from the seat. */
-  private drawHorizon(E: Plane) {
+  private drawHorizon(E: Aircraft) {
     const s = this.s!, p = s.player, w = this.dial.clientWidth; if (!w) return; const g = fit(this.dial, w, w), c = w / 2, R = c - 3, k = R / (26 * DEG), bank = p.heel, off = clamp(p.pitch * k, -R * 1.5, R * 1.5);
     g.clearRect(0, 0, w, w); g.translate(c, c); g.save(); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip(); g.rotate(-bank); g.fillStyle = '#6fa9cf'; g.fillRect(-R * 2, -R * 4, R * 4, R * 4 + off); g.fillStyle = '#7b6a4c'; g.fillRect(-R * 2, off, R * 4, R * 4);
     g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-R * 2, off); g.lineTo(R * 2, off); g.stroke(); g.lineWidth = 1; g.beginPath();

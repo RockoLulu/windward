@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Motor } from '../sim/planing.ts';
+import { FLIES, FLOATS } from '../sim/boats.ts';
 import type { Plane } from '../sim/seaplane.ts';
 import { FLOAT, PLANE } from '../sim/seaplaneShape.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
@@ -51,7 +52,7 @@ export class Wake {
   }
 
   track(b: BoatSim, dt: number) {
-    if (b.spec.id === 'seaplane') { this.floats(b, b.engine as Plane, dt); return; }
+    if (FLOATS(b.spec.id)) { this.floats(b, b.engine as Plane, dt); return; }
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     if (b.spec.square) { this.ship(b, v, dt); return; }
@@ -161,7 +162,7 @@ export class Wake {
   private readonly shades: { x: number; z: number; l: number; w: number; ang: number; a: number }[] = [];
   /** Shadow of a flying hull on the water, thrown down-sun by its height. */
   shade(b: BoatSim, sun: THREE.Vector3, light: number) {
-    if (b.spec.id === 'seaplane') { this.wings(b, sun, light); return; }
+    if (FLIES(b.spec.id)) { this.wings(b, sun, light); return; }
     if (!b.spec.flight || b.foiling < 0.05 || this.shades.length >= SHADE) return;
     const h = Math.max(0, b.y - b.cg0y - b.waterY), k = h / Math.max(0.25, sun.y), H = b.spec.hull;
     this.shades.push({ x: b.x + b.shX - sun.x * k, z: b.z + b.shZ - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });

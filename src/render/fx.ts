@@ -1,3 +1,4 @@
+import { FLOATS } from '../sim/boats.ts';
 import type { Plane } from '../sim/seaplane.ts';
 import { FLOAT } from '../sim/seaplaneShape.ts';
 import * as THREE from 'three';
@@ -95,7 +96,7 @@ export class Spray {
     const mist = Math.floor(smooth(1500, 2200, E.rpm) * (1 - smooth(4, 11, v)) * 110 * dt * this.rate + Math.random()); for (let i = 0; i < mist; i++) { const lx = 2.6 - Math.random() * 1.6, lz = (Math.random() - 0.5) * 2; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.1, b.z + R[6] * lx + R[8] * lz, b.vx - R[0] * (5 + 6 * Math.random()), 0.6 + 1.6 * Math.random(), b.vz - R[6] * (5 + 6 * Math.random()), 0.08 + 0.3 * Math.random() ** 2, 0.4 + 0.5 * Math.random()); }
   }
   boat(b: BoatSim, dt: number) {
-    if (b.spec.id === 'seaplane') { this.floats(b, b.engine as Plane, dt); return; }
+    if (FLOATS(b.spec.id)) { this.floats(b, b.engine as Plane, dt); return; }
     if (b.engine) { if (b.spec.id === 'yacht80') this.yacht(b, b.engine as Twin, dt); else if (b.spec.id === 'jetski') this.jetski(b, b.engine as Jet, dt); else this.planing(b, b.engine, dt); return; }
     if (b.spec.square) { this.ship(b, dt); return; }
     if (b.spec.flight) { this.foils(b, dt); if (b.foiling > 0.85) return; }
