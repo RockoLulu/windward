@@ -36,7 +36,7 @@ for (const o of list) {
     Object.assign(p.c, { assist: true, motor: q.afloat ? 0 : 0.6, steer: 0, stick: 0, flaps: 0 }, q.c ?? {}); s.steer = q.c?.steer ?? 0;
     for (let i = 0; i < 120 * (q.secs ?? 3); i++) { s.steer = q.c?.steer ?? 0; Object.assign(p.c, q.c ?? {}); s.fixed(); if (i % 4 === 0) { v.wake.track(p, 1 / 30); v.spray.boat(p, 1 / 30); v.spray.update(1 / 30, p.wind.x, p.wind.z, 900); v.wake.render(v.renderer, 1 / 30, p.x, p.z); } }
     v.cut(); v.idle = -1e9;
-    if (q.live) s.paused = false;
+    s.paused = !!q.still;
   }, o as any);
   if (o.fly) {
     const r = await page!.evaluate((q) => new Promise<any>((done) => {

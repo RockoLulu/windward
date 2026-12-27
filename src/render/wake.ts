@@ -136,8 +136,8 @@ export class Wake {
       a -= step; const len = step * 0.85 + 0.15;
       for (const [i, s] of [-1, 1].entries()) {
         const wet = smooth(0.01, 0.12, E.sunk[i]); if (wet <= 0) continue; const z = s * FLOAT.z;
-        this.emit(...at(lerp(FLOAT.stern - 0.2, FLOAT.step - 0.5, p) - 0.4 * rnd(), z + 0.2 * (rnd() - 0.5)), 0, 0, 0.32 + 0.22 * hump + 0.1 * rnd(), (0.16 + 0.75 * e) * wet, 4 + 8 * e, 0.1, len, ang);
-        for (const q of [-1, 1]) { const w = 0.16 * v * (1 - 0.5 * p), zz = z + q * (FLOAT.half + 0.03); this.emit(...at(front - 0.5 - 0.8 * rnd(), zz), -dz * q * w, dx * q * w, 0.14 + 0.16 * hump, (0.12 + 0.5 * hump + 0.3 * p) * wet, 1.6 + 2.6 * e, 0.17, len, ang + q * 0.2); }
+        this.emit(...at(lerp(FLOAT.stern - 0.2, FLOAT.step - 0.5, p) - 0.4 * rnd(), z + 0.2 * (rnd() - 0.5)), 0, 0, 0.38 + 0.3 * hump + 0.12 * rnd(), (0.2 + 0.95 * e) * wet, 5 + 9 * e, 0.12, len, ang);
+        for (const q of [-1, 1]) { const w = 0.16 * v * (1 - 0.5 * p), zz = z + q * (FLOAT.half + 0.03); this.emit(...at(front - 0.5 - 0.8 * rnd(), zz), -dz * q * w, dx * q * w, 0.16 + 0.2 * hump, (0.14 + 0.65 * hump + 0.5 * p) * wet, 1.8 + 3 * e, 0.2, len, ang + q * 0.2); }
       }
     }
     this.acc.set(b.id, a);

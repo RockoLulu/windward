@@ -134,7 +134,7 @@ export class View {
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
-      m.update(b, t, dt, d, env.now.rain, b === player || d < 60 + b.spec.hull.loa);
+      m.lit?.(this.atm.u.uSunCol.value, this.atm.u.uSkyLight.value, this.atm.glow, this.camera.position); m.update(b, t, dt, d, env.now.rain, b === player || d < 60 + b.spec.hull.loa);
       if (d < 200 + b.spec.hull.loa * 2) { this.wake.track(b, dt); if (b.spec.flight || b.spec.id === 'seaplane') this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90 + b.spec.hull.loa) this.spray.boat(b, dt); }
     }
     for (const [i, w] of AFLOAT.entries()) this.wake.stern(`w${i}`, w.x, w.z, w.heading, w.spec.hull.loa, w.spec.hull.beam, w.sog, dt);
@@ -161,7 +161,7 @@ export class View {
   private apart(own: THREE.Object3D) {
     const r = this.renderer, S = this.scene, C = this.camera, near = C.near, far = C.far; own.visible = false; r.render(S, C); own.visible = true;
     const vis = S.children.map((o) => o.visible), auto = r.autoClear; for (const o of S.children) if (o !== own && !(o as THREE.Light).isLight) o.visible = false;
-    C.near = 0.07; C.far = 60; C.updateProjectionMatrix(); r.autoClear = false; r.clearDepth(); r.render(S, C); r.autoClear = auto; C.near = near; C.far = far; C.updateProjectionMatrix(); S.children.forEach((o, i) => { o.visible = vis[i]; });
+    C.near = 0.07; C.far = 60; C.updateProjectionMatrix(); r.autoClear = false; r.clearDepth(); const env = S.environmentIntensity; S.environmentIntensity = 1.5 * env; /* The eye is used to the shade in here. */ r.render(S, C); S.environmentIntensity = env; r.autoClear = auto; C.near = near; C.far = far; C.updateProjectionMatrix(); S.children.forEach((o, i) => { o.visible = vis[i]; });
   }
 
   zoomBy(k: number) { const up = this.mode === 'bird' && !this.showroom; this.zoom = clamp(this.zoom * k, up ? this.low : 0.4, up ? 9 : 4); }

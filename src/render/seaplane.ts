@@ -25,7 +25,7 @@ function clearGlass() {
 /** What the eye sees of a turning propeller: a faint disc, denser where the blades are broad, with their yellow tips drawn out into a ring and a shimmer that drifts round. */
 const discMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOn: { value: 0 }, uTurn: { value: 0 }, uSun: { value: new THREE.Color() }, uGlow: { value: 1 } }, vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `varying vec2 vP; uniform float uOn, uTurn, uGlow; uniform vec3 uSun; void main(){ float r = length(vP); if (r > 1.0 || r < 0.08) discard; float a = atan(vP.y, vP.x), w = 0.5 + 0.5 * cos(a * 3.0 - uTurn); w = 0.55 + 0.45 * w * w; float solid = smoothstep(0.08, 0.3, r) * mix(0.21, 0.07, smoothstep(0.25, 0.95, r)), tip = smoothstep(0.905, 0.92, r) * smoothstep(1.0, 0.985, r);
-    vec3 c = mix(vec3(0.16), vec3(0.75, 0.5, 0.05), tip) * uSun; float al = (solid + 0.045 * tip) * w * uOn; gl_FragColor = vec4(c, al);
+    vec3 c = mix(vec3(0.16), vec3(0.75, 0.5, 0.05), tip) * uSun; float al = (solid * 0.8 + 0.025 * tip) * w * uOn; gl_FragColor = vec4(c, al);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
@@ -63,16 +63,17 @@ export class SeaplaneModel implements BoatView {
     const Y = yokeAt(b); for (const y of this.yokes) { y.position.x = P.yoke.x - Y.back; y.rotation.x = Y.turn; } this.levers[0].rotation.z = -lever(s.throttle); this.levers[1].rotation.z = -0.4; this.levers[2].rotation.z = -0.4;
     // Needles.
     const d = this.paint.dial.value, kn = s.speed * 1.944, ft = s.height * 3.281, h = Math.atan2(R[6], R[0]) + Math.PI / 2; d[0].set(clamp(kn / 160, 0, 1.05) * 5.4, ((ft / 1000) % 1) * TAU, -Math.PI / 2 + clamp(s.climb / 10, -1, 1) * 2.8, 0.7 + clamp(s.rpm / 2600, 0, 1) * 4.4); d[1].set(s.bank, s.pitch, -h, clamp(b.wy * 9 * -1, -0.6, 0.6)); d[2].set(0.8 + clamp(s.throttle, 0, 1) * 4, (ft / 10000) * TAU, clamp(-b.wy * b.sog * 0.02 + Math.sin(s.bank) * 0.6, -1, 1), 0);
-    const glow = this.sun; D.uSun.value.setScalar(glow);
+    D.uSun.value.copy(this.sun);
     for (const e of this.stars) { const u = (e.m.material as THREE.ShaderMaterial).uniforms, dim = Math.max(0.12, night), k = e.kind === 'steady' ? dim : e.kind === 'beacon' ? smooth(0.55, 0.95, Math.sin(t * 5.2)) * Math.max(0.35, night) * (s.rpm > 100 ? 1 : 0) : e.kind === 'strobe' ? (s.air ? ((t * 0.9) % 1 < 0.05 || ((t * 0.9) % 1 > 0.12 && (t * 0.9) % 1 < 0.16) ? 1.6 : 0) * Math.max(0.5, night) : 0) : (night > 0.05 && s.rpm > 100 ? facing(this.root, e.m, this.eye) * 1.6 * night : 0); u.uK.value = k * this.glow; e.m.visible = k > 0.01 && dist < 9000; }
     this.crew.pose(b, t, dt, dist, rain);
   }
   /** Light on the propeller disc, brightness of lamps, and where the picture is taken from; the view sets them. */
-  sun = 1; glow = 1; readonly eye = new THREE.Vector3();
+  private readonly sun = new THREE.Color(1, 1, 1); private glow = 1; private readonly eye = new THREE.Vector3();
+  lit(sun: THREE.Color, sky: THREE.Color, glow: number, eye: THREE.Vector3) { this.sun.copy(sun).multiplyScalar(0.22).add(_c.copy(sky).multiplyScalar(0.9)); this.glow = glow; this.eye.copy(eye); }
   get people() { return this.crew; }
   play(b: BoatSim, l: Mate[] | null) { this.crew.play(b, l); }
   dispose() { this.crew.dispose(); for (const o of this.own) o.dispose(); this.paint.material.dispose(); this.root.removeFromParent(); }
 }
-const _f = new THREE.Vector3(), _d = new THREE.Vector3();
+const _c = new THREE.Color(), _f = new THREE.Vector3(), _d = new THREE.Vector3();
 /** How far into the beam of a lamp that shines forward the eye stands. */
 function facing(root: THREE.Object3D, lamp: THREE.Object3D, eye: THREE.Vector3) { _f.set(1, -0.08, 0).applyQuaternion(root.quaternion); _d.copy(lamp.position).applyQuaternion(root.quaternion).add(root.position).sub(eye).negate().normalize(); return smooth(0.35, 0.97, _f.dot(_d)); }

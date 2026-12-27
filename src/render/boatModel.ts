@@ -154,7 +154,9 @@ function deckMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** What the scene needs from a boat, whatever it is made of. */
-export interface BoatView { readonly root: THREE.Group; readonly livery: Livery; update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean): void; dispose(): void; /** Bodies that players can take over. */ readonly people?: Crew; play?(b: BoatSim, l: Mate[] | null): void }
+export interface BoatView { readonly root: THREE.Group; readonly livery: Livery; /** Light of the day and the place of the eye, for blurred blades and for lamps that shine one way. */
+  lit?(sun: THREE.Color, sky: THREE.Color, glow: number, eye: THREE.Vector3): void;
+  update(b: BoatSim, t: number, dt: number, dist: number, rain: number, detail: boolean): void; dispose(): void; /** Bodies that players can take over. */ readonly people?: Crew; play?(b: BoatSim, l: Mate[] | null): void }
 
 export class BoatModel implements BoatView {
   readonly root = new THREE.Group();

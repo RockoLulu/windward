@@ -27,7 +27,7 @@ export class AirCam {
   }
   /** From the pilot's eyes at `o`, in her own axes: the picture is fastened to her, only the finger turns the head. */
   cockpit(b: BoatSim, g: Gaze, o: THREE.Vector3, tall: boolean, e: THREE.Vector3, l: THREE.Vector3, up: THREE.Vector3) {
-    const R = b.R, y = o.y - b.cg0y, p = clamp((tall ? -0.13 : -0.1) - g.tilt, -1.2, 1.3), a = -g.yaw, d = this.d.set(Math.cos(a) * Math.cos(p), Math.sin(p), Math.sin(a) * Math.cos(p));
+    const R = b.R, y = o.y - b.cg0y, p = clamp((tall ? -0.12 : -0.15) - g.tilt, -1.2, 1.3), a = -g.yaw, d = this.d.set(Math.cos(a) * Math.cos(p), Math.sin(p), Math.sin(a) * Math.cos(p));
     // The head leans forward over the panel or out to the window with the look.
     const x = o.x - (tall ? 0.1 : 0) - 0.05 * (1 - Math.cos(a)), z = o.z + 0.06 * Math.sin(a); this.up.set(0, 1, 0);
     e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z); l.set(e.x + (R[0] * d.x + R[1] * d.y + R[2] * d.z) * 20, e.y + (R[3] * d.x + R[4] * d.y + R[5] * d.z) * 20, e.z + (R[6] * d.x + R[7] * d.y + R[8] * d.z) * 20); up.set(R[1], R[4], R[7]);

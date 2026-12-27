@@ -7,9 +7,11 @@ import { DIAL, GRIP, Kit, LAMP, M, SEWN, fin, patch, slab, type Fin } from './mo
 import { sect, wide } from './seaplaneHull.ts';
 
 /** Inside of the seaplane: lining, seats, panel with its instruments, pedals. The yokes and the levers over the panel move. */
-const LINING = fin(0xb9b4a8, 0.85, 0, 0, 0.8), LOW = fin(0x4a4d50, 0.8, 0, 0, 0.8), FLOOR = fin(0x2b2d30, 0.9, 0, GRIP, 0.8), HIDE = fin(0x7a4a2c, 0.55, 0, SEWN), HIDES = fin(0x623a22, 0.6, 0, SEWN), FRAME = fin(0x3a3d40, 0.5, 0.4), PANEL = fin(0x1b1d20, 0.62), CRACKLE = fin(0x26292c, 0.75), BLACK = fin(0x0d0e10, 0.5), CHROME = fin(0xc8cdd0, 0.2, 0.95), BELT = fin(0x20242a, 0.85), RED = fin(0xb81f1a, 0.45), PAPER = fin(0xe9e6da, 0.9);
+const LINING = fin(0xb9b4a8, 0.85, 0, 0, 0.8), LOW = fin(0x4a4d50, 0.8, 0, 0, 0.8), FLOOR = fin(0x2b2d30, 0.9, 0, GRIP, 0.8), HIDE = fin(0x7a4a2c, 0.55, 0, SEWN), HIDES = fin(0x623a22, 0.6, 0, SEWN), FRAME = fin(0x3a3d40, 0.5, 0.4), PANEL = fin(0x34383c, 0.7), CRACKLE = fin(0x6a7176, 0.6), BLACK = fin(0x0d0e10, 0.5), CHROME = fin(0xc8cdd0, 0.2, 0.95), BELT = fin(0x20242a, 0.85), RED = fin(0xb81f1a, 0.45), PAPER = fin(0xe9e6da, 0.9);
 /** Middles of the instruments on the panel in front of the pilot: across, up, radius, which. */
 export const PANEL_AT = { x: P.panel.x - 0.025, top: P.panel.top, bottom: 1.86 };
+/** Hinge of the levers. */
+export const QUADRANT = V(P.panel.x - 0.07, 1.985, -0.075);
 const DIALS: [number, number, number, number][] = [[-0.44, 2.29, 0.052, 0], [-0.32, 2.29, 0.056, 1], [-0.2, 2.29, 0.052, 2], [-0.44, 2.165, 0.05, 3], [-0.32, 2.165, 0.05, 4], [-0.2, 2.165, 0.05, 5], [0.06, 2.285, 0.046, 6], [0.17, 2.285, 0.046, 7]];
 
 export function cabin(k: Kit) {
@@ -47,17 +49,17 @@ function panel(k: Kit) {
   for (let i = 0; i < 2; i++) { k.soft(0.02, 0.055, 0.17, 0.005, BLACK, M(x - 0.004, 2.185 - i * 0.065, 0.1)); k.box(0.002, 0.018, 0.075, fin(0xff9a2e, 0.3, 0, LAMP), M(x - 0.0155, 2.187 - i * 0.065, 0.1)); for (const z of [0.035, 0.165]) k.cyl(0.011, 0.011, 0.02, CHROME, M(x - 0.02, 2.185 - i * 0.065, z, 0, 0, Math.PI / 2), 12); }
   for (let i = 0; i < 9; i++) { k.cyl(0.006, 0.006, 0.012, CHROME, M(x - 0.004, 1.945, -0.48 + i * 0.05, 0, 0, Math.PI / 2), 8); k.rod(V(x - 0.008, 1.945, -0.48 + i * 0.05), V(x - 0.024, 1.95 + (i % 3 ? 0.008 : -0.008), -0.48 + i * 0.05), 0.0028, CHROME); } k.box(0.003, 0.17, 0.13, PAPER, M(x - 0.006, 1.99, 0.42, 0, 0, 0)); k.box(0.006, 0.02, 0.06, CHROME, M(x - 0.008, 2.07, 0.42));
   // Compass on the post of the windscreen.
-  k.soft(0.05, 0.055, 0.075, 0.018, BLACK, M(1.1, 2.6, 0)); k.cyl(0.024, 0.024, 0.01, fin(0x20262a, 0.1), M(1.072, 2.6, 0, 0, 0, Math.PI / 2), 14); k.rod(V(1.1, 2.63, 0), V(1.12, 2.71, 0), 0.006, BLACK); // Quadrant the levers stand in.
-  k.soft(0.09, 0.05, 0.2, 0.014, BLACK, M(P.panel.x - 0.02, P.panel.top - 0.005 + 0.055, 0));
+  k.soft(0.04, 0.045, 0.055, 0.015, BLACK, M(1.0, 2.755, 0)); k.cyl(0.018, 0.018, 0.01, fin(0x20262a, 0.1), M(0.977, 2.755, 0, 0, 0, Math.PI / 2), 14); k.rod(V(1.0, 2.77, 0), V(1.0, 2.81, 0), 0.005, BLACK);
+  // Quadrant the levers stand in, low in the middle, within reach of the pilot's right hand.
+  k.soft(0.09, 0.05, 0.145, 0.014, BLACK, M(QUADRANT.x + 0.02, QUADRANT.y - 0.012, QUADRANT.z));
 }
 function dial(k: Kit, x: number, y: number, z: number, r: number, i: number) {
   const g = new THREE.CircleGeometry(r, quality.high ? 32 : 18), uv = g.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) + i * 2, uv.getY(j)); g.userData.metric = true; g.rotateY(-Math.PI / 2); k.put(g, fin(0xffffff, 0.2, 0, DIAL), M(x, y, z));
 }
 /** A yoke about the point where its column enters the panel; x points at the pilot's chest when negative. */
 export function yoke(): THREE.BufferGeometry {
-  const k = new Kit(), r = P.yoke.r; k.cyl(0.017, 0.017, 0.3, CHROME, M(0.15, 0, 0, 0, 0, Math.PI / 2)); k.soft(0.045, 0.055, 0.1, 0.014, BLACK, M(-0.005, 0, 0));
+  const k = new Kit(), r = P.yoke.r; k.cyl(0.015, 0.015, 0.3, fin(0x8b9094, 0.55, 0.3), M(0.15, 0, 0, 0, 0, Math.PI / 2)); k.soft(0.045, 0.055, 0.1, 0.014, BLACK, M(-0.005, 0, 0));
   k.both((g) => { k.pipe([V(0, -0.005, g * 0.03), V(0, -0.02, g * r * 0.62), V(0, 0.0, g * r * 0.95), V(-0.012, 0.055, g * r), V(-0.02, 0.105, g * r * 0.93)], 0.0125, BLACK, 5, 8); k.rod(V(-0.004, 0.02, g * r * 0.99), V(-0.021, 0.107, g * r * 0.93), 0.0155, fin(0x1d1f22, 0.85, 0, GRIP)); k.cyl(0.005, 0.005, 0.008, RED, M(-0.034, 0.108, g * r * 0.9, 0, 0, Math.PI / 2), 8); }); return k.build();
 }
 /** Throttle, propeller and mixture, about the hinge of the quadrant. */
-export function levers(): THREE.BufferGeometry[] { return [-0.055, 0, 0.055].map((z, i) => { const k = new Kit(); k.rod(V(0, 0, z), V(-0.012, 0.115, z), 0.005, CHROME); if (i) k.ball(0.017, i === 1 ? fin(0x2757a8, 0.4) : RED, M(-0.012, 0.122, z)); else k.soft(0.026, 0.026, 0.05, 0.01, BLACK, M(-0.012, 0.122, z)); return k.build(); }); }
-export const QUADRANT = V(P.panel.x - 0.03, P.panel.top + 0.06, 0);
+export function levers(): THREE.BufferGeometry[] { return [-0.042, 0, 0.042].map((z, i) => { const k = new Kit(); k.rod(V(0, 0, z), V(-0.012, 0.115, z), 0.005, CHROME); if (i) k.ball(0.017, i === 1 ? fin(0x2757a8, 0.4) : RED, M(-0.012, 0.122, z)); else k.soft(0.026, 0.026, 0.05, 0.01, BLACK, M(-0.012, 0.122, z)); return k.build(); }); }
