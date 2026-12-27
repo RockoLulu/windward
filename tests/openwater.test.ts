@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Broker, Door, Line } from '../src/net/broker.ts';
 import { BARE } from '../src/game/dock.ts';
 import { lying } from '../src/game/meet.ts';
+import { wrap } from '../src/sim/math.ts';
+import { steerTo } from '../src/sim/pilot.ts';
 import { ANCHORED, ports } from '../src/sim/ports.ts';
-import { setRegion } from '../src/sim/world.ts';
+import { DepthMap, arena, setRegion } from '../src/sim/world.ts';
 import { cleanName, decent } from '../src/net/names.ts';
 import { CREW, Clock, OpenWater, SLOTS, cleanPack, cleanSailor, commonHour, commonSea, commonTime, dayOf, newId, pace, read, slotName } from '../src/net/openwater.ts';
 import { BoatSim } from '../src/sim/boat.ts';
@@ -104,6 +106,19 @@ describe('open water: what strangers send', () => {
     const b = new Fake(), a = player(b), c = player(b); a.start(); await run(500); c.start(); await run(2000); const at = async (m: unknown) => { c.tell(pack(10, 10), c.time, m as number); await run(1200); return a.seen.get(c.me.id)!.m; };
     expect(await at(7)).toBe(7); for (const m of [-1, 1.5, BARE + 1, '7', null, {}]) expect(await at(m)).toBeUndefined();
     setRegion('sweden'); const q = ports()[0].berths[0], s = pack(q.x + 2, q.z); s[7] = s[9] = 0; expect(lying({ s, m: q.id })).toBe(q.id); expect(lying({ s: pack(q.x + 300, q.z), m: q.id })).toBe(BARE); expect(lying({ s, m: ANCHORED - 1 })).toBe(BARE); expect(lying({ s, m: ANCHORED })).toBe(ANCHORED); expect(lying({ s })).toBeUndefined();
+  });
+  it('shows a RIB at full speed and in bends where she is, planing and with her engine running', async () => {
+    const b = new Fake(), ann = player(b), bo = player(b, 'Bo'); ann.me.boat = bo.me.boat = 'rib'; ann.start(); await run(500); bo.start(); await run(3000); expect([ann.state, bo.state]).toEqual(['host', 'guest']);
+    const wf = 1, map = new DepthMap(wf), env = new Env({ seed: 4, region: 'sweden', weather: 'fair', windFrom: wf, hour: 12, dayRate: 0 }, map), at = arena(0.8, false), rib = () => { const r = new BoatSim('r', 'rib'); r.place(at.x, at.z, 0.5, 0); return r; }, real = [rib(), rib()], seen = [rib(), rib()], w = [ann, bo]; real[1].x += 40; seen[1].x += 40;
+    const t0 = ann.time; let off = 0, jump = 0, turn = 0; for (const r of real) r.c.motor = 1;
+    for (let i = 0; i < 60 * 20; i++) {
+      const T = t0 + i / 60; env.setTime(T);
+      real.forEach((r, k) => { steerTo(r, 0.5 + (i > 600 ? Math.sin(i / 150) * 0.9 : 0)); for (let n = 0; n < 2; n++) r.step(1 / 120, env); r.events.length = 0; w[k].tell(r.pack(), T); });
+      await run(1000 / 60);
+      seen.forEach((m, k) => { const q = w[1 - k].seen.get(w[k].me.id)!, r = real[k]; if (!q.s) return; const x = m.x, z = m.z; m.mirror(q.s, T - q.t, 1 / 60, env); if (i < 120) return; off = Math.max(off, Math.hypot(m.x - r.x, m.z - r.z)); jump = Math.max(jump, Math.abs(Math.hypot(m.x - x, m.z - z) - r.sog / 60)); turn = Math.max(turn, Math.abs(wrap(m.heading - r.heading))); });
+    }
+    real.forEach((r, k) => { const e = seen[k].engine!; expect(r.stw).toBeGreaterThan(9); expect(e.plane).toBeCloseTo(r.engine!.plane, 1); expect(e.lever).toBeCloseTo(1, 1); expect(Math.abs(e.rpm - r.engine!.rpm)).toBeLessThan(300); expect(Math.abs(seen[k].pitch - r.pitch)).toBeLessThan(0.1); });
+    expect(off).toBeLessThan(1.5); expect(jump).toBeLessThan(0.15); expect(turn).toBeLessThan(0.3);
   });
   it('sends less to those far away', () => { expect([100, 800, 3000].map(pace)).toEqual([0.1, 0.25, 1]); });
 });
