@@ -899,4 +899,5 @@ export const de: Record<string, string> = {
   "tiller": "Pinne",
   "wheel": "Rad",
   "You are watching": "Du schaust zu",
+  "hp": "PS",
 };
