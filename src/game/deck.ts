@@ -1,6 +1,7 @@
 import type { BoatSim } from '../sim/boat.ts';
 import { derive, type BoatId, type BoatSpec } from '../sim/boats.ts';
 import { clamp, smooth } from '../sim/math.ts';
+import { SKI, YACHT } from '../sim/motorHulls.ts';
 import { COCKPIT } from '../sim/rib.ts';
 import { BREAK, BarqueShape, WHEEL } from '../render/barqueHull.ts';
 import { hands } from '../render/barqueCrew.ts';
@@ -29,7 +30,7 @@ const BODY = 0.2;
 const decks = new Map<BoatId, Deck>();
 
 export function deckOf(s: BoatSpec): Deck {
-  const old = decks.get(s.id); if (old) return old; if (s.square || s.engine) { const d = s.square ? ship(s) : rib(); decks.set(s.id, d); return d; }
+  const old = decks.get(s.id); if (old) return old; if (s.square || s.engine) { const d = s.square ? ship(s) : s.id === 'yacht80' ? yacht() : s.id === 'jetski' ? ski() : rib(); decks.set(s.id, d); return d; }
   const sh = derive(s.id).shape, L = s.hull.loa, S = (x: number) => clamp(x / L + 0.5, 0, 1), top = deckAt(sh, zonesOf(s.id)), blocks: Box[] = [], cup = s.id === 'ac75';
   // Mast and the lines around its foot; wheels; hood; grinder.
   const mr = mastRadius(s) + 0.06; blocks.push([s.mast.x - mr, s.mast.x + mr, -mr, mr]);
@@ -62,6 +63,34 @@ function rib(): Deck {
     free: (x, z) => Math.abs(z) < 0.62 - smooth(0.9, 2.3, x) * 0.35 && x < 2.2 && !blocks.some((b) => x > b[0] - BODY && x < b[1] + BODY && z > b[2] - BODY + 0.02 && z < b[3] + BODY - 0.02),
   };
 }
+/**
+ * The motor yacht on three levels. Each place has one floor: the flybridge over the saloon, the aft deck behind it, side decks
+ * leading forward, a platform at the stern. Stairs and steps are ramps between them.
+ */
+function yacht(): Deck {
+  const Y = YACHT, { stairs: S, steps: T, fly: F, platform: P } = Y, sh = derive('yacht80').shape, half = (x: number) => sh.half(clamp(x / 24.4 + 0.5, 0, 1)), EDGE = -8.35, SIDE = 2.46;
+  const box = (b: { x0: number; x1: number; z0: number; z1: number }): Box => [b.x0, b.x1, b.z0, b.z1], arch = (z: number): Box => [Y.arch.x - 0.5, Y.arch.x + 0.4, z - 0.12, z + 0.12];
+  const up: Box[] = [box(Y.console), box(Y.dinette), box(Y.bar), box(Y.pad), arch(-Y.arch.half), arch(Y.arch.half), [0, 0.75, 0.38, 1.08], [0, 0.75, -0.95, -0.3], [EDGE, S.x1 - 0.35, S.z0, S.z1 + 0.05]], low: Box[] = [[Y.sofa.x0, Y.sofa.x1, -Y.sofa.half, Y.sofa.half]], fore: Box[] = [[2, Y.lounge.x1, -Y.lounge.half, Y.lounge.half], [Y.windlass - 0.4, Y.windlass + 0.5, -0.3, 0.3]];
+  const on = (x: number, z: number) => (z > S.z0 && z < S.z1 && x > S.x0 && x < S.x1 ? 'stairs' : Math.abs(z) > SIDE - 0.02 && x > T.x1 || x > F.x1 ? 'side' : x > EDGE ? 'fly' : x > T.x1 ? 'aft' : x > T.x0 ? 'steps' : 'platform');
+  const clear = (l: Box[], x: number, z: number) => !l.some((b) => x > b[0] - BODY && x < b[1] + BODY && z > b[2] - BODY && z < b[3] + BODY);
+  return {
+    step: 0.56, dinghy: false, houses: [[Y.saloon.x0, Y.saloon.x1, Y.saloon.half, F.y - 0.1]],
+    floor: (x, z) => { switch (on(x, z)) { case 'stairs': return Y.aft.y + ((x - S.x0) / (S.x1 - S.x0)) * (F.y - Y.aft.y); case 'side': return x < Y.aft.x1 ? Math.max(Y.aft.y, Y.deck(x) - 0.12 * (Y.aft.x1 - x)) : x > Y.lounge.x0 && x < Y.lounge.x1 && Math.abs(z) < Y.lounge.half ? Y.lounge.y : Y.deck(x); case 'fly': return F.y; case 'aft': return Y.aft.y; case 'steps': return P.y + ((x - T.x0) / (T.x1 - T.x0)) * (Y.aft.y - P.y); default: return P.y; } },
+    free(x, z) {
+      const a = Math.abs(z);
+      switch (on(x, z)) {
+        case 'stairs': return z > S.z0 + 0.1 && z < S.z1 - 0.1;
+        case 'side': return x < 10.9 && a < half(x) - 0.13 && (x > F.x1 + 2.3 || a > SIDE) && (x < F.x1 || clear(fore, x, z));
+        case 'fly': return a < F.half - BODY && x < F.x1 - 0.25 && clear(up, x, z);
+        case 'aft': return a < Y.aft.half - 0.1 && clear(low, x, z);
+        case 'steps': return a > T.z0 + 0.1 && a < T.z1 - 0.05;
+        default: return x > P.x0 + 0.25 && a < P.half - BODY;
+      }
+    },
+  };
+}
+/** The jetski: a saddle and two footwells. People change places, nobody walks. */
+const ski = (): Deck => ({ step: 0.56, dinghy: true, floor: (_, z) => (Math.abs(z) < SKI.half ? SKI.saddle : SKI.floor), free: (x, z) => x > SKI.well.x0 && x < SKI.well.x1 && Math.abs(z) < SKI.well.z1 });
 /** The tall ship: a waist between two raised decks, with ladders on either side, and a great deal in the way. */
 function ship(s: BoatSpec): Deck {
   // Half breadth and rail height every ten centimetres: finding a way asks for them a hundred thousand times.

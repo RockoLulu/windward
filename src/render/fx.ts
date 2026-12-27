@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
-import type { Outboard } from '../sim/rib.ts';
+import type { Motor } from '../sim/planing.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth } from '../sim/math.ts';
 import { glowMaterial } from './assets.ts';
@@ -82,7 +82,7 @@ export class Spray {
     }
   }
   /** A planing bottom throws a flat sheet out from under each chine where it meets the water, and a burst when she lands. */
-  private planing(b: BoatSim, E: Outboard, dt: number) {
+  private planing(b: BoatSim, E: Motor, dt: number) {
     const R = b.R, v = b.stw; if (v < 2) return; const slam = clamp((E.slam - 1.6) * 0.4, 0, 1.6), wet = Math.min(1, b.sub * 6), fast = smooth(3.5, 9, v), n = Math.floor((fast * 420 + smooth(1.8, 4.5, v) * 60 + slam * 700) * wet * dt * this.rate + Math.random());
     for (let i = 0; i < n; i++) {
       // The side she leans on is the one that works.

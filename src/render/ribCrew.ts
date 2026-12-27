@@ -13,7 +13,7 @@ export const wheelTurn = (b: BoatSim) => b.rudder * 3.2, leverLean = (b: BoatSim
 
 /** Everybody on the RIB, by seat: driver astride the first saddle, coach behind him, two on the tubes, one before the console. */
 export function ride(S: Sailor, n: number, b: BoatSim, t: number, dt: number) {
-  const seat = C.seats[n], w = S.want, E = b.engine!, R = b.R, d = Math.min(0.05, Math.max(dt, 1e-3)), tube = n === 2 || n === 3, saddle = n < 2, sg = Math.sign(seat.z) || 1, seed = n * 2.3, wob = Math.sin(t * 0.37 + seed) * 0.6 + Math.sin(t * 0.83 + seed * 3) * 0.4;
+  const seat = C.seats[n % C.seats.length], w = S.want, E = b.engine!, R = b.R, d = Math.min(0.05, Math.max(dt, 1e-3)), tube = n === 2 || n === 3, saddle = n < 2, sg = Math.sign(seat.z) || 1, seed = n * 2.3, wob = Math.sin(t * 0.37 + seed) * 0.6 + Math.sin(t * 0.83 + seed * 3) * 0.4;
   let o = rides.get(S); if (!o) rides.set(S, o = { y: 0, s: 0, vy: b.vy, u: b.stw, push: 0, side: 0 });
   if (dt > 0) {
     const a = clamp((b.vy - o.vy) / d, -25, 25); o.vy = b.vy; o.s += (-a * 0.45 - o.y * 130 - o.s * 13) * d; o.y = clamp(o.y + o.s * d, -0.1, 0.13); o.push += (clamp((b.stw - o.u) / d, -9, 9) - o.push) * d * 4; o.u = b.stw; o.side += (clamp(-b.sog * b.wy, -12, 12) - o.side) * d * 5;

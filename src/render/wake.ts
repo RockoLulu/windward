@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
-import type { Outboard } from '../sim/rib.ts';
+import type { Motor } from '../sim/planing.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { piercings } from './foilers.ts';
 
@@ -89,7 +89,7 @@ export class Wake {
     this.acc.set(b.id, a);
   }
   /** Engine and planing hull: churned water down the middle, clean edges where the chines let go, and the flat waves that run off to both sides. */
-  private motor(b: BoatSim, E: Outboard, v: number, dt: number) {
+  private motor(b: BoatSim, E: Motor, v: number, dt: number) {
     const n = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / n, dz = b.vz / n, ang = Math.atan2(dz, dx), step = Math.max(0.45, v * 0.075), p = E.plane, hump = smooth(1.6, 3.6, v) * (1 - 0.55 * p), push = Math.abs(E.lever) > 0.05 ? Math.min(1, 0.25 + E.revs) : 0, wet = Math.min(1, b.sub * 5);
     const at = (x: number, z: number): [number, number] => [b.x + b.shX + b.R[0] * x + b.R[2] * z, b.z + b.shZ + b.R[6] * x + b.R[8] * z], rnd = Math.random; let a = (this.acc.get(b.id) ?? 0) + v * dt;
     while (a > step) {

@@ -2,6 +2,7 @@ import type { Controls } from '../sim/boat.ts';
 import { txt } from '../ui/lang.ts';
 import type { BoatId, BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
+import { SKI, YACHT } from '../sim/motorHulls.ts';
 import { STEP_IN } from '../sim/righting.ts';
 
 /** Who does what on board. Pure rules, no rendering and no network: the owner's device keeps the only copy that counts. */
@@ -46,6 +47,8 @@ const STATIONS: Record<BoatId, Station[]> = {
     { id: 'helmS', job: 'helm', name: txt('Starboard wheel'), stance: 'wheel', x: -30.9, z: 0.72 }, { id: 'helmP', job: 'helm', name: txt('Port wheel'), stance: 'wheel', x: -30.9, z: -0.72 }, { id: 'main', job: 'main', name: txt('Yards'), stance: 'haul', x: -3.7, z: 3.5, face: Math.PI }, { id: 'pit', job: 'pit', name: txt('Sails'), stance: 'stand', x: -2.3, z: 5.05, at: [-2.3, 5.5], up: 1.0, face: Math.PI / 2 },
     free('poop', txt('Poop, weather side'), 'stand', -24, 3.6, { lee: -1 }), free('break', txt('Break of the poop'), 'stand', -13.0, 0, { at: [-12.52, 0], up: 1.15 }), free('waist', txt('Lee rail'), 'stand', 6, 5.1, { lee: 1, face: 1.2 }), free('bell', txt('Bell'), 'stand', 26.3, 0.5, { face: 0.3 }), free('bow', txt('Lookout'), 'stand', 37.2, 0.85, { lee: -1 })],
   rib: [{ id: 'helm', job: 'helm', name: txt('Wheel and throttle'), stance: 'role', n: 0, x: -0.78, z: 0 }, free('coach', txt('Seat behind the driver'), 'role', -1.5, 0, { n: 1 }), free('port', txt('Port tube'), 'role', -1.12, -0.98, { n: 2, face: 1.3 }), free('starboard', txt('Starboard tube'), 'role', -1.12, 0.98, { n: 3, face: -1.3 }), free('bow', txt('Seat before the console'), 'role', 0.66, 0, { n: 4 })],
+  yacht80: ([['helm', txt('Helm on the flybridge')], ['mate', txt('Seat beside the helm')], ['sofa', txt('Sofa on the flybridge')], ['pad', txt('Sun pad')], ['aft', txt('Aft deck')], ['fore', txt('Lounge on the foredeck')]] as const).map(([id, name], n) => ({ id, name, job: n ? 'free' : 'helm', stance: 'role', n, x: YACHT.seats[n].x, z: YACHT.seats[n].z, face: YACHT.seats[n].face })),
+  jetski: [{ id: 'helm', job: 'helm', name: txt('Handlebar and throttle'), stance: 'role', n: 0, x: SKI.seats[0].x, z: 0 }, free('pillion', txt('Seat behind the rider'), 'role', SKI.seats[1].x, 0, { n: 1 })],
 };
 export const stationsOf = (id: BoatId) => STATIONS[id];
 /** How many players find room on a boat: her real crew on the small ones, one to a seat on the coach's boat, the whole room on the big ones. */
