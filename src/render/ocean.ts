@@ -176,7 +176,7 @@ export class Ocean {
           vec3 d; float fold; gerstner(p, cell, vAtt, d, vS, fold);
           // Rest position: everything that lies on the water is drawn there and swings with it.
           vQ = p + uOrigin; vY = d.y; float far = distance(cameraPosition, vec3(vQ.x, 0.0, vQ.y)); vVar = 0.0;
-          vec2 e = abs(vQ - uNearAt.xy) / uNearAt.z, g = abs(vQ - uWideAt.xy) / uWideAt.z; vIn = 1.0 - smoothstep(vec2(0.38), vec2(0.48), vec2(max(e.x, e.y), max(g.x, g.y)));
+          vec2 e = abs(vQ - uNearAt.xy) / uNearAt.z, g = abs(vQ - uWideAt.xy) / uWideAt.z; vIn = 1.0 - smoothstep(vec2(0.38), vec2(0.48), vec2(max(e.x, e.y), max(g.x, g.y))); vIn.x *= 1.0 - smoothstep(120.0, 300.0, cameraPosition.y); // from high up its edge would show
           // Big waves too fine for the map or for this distance become roughness.
           float fine = max(mix(mix(cell, uWideAt.w, vIn.y), uNearAt.w, vIn.x), far * 0.003);
           for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; vVar += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * fine); }
