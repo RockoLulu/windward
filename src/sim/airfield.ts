@@ -5,29 +5,9 @@ import { CROSSINGS, local } from './crossings.ts';
 import { DEG, TAU, smooth, wrap } from './math.ts';
 import { solidsNear } from './ports.ts';
 import { PLANE, FLOAT } from './seaplaneShape.ts';
+import { standing } from './standing.ts';
 import type { Ship } from './traffic.ts';
 import { HALF_X, HALF_Z, SEAMARKS, terrainHeight, type DepthMap } from './world.ts';
-
-/** Side of a square of roof or wall, and of the squares trees are kept in, metres. */
-const ROOF = 3, WOOD = 24, key = (x: number, z: number, c: number) => Math.floor(x / c) * 65536 + Math.floor(z / c);
-/** What stands on the land, as far as something that flies cares: filled from the pictures, empty where there are none. */
-export class Obstacles {
-  private readonly roofs = new Map<number, number>(); private readonly trees = new Map<number, number[]>(); /** Highest thing here, metres above the sea. */ top = 0;
-  get size() { return this.roofs.size + this.trees.size; }
-  /** Crown of a tree or a grove, radius `r`, from the ground at `y` to `y + h`. */
-  tree(x: number, y: number, z: number, h: number, r: number) { for (let i = Math.floor((x - r) / WOOD); i <= (x + r) / WOOD; i++) for (let j = Math.floor((z - r) / WOOD); j <= (z + r) / WOOD; j++) { const k = i * 65536 + j, l = this.trees.get(k); if (l) l.push(x, y, z, h, r); else this.trees.set(k, [x, y, z, h, r]); } this.top = Math.max(this.top, y + h); }
-  /** A face of a building; whatever is lower than a man on a jetty stays out. */
-  face(a: ArrayLike<number>, i: number, j: number, k: number) {
-    const ax = a[i], ay = a[i + 1], az = a[i + 2], ux = a[j] - ax, uy = a[j + 1] - ay, uz = a[j + 2] - az, vx = a[k] - ax, vy = a[k + 1] - ay, vz = a[k + 2] - az, high = Math.max(ay, ay + uy, ay + vy); if (high < 2.6) return;
-    const n = Math.min(24, Math.ceil(Math.max(Math.hypot(ux, uz), Math.hypot(vx, vz), Math.hypot(ux - vx, uz - vz)) / (ROOF * 0.8)));
-    for (let p = 0; p <= n; p++) for (let q = 0; q <= n - p; q++) { const s = n ? p / n : 0, t = n ? q / n : 0, y = ay + uy * s + vy * t; if (y < 2.6) continue; const o = key(ax + ux * s + vx * t, az + uz * s + vz * t, ROOF); if (y > (this.roofs.get(o) ?? 0)) this.roofs.set(o, y); }
-    this.top = Math.max(this.top, high);
-  }
-  hit(x: number, y: number, z: number): '' | 'tree' | 'house' {
-    if (y > this.top) return ''; if (y < (this.roofs.get(key(x, z, ROOF)) ?? 0) - 0.4) return 'house';
-    const l = this.trees.get(key(x, z, WOOD)); if (l) for (let i = 0; i < l.length; i += 5) { const up = (y - l[i + 1]) / l[i + 3]; if (up < 0 || up > 0.93) continue; const r = l[i + 4] * (up < 0.2 ? 0.25 : 1.1 - 0.75 * up), dx = x - l[i], dz = z - l[i + 2]; if (dx * dx + dz * dz < r * r) return 'tree'; } return '';
-  }
-}
 
 /** Places on the plane that meet things: along both wings, the body, the floats and the fin. Body axes from the centre of gravity. */
 const FEEL: [number, number, number][] = [];
@@ -35,11 +15,11 @@ for (const s of [-1, 1]) { for (const z of [7.2, 5.8, 4.4, 3, 1.6]) FEEL.push([-
 FEEL.push([3.2, 2 - PLANE.cg, 0], [1.4, 1.6 - PLANE.cg, 0], [-1, 1.6 - PLANE.cg, 0], [-3.2, 2.1 - PLANE.cg, 0], [-5.6, 2.5 - PLANE.cg, 2.2], [-5.6, 2.5 - PLANE.cg, -2.2], [-5.6, PLANE.top - PLANE.cg - 0.1, 0]);
 const feel = new Float64Array(FEEL.length * 3);
 
-/** What a plane has just flown into, if anything. `solid` comes from the view. */
-export function struck(b: BoatSim, solid: Obstacles | null, boats: readonly BoatSim[], ships: readonly Ship[]): Mishap {
-  const R = b.R, n = FEEL.length; if (b.y > 420 && (!solid || b.y > solid.top + 12)) return '';
+/** What a plane has just flown into, if anything. */
+export function struck(b: BoatSim, boats: readonly BoatSim[], ships: readonly Ship[]): Mishap {
+  const R = b.R, n = FEEL.length, low = b.y - terrainHeight(b.x, b.z) < 130;
   for (let i = 0; i < n; i++) { const [x, y, z] = FEEL[i]; feel[i * 3] = b.x + R[0] * x + R[1] * y + R[2] * z; feel[i * 3 + 1] = b.y + R[3] * x + R[4] * y + R[5] * z; feel[i * 3 + 2] = b.z + R[6] * x + R[7] * y + R[8] * z; }
-  if (solid) for (let i = 0; i < n; i++) { const h = solid.hit(feel[i * 3], feel[i * 3 + 1], feel[i * 3 + 2]); if (h) return h; }
+  if (standing.look && low) for (let i = 0; i < n; i++) { const q = standing.look(feel[i * 3], feel[i * 3 + 2]); if (q && feel[i * 3 + 1] < q.top - 0.3) return q.kind; }
   for (const q of CROSSINGS?.bridges ?? []) {
     if (b.y > 40 || Math.hypot(b.x - q.x, b.z - q.z) > Math.max(...q.reach) + 20) continue;
     for (let i = 0; i < n; i++) { const [u, v] = local(q, feel[i * 3], feel[i * 3 + 2]), y = feel[i * 3 + 1], a = Math.abs(u); if (Math.abs(v) > q.deck + 0.3 || u > q.reach[0] || u < -q.reach[1]) continue; if (a > q.clear && a < q.clear + 4.4 && y < q.low) return 'bridge'; if (a < q.clear && (q.gap || q.open > 0.2) ? !q.gap && a > q.clear * (1 - 0.35 * (1 - q.open)) - 1 && y < q.low + q.clear * q.open : y > q.low - 0.2 && y < q.low + 2.4) return 'bridge'; }
@@ -78,4 +58,4 @@ export function runway(map: DepthMap, x0: number, z0: number, from: number, wind
   return best;
 }
 /** How hard the ground comes up at a plane: seconds until she meets it on her way, up to `reach`. */
-export function ahead(b: BoatSim, reach = 12): number { for (let t = 1; t <= reach; t += 0.5) if (terrainHeight(b.x + b.vx * t, b.z + b.vz * t) + 6 > b.y + b.vy * Math.min(t, 6)) return t; return Infinity; }
+export function ahead(b: BoatSim, reach = 12): number { for (let t = 1; t <= reach; t += 0.5) { const h = terrainHeight(b.x + b.vx * t, b.z + b.vz * t); if (h > 0.5 && h + 6 > b.y + b.vy * Math.min(t, 6)) return t; } return Infinity; }

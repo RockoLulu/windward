@@ -115,7 +115,7 @@ export class Plane extends Motor {
   override get px() { return PLANE.prop.x; }
   override get py() { return PLANE.prop.y; }
   /** Moving through the air with nothing of her in the water. */
-  get airborne() { return this.wet < 0.001 && this.agl > 0.15; }
+  override get airborne() { return this.wet < 0.001 && this.agl > 0.15; }
   /** Stalling speed as she is now, straight and level without power, m/s. */
   get slowest() { return lerp(29.8, 24.4, 1 - (1 - this.flaps) ** 2) * Math.sqrt(this.b.mass / 2300) / Math.sqrt(this.b.mods.foilMax); }
   override reset() { super.reset(); this.elevator = this.ailerons = this.rudder = this.lifted = this.airspeed = this.climbing = this.alpha = this.slip = this.stall = this.aloft = this.down = this.twist = this.trimmed = this.lean = this.pull = this.washed = this.now = this.blow = 0; this.keep = this.level = null; this.auto = 0; this.mishap = ''; this.horn = this.astray = false; this.wet = this.g = 1; this.fresh = true; this.added.fill(0); for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
