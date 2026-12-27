@@ -14,20 +14,20 @@ export class Cumuli {
   readonly mesh: THREE.Mesh; private readonly far: number; private readonly per: number; private readonly max: number; private readonly a: THREE.InstancedBufferAttribute; private readonly b: THREE.InstancedBufferAttribute; private readonly g: THREE.InstancedBufferGeometry;
   private readonly at = new THREE.Vector3(1e9, 0, 0); private wait = 0; private readonly known = new Map<number, { c: Cumulus | null; p: number[] }>(); private key = ''; private readonly u;
   constructor(atm: Atmosphere, high: boolean) {
-    this.far = high ? 8200 : 6200; this.per = high ? 20 : 12; this.max = high ? 1100 : 420; const q = new THREE.PlaneGeometry(2, 2), g = this.g = new THREE.InstancedBufferGeometry(); g.setIndex(q.index); g.setAttribute('position', q.attributes.position);
+    this.far = high ? 8200 : 6200; this.per = high ? 26 : 14; this.max = high ? 1400 : 480; const q = new THREE.PlaneGeometry(2, 2), g = this.g = new THREE.InstancedBufferGeometry(); g.setIndex(q.index); g.setAttribute('position', q.attributes.position);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage); this.b = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aA', this.a); g.setAttribute('aB', this.b); g.instanceCount = 0;
     this.u = { ...atm.u, uVol: { value: atm.billows }, uShow: { value: 0 }, uFar: { value: this.far }, uMove: { value: new THREE.Vector2() } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u,
-      // aA: middle and half width of a puff. aB: its place in the cloud, -1..1 each way, and how high up in it.
-      vertexShader: `attribute vec4 aA, aB; varying vec3 vW, vR, vC; varying vec2 vP; varying float vH, vK, vS; uniform float uFar; void main(){ vP = position.xy; vR = aB.xyz; vH = aB.w; vS = aA.w; vec3 to = cameraPosition - aA.xyz; float d = length(to); vC = to / d; vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), vC)), u = cross(vC, r); vW = aA.xyz + (r * vP.x + u * vP.y) * aA.w;
+      // aA: middle and half width of a puff. aB: how far out it is in the cloud, how tall that is, and how high above the base the puff has its middle.
+      vertexShader: `attribute vec4 aA, aB; varying vec3 vW, vR, vC; varying vec2 vP; varying float vH, vK, vT; uniform float uFar; void main(){ vP = position.xy; vR = vec3(aB.x, aB.w / aB.y * 1.7 - 0.35, aB.z); vT = aB.y; vec3 to = cameraPosition - aA.xyz; float d = length(to); vC = to / d; vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), vC)), u = cross(vC, r); vW = aA.xyz + (r * vP.x + u * vP.y) * aA.w; vH = aB.w + vW.y - aA.y;
         vK = smoothstep(uFar, uFar * 0.8, d); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
-      fragmentShader: `precision highp sampler3D; varying vec3 vW, vR, vC; varying vec2 vP; varying float vH, vK, vS; uniform sampler3D uVol; uniform float uShow, uDay; uniform vec2 uMove; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uSunDir; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+      fragmentShader: `precision highp sampler3D; varying vec3 vW, vR, vC; varying vec2 vP; varying float vH, vK, vT; uniform sampler3D uVol; uniform float uShow, uDay; uniform vec2 uMove; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uSunDir; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         void main(){ float r2 = dot(vP, vP); if (r2 > 1.0) discard; vec3 to = vW - cameraPosition; float dist = length(to); vec3 V = to / dist, q = vec3(vW.x - uMove.x, vW.y, vW.z - uMove.y);
-          float n = textureLod(uVol, q / 620.0, 0.0).r, e = textureLod(uVol, q.zxy / 230.0 + 0.3, 0.0).g, round = sqrt(1.0 - r2);
-          float a = round * 1.55 - 0.42 + (n - 0.5) * 1.5 - (1.0 - e) * 0.62; a = smoothstep(0.0, 0.62, a) * vK * uShow * smoothstep(15.0, 130.0, dist); if (a < 0.004) discard;
+          float n = textureLod(uVol, q / 620.0, 0.0).r, e = textureLod(uVol, q.zxy / 230.0 + 0.3, 0.0).g, e2 = textureLod(uVol, q.yzx / 88.0 + 0.7, 0.0).g, round = sqrt(1.0 - r2);
+          float a = round * 1.55 - 0.42 + (n - 0.5) * 1.5 - (1.0 - e) * 0.7 - (1.0 - e2) * 0.3 + 0.1; a = smoothstep(0.0, 0.5, a) * vK * uShow * smoothstep(15.0, 130.0, dist); if (a < 0.004) discard;
           // The flat base: nothing hangs below it.
-          a *= smoothstep(-0.06, 0.05, vH + vP.y * vS / 420.0 + (n - 0.5) * 0.15);
-          vec3 N = normalize(vR * vec3(1.0, 0.8, 1.0) * 1.15 + vC * round * 0.7 + vec3(vP.x * vC.z, vP.y, -vP.x * vC.x) * 0.85 + (e - 0.5) * 0.5); float h = clamp(vH + vP.y * 0.18, 0.0, 1.0), lit = clamp(dot(N, uSunDir) * 0.62 + 0.38, 0.0, 1.0); lit *= mix(0.42, 1.0, smoothstep(0.0, 0.5, h)); float mu = max(dot(V, uSunDir), 0.0);
+          a *= smoothstep(-8.0, 26.0, vH + (e - 0.5) * 34.0);
+          vec3 N = normalize(vR * vec3(1.0, 0.8, 1.0) * 1.15 + vC * round * 0.7 + vec3(vP.x * vC.z, vP.y, -vP.x * vC.x) * 0.85 + (e - 0.5) * 0.7 + (e2 - 0.5) * 0.4); float h = clamp(vH / vT, 0.0, 1.0), lit = clamp(dot(N, uSunDir) * 0.62 + 0.38, 0.0, 1.0); lit *= mix(0.3, 1.0, smoothstep(0.02, 0.45, h)) * (0.72 + 0.28 * smoothstep(0.3, 0.7, e)); float mu = max(dot(V, uSunDir), 0.0);
           vec3 c = uCloudSun * (0.035 + 0.27 * lit * lit + 0.34 * pow(mu, 9.0) * (1.0 - 0.75 * a)) + mix(uAmbLow, uAmbTop, h) * (0.55 + 0.4 * h) * (0.8 + 0.35 * e);
           gl_FragColor = vec4(mix(c, hazeAt(V), fogAmount(dist)), a);
           #include <tonemapping_fragment>
@@ -37,8 +37,8 @@ export class Cumuli {
   }
   private heap(c: Cumulus): number[] {
     const o: number[] = [], R = (k: number) => hash2(Math.floor(c.seed * 97), k, 301); for (let i = 0; i < this.per; i++) {
-      const t = i / this.per, a = i * 2.39996 + R(1) * 6, wide = Math.sqrt((i * 0.618) % 1), up = Math.pow(R(i + 7), 1.3) * (1 - 0.75 * wide * wide), s = c.r * lerp(0.5, 0.27, t) * lerp(1.1, 0.8, up) * (this.per < 15 ? 1.2 : 1), x = Math.cos(a) * wide, z = Math.sin(a) * wide * lerp(0.65, 1, R(3));
-      o.push(c.x + x * c.r * 0.8, c.base + s * 0.42 + up * c.tall * 0.8, c.z + z * c.r * 0.8, s, x, up * 1.6 - 0.35, z, (s * 0.42 + up * c.tall * 0.8) / (c.tall * 1.05)); } return o;
+      const t = i / this.per, a = i * 2.39996 + R(1) * 6, wide = Math.sqrt((i * 0.618) % 1), up = Math.pow(R(i + 7), 1.3) * (1 - 0.75 * wide * wide), s = c.r * lerp(0.46, 0.22, t) * lerp(1.1, 0.8, up) * (this.per < 15 ? 1.2 : 1), x = Math.cos(a) * wide, z = Math.sin(a) * wide * lerp(0.55, 1, R(3)), over = s * 0.2 + up * c.tall * 0.85;
+      o.push(c.x + x * c.r * 0.85, c.base + over, c.z + z * c.r * 0.85, s, x, c.tall * 1.15, z, over); } return o;
   }
   /** `up` 0..1: how much of them is to be seen. */
   update(env: Env, cam: THREE.Vector3, cover: number, up: number) {

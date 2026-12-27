@@ -170,6 +170,8 @@ export class Ocean {
           vMap = (p + uOrigin) * uMapK + 0.5;
           vec2 dm = texture2D(uDepth, vMap).rg;
           vec2 inb = step(vec2(0.0), vMap) * step(vMap, vec2(1.0));
+          // The lee of an island has a hard edge on the map, which only shows from the air.
+          float up = smoothstep(60.0, 400.0, cameraPosition.y); if (up > 0.0) { float m = dm.g; for (int i = 0; i < 8; i++) { float a = float(i) * 2.4; m += texture2D(uDepth, vMap + vec2(cos(a), sin(a)) * uMapK * (120.0 + 70.0 * float(i))).g; } dm.g = mix(dm.g, mix(m / 9.0, 1.0, 0.5), up); }
           vAtt = mix(1.0, dm.g, inb.x * inb.y);
           vec3 d; float fold; gerstner(p, cell, vAtt, d, vS, fold);
           // Rest position: everything that lies on the water is drawn there and swings with it.

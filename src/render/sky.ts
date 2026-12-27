@@ -93,7 +93,7 @@ export class Atmosphere {
           c += vec3(0.55, 0.62, 0.9) * uFlash * (1.0 - s.a * 0.8) * 0.5;
           float up = smoothstep(60.0, 400.0, cameraPosition.y), thick = 1.0 - smoothstep(6.0, 16.0, uVisKm);
           // Rain hangs from the deck to the sea: whoever flies in it sees no clear strip above the haze.
-          c = mix(c, hazeAt(d), max(uMurk, exp(-max(d.y, 0.0) * mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 5.0, up * thick)) * mix(0.9, 1.0, up * thick)));
+          c = mix(c, hazeAt(d), max(uMurk, exp(-max(d.y, 0.0) * mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
