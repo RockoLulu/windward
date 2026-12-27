@@ -113,6 +113,18 @@ export function shapeTown(g: Grid) {
   }
 }
 
+/** `t` metres along a line and `o` to its right. */
+export const on = (a: P, c: P, t: number, o: number): P => { const L = Math.hypot(c[0] - a[0], c[1] - a[1]), ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L; return [a[0] + ux * t - uz * o, a[1] + uz * t + ux * o]; };
+/** Lamps on the stages and moles, and the tall ones on the quays: foot, bearing in the scene and height of the post. */
+export interface Lamp { at: Yard['name']; x: number; y: number; z: number; ry: number; h: 2.3 | 4.2 }
+let lamps: Lamp[] | null = null;
+export function townLamps(): Lamp[] {
+  if (lamps) return lamps; const out: Lamp[] = lamps = [], row = (at: Lamp['at'], a: P, c: P, y: number, from: number, step: number, o: number, h: Lamp['h']) => { const L = Math.hypot(c[0] - a[0], c[1] - a[1]), ry = Math.atan2(-(c[1] - a[1]), c[0] - a[0]); for (let t = from; t < L; t += step) { const p = on(a, c, t, o); out.push({ at, x: p[0], y, z: p[1], ry, h }); } };
+  for (const s of STAGES) if (s.lamps) for (let i = 1; i < s.l.length; i++) row(s.at, s.l[i - 1], s.l[i], s.y, 13, 24, s.w - 0.2, 2.3);
+  row('wiking', MOLE.l[0], MOLE.l[1], MOLE.y, 20, 26, 0.7, 2.3); row('wiking', MOLE.l[1], MOLE.l[2], MOLE.y, 12, 26, 0.7, 2.3); row('wiking', [-17976, 8668], [-17962, 8618], 1.4, 4, 18, -7, 4.2); row('wiking', [-18060, 8720], [-18011, 8727], 1.4, 4, 18, -5, 4.2);
+  row('club', [-17441, 8066], [-17489, 8196], 1.2, 10, 24, 6.5, 4.2); row('town', [-16494, 8208], [-16674, 8189], 1.55, 11, 26, 4.6, 4.2); return out;
+}
+
 const seg = (a: P, b: P, w: number): Solid => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, half: L / 2, w }; };
 /** Things that lie at the quays for good: middle, bearing, length, beam. */
 export const LYING = { excursion: [-16557.5, 8206.2, 96, 27, 5.6], rescue: [-16477.6, 8138.6, 150, 8.9, 3.1], station: [-16483.3, 8140.2, 150.2, 16.3, 4.8], houseboats: [[-16474.6, 8259, 5.3, 13, 5], [-16473.1, 8275, 5.3, 13, 5], [-16471.6, 8291, 5.3, 13, 5]] } as const;

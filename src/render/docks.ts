@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import { clamp } from '../sim/math.ts';
 import { cleats, ends, fenderOf, halfOf, lie, type Tie } from '../sim/mooring.ts';
-import { DECK, type Berth, type Port } from '../sim/ports.ts';
+import { DECK, PILE, pilesOf, type Berth, type Port } from '../sim/ports.ts';
 import type { Env } from '../sim/weather.ts';
 import type { Dock } from '../game/dock.ts';
 import { glowMaterial } from './assets.ts';
@@ -18,7 +18,7 @@ export function drawPort(square: (x: number, z: number) => Builder, p: Port, y: 
   for (const s of p.stages) {
     const b = square(s.x, s.z), n = Math.max(2, Math.round(s.len / 12.5)), l = s.len / n; b.at(s.x, 0, s.z, Math.atan2(Math.sin(s.h), -Math.cos(s.h)));
     for (let i = 0; i < n; i++) { const z = (i + 0.5 - n / 2) * l; b.box(0, -0.5, z, s.w - 0.1, DECK + 0.38, l - 0.12, hull); b.box(0, DECK - 0.12, z, s.w, 0.12, l - 0.05, skin(0x6d6253, BOARDS), deck); }
-    for (let i = 0; i <= n; i++) { const z = (i - n / 2) * l * 0.985; b.lathe(s.w / 2 - 0.42, -9, z, [[0.17, 0], [0.17, 11.6], [0, 11.95]], steel, 8); }
+    for (const z of pilesOf(s)) b.lathe(s.w / 2 - PILE.in, -9, z, [[0.17, 0], [0.17, 8.65 + PILE.top], [0, 9 + PILE.top]], steel, 8);
     for (let i = 0; i < n; i++) { const z = (i + 0.5 - n / 2) * l + 1.4; b.box(0, DECK, z, 0.26, 0.95, 0.26, post); lamp(b, 0, DECK + 0.95, z, 0.2); }
     for (const [ax, az, bx, bz] of s.walks) {
       const g = square(ax, az); g.at(0, 0, 0); const L = Math.hypot(bx - ax, bz - az), k = Math.max(0.2, (L - s.w / 2) / L), ex = ax + (bx - ax) * k, ez = az + (bz - az) * k, ux = (bx - ax) / L, uz = (bz - az) / L; g.beam([ax, y - 0.08, az], [ex, DECK, ez], 1.7, deck, 0.14);

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Motor } from '../sim/planing.ts';
+import type { Plane } from '../sim/seaplane.ts';
+import { FLOAT, PLANE } from '../sim/seaplaneShape.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { piercings } from './foilers.ts';
 
-const MAX = 900, LIFE = 22, SHADE = 8;
+const MAX = 900, LIFE = 22, SHADE = 12;
 /** Planing hulls: where the churned water starts and how wide, how far out the chines are, from where to where they are wet, and how strong it all is. */
 interface Track { aft: number; w: number; side: number; from: number; r: number; k: number }
 const RIB: Track = { aft: -3.5, w: 1, side: 0.92, from: -2.6, r: 1, k: 1 }, SKI: Track = { aft: -1.75, w: 0.85, side: 0.52, from: -1.4, r: 0.7, k: 1.1 };
@@ -49,6 +51,7 @@ export class Wake {
   }
 
   track(b: BoatSim, dt: number) {
+    if (b.spec.id === 'seaplane') { this.floats(b, b.engine as Plane, dt); return; }
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     if (b.spec.square) { this.ship(b, v, dt); return; }
@@ -123,6 +126,22 @@ export class Wake {
     }
     this.acc.set(b.id, a);
   }
+  /** Two floats: a white lane each while they plough, two thin ones from the steps when they plane, and water ruffled by the wash of the propeller. */
+  private floats(b: BoatSim, E: Plane, dt: number) {
+    if (E.agl > 6 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
+    const at = (x: number, z: number): [number, number] => [b.x + b.shX + b.R[0] * x + b.R[2] * z, b.z + b.shZ + b.R[6] * x + b.R[8] * z], rnd = Math.random, gust = smooth(3, 16, E.washed) * (1 - smooth(1, 6, E.agl)), key = `${b.id}p`;
+    let g = (this.acc.get(key) ?? 0) + gust * 14 * dt; while (g > 1) { g--; const out = E.washed * (0.12 + 0.1 * rnd()), z = (rnd() - 0.5) * 2.2; this.emit(...at(1.2 - 3.5 * rnd(), z), b.vx * 0.3 - b.R[0] * out + b.R[2] * z * 0.5, b.vz * 0.3 - b.R[6] * out + b.R[8] * z * 0.5, 0.7 + 0.5 * rnd(), 0.05 + 0.09 * gust * rnd(), 1.6 + 1.2 * rnd(), 0.8); } this.acc.set(key, g);
+    const v = Math.hypot(b.vx, b.vz); if (v < 0.35 || E.airborne) return; const dx = b.vx / v, dz = b.vz / v, ang = Math.atan2(dz, dx), step = Math.max(0.45, v * 0.075), p = E.plane, hump = smooth(2, 6, v) * (1 - 0.7 * p), e = Math.max(hump, 0.7 * p), front = clamp(E.front, FLOAT.step + 0.3, 2.8); let a = (this.acc.get(b.id) ?? 0) + v * dt;
+    while (a > step) {
+      a -= step; const len = step * 0.85 + 0.15;
+      for (const [i, s] of [-1, 1].entries()) {
+        const wet = smooth(0.01, 0.12, E.sunk[i]); if (wet <= 0) continue; const z = s * FLOAT.z;
+        this.emit(...at(lerp(FLOAT.stern - 0.2, FLOAT.step - 0.5, p) - 0.4 * rnd(), z + 0.2 * (rnd() - 0.5)), 0, 0, 0.38 + 0.3 * hump + 0.12 * rnd(), (0.2 + 0.95 * e) * wet, 5 + 9 * e, 0.12, len, ang);
+        for (const q of [-1, 1]) { const w = 0.16 * v * (1 - 0.5 * p), zz = z + q * (FLOAT.half + 0.03); this.emit(...at(front - 0.5 - 0.8 * rnd(), zz), -dz * q * w, dx * q * w, 0.16 + 0.2 * hump, (0.14 + 0.65 * hump + 0.5 * p) * wet, 1.8 + 3 * e, 0.2, len, ang + q * 0.2); }
+      }
+    }
+    this.acc.set(b.id, a);
+  }
   /** Thin lines where struts cut the surface, drawn as streaks along the track so that speed does not break them into dots. */
   private foils(b: BoatSim, v: number, dt: number, fly: number) {
     const key = `${b.id}f`, step = Math.max(0.8, v * 0.13); let a = (this.acc.get(key) ?? 0) + v * dt;
@@ -142,9 +161,19 @@ export class Wake {
   private readonly shades: { x: number; z: number; l: number; w: number; ang: number; a: number }[] = [];
   /** Shadow of a flying hull on the water, thrown down-sun by its height. */
   shade(b: BoatSim, sun: THREE.Vector3, light: number) {
+    if (b.spec.id === 'seaplane') { this.wings(b, sun, light); return; }
     if (!b.spec.flight || b.foiling < 0.05 || this.shades.length >= SHADE) return;
     const h = Math.max(0, b.y - b.cg0y - b.waterY), k = h / Math.max(0.25, sun.y), H = b.spec.hull;
     this.shades.push({ x: b.x + b.shX - sun.x * k, z: b.z + b.shZ - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
+  }
+  /** Shadow of an aircraft: body, wing and tailplane, each thrown down-sun from where it is, softer the higher she flies. */
+  private wings(b: BoatSim, sun: THREE.Vector3, light: number) {
+    const E = b.engine as Plane, R = b.R, W = PLANE.wing, T = PLANE.tailplane; if (E.agl > 120 || sun.y < 0.06 || this.shades.length > SHADE - 4) return;
+    const cast = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, w: number) => {
+      const p = [[x0, y0, z0], [x1, y1, z1]].map(([x, h, z]) => { const y = h - b.cg0y, k = Math.max(0, b.y + R[3] * x + R[4] * y + R[5] * z - (E.agl > 14 ? 0 : b.waterY)) / sun.y; return [b.x + b.shX + R[0] * x + R[1] * y + R[2] * z - sun.x * k, b.z + b.shZ + R[6] * x + R[7] * y + R[8] * z - sun.z * k]; });
+      const dx = p[1][0] - p[0][0], dz = p[1][1] - p[0][1], blur = E.agl * 0.012; this.shades.push({ x: (p[0][0] + p[1][0]) / 2, z: (p[0][1] + p[1][1]) / 2, l: Math.hypot(dx, dz) / 2 + blur, w: w + blur, ang: Math.atan2(dz, dx), a: light * smooth(0.06, 0.2, sun.y) * (1 - smooth(20, 120, E.agl)) }); };
+    const x = W.le - W.chord / 2, h = PLANE.span / 2; cast(PLANE.nose, 1.9, 0, PLANE.tail, 2.4, 0, 0.62); cast(x, W.y, -h, x, W.y, h, W.chord * 0.62); cast(T.le - T.chord / 2, T.y, -T.half, T.le - T.chord / 2, T.y, T.half, T.chord * 0.6);
+    if (E.agl > 3) for (const s of [-1, 1]) cast(FLOAT.bow, 0, s * FLOAT.z, FLOAT.stern, 0, s * FLOAT.z, FLOAT.half);
   }
   /** Track of a motor vessel without a hull model. */
   stern(id: string, x: number, z: number, h: number, L: number, B: number, v: number, dt: number) {

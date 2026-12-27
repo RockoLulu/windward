@@ -29,7 +29,7 @@ export class Dock {
   update(dt: number) {
     const { boats, player } = this.host; if ((this.clock -= dt) <= 0) { this.clock = 0.2; this.look(); }
     for (const b of boats) {
-      const mine = this.host.local(b), t = this.ties.get(b.id); if (t) t.haul(dt); else this.follow(b); if (!mine) continue;
+      const mine = this.host.local(b), t = this.ties.get(b.id); if (t) t.haul(dt); else this.follow(b); if (!mine || b.engine?.airborne) continue;
       const v = fend(b, dt); if (b === player && v > SOFT && this.host.env.t - this.hit > 2.5) { this.hit = this.host.env.t; this.host.knock(v); this.host.toast(tr('You hit the quay at {speed} kn. Come in slower.', { speed: fixed((v * 1.944), 1) }), 'bad'); } t?.pull(b, dt);
     }
     // The crew push her off as the lines come in.
@@ -37,7 +37,7 @@ export class Dock {
   }
   /** Which harbour is near, and what is free there. */
   private look() {
-    const p = this.host.player; let best = 360; this.near = this.close = null; this.offer = -1; this.hint = '';
+    const p = this.host.player; let best = 360; this.near = this.close = null; this.offer = -1; this.hint = ''; this.free = []; if (p.engine?.airborne) return;
     for (const q of ports()) { const at = p.spec.square ? roads(q.harbour) : q.harbour; let d = Math.hypot(at.x - p.x, at.z - p.z); for (const b of q.berths) d = Math.min(d, Math.hypot(b.x - p.x, b.z - p.z)); if (d < best) { best = d; this.near = q; } }
     this.free = this.near ? this.near.berths.filter((b) => suits(b, p.spec, p.draft) && !this.taken(b)) : []; if (this.tie || !this.near) return;
     const v = Math.hypot(p.vx, p.vz);
@@ -46,7 +46,7 @@ export class Dock {
   }
   /** Is somebody else in this berth? */
   taken(b: Berth): boolean {
-    for (const o of this.host.boats) { if (o === this.host.player) continue; if (this.ties.get(o.id)?.id === b.id || this.seen.get(o.id) === b.id) return true; const dx = o.x - b.x, dz = o.z - b.z; if (b.kind === 'buoy') { if (Math.hypot(dx, dz) < 24 + o.spec.hull.loa / 2) return true; continue; } const out = dx * b.nx + dz * b.nz, L = o.spec.hull.loa / 2; if (out > 0 && out < halfOf(o.spec) + 2.5 && Math.abs(dx * Math.sin(b.h) - dz * Math.cos(b.h)) < b.len / 2 + L * 0.6 && Math.hypot(o.vx, o.vz) < 1) return true; }
+    for (const o of this.host.boats) { if (o === this.host.player) continue; if (this.ties.get(o.id)?.id === b.id || this.seen.get(o.id) === b.id) return true; const dx = o.x - b.x, dz = o.z - b.z; if (o.engine?.airborne) continue; if (b.kind === 'quay' && this.host.player.spec.hull.chined === 'floats' && Math.hypot(dx, dz) < b.len / 2 + 9 + o.spec.hull.loa / 2 && Math.hypot(o.vx, o.vz) < 1) return true; if (b.kind === 'buoy') { if (Math.hypot(dx, dz) < 24 + o.spec.hull.loa / 2) return true; continue; } const out = dx * b.nx + dz * b.nz, L = o.spec.hull.loa / 2; if (out > 0 && out < halfOf(o.spec) + 2.5 && Math.abs(dx * Math.sin(b.h) - dz * Math.cos(b.h)) < b.len / 2 + L * 0.6 && Math.hypot(o.vx, o.vz) < 1) return true; }
     return false;
   }
 

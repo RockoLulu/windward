@@ -2,6 +2,7 @@
 import { chromium, type Page } from 'playwright-core';
 import { PeerServer } from 'peer';
 import { createServer } from 'vite';
+import { circuit } from './flight.ts';
 
 const PEER = 9123;
 Object.assign(process.env, { VITE_PEER_HOST: 'localhost', VITE_PEER_PORT: String(PEER), VITE_PEER_PATH: '/', VITE_PEER_SECURE: 'false' });
@@ -136,6 +137,18 @@ try {
   await click(a, 'Cast off'); await skip(a, 8); ok('cast off with sails up', await ev(a, 'app.session.dock.tie === null && app.session.player.furl < 0.1'));
   await a.locator('.mini').click(); ok('chart opens', await a.locator('.bigchart').isVisible()); await a.mouse.click(200, 400); await a.waitForTimeout(100); ok('waypoint set', await ev(a, '!!app.session.waypoint'));
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
+
+  // The seaplane: chosen in the menus, flown with one finger on the stick, and nothing for a race.
+  const f = await open('', true); await click(f, /^Fleet race/); ok('no seaplane in a race', (await f.getByRole('button', { name: 'Seaplane' }).count()) === 0 && (await f.getByRole('button', { name: 'Laser' }).count()) > 0); await click(f, 'Back');
+  await click(f, /^Explore/); await click(f, 'Seaplane'); await click(f, 'Cast off'); await click(f, 'No'); await skip(f, 2);
+  ok('the seaplane begins on water with room to take off', await ev(f, `(async () => { const { runway } = await import('/src/sim/airfield.ts'), s = app.session, p = s.player, r = runway(s.env.map, p.x, p.z, s.env.meanFrom, s.env.now.wind); return !!s.flight && Math.hypot(r.x - p.x, r.z - p.z) < 120 && r.run >= 900; })()`));
+  ok('stick, throttle, flaps and horizon', (await f.locator('.tiller').isVisible()) && (await f.locator('.slider[aria-label=Throttle]').isVisible()) && (await f.locator('.btns .tool', { hasText: 'Flaps' }).isVisible()) && !(await f.locator('.pedals').isVisible()) && /Climb/.test(await f.locator('.inst').innerText()), (await f.locator('.inst').innerText()).replace(/\s+/g, ' '));
+  const fly = await circuit(f, async (n) => { if (process.env.SHOTS) await f.screenshot({ path: `${process.env.SHOTS}/e2e-flight-${n}.png` }); });
+  ok('take-off by touch', fly.off > 8 && fly.off < 45, `${fly.off.toFixed(0)} s after full throttle`); ok('a circuit', fly.turned > 5 && fly.high > 120 && fly.high < 260 && fly.fast < 135, `${(fly.turned * 57.3).toFixed(0)} degrees turned, up to ${fly.high.toFixed(0)} m, ${fly.fast.toFixed(0)} kn and ${(fly.bank * 57.3).toFixed(0)} degrees of bank`);
+  ok('and a landing', !fly.end && fly.down > 0 && fly.left < 8 && !(await ev(f, 'app.session.player.capsized')), fly.end || `${fly.far.toFixed(0)} m past the point, after ${fly.flown.toFixed(0)} s in the air: ${fly.steps.join(', ')}`);
+  // A dive into the sea is told in one line, and she lies on open water again.
+  await ev(f, '(() => { const p = app.session.player; p.y = 7; p.vy = -25; p.vx = Math.sin(p.heading) * 40; p.vz = -Math.cos(p.heading) * 40; p.engine.wet = 0; p.sub = 0; p.c.stick = -1; app.session.stick = -1; })()'); await skip(f, 2); const hit = await ev<string>(f, 'app.session.player.engine.mishap'), said = await f.locator('.toasts').innerText(); await ev(f, 'app.session.stick = 0'); await skip(f, 8);
+  ok('a crash ends on the water again', !!hit && said.length > 10 && (await ev<boolean>(f, `(() => { const s = app.session, p = s.player; return !p.engine.mishap && !p.capsized && p.sog < 3 && s.env.map.heightAt(p.x, p.z) < -1; })()`)), `${hit}: ${said.replace(/\s+/g, ' ')}`); await f.context().close();
 
   // German: the browser's language is the default, the choice can be changed in a game and is remembered, and English stays as it was.
   const dctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), de = await dctx.newPage();

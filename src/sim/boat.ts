@@ -32,11 +32,13 @@ export interface Controls {
   autoHike: boolean;
   /** Headsail sheets on their own: 0 in .. 1 out, `auto`, or null when they go with the main. */
   head: number | 'auto' | null;
+  /** Aircraft: stick fore and aft, + pulls the nose up; pedals, + to starboard; flaps 0..1; water rudders down; and whether the pilot turns `steer` and `stick` into bank and climb or the player has the bare controls. */
+  stick: number; pedals: number; flaps: number; skegs: boolean; assist: boolean;
 }
 /** Somebody on board who is not part of the crew that moves as one: where their weight is, in body axes. */
 export interface Hand { x: number; y: number; z: number }
 export const newControls = (): Controls => ({
-  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, heave: 0, motor: 0, autoTrim: false, autoHike: true, head: null,
+  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, heave: 0, motor: 0, autoTrim: false, autoHike: true, head: null, stick: 0, pedals: 0, flaps: 0, skegs: true, assist: true,
 });
 
 export interface SailState {
@@ -50,7 +52,7 @@ export interface SailState {
   /** 0 full .. 1 flogging. */
   luff: number;
 }
-export type SimEvent = 'gybe' | 'tack' | 'capsize' | 'righted' | 'ground' | 'slam' | 'broach' | 'knock';
+export type SimEvent = 'gybe' | 'tack' | 'capsize' | 'righted' | 'ground' | 'slam' | 'broach' | 'knock' | 'crash';
 
 const NS = 4;
 const GX = [-0.46, -0.24, 0, 0.24, 0.46];
@@ -175,7 +177,7 @@ export class BoatSim {
       this.i0x = this.ix / 1.3 + out; this.i0y = this.iy / 1.5 + out; this.i0z = this.iz / 1.8;
     }
   }
-  get mass() { return this.m; }
+  get mass() { return this.engine?.mass ?? this.m; }
 
   /** Put the boat upright at a position, optionally moving. */
   place(x: number, z: number, heading: number, speed = 0) {
@@ -192,7 +194,7 @@ export class BoatSim {
     for (const S of this.sails) if (S.kind === 'square') { S.side = this.twa > 0 ? -1 : 1; S.beta = S.side * clamp(Math.abs(this.twa) - 25 * DEG, S.spec.min * DEG, Math.PI / 2); }
   }
 
-  private updateRot() {
+  updateRot() {
     const { qx: x, qy: y, qz: z, qw: w, R } = this;
     R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - w * z); R[2] = 2 * (x * z + w * y);
     R[3] = 2 * (x * y + w * z); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - w * x);
@@ -216,6 +218,7 @@ export class BoatSim {
   steady(dt: number) { this.wx += (this.R[5] * 14 - this.wx * 4) * dt; }
 
   step(dt: number, env: Env) {
+    if (this.engine?.whole) { this.haul(dt); this.engine.whole(dt, env); return; }
     const { R, spec: s, d, mods: k, c, engine: E } = this;
     const h = s.hull;
     this.FX = this.FY = this.FZ = this.TX = this.TY = this.TZ = 0;
@@ -443,6 +446,10 @@ export class BoatSim {
     this.wy += ((this.TY - (ix - iz) * wz * wx) / iy) * dt;
     this.wz += ((this.TZ - (iy - ix) * wx * wy) / iz) * dt;
     this.wx = clamp(this.wx, -6, 6); this.wy = clamp(this.wy, -4, 4); this.wz = clamp(this.wz, -4, 4);
+    this.travel(dt);
+  }
+  /** Move and turn with the speeds as they are. */
+  travel(dt: number) {
     this.x += this.vx * dt; this.y += this.vy * dt; this.z += this.vz * dt;
     const hx = this.wx * dt * 0.5, hy = this.wy * dt * 0.5, hz = this.wz * dt * 0.5;
     const { qx, qy, qz, qw } = this;
@@ -902,7 +909,7 @@ export class BoatSim {
   /** Lowest wing below the design waterline (negative), arms as they are. */
   private get armTip() { const a = this.spec.flight!.arm!; return a.y - a.length * Math.cos(Math.min(this.cant(0), this.cant(1))); }
 
-  private telemetry() {
+  telemetry() {
     const { R } = this;
     this.heading = vecBearing(R[0], R[6]);
     this.heel = Math.atan2(-R[5], R[4]);
@@ -935,6 +942,7 @@ export class BoatSim {
   get packLength() { return 22 + this.sails.length * 4 + (this.spec.flight ? 3 : 0) + (this.engine?.packed ?? 0); }
   /** Follow a remote boat: dead-reckon its last report and ease towards it. */
   mirror(p: number[], age: number, dt: number, env: Env) {
+    if (this.engine?.follow) { this.haul(dt); this.engine.follow(p, age, dt, env); return; }
     const a = clamp(age, 0, 1.2), k = 1 - Math.exp(-dt * 9), tx = p[0] + p[7] * a, ty = p[1] + p[8] * a * 0.3, tz = p[2] + p[9] * a;
     const j = Math.hypot(tx - this.x, tz - this.z) > 25 ? 1 : k;
     this.vx = p[7]; this.vy = p[8]; this.vz = p[9]; this.wx = p[10]; this.wy = p[11]; this.wz = p[12];
@@ -953,6 +961,7 @@ export class BoatSim {
   }
 
   private capsizeLogic() {
+    if (this.engine?.upset) { this.engine.upset(); return; }
     const a = Math.abs(this.heel);
     if (this.spec.engine?.drive === 'jet') {
       if (!this.capsized && a > 72 * DEG) { this.capsized = this.crewWet = true; this.climb = this.hike = this.c.heave = this.c.motor = 0; this.c.righting = false; this.events.push('capsize'); }

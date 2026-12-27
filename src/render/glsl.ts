@@ -22,7 +22,7 @@ void gerstner(vec2 p, float cell, float att, out vec3 disp, out vec2 slope, out 
 
 /** The finished sky as a panorama: longitude across, square root of the elevation up, which is fine at the horizon and still sharp overhead. */
 export const PANO_GLSL = /* glsl */ `
-uniform sampler2D uPano;
+uniform sampler2D uPano, uRing;
 vec2 panoUv(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, sqrt(atan(max(d.y, 0.0), length(d.xz)) * 0.63661977)); }
 vec3 skyAt(vec3 d, float lod) { vec2 q = panoUv(d); return textureLod(uPano, vec2(q.x, max(q.y, 0.004 * exp2(lod))), lod).rgb; }
 `;
@@ -34,7 +34,11 @@ float fogAmount(float d) { float f = d * uFogDensity; return 1.0 - exp(-f * f - 
 
 /** Haze takes the colour of the sky behind it, so distance glows towards the sun; in rain that of the deck above. Needs PANO_GLSL and FOG_GLSL. */
 export const HAZE_GLSL = /* glsl */ `
-vec3 hazeAt(vec3 dir) { float wet = smoothstep(2e-4, 4e-4, uFogDensity); return mix(uFogCol, skyAt(normalize(vec3(dir.x, mix(0.035, 0.3, wet), dir.z)), 4.0 + wet), 0.75); }`;
+vec3 hazeAt(vec3 dir) {
+  float wet = smoothstep(2e-4, 4e-4, uFogDensity), up = smoothstep(60.0, 400.0, cameraPosition.y); vec3 d = normalize(vec3(dir.x, mix(0.035, 0.3, wet), dir.z)), c = vec3(0.0); if (up < 1.0) c = skyAt(d, 4.0 + wet);
+  // From high up the haze fills a tall band, where the few columns of the small picture would show as stripes.
+  if (up > 0.0) c = mix(c, textureLod(uRing, vec2(atan(dir.z, dir.x) * 0.15915494 + 0.5, 0.25 + 0.5 * wet), 0.0).rgb, up);
+  return mix(uFogCol, c, 0.75); }`;
 
 /** Single scattering through air, haze and ozone, in kilometres. Mirrored in sky.ts. */
 export const ATMO_GLSL = /* glsl */ `

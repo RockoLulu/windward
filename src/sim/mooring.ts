@@ -1,7 +1,8 @@
 import type { BoatSim } from './boat.ts';
 import type { BoatSpec } from './boats.ts';
 import { DEG, clamp, wrap } from './math.ts';
-import { ANCHORED, berthOf, solidsNear, type Berth, type Solid } from './ports.ts';
+import { FLOAT } from './seaplaneShape.ts';
+import { ANCHORED, berthOf, between, solidsNear, type Berth, type Solid } from './ports.ts';
 
 /** Fastest way onto the fenders without a knock, and to pass a line ashore, m/s. */
 export const SOFT = 1.25, SLOW = 1.1;
@@ -11,10 +12,11 @@ export const fenderOf = (s: BoatSpec) => clamp(0.09 + s.hull.loa * 0.011, 0.14, 
 export const halfOf = (s: BoatSpec) => (s.wingBeam ?? s.hull.beam) / 2;
 
 /** Points round the edge of a hull that can touch something, as x and z in body axes. */
-const outlines = new Map<string, Float64Array>();
+const FEET = [3.3, 2.2, 1, -0.45, -2, -3.4, -4.45], outlines = new Map<string, Float64Array>();
 export function outline(b: BoatSim): Float64Array {
   let o = outlines.get(b.spec.id); if (o) return o; const s = b.spec, sh = b.d.shape, L = s.hull.loa, n = clamp(Math.round(L / 1.1), 7, 22), p: number[] = [L * 0.5, 0];
   for (let i = 0; i <= n; i++) { const f = 0.97 * (1 - i / n), z = sh.half(f); p.push((f - 0.5) * L, z, (f - 0.5) * L, -z); }
+  if (s.hull.chined === 'floats') { p.length = 0; for (const x of FEET) for (const z of [1, -1]) for (const o of [1, -1]) p.push(x, z * (FLOAT.z + o * FLOAT.halfAt(x))); }
   if (s.wingBeam) for (const x of [-0.36, -0.14, 0.1]) for (const q of [1, -1]) p.push(x * L, (q * s.wingBeam) / 2);
   const a = s.flight?.arm; if (a) for (const q of [1, -1]) p.push(a.x, q * (a.z + a.length * Math.sin(a.up * DEG)));
   outlines.set(s.id, (o = new Float64Array(p))); return o;
@@ -62,10 +64,11 @@ export class Tie {
     if (id === ANCHORED) return Tie.swing(b, null, b.x + Math.sin(b.wind.from) * scope(b.spec) * 0.8, b.z - Math.cos(b.wind.from) * scope(b.spec) * 0.8); const q = berthOf(id); if (!q) return null; if (q.kind === 'buoy') return Tie.swing(b, q, q.x, q.z);
     const p = lie(q, b), t = new Tie(id, q, p.side, p.x, p.z, p.h), L = b.spec.hull.loa, sh = b.d.shape, fx = Math.sin(p.h), fz = -Math.cos(p.h), sx = -fz * p.side, sz = fx * p.side, cl = cleats(q);
     // The cleat nearest to the one wanted, on the way the line has to pull.
-    const add = (x: number, want: number) => {
-      const z = sh.half(clamp(x / L + 0.5, 0, 1)) * 0.93, px = p.x + fx * x + sx * z, pz = p.z + fz * x + sz * z; let best = 1e9, c = cl[0]; for (const k of cl) { const a = (k[0] - p.x) * fx + (k[1] - p.z) * fz, d = Math.abs(a - want) + ((a - x) * Math.sign(want - x) < 0.6 ? 6 : 0); if (d < best) { best = d; c = k; } }
+    const add = (x: number, want: number, lead = 0.6) => {
+      const z = sh.half(clamp(x / L + 0.5, 0, 1)) * 0.93, px = p.x + fx * x + sx * z, pz = p.z + fz * x + sz * z; let best = 1e9, c = cl[0]; for (const k of cl) { const a = (k[0] - p.x) * fx + (k[1] - p.z) * fz, d = Math.abs(a - want) + ((a - x) * Math.sign(want - x) < lead ? 6 : 0); if (d < best) { best = d; c = k; } }
       const aim = Math.hypot(c[0] - px, c[1] - pz), l: Line = { x, z: z * p.side, qx: c[0], qz: c[1], aim, rest: aim, bow: x > 0, load: 0 }, w = ends(b, l); l.rest = Math.max(aim, Math.hypot(c[0] - w[0], c[1] - w[1])); t.lines.push(l);
     };
+    if (b.spec.hull.chined === 'floats') { add(2.45, 4.3, 0.3); add(-3.85, -5.7, 0.3); add(2.2, -2); add(-3.4, 2); return t; }
     add(L * 0.4, L * 0.52 + 0.8); add(-L * 0.45, -L * 0.52 - 0.8); if (L > 6) { add(L * 0.3, -L * 0.02); add(-L * 0.3, L * 0.02); } return t;
   }
   private static swing(b: BoatSim, q: Berth | null, x: number, z: number): Tie { const t = new Tie(q?.id ?? ANCHORED, q, 0, x, z, 0), L = b.spec.hull.loa, l: Line = { x: L * 0.48, z: 0, qx: x, qz: z, rest: 0, aim: scope(b.spec) * (q ? 0.35 : 1), bow: true, load: 0 }, w = ends(b, l); l.rest = Math.max(l.aim, Math.hypot(x - w[0], z - w[1])); t.lines.push(l); return t; }
@@ -91,9 +94,9 @@ export function ends(b: BoatSim, l: { x: number; z: number }): [number, number] 
 export const scope = (s: BoatSpec) => (s.square ? 60 : 14 + s.hull.loa);
 /** Cleats or bollards along a berth, a hand's breadth behind the edge. */
 export function cleats(q: Berth): [number, number][] { const n = Math.max(4, Math.round(q.len / 3.2)), fx = Math.sin(q.h), fz = -Math.cos(q.h); return Array.from({ length: n + 1 }, (_, i) => { const a = (i / n - 0.5) * (q.len - 0.5); return [q.x + fx * a - q.nx * 0.28, q.z + fz * a - q.nz * 0.28]; }); }
-/** Where a boat lies at a quay when all is still: on her fenders, along the edge, as near as possible to where she is and the way she points. */
+/** Where a boat lies at a quay when all is still: on her fenders, along the edge, as near as possible to where she is and the way she points; a wing over the quay between the piles and lamps. */
 export function lie(q: Berth, b: BoatSim): { x: number; z: number; h: number; side: number } {
-  const fwd = Math.cos(wrap(b.heading - q.h)) >= 0, L = b.spec.hull.loa, fx = Math.sin(q.h), fz = -Math.cos(q.h), room = Math.max(0, q.len / 2 - L / 2 - 0.3), a = clamp((b.x - q.x) * fx + (b.z - q.z) * fz, -room, room), o = halfOf(b.spec) + fenderOf(b.spec);
+  const fwd = Math.cos(wrap(b.heading - q.h)) >= 0, L = b.spec.hull.loa, fx = Math.sin(q.h), fz = -Math.cos(q.h), room = Math.max(0, q.len / 2 - L / 2 - 0.3), near = clamp((b.x - q.x) * fx + (b.z - q.z) * fz, -room, room), a = b.spec.hull.chined === 'floats' && q.posts ? between(q, near, fwd ? 1 : -1, room) ?? near : near, o = halfOf(b.spec) + fenderOf(b.spec);
   return { x: q.x + fx * a + q.nx * o, z: q.z + fz * a + q.nz * o, h: fwd ? q.h : wrap(q.h + Math.PI), side: fwd ? -1 : 1 };
 }
 /** What still keeps a boat from making fast at a berth: '' when a line can go ashore. */

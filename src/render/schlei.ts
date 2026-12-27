@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { patches } from '../sim/cover.ts';
 import { hash2, mulberry, vnoise } from '../sim/math.ts';
-import { fronted, ports, reserved } from '../sim/ports.ts';
+import { fronted, pierLamps, ports, quayLamps, reserved } from '../sim/ports.ts';
 import { BLOCKS, PLACES, TURBINES } from '../sim/schlei-data.ts';
 import { groundAt, HAITHABU, schleiMap } from '../sim/schlei.ts';
 import { townPier } from '../sim/schleswig.ts';
@@ -97,13 +97,13 @@ function quays(q: Site) {
       const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * s, nz = ux * s, Y = 1.55, n = Math.max(1, Math.round(S / 12)), b = q.square(mx, mz), p = (t: number, o: number, y: number): P3 => [a[0] + ux * t + nx * o, y, a[1] + uz * t + nz * o]; b.at(0, 0, 0);
       const quad = (u: P3, v: P3, w: P3, z: P3, k: typeof wall) => (s > 0 ? b.quad(u, v, w, z, k) : b.quad(v, u, z, w, k)), back = (t: number) => { const o = p(t, -13, 0); return Math.max(Y, terrainHeight(o[0], o[2]) + 0.12); };
       quad(p(-1, 6, -2.5), p(S + 1, 6, -2.5), p(S + 1, 6, Y), p(-1, 6, Y), wall); quad(p(-1, 6, Y), p(S + 1, 6, Y), p(S + 1, 5.3, Y + 0.02), p(-1, 5.3, Y + 0.02), cap);
-      for (let k = 0; k < n; k++) { const t0 = (k * (S + 2)) / n - 1, t1 = ((k + 1) * (S + 2)) / n - 1; quad(p(t0, 5.3, Y + 0.02), p(t1, 5.3, Y + 0.02), p(t1, -4, Y + 0.02), p(t0, -4, Y + 0.02), pave); quad(p(t0, -4, Y + 0.02), p(t1, -4, Y + 0.02), p(t1, -13, back(t1)), p(t0, -13, back(t0)), pave); const o = p((t0 + t1) / 2, 4.9, Y); b.post(o[0], Y, o[2], 0.5, 0.17, post); if (k % 2) { const l = p(t0, 3, Y); lampPost(b, l[0], Y, l[2], 3.6, 0x33393b); } }
+      for (let k = 0; k < n; k++) { const t0 = (k * (S + 2)) / n - 1, t1 = ((k + 1) * (S + 2)) / n - 1; quad(p(t0, 5.3, Y + 0.02), p(t1, 5.3, Y + 0.02), p(t1, -4, Y + 0.02), p(t0, -4, Y + 0.02), pave); quad(p(t0, -4, Y + 0.02), p(t1, -4, Y + 0.02), p(t1, -13, back(t1)), p(t0, -13, back(t0)), pave); const o = p((t0 + t1) / 2, 4.9, Y); b.post(o[0], Y, o[2], 0.5, 0.17, post); }
       for (let t = 0; t < S; t += 5) { const o = p(t, 0, 0); q.land.take(o[0], o[2], 7); }
     }
   }
 }
 function piers(q: Site, r: Rnd) {
-  const { high } = q;
+  const { high } = q; for (const [x, z] of quayLamps()) { const b = q.square(x, z); b.at(0, 0, 0); lampPost(b, x, 1.55, z, 3.6, 0x33393b); } for (const [x, z] of pierLamps(high)) { const b = q.square(x, z); b.at(0, 0, 0); lampPost(b, x, 0.95, z, 2.1, 0x4a4f4e); }
   const m = schleiMap(), taken = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(x / 8) * 8192 + Math.floor(z / 8), hit = (x: number, z: number, R: number) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = taken.get(key(x + i * 8, z + j * 8)); if (t) for (let k = 0; k < t.length; k += 2) if ((t[k] - x) ** 2 + (t[k + 1] - z) ** 2 < R * R) return true; } return false; }, add = (x: number, z: number) => { const k = key(x, z), t = taken.get(k); if (t) t.push(x, z); else taken.set(k, [x, z]); };
   const deck = skin(0x9a8f7d, BOARDS), pile = skin(0x5f574c), rim = skin(0x746b5c), way = m.way.filter(([x]) => x > -17000);
   const wayGap = (x: number, z: number) => { let d = 1e9; for (let i = 1; i < way.length; i++) { const [a, b] = [way[i - 1], way[i]], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t)); } return d; };
@@ -120,7 +120,6 @@ function piers(q: Site, r: Rnd) {
       const [a, c] = [l[i - 1], l[i]], S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (S < 0.5) continue; const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * W, nz = ux * W, at = (t: number, s: number, h = y): P3 => [a[0] + ux * t + nx * s, h, a[1] + uz * t + nz * s], up = Math.max(0, terrainHeight(a[0], a[1]) - y + 0.1);
       b.quad(at(0, 1, y + up), at(S, 1), at(S, -1), at(0, -1, y + up), deck, null, [[0, 0], [0, S], [W * 2, S], [W * 2, 0]].map(([u, v]) => [v, u]) as [number, number][]); for (const s of [-1, 1]) { const [f, e] = s < 0 ? [0, S] : [S, 0]; b.quad(at(f, s, y - 0.26), at(e, s, y - 0.26), at(e, s), at(f, s), rim); }
       for (let t = 2; t < S; t += high ? 7 : 14) for (const s of [-1, 1]) { const o = at(t, s, 0), g = terrainHeight(o[0], o[2]); if (g < 0.4) b.lathe(o[0], Math.max(-3.5, g - 0.5), o[2], [[0.13, 0], [0.12, y + 0.35 - Math.max(-3.5, g - 0.5)], [0, y + 0.4 - Math.max(-3.5, g - 0.5)]], pile, high ? 5 : 4); }
-      if (len > 40) for (let t = 6; t < S; t += high ? 26 : 65) if (terrainHeight(a[0] + ux * t, a[1] + uz * t) < 0) { const o = at(t, 0); lampPost(b, o[0], y, o[2], 2.1, 0x4a4f4e); }
       // Boxes between posts, a yacht in most of them.
       if (len > 28) for (let t = 5; t < S - 2; t += 3.9 + r() * 0.5) for (const s of [-1, 1]) { const L0 = 7.4 + r() * r() * 5.6, o = W + 0.9 + L0 / 2, x = a[0] + ux * t - uz * s * o, z = a[1] + uz * t + ux * s * o, ex = a[0] + ux * t - uz * s * (o + L0 / 2), ez = a[1] + uz * t + ux * s * (o + L0 / 2); if (terrainHeight(x, z) > -0.75 || terrainHeight(ex, ez) > -0.7 || hit(x, z, 3.6) || hit(ex, ez, 3.4) || wayGap(ex, ez) < 34 || reserved(x, z)) continue; if (r() < 0.24) continue; add(x, z); add(ex, ez); add((x + a[0] + ux * t) / 2, (z + a[1] + uz * t) / 2); q.berths.push([x, z, Math.atan2(-ux * s, -uz * s) + (r() < 0.8 ? Math.PI : 0), L0]); }
     }
@@ -138,18 +137,23 @@ function mole(b: Builder, l: [number, number][], big: boolean, shut: boolean) {
   for (const [i, s] of [[0, 1], [N, -1]] as const) { const R = rows[i]; for (let v = 1; v < 4; v++) { const t: [P3, P3, P3] = [R[0], R[v], R[v + 1]]; if (s > 0) b.tri(t[0], t[1], t[2], k); else b.tri(t[2], t[1], t[0], k); } b.tri(R[0], s > 0 ? R[4] : R[5], s > 0 ? R[5] : R[4], k); }
 }
 
+/** Hedgerows between the fields whose middle lies so far from the water. */
+export function hedgeSchlei(put: (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: number; sink?: number }) => boolean, land: Relief, r: () => number, [from, to]: [number, number], gap: number, seen: boolean) {
+  // Field edges are worked out as the ground shader does it, so that hedges stand where they are painted.
+  const p = patches(), warp = (x: number, z: number) => [190 * p.sample(x / 3600, z / 3600), 190 * p.sample(z / 3100, x / 3100)], fr = (v: number) => v - Math.floor(v);
+  for (let fj = -80; fj < 80; fj++) for (let fi = -190; fi < 190; fi++) {
+    const odd = ((fj % 2) + 2) % 2, spot = (u: number, v: number): [number, number] => { const a = (fi + u - 0.5 * odd) * 215, c = (fj + v) * 330, fx = (0.94 * a - 0.34 * c) / 0.9992, fz = (0.34 * a + 0.94 * c) / 0.9992; let x = fx, z = fz; for (let i = 0; i < 4; i++) { const w = warp(x, z); x = fx - w[0]; z = fz - w[1]; } return [x, z]; };
+    if (fr(fr(Math.sin(fi * 12.7 + fj * 78.2) * 4371.5) * 7.7) < 0.22) continue; const [cx, cz] = spot(0.5, 0.5); if (Math.abs(cx) > 19000 || Math.abs(cz) > 12600 || land.inland(cx, cz) <= from || land.inland(cx, cz) > to) continue;
+    for (const [u0, v0, u1, v1, len] of [[0, 0, 1, 0, 215], [0, 0, 0, 1, 330]]) for (let t = r() * gap; t < len; t += gap * (0.8 + r() * 0.5)) { const [x, z] = spot(u0 + ((u1 - u0) * t) / len, v0 + ((v1 - v0) * t) / len); if (groundAt(x, z) || (seen && !land.visible(x, z))) continue; const d = land.inland(x, z); if (d < 32) continue; const k = r(); put(k < 0.84 ? 'thorn' : 'beech', x, z, k < 0.84 ? 3 + r() * 2.8 : 9 + r() * 7, { w: 1.15 + r() * 0.35 }); }
+  }
+}
+
 /** Beech woods where the map has them, hedgerows (Knicks) along the painted fields, reed along the quiet shores. */
 export function growSchlei(put: (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: number; sink?: number }) => boolean, land: Relief, high: boolean) {
   const r = mulberry(91), step = high ? 21 : 27, m = schleiMap();
   for (const w of m.woods) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of w) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     for (let j = Math.floor(z0 / step); j <= z1 / step; j++) for (let i = Math.floor(x0 / step); i <= x1 / step; i++) { const x = (i + hash2(i, j, 5)) * step, z = (j + hash2(i, j, 6)) * step; if (groundAt(x, z) !== 1 || !land.visible(x, z)) continue; const d = land.inland(x, z); if (d > 420 && (i + j) % 2) continue; if (d < 9) continue; land.take(x, z, 3); put(r() < 0.88 ? 'beechwood' : 'beech', x, z, (0.72 + r() * 0.3) * (d > 420 ? 1.3 : 1) * (high ? 1 : 1.15)); } }
-  // Field edges are worked out as the ground shader does it, so that hedges stand where they are painted.
-  const p = patches(), warp = (x: number, z: number) => [190 * p.sample(x / 3600, z / 3600), 190 * p.sample(z / 3100, x / 3100)], fr = (v: number) => v - Math.floor(v), gap = high ? 8 : 14;
-  for (let fj = -80; fj < 80; fj++) for (let fi = -190; fi < 190; fi++) {
-    const odd = ((fj % 2) + 2) % 2, spot = (u: number, v: number): [number, number] => { const a = (fi + u - 0.5 * odd) * 215, c = (fj + v) * 330, fx = (0.94 * a - 0.34 * c) / 0.9992, fz = (0.34 * a + 0.94 * c) / 0.9992; let x = fx, z = fz; for (let i = 0; i < 4; i++) { const w = warp(x, z); x = fx - w[0]; z = fz - w[1]; } return [x, z]; };
-    if (fr(fr(Math.sin(fi * 12.7 + fj * 78.2) * 4371.5) * 7.7) < 0.22) continue; const [cx, cz] = spot(0.5, 0.5); if (Math.abs(cx) > 19000 || Math.abs(cz) > 12600 || land.inland(cx, cz) > (high ? 1100 : 620)) continue;
-    for (const [u0, v0, u1, v1, len] of [[0, 0, 1, 0, 215], [0, 0, 0, 1, 330]]) for (let t = r() * gap; t < len; t += gap * (0.8 + r() * 0.5)) { const [x, z] = spot(u0 + ((u1 - u0) * t) / len, v0 + ((v1 - v0) * t) / len); if (groundAt(x, z) || !land.visible(x, z)) continue; const d = land.inland(x, z); if (d < 32) continue; const k = r(); put(k < 0.84 ? 'thorn' : 'beech', x, z, k < 0.84 ? 3 + r() * 2.8 : 9 + r() * 7, { w: 1.15 + r() * 0.35 }); }
-  }
+  hedgeSchlei(put, land, r, [-1, high ? 1100 : 620], high ? 8 : 14, true);
   for (const c of land.coast) {
     if (seaside(c.x, c.z)) { // Beach grass and wild roses on the open coast.
       for (let i = 0; i < (high ? 6 : 3); i++) { const a = 12 + r() * r() * 60, b = (r() - 0.5) * 44, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b, h = terrainHeight(x, z); if (h > 0.9 && h < 12) put(r() < 0.8 ? 'dunes' : 'roses', x, z, 0.75 + r() * 0.5); } continue; }

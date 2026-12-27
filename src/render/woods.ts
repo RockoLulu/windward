@@ -2,7 +2,7 @@ import { hash2, mulberry, smooth, vnoise } from '../sim/math.ts';
 import { ISLANDS, WORLD_HALF, terrainHeight, type RegionId } from '../sim/world.ts';
 import type { Plant, Planting } from './flora.ts';
 import type { Relief } from './relief.ts';
-import { growSchlei } from './schlei.ts';
+import { growSchlei, hedgeSchlei } from './schlei.ts';
 
 type Put = (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: number; sink?: number }) => boolean;
 /** Decides what grows at a point: called for each visible land point of a jittered grid. `s` steepness, `d` distance to the water. */
@@ -88,10 +88,24 @@ export function grow(region: RegionId, p: Planting, land: Relief, high: boolean)
   if (region === 'caribbean') for (const i of ISLANDS) if (i.r * i.asp < 200) for (let t = 0; t < (high ? 60 : 30); t++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * i.r * i.asp, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, h = terrainHeight(x, z); if (h > 0.9) put(t % 3 ? 'palm' : 'scrub', x, z, t % 3 ? 7 + rnd() * 5 : 0.8, { turn: Math.atan2(-Math.sin(a), Math.cos(a)) + rnd() - 0.5 }); }
 }
 
+/** What stands behind the hills, out of sight for a sailor: thinner, in bigger pieces, and only drawn for those who fly. */
+export function growInland(region: RegionId, p: Planting, land: Relief, high: boolean) {
+  p.hidden = p.n; if (region === 'sweden') return; const rnd = mulberry(191), put: Put = (plant, x, z, s, o = {}) => {
+    if (!land.free(x, z, 2.5)) return false; const h = terrainHeight(x, z); if (h < 0.5) return false; const [gx, gz] = land.grad(x, z), l = Math.hypot(gx, gz, 1);
+    p.add(plant, x, h - (o.sink ?? Math.min(2.2, 0.12 + Math.hypot(gx, gz) * 0.8)), z, s, o.w ?? 0.88 + rnd() * 0.28, o.turn ?? rnd() * 6.283, rnd(), -gx / l, -gz / l); return true;
+  };
+  if (region === 'schlei') { hedgeSchlei(put, land, rnd, [high ? 1100 : 620, high ? 4200 : 2600], high ? 17 : 30, false); return; }
+  const R = RULES[region], step = R.far * (high ? 1.15 : 1.7), n = Math.floor((WORLD_HALF * 2 - 80) / step), k = (R.far / R.step) * (high ? 1.1 : 1.5);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = -WORLD_HALF + 40 + (i + hash2(i, j, 7)) * step, z = -WORLD_HALF + 40 + (j + hash2(i, j, 8)) * step, d = land.inland(x, z); if (d < 100 || land.visible(x, z)) continue; const h = land.height(x, z); if (h < 0.8) continue; const [gx, gz] = land.grad(x, z); R.rule({ x, z, h, d, s: Math.hypot(gx, gz), rnd, n: vnoise(x * 0.011, z * 0.011, 45), put, k });
+  }
+  if (region === 'denmark') hedges(land, put, rnd, high, true);
+}
+
 /** Field boundaries on a turned, slightly bent grid. */
-function hedges(land: Relief, put: Put, rnd: () => number, high: boolean) {
-  const c = Math.cos(0.31), s = Math.sin(0.31), step = high ? 6 : 10; for (const [across, along, seed] of [[210, 0, 1], [150, 1, 2]] as const) for (let u = -7200; u < 7200; u += across) for (let v = -7200; v < 7200; v += step) {
-    const bend = 14 * vnoise(v * 0.004, u, 31 + seed), a = along ? v : u + bend, b = along ? u + bend : v, x = a * c - b * s, z = a * s + b * c; if (Math.abs(x) > WORLD_HALF - 60 || Math.abs(z) > WORLD_HALF - 60) continue; const d = land.inland(x, z); if (d < 90 || d > 1500 || !land.visible(x, z) || land.height(x, z) < 3) continue;
+function hedges(land: Relief, put: Put, rnd: () => number, high: boolean, hidden = false) {
+  const c = Math.cos(0.31), s = Math.sin(0.31), step = (high ? 6 : 10) * (hidden ? 2 : 1); for (const [across, along, seed] of [[210, 0, 1], [150, 1, 2]] as const) for (let u = -7200; u < 7200; u += across) for (let v = -7200; v < 7200; v += step) {
+    const bend = 14 * vnoise(v * 0.004, u, 31 + seed), a = along ? v : u + bend, b = along ? u + bend : v, x = a * c - b * s, z = a * s + b * c; if (Math.abs(x) > WORLD_HALF - 60 || Math.abs(z) > WORLD_HALF - 60) continue; const d = land.inland(x, z); if (d < 90 || (!hidden && d > 1500) || land.visible(x, z) === hidden || land.height(x, z) < 3) continue;
     if (vnoise(Math.floor(v / 150) * 3.1, u, 37 + seed) < -0.25 || vnoise(x * 0.0021, z * 0.0021, 61) > 0.3) continue; const q = rnd(); put(q < 0.8 ? 'thorn' : 'beech', x + (rnd() - 0.5) * 2, z + (rnd() - 0.5) * 2, q < 0.8 ? 3.2 + rnd() * 2.6 : 9 + rnd() * 6, { turn: q < 0.8 ? (rnd() - 0.5) * 0.8 : undefined, w: 1.1 + rnd() * 0.3 });
   }
 }

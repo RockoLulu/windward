@@ -8,13 +8,13 @@ import type { GroundMaterials } from './ground.ts';
 import type { Atmosphere } from './sky.ts';
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-/** The same sum as gridHeight in world.ts. uLand: cells across, metres per cell, half the width, roughness; uLandH: half the width and height, 1 where land goes on mirrored past the edge. */
+/** The same sum as gridHeight in world.ts. uLand: cells across, metres per cell, half the width, roughness; uLandH: half the width and height, 1 where land goes on mirrored past every edge, 0 where the east is open sea. */
 export const LAND_GLSL = /* glsl */ `
 precision highp sampler2D; uniform sampler2D uGrid, uDots; uniform vec4 uLand; uniform vec3 uLandH;
 float dots(vec2 p, float s) { p += s * vec2(37.4, 91.7); vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) & 255, b = (a + 1) & 255;
   return mix(mix(texelFetch(uDots, a, 0).r, texelFetch(uDots, ivec2(b.x, a.y), 0).r, u.x), mix(texelFetch(uDots, ivec2(a.x, b.y), 0).r, texelFetch(uDots, b, 0).r, u.x), u.y); }
 float landHeight(vec2 p) {
-  vec2 n = vec2(uLand.x, uLandH.y * 2.0 / uLand.y), u = (p + uLandH.xy) / uLand.y; if (uLandH.z > 0.5) { u -= floor(u / (2.0 * n)) * 2.0 * n; u = n - abs(n - u); } else u = clamp(u, vec2(0.0), n);
+  vec2 n = vec2(uLand.x, uLandH.y * 2.0 / uLand.y), u = (p + uLandH.xy) / uLand.y; if (uLandH.z < 0.5) u.x = min(u.x, n.x); u -= floor(u / (2.0 * n)) * 2.0 * n; u = n - abs(n - u);
   ivec2 N = ivec2(n + 0.5) - 1, i = clamp(ivec2(floor(u)), ivec2(0), N); vec2 f = u - vec2(i) - 0.5, q0 = 0.5 * (0.5 - f) * (0.5 - f), q1 = 0.75 - f * f, q2 = 0.5 * (0.5 + f) * (0.5 + f), d0 = f - 0.5, d1 = -2.0 * f, d2 = f + 0.5;
   float h = 0.0; vec2 g = vec2(0.0); for (int b = -1; b <= 1; b++) { float wy = b < 0 ? q0.y : b == 0 ? q1.y : q2.y, dy = b < 0 ? d0.y : b == 0 ? d1.y : d2.y; for (int a = -1; a <= 1; a++) { float wx = a < 0 ? q0.x : a == 0 ? q1.x : q2.x, dx = a < 0 ? d0.x : a == 0 ? d1.x : d2.x, v = texelFetch(uGrid, clamp(i + ivec2(a, b), ivec2(0), N), 0).r; h += v * wx * wy; g += v * vec2(dx * wy, wx * dy); } }
   if (h < -3.0) return h; float s = length(g) / uLand.y;
@@ -50,7 +50,7 @@ export class Land {
     const half = THREE.DataUtils.toHalfFloat, d = wide ? new Uint16Array(n * m * 2) : new Float32Array(n * m * 2); for (let i = 0; i < n * m; i++) { const f = clamp(grid.flow[i] / 620, 0, 1); d[i * 2] = wide ? half(grid.h[i]) : grid.h[i]; d[i * 2 + 1] = wide ? half(f) : f; }
     this.tex = new THREE.DataTexture(d, n, m, THREE.RGFormat, wide ? THREE.HalfFloatType : THREE.FloatType); this.tex.needsUpdate = true;
     this.quad.frustumCulled = false; this.scene.add(this.quad);
-    const S = (high ? 2048 : 1024) * (wide ? (high ? 2 : 2.25) : 1), T = Math.round((S * m) / n), edge = grid.open ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping, tile = { wrapS: edge, wrapT: edge, depthBuffer: false } as const;
+    const S = (high ? 2048 : 1024) * (wide ? (high ? 2 : 2.25) : 1), T = Math.round((S * m) / n), edge = THREE.MirroredRepeatWrapping, tile = { wrapS: edge, wrapT: edge, depthBuffer: false } as const;
     this.soft = new THREE.WebGLRenderTarget(n, m, { ...tile, type: THREE.HalfFloatType, format: THREE.RGFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.macro = new THREE.WebGLRenderTarget(S, T, { ...tile, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: high ? 8 : 4 });
     this.shade = new THREE.WebGLRenderTarget(S >> 1, T >> 1, { ...tile, format: THREE.RedFormat, minFilter: THREE.LinearFilter });
@@ -77,12 +77,12 @@ export class Land {
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); this.geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); this.geo.setIndex(idx);
     this.tiles = new THREE.InstancedBufferAttribute(new Float32Array(1400 * 4), 4); this.tiles.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute('aTile', this.tiles); this.geo.instanceCount = 0;
     // Which cells are wood, town, marsh and sand, where a map says so.
-    if (ground.length === n * m && region === 'schlei') { const k = new Uint8Array(n * m * 4); for (let i = 0; i < n * m; i++) if (ground[i]) k[i * 4 + ground[i] - 1] = 255; this.mask = new THREE.DataTexture(k, n, m); this.mask.magFilter = THREE.LinearFilter; this.mask.minFilter = THREE.LinearMipmapLinearFilter; this.mask.generateMipmaps = true; this.mask.needsUpdate = true; }
+    if (ground.length === n * m && region === 'schlei') { const k = new Uint8Array(n * m * 4); for (let i = 0; i < n * m; i++) if (ground[i]) k[i * 4 + ground[i] - 1] = 255; this.mask = new THREE.DataTexture(k, n, m); this.mask.wrapS = this.mask.wrapT = THREE.MirroredRepeatWrapping; this.mask.magFilter = THREE.LinearFilter; this.mask.minFilter = THREE.LinearMipmapLinearFilter; this.mask.generateMipmaps = true; this.mask.needsUpdate = true; }
     this.u = { ...base, uMask: { value: this.mask }, uM: { value: M }, uEye: { value: new THREE.Vector3() }, uMacro: { value: this.macro.texture } };
     this.mesh = new THREE.Mesh(this.geo, mats.land(this.u, TILE_GLSL, TILE_VERT)); this.mesh.frustumCulled = false; this.mesh.receiveShadow = high; this.mesh.matrixAutoUpdate = false;
     const F = FAR[region], col = (k: number) => { const q = new THREE.Color(F[k]); return `vec3(${q.r.toFixed(4)}, ${q.g.toFixed(4)}, ${q.b.toFixed(4)})`; };
     const far = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ uniforms: { ...this.u, ...atm.u }, vertexShader: `varying vec3 vWp; ${TILE_GLSL} void main(){ ${TILE_VERT} gl_Position = projectionMatrix * viewMatrix * vec4(vWp, 1.0); }`, fragmentShader: `varying vec3 vWp; uniform sampler2D uMacro, uShade; uniform vec3 uLandH, uSunCol, uSunDir, uSkyLight; uniform float uCover; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
-      void main(){ if (vWp.y < 0.0) discard; vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); vec4 M = texture2D(uMacro, mu); vec2 g = (M.xy * 2.0 - 1.0) * (1.0 - 2.0 * uLandH.z * mod(floor(mu), 2.0)); vec3 N = vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y); float sl = length(g) / N.y;
+      void main(){ if (vWp.y < 0.0) discard; vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); if (uLandH.z < 0.5) mu.x = min(mu.x, 0.9999); vec4 M = texture2D(uMacro, mu); vec2 g = (M.xy * 2.0 - 1.0) * (1.0 - 2.0 * mod(floor(mu), 2.0)); vec3 N = vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y); float sl = length(g) / N.y;
         vec3 c = mix(${col(0)}, ${col(1)}, smoothstep(1.3, 0.8, sl)); c = mix(c, ${col(2)}, smoothstep(1.8, 1.2, sl) * smoothstep(${(F[4] + 80).toFixed(1)}, ${(F[4] - 80).toFixed(1)}, vWp.y)); c = mix(c, ${col(3)}, smoothstep(${(F[5] - 60).toFixed(1)}, ${(F[5] + 100).toFixed(1)}, vWp.y) * smoothstep(1.4, 0.8, sl));
         c *= uSunCol * 0.318 * max(0.0, dot(N, uSunDir)) * texture2D(uShade, mu).r * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight * M.z; vec3 V = vWp - cameraPosition; gl_FragColor = vec4(mix(c, hazeAt(normalize(V)), fogAmount(length(V))), 1.0); }` })); far.frustumCulled = false; this.mirror.add(far);
     atm.u.uShade.value = this.shade.texture; atm.u.uShadeK.value.set(1 / (2 * grid.half), 1, 1 / (2 * grid.halfZ)); atm.farLand = this.mirror;
@@ -91,7 +91,7 @@ export class Land {
 
   private pick(level: number, i: number, j: number) {
     // Tiles past the edge are mirror images of those inside.
-    const c = (LEAF >> level) * this.cols, e0 = (LEAF >> level) * this.rows, { grid } = this, wrap = (k: number, c: number) => { if (grid.open) return clamp(k, 0, c - 1); const q = ((k % (2 * c)) + 2 * c) % (2 * c); return q < c ? q : 2 * c - 1 - q; }, k = wrap(j, e0) * c + wrap(i, c), hi = this.max[level][k] + 12; if (hi < 8.5) return;
+    const c = (LEAF >> level) * this.cols, e0 = (LEAF >> level) * this.rows, { grid } = this, wrap = (k: number, c: number) => { const q = ((k % (2 * c)) + 2 * c) % (2 * c); return q < c ? q : 2 * c - 1 - q; }, k = wrap(j, e0) * c + wrap(grid.open ? Math.min(i, c - 1) : i, c), hi = this.max[level][k] + 12; if (hi < 8.5) return;
     const s = (grid.half * 2) / c, x = i * s - grid.half, z = j * s - grid.halfZ, e = this.u.uEye.value, dx = Math.max(x - e.x, 0, e.x - x - s), dz = Math.max(z - e.z, 0, e.z - z - s), d = Math.sqrt(dx * dx + dz * dz + e.y * e.y);
     this.box.min.set(x, -hi, z); this.box.max.set(x + s, hi, z + s); if (!this.frustum.intersectsBox(this.box)) return;
     if (level > 0 && d < this.range[level - 1]) { for (let q = 0; q < 4; q++) this.pick(level - 1, i * 2 + (q & 1), j * 2 + (q >> 1)); return; }

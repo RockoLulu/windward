@@ -1,7 +1,7 @@
 import type { Broker } from '../net/broker.ts';
 import { OpenWater, commonSea, dayOf, newId, type Seen } from '../net/openwater.ts';
 import { BoatSim } from '../sim/boat.ts';
-import { noUpgrades } from '../sim/boats.ts';
+import { FLIES, noUpgrades } from '../sim/boats.ts';
 import { ANCHORED, berthOf } from '../sim/ports.ts';
 import { clamp, wrap } from '../sim/math.ts';
 import type { EnvConfig } from '../sim/weather.ts';
@@ -49,13 +49,15 @@ export class Meet {
   }
   frame(dt: number) {
     this.build -= dt; if ((this.clock -= dt) > 0) return; this.clock = 0.05; const s = this.s, p = s.player, now = performance.now();
+    // A pilot who reads the chart would leave the plane hanging in the sky: she is only on the chart then.
+    const hung = (q: Seen) => FLIES(q.boat) && !!q.s && q.s[1] > 12 && Math.hypot(q.s[7], q.s[9]) < 0.5;
     if (this.net.company || now - this.last > 1000) { // A boat whose player reads the chart lies still.
       this.last = now; const q = p.pack(); if (s.paused) q.fill(0, 7, 13); this.net.tell(q, s.paused ? this.net.time : s.env.t, s.dock?.code);
     }
-    for (const [id] of s.remote) { const q = this.net.seen.get(id); if (!q || hidden.has(id) || !q.s || Math.hypot(q.s[0] - p.x, q.s[2] - p.z) > FAR || s.boats.find((b) => b.id === id)?.spec.id !== q.boat) this.drop(id); }
+    for (const [id] of s.remote) { const q = this.net.seen.get(id); if (!q || hidden.has(id) || !q.s || hung(q) || Math.hypot(q.s[0] - p.x, q.s[2] - p.z) > FAR || s.boats.find((b) => b.id === id)?.spec.id !== q.boat) this.drop(id); }
     let next: Seen | null = null, best = NEAR;
     for (const q of this.net.seen.values()) {
-      if (!q.s || hidden.has(q.id)) continue; const r = s.remote.get(q.id); if (r) { r.s = q.s; r.t = q.t; r.m = lying(q); continue; }
+      if (!q.s || hidden.has(q.id) || hung(q)) continue; const r = s.remote.get(q.id); if (r) { r.s = q.s; r.t = q.t; r.m = lying(q); continue; }
       const d = Math.hypot(q.s[0] - p.x, q.s[2] - p.z); if (d < best) { best = d; next = q; }
     }
     // Building a boat costs a frame, so they come one at a time.

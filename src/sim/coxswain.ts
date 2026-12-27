@@ -44,7 +44,7 @@ export class Coxswain {
   private t = 0; private phase: number; private leg = -1; private around: { m: Mark; R: number } | null = null; private room = 0;
   private redo = false; private spinning = 0; private hold = 0; private lapse: number; private going = false; private stuck = 0; private aside = 0; private done = 0;
   constructor(r: Racer, race: Race, skill: Skill, seed: number) {
-    this.r = r; this.race = race; this.k = HANDS[skill]; this.q = HABITS[r.boat.spec.engine!.drive]; this.rnd = mulberry(seed); const c = race.course, L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), b = r.boat;
+    this.r = r; this.race = race; this.k = HANDS[skill]; this.q = HABITS[r.boat.spec.engine!.drive as 'jet']; this.rnd = mulberry(seed); const c = race.course, L = Math.hypot(c.boat.x - c.pin.x, c.boat.z - c.pin.z), b = r.boat;
     // They start where they wait: straight ahead, nobody in the way.
     this.slot = clamp(race.line(b.x, b.z).f, 0.08 + b.spec.hull.beam / L, 0.92 - b.spec.hull.beam / L);
     this.late = this.k.late * (0.4 + 1.1 * this.rnd()); this.guess = 1 + this.k.guess * (this.rnd() * 2 - 1); this.phase = this.rnd() * 60; this.lapse = this.k.lapse * (0.4 + this.rnd()); this.room = this.k.wide * this.rnd();

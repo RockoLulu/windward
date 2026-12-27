@@ -19,6 +19,8 @@ const TONES: Record<EngineSpec['drive'], Tone> = {
   outboard: { wave: (i) => (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.42 : 0.2 * (1 + ((i * 7) % 5) * 0.15)) / Math.pow(i, 0.72), cut: [190, 900, 700, 1500], body: 210, whine: 13.7, sing: 0.075, rough: [0.34, 0.1], churn: [0.5, 0.25], wet: [420, 900, 40], vol: [0.1, 0.17], far: 45 },
   // Twelve cylinders fire six times a turn: a low, even note, with the turbos far above it.
   shafts: { wave: (i) => (i % 12 === 0 ? 1.5 : i % 6 === 0 ? 1 : i % 3 === 0 ? 0.55 : 0.1) / Math.pow(i, 0.55), cut: [120, 260, 170, 200], body: 72, whine: 96, sing: 0.018, rough: [0.16, 0.05], churn: [0.34, 0.5], wet: [240, 260, 26], vol: [0.15, 0.2], far: 130 },
+  // Nine cylinders fire four and a half times a turn, none like the next, and the blade tips rasp above it.
+  air: { wave: (i) => (i % 9 === 0 ? 1.2 : i % 3 === 0 ? 0.5 : 0.3 * (1 + ((i * 5) % 4) * 0.2)) / Math.pow(i, 0.5), cut: [260, 1100, 500, 1300], body: 130, whine: 6, sing: 0.05, rough: [0.4, 0.16], churn: [0.1, 0.5], wet: [500, 900, 30], vol: [0.13, 0.2], far: 160 },
   jet: { wave: (i) => (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.5 : 0.14) / Math.pow(i, 0.6), cut: [260, 1500, 900, 1900], body: 340, whine: 6.02, sing: 0.05, rough: [0.3, 0.06], churn: [0.75, 0.14], wet: [1300, 2300, 30], vol: [0.08, 0.16], far: 50 },
 };
 /** One engine room: exhaust under water, whine above it, the water it throws and the slap of the hull. */

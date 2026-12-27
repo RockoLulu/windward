@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, mulberry, smooth, vnoise } from '../sim/math.ts';
 import { ISLANDS, REGION, terrainHeight } from '../sim/world.ts';
+import type { Standing } from '../sim/standing.ts';
 import { V } from './boatParts.ts';
 import { Builder, buildingMaterial } from './build.ts';
 import { Flora, Planting } from './flora.ts';
@@ -9,8 +10,9 @@ import { craft, millSails } from './houses.ts';
 import { sails } from './landmarks.ts';
 import { Relief } from './relief.ts';
 import { type Atmosphere } from './sky.ts';
+import { Tops } from './tops.ts';
 import { Settlement } from './villages.ts';
-import { grow } from './woods.ts';
+import { grow, growInland } from './woods.ts';
 
 /** Ice-worn boulder: a few flat facets, rounded edges, small chips. */
 function boulder(detail: number): THREE.BufferGeometry {
@@ -27,7 +29,7 @@ export class Props {
   /** The lights of the Schlei shine in fixed sectors, without a turning beam. */
   private readonly sweep = REGION.id !== 'schlei';
   private readonly spin: { mesh: THREE.Object3D; speed: number; ph: number }[] = [];
-  private readonly flora: Flora; private readonly glow: { value: number };
+  private readonly flora: Flora; readonly tops = new Tops(); private readonly glow: { value: number };
   /** Moored boats, drawn within a mile and a half. */
   private readonly moored: THREE.InstancedMesh[] = [];
   private readonly rocks: THREE.Matrix4[] = []; private readonly fine: THREE.InstancedMesh; private readonly plain: THREE.InstancedMesh; private readonly at = new THREE.Vector3(1e9, 0, 0);
@@ -35,11 +37,11 @@ export class Props {
   /** `land` is the ground material, for boulders. */
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere, land: THREE.Material) {
     const t0 = performance.now(), id = REGION.id, relief = new Relief(), plants = new Planting(id), t1 = performance.now(), built = new Settlement(id, relief, plants, high), t2 = performance.now();
-    grow(id, plants, relief, high); const t3 = performance.now();
+    grow(id, plants, relief, high); growInland(id, plants, relief, high); const t3 = performance.now();
     this.flora = new Flora(plants, id, renderer, atm); this.root.add(this.flora.root);
 
     const paint = buildingMaterial(atm, id !== 'sweden' && id !== 'norway'); this.glow = paint.glow; this.paint = paint.material; let quads = 0;
-    for (const b of built.parts) { quads += b.quads; const m = b.mesh(paint.material); if (m) { m.receiveShadow = high; this.root.add(m); } }
+    for (const b of built.parts) { quads += b.quads; const m = b.mesh(paint.material); if (m) { m.receiveShadow = high; this.root.add(m); this.tops.add(m.geometry); } }
     for (const kind of ['turbine', 'mill', 'sails'] as const) { const list = built.spinners.filter((s) => s.kind === kind); if (!list.length) continue; const b = new Builder(); if (kind === 'mill') millSails(b); else if (kind === 'sails') sails(b); else Settlement.rotor(b); const proto = b.mesh(paint.material)!; list.forEach((s, i) => { const g = new THREE.Group(), m = new THREE.Mesh(proto.geometry, paint.material); g.position.set(s.x, s.y, s.z); g.rotation.y = s.ry; g.add(m); this.root.add(g); this.spin.push({ mesh: m, speed: kind !== 'turbine' ? 0.32 : 0.85 + (i % 3) * 0.06, ph: i * 1.7 }); }); }
     // Yachts in their berths: five of them, over and over, a mesh for each stretch of shore.
     if (built.berths.length) {
@@ -58,8 +60,11 @@ export class Props {
     this.fine = mk(high ? 9 : 4, Math.min(n, 90)); this.plain = mk(high ? 3 : 2, n);
     // World.dispose() frees geometries and materials; the rest goes with the first of them.
     this.plain.geometry.addEventListener('dispose', () => { this.flora.dispose(); paint.dispose(); this.fine.dispose(); this.plain.dispose(); for (const I of this.moored) I.dispose(); });
-    if (import.meta.env.DEV) { const now = performance.now(), info = { region: id, plants: plants.n, quads, rocks: this.rocks.length, relief: Math.round(t1 - t0), villages: Math.round(t2 - t1), grow: Math.round(t3 - t2), rest: Math.round(now - t3), total: Math.round(now - t0) }; Object.assign(window, { __props: info }); console.debug('props', JSON.stringify(info)); }
+    if (import.meta.env.DEV) { const now = performance.now(), info = { region: id, plants: plants.n, hidden: plants.n - plants.hidden, quads, rocks: this.rocks.length, relief: Math.round(t1 - t0), villages: Math.round(t2 - t1), grow: Math.round(t3 - t2), rest: Math.round(now - t3), total: Math.round(now - t0) }; Object.assign(window, { __props: info }); console.debug('props', JSON.stringify(info)); }
   }
+
+  /** Highest thing built or grown over a point. */
+  look(x: number, z: number): Standing | null { const h = terrainHeight(x, z), a = this.tops.at(x, z), b = this.flora.top(x, z); return a > h + 2 && a >= b ? { top: a, kind: 'house' } : b > h + 2 ? { top: b, kind: 'tree' } : null; }
 
   /** Boulders along the waterline. */
   private strew(land: Relief, high: boolean) {

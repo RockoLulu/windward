@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import type { Tops } from './tops.ts';
 import { mulberry } from '../sim/math.ts';
-import { berthBoxes, boxPiles, BRIDGE, inYard, lineGap, LYING, MOLE, SCREENS, STAGES, TOWER, YARDS, type Yard } from '../sim/schleswig.ts';
+import { berthBoxes, boxPiles, BRIDGE, inYard, lineGap, LYING, MOLE, on, SCREENS, STAGES, TOWER, townLamps, YARDS, type Yard } from '../sim/schleswig.ts';
 import { terrainHeight } from '../sim/world.ts';
 import { BOARDS, BRICK, Builder, PLASTER, SLATE, STONE, TILES, TURF, skin, type P3, type Skin } from './build.ts';
 import { chimney, gabled, lampPost, openings, parasol, side } from './houses.ts';
@@ -18,7 +19,6 @@ type Job = (k: Kit) => void;
 /** Stand a building with its middle at (x, z) and its front towards bearing `face`. */
 const house = (b: Builder, x: number, z: number, y: number, face: number, f: () => void) => { b.at(x, y, z, Math.PI - face * RAD); f(); };
 /** Point on a line, `t` metres from its start and `o` to the right hand on the chart. */
-const on = (a: P, c: P, t: number, o: number): P => { const L = Math.hypot(c[0] - a[0], c[1] - a[1]), ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L; return [a[0] + ux * t - uz * o, a[1] + uz * t + ux * o]; };
 const span = (a: P, c: P) => Math.hypot(c[0] - a[0], c[1] - a[1]);
 const yard = (n: Yard['name']) => YARDS.find((y) => y.name === n)!;
 
@@ -177,8 +177,8 @@ const FAR = 5200, NEAR = 1000;
 interface Spot { place: Place; base: THREE.Group | null; fine: THREE.Group | null; todo: { g: THREE.Group; f: () => void }[]; boats: { m: THREE.Matrix4; k: number; x: number; z: number }[]; lod: [THREE.InstancedMesh, THREE.InstancedMesh][]; flags: THREE.Mesh[] }
 /** Schleswig's harbours at close range, put up piece by piece as the player comes near and taken down again behind him. */
 export class Town {
-  readonly root = new THREE.Group(); private readonly spots: Spot[]; private readonly m: THREE.Material; private readonly high: boolean; private readonly atm: Atmosphere; private board: { m: THREE.MeshStandardMaterial; row: Map<string, number> } | null = null; private readonly at = new THREE.Vector3(1e9, 0, 0);
-  constructor(material: THREE.Material, atm: Atmosphere, high: boolean) { this.m = material; this.atm = atm; this.high = high; this.spots = PLACES.map((place) => ({ place, base: null, fine: null, todo: [], boats: [], lod: [], flags: [] })); }
+  private readonly tops?: Tops; readonly root = new THREE.Group(); private readonly spots: Spot[]; private readonly m: THREE.Material; private readonly high: boolean; private readonly atm: Atmosphere; private board: { m: THREE.MeshStandardMaterial; row: Map<string, number> } | null = null; private readonly at = new THREE.Vector3(1e9, 0, 0);
+  constructor(material: THREE.Material, atm: Atmosphere, high: boolean, tops?: Tops) { this.tops = tops; this.m = material; this.atm = atm; this.high = high; this.spots = PLACES.map((place) => ({ place, base: null, fine: null, todo: [], boats: [], lod: [], flags: [] })); }
 
   update(cam: THREE.Vector3, t: number, windFrom: number, wind: number) {
     if (cam.x > -16400 + FAR * 1.2 && !this.spots.some((q) => q.base)) return; let busy = false; const move = Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 8; if (move) this.at.copy(cam);
@@ -192,7 +192,7 @@ export class Town {
   }
   private drop(s: Spot, g: THREE.Group) { s.todo = s.todo.filter((q) => q.g !== g); this.free(g); g.removeFromParent(); }
   private free(g: THREE.Object3D) { g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); (m as THREE.InstancedMesh).dispose?.(); }); }
-  private add(g: THREE.Group, b: Builder) { if (import.meta.env.DEV) { const w = window as unknown as { __town?: number }; w.__town = (w.__town ?? 0) + b.quads; } const m = b.mesh(this.m); if (m) { m.receiveShadow = m.castShadow = this.high; g.add(m); } }
+  private add(g: THREE.Group, b: Builder) { if (import.meta.env.DEV) { const w = window as unknown as { __town?: number }; w.__town = (w.__town ?? 0) + b.quads; } const m = b.mesh(this.m); if (m) { m.receiveShadow = m.castShadow = this.high; g.add(m); this.tops?.add(m.geometry); } }
   private build(g: THREE.Group, s: Spot, job: Job) {
     const kit: Kit = { b: new Builder(), r: mulberry(17 + s.place.x), high: this.high, flags: [], signs: [] }; job(kit); for (const q of kit.signs) this.sign(kit.b, g, ...q); this.add(g, kit.b);
     const geo = new Map<Flag, THREE.BufferGeometry>(); for (const [f, x, y, z] of kit.flags) { let q = geo.get(f); if (!q) { const b = new Builder(); b.at(0, 0, 0); M.FLAGS[f](b); q = b.mesh(this.m)!.geometry; geo.set(f, q); } const m = new THREE.Mesh(q, this.m); m.position.set(x, y, z); g.add(m); s.flags.push(m); }
@@ -212,13 +212,13 @@ export class Town {
   /** Piles, power posts, lamps, benches and bollards. */
   private small(g: THREE.Group, s: Spot) {
     const many = (draw: (b: Builder) => void, l: [number, number, number, number][]) => { if (!l.length) return; const b = new Builder(), o = new THREE.Object3D(); b.at(0, 0, 0); draw(b); const I = new THREE.InstancedMesh(b.mesh(this.m)!.geometry, this.m, l.length); l.forEach(([x, y, z, ry], i) => { o.position.set(x, y, z); o.rotation.y = ry; o.updateMatrix(); I.setMatrixAt(i, o.matrix); }); I.computeBoundingSphere(); I.receiveShadow = I.castShadow = this.high; g.add(I); };
-    const own = STAGES.filter((q) => s.place.names.includes(q.at)), piles: [number, number, number, number][] = [], power: typeof piles = [], lamps: typeof piles = [], mine = (x: number, z: number) => Math.hypot(x - s.place.x, z - s.place.z) < 330;
-    for (const [x, z] of boxPiles()) if (mine(x, z)) piles.push([x, -2.7, z, 0]); for (const q of own) for (let i = 1; i < q.l.length; i++) { const a = q.l[i - 1], c = q.l[i], L = span(a, c), ry = Math.atan2(-(c[1] - a[1]), c[0] - a[0]); for (let t = i === 1 ? 5 : 2; t < L; t += q.float ? 9 : 8) for (const o of [-1, 1]) { const p = on(a, c, t, o * (q.w + 0.16)); if (terrainHeight(p[0], p[1]) < 0.3) piles.push([p[0], q.float ? -2.6 : -3, p[1], 0]); } if (q.w > 1 && !q.float && L > 14) for (let t = 9; t < L - 2; t += 8) { const p = on(a, c, t, (Math.round(t / 8) % 2 ? 1 : -1) * (q.w - 0.2)); power.push([p[0], q.y, p[1], ry]); } if (q.lamps) for (let t = 13; t < L; t += 24) { const p = on(a, c, t, q.w - 0.2); lamps.push([p[0], q.y, p[1], ry]); } }
-    const seat: typeof piles = [], poles: typeof piles = [], bitts: typeof piles = [], along = (a: P, c: P, y: number, from: number, step: number, o: number, l: typeof piles, turn: number) => { const L = span(a, c), ry = Math.atan2(-(c[1] - a[1]), c[0] - a[0]); for (let t = from; t < L; t += step) { const p = on(a, c, t, o); l.push([p[0], y, p[1], ry + turn]); } };
-    if (s.place.names[0] === 'wiking') { const l = MOLE.l; along(l[0], l[1], MOLE.y, 14, 12, -1.45, power, 0); along(l[0], l[1], MOLE.y, 20, 26, 0.7, lamps, 0); along(l[1], l[2], MOLE.y, 12, 26, 0.7, lamps, 0); along([-17972, 8591], [-17962, 8618], 1.4, 5, 9, 3.5, seat, Math.PI); along([-17962, 8618], [-17976, 8668], 1.4, 6, 14, 3.4, seat, Math.PI); along([-17976, 8668], [-17962, 8618], 1.4, 4, 18, -7, poles, 0); along([-18060, 8720], [-18011, 8727], 1.4, 4, 18, -5, poles, 0); }
-    if (s.place.names[0] === 'club') { along([-17465, 8111], [-17489, 8196], 1.2, 9, 13, 3.4, seat, Math.PI); along([-17441, 8066], [-17489, 8196], 1.2, 10, 24, 6.5, poles, 0); along([-17398, 8231], [-17371, 8230], 1.09, 5, 9, -1.5, seat, 0); along([-17452, 8240], [-17424, 8239.5], 1.18, 4, 9, -1.5, seat, 0); }
-    if (s.place.names[0] === 'town') { along([-16494, 8208], [-16674, 8189], 1.55, 5, 13, 1, bitts, 0); along([-16494, 8208], [-16674, 8189], 1.55, 11, 26, 4.6, poles, 0); along([-16494, 8208], [-16674, 8189], 1.55, 12, 12, 10.5, seat, Math.PI); along([-16467, 8180], [-16494, 8208], 1.55, 8, 14, 3.4, seat, Math.PI); along([-16491, 8135], [-16467, 8180], 1.55, 8, 14, 1, bitts, 0); }
-    const seg = this.high ? 7 : 5; many((b) => b.lathe(0, 0, 0, [[0.16, 0], [0.145, 4.4], [0.09, 4.52], [0, 4.55]], PILE, seg), piles); many(M.powerPost, power); many((b) => lampPost(b, 0, 0, 0, 2.3, 0x4a4f4e), lamps); many((b) => lampPost(b, 0, 0, 0, 4.2, 0x2f3538), poles); many(M.bench, seat); many(M.bollard, bitts);
+    const own = STAGES.filter((q) => s.place.names.includes(q.at)), piles: [number, number, number, number][] = [], power: typeof piles = [], lit = (h: number): typeof piles => townLamps().filter((l) => l.h === h && s.place.names.includes(l.at)).map((l) => [l.x, l.y, l.z, l.ry]), mine = (x: number, z: number) => Math.hypot(x - s.place.x, z - s.place.z) < 330;
+    for (const [x, z] of boxPiles()) if (mine(x, z)) piles.push([x, -2.7, z, 0]); for (const q of own) for (let i = 1; i < q.l.length; i++) { const a = q.l[i - 1], c = q.l[i], L = span(a, c), ry = Math.atan2(-(c[1] - a[1]), c[0] - a[0]); for (let t = i === 1 ? 5 : 2; t < L; t += q.float ? 9 : 8) for (const o of [-1, 1]) { const p = on(a, c, t, o * (q.w + 0.16)); if (terrainHeight(p[0], p[1]) < 0.3) piles.push([p[0], q.float ? -2.6 : -3, p[1], 0]); } if (q.w > 1 && !q.float && L > 14) for (let t = 9; t < L - 2; t += 8) { const p = on(a, c, t, (Math.round(t / 8) % 2 ? 1 : -1) * (q.w - 0.2)); power.push([p[0], q.y, p[1], ry]); } }
+    const seat: typeof piles = [], bitts: typeof piles = [], along = (a: P, c: P, y: number, from: number, step: number, o: number, l: typeof piles, turn: number) => { const L = span(a, c), ry = Math.atan2(-(c[1] - a[1]), c[0] - a[0]); for (let t = from; t < L; t += step) { const p = on(a, c, t, o); l.push([p[0], y, p[1], ry + turn]); } };
+    if (s.place.names[0] === 'wiking') { const l = MOLE.l; along(l[0], l[1], MOLE.y, 14, 12, -1.45, power, 0); along([-17972, 8591], [-17962, 8618], 1.4, 5, 9, 3.5, seat, Math.PI); along([-17962, 8618], [-17976, 8668], 1.4, 6, 14, 3.4, seat, Math.PI); }
+    if (s.place.names[0] === 'club') { along([-17465, 8111], [-17489, 8196], 1.2, 9, 13, 3.4, seat, Math.PI); along([-17398, 8231], [-17371, 8230], 1.09, 5, 9, -1.5, seat, 0); along([-17452, 8240], [-17424, 8239.5], 1.18, 4, 9, -1.5, seat, 0); }
+    if (s.place.names[0] === 'town') { along([-16494, 8208], [-16674, 8189], 1.55, 5, 13, 1, bitts, 0); along([-16494, 8208], [-16674, 8189], 1.55, 12, 12, 10.5, seat, Math.PI); along([-16467, 8180], [-16494, 8208], 1.55, 8, 14, 3.4, seat, Math.PI); along([-16491, 8135], [-16467, 8180], 1.55, 8, 14, 1, bitts, 0); }
+    const seg = this.high ? 7 : 5; many((b) => b.lathe(0, 0, 0, [[0.16, 0], [0.145, 4.4], [0.09, 4.52], [0, 4.55]], PILE, seg), piles); many(M.powerPost, power); many((b) => lampPost(b, 0, 0, 0, 2.3, 0x4a4f4e), lit(2.3)); many((b) => lampPost(b, 0, 0, 0, 4.2, 0x2f3538), lit(4.2)); many(M.bench, seat); many(M.bollard, bitts);
   }
   /** Mooring lines from the boats to their piles and to the stage. */
   private lines(g: THREE.Group, s: Spot) { if (!this.high) return; const b = new Builder(), k = skin(0xaca794); b.at(0, 0, 0); for (const q of berthBoxes()) { if (!q.boat || Math.hypot(q.x - s.place.x, q.z - s.place.z) > 330) continue; const p = (a: number, c: number, h: number): P3 => [q.x + q.ux * a - q.uz * c, h, q.z + q.uz * a + q.ux * c]; for (const o of [-1, 1]) { b.beam(p(q.boat * 0.46, o * q.boat * 0.1, 0.95), p(q.len / 2, o * q.w * 0.48, 1.35), 0.02, k); b.beam(p(-q.boat * 0.46, o * q.boat * 0.1, 0.95), p(-q.len / 2 - 0.45, o * q.w * 0.4, 0.98), 0.02, k); } } this.add(g, b); }

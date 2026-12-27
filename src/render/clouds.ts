@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATMO_GLSL } from './glsl.ts';
+import { ATMO_GLSL, PANO_GLSL } from './glsl.ts';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const NOISE = /* glsl */ `
@@ -27,8 +27,8 @@ function noiseVolume(r: THREE.WebGLRenderer, N: number): THREE.WebGL3DRenderTarg
  * cross-faded into a small mip-mapped copy that everything else reads for reflections and haze.
  */
 export class SkyPanorama {
-  readonly u: Record<string, THREE.IUniform>;
-  private readonly rts: THREE.WebGLRenderTarget[]; readonly mix: THREE.WebGLRenderTarget;
+  readonly u: Record<string, THREE.IUniform>; /** Tileable noise the clouds are made of. */ readonly billows: THREE.Texture;
+  private readonly rts: THREE.WebGLRenderTarget[]; readonly mix: THREE.WebGLRenderTarget; /** The colour of the haze all round, smoothed: in fair weather below, in rain above. */ readonly ring: THREE.WebGLRenderTarget; private readonly round: THREE.ShaderMaterial;
   private readonly mat: THREE.ShaderMaterial; private readonly blend: THREE.ShaderMaterial; private readonly mesh: THREE.Mesh; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera();
   private strip = 0; private readonly strips: number; private readonly w: number; private readonly h: number; private frame = 0;
   /** True on the frame a new panorama became complete. */
@@ -38,10 +38,10 @@ export class SkyPanorama {
     const o: THREE.RenderTargetOptions = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping };
     this.rts = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(this.w, this.h, o));
     this.mix = new THREE.WebGLRenderTarget(high ? 1024 : 512, high ? 256 : 128, { ...o, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const vol = noiseVolume(renderer, high ? 96 : 64);
+    const vol = noiseVolume(renderer, high ? 96 : 64); this.billows = vol.texture;
     this.u = { uA: { value: this.rts[0].texture }, uB: { value: this.rts[1].texture }, uMix: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { STEPS: high ? 110 : 60, LIGHT: high ? 6 : 4 }, uniforms: { ...shared, uVol: { value: vol.texture }, uFrame: { value: 0 } }, vertexShader: VERT, fragmentShader: /* glsl */ `
-      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff;
+      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm, uEyeKm; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff;
       ${ATMO_GLSL}
       float shell(vec3 d, float h) { float b = RE * d.y; return -b + sqrt(b * b + 2.0 * RE * h + h * h); }
       float cloud(vec3 p, float h, bool fine) {
@@ -63,7 +63,8 @@ export class SkyPanorama {
         vec3 air = atmosphere(d) + uNight * (1.6 - y);
         // Thick weather flattens the sky towards the light under the cloud.
         vec3 L = vec3(0.0); float T = 1.0, reach = 0.0, wt = 0.0;
-        float h0 = mix(1.15, 0.75, uStorm), h1 = h0 + mix(1.25, 2.1, uCover), t0 = shell(d, h0), t1 = min(shell(d, h1), t0 + 9.0), mu = dot(d, uSunDir);
+        // The deck comes nearer as the eye climbs, but stays above it.
+        float h0 = mix(1.15, 0.75, uStorm) - 0.35 * uEyeKm, h1 = h0 + mix(1.25, 2.1, uCover), t0 = shell(d, h0), t1 = min(shell(d, h1), t0 + 9.0), mu = dot(d, uSunDir);
         // Thin high ice cloud.
         vec2 ci = (d.xz * shell(d, 8.0) + uCloudOff * 1.7) / 58.0; float cw = textureLod(uVol, vec3(ci.x * 0.5, ci.y * 1.7, 0.15), 0.0).r, cs = textureLod(uVol, vec3(ci.x * 2.2 + cw * 0.35, ci.y * 9.0, 0.6), 0.0).b;
         float ice = smoothstep(0.42, 0.75, cw) * smoothstep(0.25, 0.85, cs) * 0.42 * smoothstep(0.02, 0.2, d.y);
@@ -92,6 +93,8 @@ export class SkyPanorama {
         gl_FragColor = vec4(air * T + L, T * (1.0 - ice * 0.6));
       }` });
     this.blend = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D uA, uB; uniform float uMix; void main(){ gl_FragColor = mix(texture2D(uA, vUv), texture2D(uB, vUv), uMix); }' });
+    this.ring = new THREE.WebGLRenderTarget(256, 2, o); this.round = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uPano: { value: this.mix.texture }, uRing: { value: null } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; ${PANO_GLSL}
+      void main(){ float wet = step(0.5, vUv.y), a = (vUv.x - 0.5) * 6.2831853; vec3 m = vec3(0.0); for (int i = -6; i <= 6; i++) { float b = a + float(i) * 0.05; m += skyAt(normalize(vec3(cos(b), mix(0.035, 0.3, wet), sin(b))), 4.0 + wet) * (7.0 - abs(float(i))); } gl_FragColor = vec4(m / 49.0, 1.0); }` });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
   }
   /** `all` finishes a whole new sky at once, for cuts in time or weather. */
@@ -104,7 +107,7 @@ export class SkyPanorama {
     draw(this.strip); this.u.uMix.value = (this.strip + 1) / this.strips;
     // Swap once the fade has reached the newer of the two.
     if (++this.strip >= this.strips) turn(), this.u.uMix.value = 0;
-    if (all || this.frame++ % 4 === 0) { this.mesh.material = this.blend; r.setRenderTarget(this.mix); r.render(this.scene, this.cam); }
+    if (all || this.frame++ % 4 === 0) { this.mesh.material = this.blend; r.setRenderTarget(this.mix); r.render(this.scene, this.cam); this.mesh.material = this.round; r.setRenderTarget(this.ring); r.render(this.scene, this.cam); }
     r.setRenderTarget(old); r.autoClear = auto;
   }
 }
