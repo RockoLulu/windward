@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { smooth, vnoise } from '../sim/math.ts';
-import { ISLANDS, LAND, REGION, SEAMARKS, TREASURES, terrainHeight, type Island } from '../sim/world.ts';
+import { broken } from '../sim/airstrips.ts';
+import { AIRFIELDS, ISLANDS, LAND, REGION, SEAMARKS, TREASURES, terrainHeight, type Island } from '../sim/world.ts';
 import { tube, V } from './boatParts.ts';
 import { Buoys } from './buoys.ts';
 import type { Env } from '../sim/weather.ts';
@@ -25,7 +26,7 @@ function islandMesh(i: Island, high: boolean): THREE.BufferGeometry {
   for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) {
     const x = i.x - ext + k * step, z = i.z - ext + j * step, h = terrainHeight(x, z);
     // Ledges and knolls the physics grid does not need, only above the waterline.
-    H[j * (n + 1) + k] = h + (vnoise(x * 0.07, z * 0.07, i.seed + 31) * 1.1 + Math.abs(vnoise(x * 0.17, z * 0.17, i.seed + 32)) * 0.9 - 0.3) * smooth(0.6, 5, h) * (i.r < 90 ? 0.8 : 1.5);
+    H[j * (n + 1) + k] = h + (vnoise(x * 0.07, z * 0.07, i.seed + 31) * 1.1 + Math.abs(vnoise(x * 0.17, z * 0.17, i.seed + 32)) * 0.9 - 0.3) * smooth(0.6, 5, h) * (i.r < 90 ? 0.8 : 1.5) * broken(AIRFIELDS, x, z);
   }
   const vert = (j: number, k: number) => {
     const q = j * (n + 1) + k;
