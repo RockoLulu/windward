@@ -3,6 +3,7 @@ import { DEG, clamp, wrap } from './math.ts';
 
 /** Heading-hold helmsman used by AI skippers, tests and the polar tool. */
 export function steerTo(b: BoatSim, heading: number, gain = 1) {
+  if (b.engine?.hold) { b.engine.hold(heading); return; }
   const e = wrap(heading - b.heading);
   // Yaw rate is + to port in body axes.
   const rate = -b.wy;
