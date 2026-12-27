@@ -18,7 +18,7 @@ export const BODY = fuselage([ // x, bottom, top, half width, squareness
 const { sect, side, over, wide } = BODY, top = (x: number) => sect(x).t, bot = (x: number) => sect(x).b;
 /** Edge of the canopy: level beside the pilots, up over the wing behind them, closing in an arc at both ends. */
 export function sill(x: number) {
-  const base = 0.955 + 0.215 * smooth(0.62, 0.12, x), arc = (q: number) => 1 - Math.sqrt(Math.max(0, 1 - clamp(q, 0, 1) ** 2)), t = top(x); return lerp(lerp(base, t, arc((x - 1.3) / (C.x1 - 1.3)) ** 0.9), t, arc((-0.02 - x) / (-0.02 - C.x0)));
+  const base = 0.955 - 0.03 * smooth(1.2, 2, x) + 0.215 * smooth(0.62, 0.12, x), arc = (q: number) => 1 - Math.sqrt(Math.max(0, 1 - clamp(q, 0, 1) ** 2)), t = top(x); return lerp(lerp(base, t, arc((x - 1.75) / (C.x1 - 1.75))), t, arc((-0.02 - x) / (-0.02 - C.x0)));
 }
 /** Half width of the engine hatch, which narrows with the body. */
 const hatch = (x: number) => Math.min(H.half, sect(x).w * 0.7), BAY = { x0: -0.12, x1: 0.37, half: 0.115 };
@@ -40,6 +40,8 @@ export function body(k: Kit, fine: Kit, glass: Kit) {
     seam(g, H.x0, H.x1, (x) => over(x, hatch(x)) - 0.002, 14); rib(g, H.x0, over(H.x0, hatch(H.x0)), top(H.x0)); rib(g, H.x1, over(H.x1, H.half), top(H.x1)); seam(g, BAY.x0 - 0.02, BAY.x1 + 0.02, (x) => over(x, BAY.half + 0.006, -1), 5); rib(g, -4.35, bot(-4.35), top(-4.35), 0.0025);
     for (let i = 0; i < 4; i++) side(fine, INK, g, -0.98 - i * 0.07, -0.95 - i * 0.07, (x) => 0.62 + 0.03 * (x + 1), () => 0.74, 1, 4, 0.002, 0);
     side(fine, INK, g, 2.06, 2.12, () => 0.7, () => 0.725, 2, 1, 0.002, 0);
+    // Cover strips where patches of unlike mesh meet.
+    for (const [x, u] of [[H.x0, over(H.x0, hatch(H.x0))], [H.x1, over(H.x1, H.half)], [C.x0, top(C.x0)], [BAY.x0, sill(BAY.x0)], [BAY.x1, sill(BAY.x1)], [C.x1, top(C.x1)]]) side(k, GEL, g, x - 0.007, x + 0.007, bot, () => u, 1, n * 2, 0.0016, 0, true);
   }
   // Dark rooms behind the openings: engine bay and wheel box.
   k.put(patch((u, v) => { const x = lerp(H.x0 + 0.005, H.x1 - 0.005, u), a = lerp(-Math.PI / 2, Math.PI / 2, v), h = hatch(x) + 0.012, y0 = Math.max(bot(x) + 0.05, 0.62), y1 = over(x, hatch(x)) - 0.004; return [x, y1 - (y1 - y0) * Math.cos(a) ** 0.4, h * Math.sin(a)]; }, 10, 10, 0.6), HOLE); for (const x of [H.x0 + 0.005, H.x1 - 0.005]) k.put(patch((u, v) => [x, lerp(Math.max(bot(x) + 0.05, 0.62), over(x, hatch(x)) - 0.004, v), lerp(-1, 1, u) * hatch(x)], 1, 1), HOLE);

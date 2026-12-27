@@ -33,7 +33,10 @@ export function fuselage(STA: readonly (readonly [number, number, number, number
 export const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** Gives a patch (made without creases) normals of its own. */
 export function polish(g: THREE.BufferGeometry, nu: number, nv: number, f: (u: number, v: number) => P3) {
-  const n = g.attributes.normal; for (let i = 0, k = 0; i <= nu; i++) for (let j = 0; j <= nv; j++, k++) { const p = f(i / nu, j / nv), l = Math.hypot(...p); if (l > 1e-12) n.setXYZ(k, p[0] / l, p[1] / l, p[2] / l); } return g;
+  const n = g.attributes.normal; for (let i = 0, k = 0; i <= nu; i++) for (let j = 0; j <= nv; j++, k++) { const p = f(i / nu, j / nv), l = Math.hypot(...p); if (l > 1e-12) n.setXYZ(k, p[0] / l, p[1] / l, p[2] / l); }
+  // The triangles have to face the same way, or the light takes them for the back.
+  const I = g.index!, P = g.attributes.position; let turn = 0; for (let i = 0; i < I.count; i += 3) { const [a, b, c] = [0, 1, 2].map((j): P3 => { const q = I.getX(i + j); return [P.getX(q), P.getY(q), P.getZ(q)]; }), m = cross(sub(b, a), sub(c, a)), q = I.getX(i); turn += m[0] * n.getX(q) + m[1] * n.getY(q) + m[2] * n.getZ(q); }
+  if (turn < 0) for (let i = 0; i < I.count; i += 3) { const q = I.getX(i); I.setX(i, I.getX(i + 1)); I.setX(i + 1, q); } return g;
 }
 
 /** A moving surface, built where it stands and moved so that the hinge is the origin; `at` puts it back. */

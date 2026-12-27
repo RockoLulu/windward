@@ -19,7 +19,7 @@ export function cabin(k: Kit) {
   for (const g of [-1, 1]) {
     k.put(patch((u, v) => { const x = lerp(x0, x1, u), y = lerp(bot(x), edge(x), (g > 0 ? v : 1 - v) ** (g > 0 ? 1.5 : 1)); const t = g > 0 ? v : 1 - v, q = lerp(bot(x), edge(x), t ** 1.5); void y; return [x, q, g * inn(x, q) * Math.min(1, 6 * t + 0.02)]; }, n, 8, 0.7), LINING);
     // Rim one leans an arm on.
-    k.pipe(Array.from({ length: 12 }, (_, i) => { const x = lerp(0.12, 1.86, i / 11), y = sill(x) - 0.012; return V(x, y, g * (wide(x, y) - 0.03)); }), 0.014, EDGE, 3, 6);
+    k.pipe(Array.from({ length: 12 }, (_, i) => { const x = lerp(0.12, 1.86, i / 11), y = sill(x) - 0.012; return V(x, y, g * (wide(x, y) - 0.03)); }), 0.014, EDGE, 3, 6); for (const x of [0.12, 1.86]) k.ball(0.014, EDGE, M(x, sill(x) - 0.012, g * (wide(x, sill(x) - 0.012) - 0.03)));
   }
   // Wall and shelf behind the back seat, with a bag on it.
   k.put(patch((u, v) => { const x = lerp(-0.36, 0.14, u), y = 1.13 - 0.03 * u; return [x, y, lerp(-1, 1, v) * inn(x, y)]; }, 3, 2), LINING); k.soft(0.2, 0.09, 0.32, 0.035, fin(0x9c5a32, 0.85, 0, SEWN), M(-0.16, 1.185, 0.02));
@@ -34,19 +34,19 @@ export function cabin(k: Kit) {
   }
   // Foot of the panel, hood over it, and a small board for the one behind.
   { const p = PANEL, w = p.w / 2, at = (a: number, b: number, o: number): P3 => [p.x + b * Math.sin(p.tilt) - o * Math.cos(p.tilt), p.y + b * Math.cos(p.tilt) + o * Math.sin(p.tilt), a]; k.put(patch((u, v) => { const e = u * Math.PI * 2, s = (q: number) => Math.sign(q) * Math.abs(q) ** 0.35, a = w * 1.03 * s(Math.cos(e)), b = (p.h / 2 + 0.006) * s(Math.sin(e)); const q = at(a, b, -0.004 - 0.11 * v); return v > 0.5 ? [q[0], lerp(q[1], p.y, 0.25), a * 0.72] : q; }, 32, 2, 0.7), BLACK);
-    k.put(patch((u, v) => { const a = lerp(-1, 1, v), b = p.h / 2 + 0.014 - 0.03 * a ** 6; return at(a * w * 1.06, b, lerp(0.045, -0.17, u) - 0.02 * a * a); }, 3, 14, 0.8), fin(0x202326, 0.95)); k.put(patch((u, v) => { const e = u * Math.PI * 2, t = v; return [lerp(2.0, 1.99, t) + 0.07 * Math.cos(e), lerp(0.42, p.y - 0.06, t), lerp(0.05, 0.1, t) * Math.sin(e)]; }, 14, 1, 0.8), LINING); }
-  k.both((g) => { k.box(0.02, 0.1, 0.07, METAL, M(2.5, 0.62, g * 0.085, 0, 0, -0.4)); k.rod(V(2.52, 0.56, g * 0.085), V(2.5, 0.48, g * 0.085), 0.008, METAL); }); k.ball(0.022, YELLOW, M(1.93, 0.66, -0.13)); k.rod(V(1.93, 0.66, -0.13), V(2.0, 0.68, -0.1), 0.003, METAL); k.ball(0.014, RED, M(1.62, 1.0, 0.31)); k.ball(0.014, RED, M(1.62, 1.0, -0.31));
+    k.put(patch((u, v) => { const a = lerp(-1, 1, v), b = p.h / 2 + 0.014 - 0.03 * a ** 6; const q = at(a * w * 1.06, b, lerp(0.045, -0.13, u) - 0.02 * a * a), t = Math.min(q[1], sect(q[0]).t - 0.035); return [q[0], t, Math.sign(a) * Math.min(Math.abs(q[2]), inn(q[0], t) - 0.012)]; }, 3, 14, 0.8), fin(0x202326, 0.95)); k.put(patch((u, v) => { const e = u * Math.PI * 2, t = v; return [lerp(1.98, 2.02, t) + 0.045 * Math.cos(e), lerp(0.4, p.y - 0.06, t), lerp(0.045, 0.08, t) * Math.sin(e)]; }, 14, 1, 0.8), LINING); }
+  k.both((g) => { k.box(0.02, 0.1, 0.07, METAL, M(2.5, 0.62, g * 0.085, 0, 0, -0.4)); k.rod(V(2.52, 0.56, g * 0.085), V(2.5, 0.48, g * 0.085), 0.008, METAL); }); k.ball(0.022, YELLOW, M(1.93, 0.66, -0.13)); k.rod(V(1.93, 0.66, -0.13), V(2.0, 0.68, -0.1), 0.003, METAL); for (const g of [-1, 1]) k.ball(0.013, RED, M(1.62, 0.975, g * (wide(1.62, 0.975) - 0.035)));
   k.soft(0.05, 0.13, 0.24, 0.02, BLACK, M(0.99, 0.94, 0, 0, 0, -0.3)); for (const z of [-0.07, 0, 0.07]) k.cyl(0.028, 0.028, 0.006, fin(0x22272a, 0.15), M(0.963, 0.95, z, 0, 0, Math.PI / 2 - 0.3), 16);
 }
 export function stick(): THREE.BufferGeometry { const k = new Kit(); k.pipe([V(0, 0, 0), V(0.012, 0.14, 0), V(-0.004, 0.25, 0)], 0.0085, METAL, 4, 8); k.rod(V(-0.003, 0.2, 0), V(-0.016, 0.325, 0), 0.0165, BLACK, 0.0185, 12); k.ball(0.0185, BLACK, M(-0.016, 0.325, 0)); k.cyl(0.006, 0.006, 0.008, RED, M(-0.026, 0.335, 0, 0, 0, 0.8), 8); return k.build(); }
 export function handle(): THREE.BufferGeometry { const k = new Kit(); k.rod(V(0, 0, 0), V(0, 0, 0.035), 0.007, METAL); k.soft(0.03, 0.085, 0.026, 0.011, BLUE, M(0, 0, 0.04)); return k.build(); }
 /** Red wool on the canopy, about the tape that holds it. */
-export function yarn(): THREE.BufferGeometry { const k = new Kit(); k.pipe([V(0, 0, 0), V(-0.04, 0.004, 0.001), V(-0.08, 0.002, -0.001), V(-0.125, 0.005, 0)], 0.0022, fin(0xd8241c, 0.9), 4, 5); return k.build(); }
-export function tape(): THREE.BufferGeometry { const k = new Kit(); k.soft(0.022, 0.003, 0.016, 0.001, fin(0xf0ede0, 0.8), M(0, 0.001, 0)); return k.build(); }
+export function yarn(): THREE.BufferGeometry { const k = new Kit(); k.pipe([V(0, 0, 0), V(-0.04, 0.004, 0.001), V(-0.08, 0.002, -0.001), V(-0.125, 0.005, 0)], 0.0014, fin(0xd8241c, 0.9), 4, 5); return k.build(); }
+export function tape(): THREE.BufferGeometry { const k = new Kit(); k.soft(0.014, 0.002, 0.01, 0.0008, fin(0xf0ede0, 0.8), M(0, 0.001, 0)); return k.build(); }
 
 // ------------------------------------------------------------ panel
 /** Middle of the board, its lean towards the pilot, width and height. */
-export const PANEL = { x: 1.99, y: 0.885, tilt: 0.36, w: 0.4, h: 0.27 };
+export const PANEL = { x: 1.93, y: 0.862, tilt: 0.36, w: 0.4, h: 0.27 };
 const DIALS = { speed: [-0.129, 0.056, 0.0575], vario: [0, 0.056, 0.0575], height: [0.129, 0.056, 0.0575], compass: [-0.141, -0.076, 0.046], motor: [0.141, -0.076, 0.046] } as const, GLASS = { x: 0, y: -0.076, w: 0.165, h: 0.098 };
 const TAU = Math.PI * 2, KN = 160, degrees = { speed: (kn: number) => (clamp(kn, 0, KN) / KN) * TAU * 0.94, vario: (v: number) => -Math.PI / 2 + (clamp(v, -5.4, 5.4) / 5) * 2.45, motor: (r: number) => -2.3 + (clamp(r, 0, 3000) / 3000) * 4.6 };
 let face: THREE.CanvasTexture | null = null, rose: THREE.CanvasTexture | null = null;
