@@ -49,7 +49,7 @@ export class View {
   mode: CamMode = 'chase';
   /** User orbit on top of the camera mode. */
   /** Where the player looks, radians off the usual view; the picture follows the finger. `held`: a finger is down. */
-  yaw = 0; tilt = 0; zoom = 1; held = false;
+  yaw = 0; tilt = 0; zoom = 1; held = false; /** Closest zoom from above: just clear of the masthead. */ private low = 0.4;
   /** Showroom orbit for menus. */
   showroom = false;
   /** Screen edges covered by panels, px. */
@@ -146,6 +146,8 @@ export class View {
     if (this.post) this.post.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
   }
 
+  zoomBy(k: number) { const up = this.mode === 'bird' && !this.showroom; this.zoom = clamp(this.zoom * k, up ? this.low : 0.4, up ? 9 : 4); }
+
   private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {
     const L = b.spec.hull.loa, mast = b.spec.mast.height, e = this.eye, l = this.look;
     this.idle = this.held ? 0 : this.idle + dt;
@@ -191,7 +193,7 @@ export class View {
       if (b.capsized) e.y = Math.max(e.y, wy + 1.1);
       const wing = S.flight && !S.flight.arm ? z : 0, [fx, fz] = dir(this.azimuth + this.yaw + wing * (portrait > 1 ? 0.24 : 0.19)); l.set(e.x + fx * 20, e.y + 20 * Math.tan(clamp(Math.atan((wing ? -2.4 : S.engine ? -4 : 0.6) / 20) - this.tilt, -1.2, 1.45)), e.z + fz * 20);
     } else {
-      const r = (L * (L > 40 ? 3.4 : 5) + 55) * this.zoom * portrait, [fx, fz] = dir(this.yaw);
+      const far = (L * (L > 40 ? 2.2 : 2.6) + 16) * portrait, r = far * this.zoom, [fx, fz] = dir(this.yaw); this.low = Math.min(1, (b.spec.mast.deckY + mast + Math.max(4, L * 0.5)) / far);
       // At foiling speed the next minute of racing lies far ahead: slide the picture that way.
       const lead = b.spec.flight || b.engine ? Math.min(0.13 * r, b.sog * 1.6) : 0, cx = b.x + Math.sin(b.course) * lead, cz = b.z - Math.cos(b.course) * lead;
       e.set(cx - fx * r * 0.18, r, cz - fz * r * 0.18); l.set(cx, 0, cz);
