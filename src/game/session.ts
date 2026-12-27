@@ -423,7 +423,7 @@ export class Session {
   private advise(dt: number) {
     this.coachClock -= dt; if (this.coachClock > 0) return; this.coachClock = 0.7;
     const b = this.player, twa = Math.abs(b.twa) / DEG, heel = Math.abs(b.heel) / DEG, main = b.sails[0], dinghy = b.spec.board.type === 'daggerboard', lifts = b.spec.board.travel > 0, al = Math.abs(main?.alpha ?? 0) / DEG, off = main ? main.pos - (main.auto ?? main.pos) : 0;
-    if (this.flight) { this.coach = this.dock?.tie ? '' : this.dock?.hint && !flying(b) && b.sog < 4 ? (this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast')) : this.flight.advise(!flying(b) && !!this.traffic?.threat(b)); return; }
+    if (this.flight) { this.coach = this.dock?.tie || (this.dock && this.dock.offer >= 0 && b.c.motor < 0.05) ? '' : this.dock?.hint && !flying(b) && b.sog < 4 ? (this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast')) : this.flight.advise(!flying(b) && !!this.traffic?.threat(b)); return; }
     if (b.engine) { this.coach = this.drive(b, b.engine); return; }
     let s = '';
     const fl = b.spec.flight;
