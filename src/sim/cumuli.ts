@@ -24,20 +24,22 @@ export const coverOf = (cloud: number) => Number(cloud.toFixed(1));
 
 /** Air that rises under a cloud: `up` in m/s with the sink around it, and how far one is inside, 0..1. */
 export interface Thermal { up: number; inside: number }
+/** Seconds ago, and what warm ground a cloud went over then still gives it: columns live on for a while where they have been carried out over the water. */
+const FED = [[0, 1], [40, 0.95], [85, 0.75], [140, 0.4]] as const;
 /** Half the width of the rising air under a cloud, metres. */
 export const column = (c: Cumulus) => 110 + 0.38 * c.r;
 /** Strongest lift in the middle, m/s, over warm land at noon. */
-export const vigour = (c: Cumulus) => lerp(2.5, 4.6, smooth(150, 400, c.r));
+export const vigour = (c: Cumulus) => lerp(3, 4.7, smooth(150, 400, c.r));
 /**
  * Lift under the clouds that are to be seen, a pure function of place and time. `sun` 0..1 is how strongly the ground is heated, `land` how much
- * of the ground at a place is dry, `above` the height over the ground. It begins near the ground, is full from 300 m on and ends in the cloud; around each column the air comes down again.
+ * of the ground at a place is dry, `gx`, `gz` how fast the clouds go, m/s, `above` the height over the ground. Broad in the middle, steep at the edge. It begins near the ground, is full from 300 m on and ends in the cloud; around each column the air comes down again.
  */
-export function thermals(x: number, h: number, above: number, z: number, dx: number, dz: number, cover: number, sun: number, land: (x: number, z: number) => number, out: Thermal): Thermal {
+export function thermals(x: number, h: number, above: number, z: number, dx: number, dz: number, gx: number, gz: number, cover: number, sun: number, land: (x: number, z: number) => number, out: Thermal): Thermal {
   out.up = out.inside = 0; if (sun <= 0 || above < 5) return out; const i0 = Math.floor((x - dx) / CELL), j0 = Math.floor((z - dz) / CELL), low = smooth(10, 260, above);
   for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
     const c = heap(i, j, dx, dz, cover); if (!c) continue; const R = column(c), q = ((x - c.x) ** 2 + (z - c.z) ** 2) / (R * R); if (q > 7) continue;
-    let dry = 2 * land(c.x, c.z); for (let k = 0; k < 6; k++) dry += land(c.x + Math.cos(k * 1.047) * R * 1.5, c.z + Math.sin(k * 1.047) * R * 1.5);
-    const e = Math.exp(-q) * (1 - smooth(c.base + 0.25 * c.tall, c.base + 0.8 * c.tall, h)) * lerp(0.2, 1, dry / 8); out.up += vigour(c) * (1 - q) * e; out.inside = Math.max(out.inside, Math.exp(-q * 0.6) * Math.min(1, e * 4));
+    let fed = 0; for (const [t, w] of FED) { const X = c.x - gx * t, Z = c.z - gz * t; let dry = 2 * land(X, Z); for (let n = 0; n < 6; n++) dry += land(X + Math.cos(n * 1.047) * R * 1.5, Z + Math.sin(n * 1.047) * R * 1.5); fed = Math.max(fed, w * smooth(0, 0.5, dry / 8)); if (fed > 0.99) break; }
+    const e = (1 - smooth(c.base + 0.25 * c.tall, c.base + 0.8 * c.tall, h)) * lerp(0.25, 1, fed); out.up += vigour(c) * (Math.exp(-(q ** 1.5)) - 0.16 * q * Math.exp(-0.55 * q)) * e; out.inside = Math.max(out.inside, Math.exp(-q * 0.6) * Math.min(1, e * 2));
   }
   // What goes up in one place comes down everywhere else.
   out.up = (out.up * low - 0.22 * low * smooth(0.1, 0.4, cover) * (1 - out.inside)) * sun; out.inside *= low * sun; return out;
