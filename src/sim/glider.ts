@@ -61,8 +61,8 @@ const BODY = [foot(GLIDER.skid.x, GLIDER.skid.y, 0, 70e3, 5000, 0.35, 0.5, 2.6, 
 const FEEL: [number, number, number][] = [[2.6, 0.75 - CG, 0], [1.2, 1.35 - CG, 0], [0.4, 0.35 - CG, 0], [-2.6, 0.9 - CG, 0], [-5.5, 1 - CG, 0], [-5.4, GLIDER.top - CG, 0], [-5.1, T.y - CG, 1.5], [-5.1, T.y - CG, -1.5]];
 for (const s of [-1, 1]) for (const z of [8.8, 7.2, 5.6, 4, 2.4]) FEEL.push([0, W.y + z * W.dihedral - CG, s * z]);
 
-/** Speeds the pilot aims for with simple steering at 650 kg, m/s: stick back, in the middle, forward; with the engine pulling; and never faster. */
-export const SPEEDS = { slow: 42.5 / KN, glide: 55 / KN, fast: 112 / KN, climb: 51 / KN, never: 145 / KN };
+/** Speeds the pilot aims for with simple steering at 650 kg, m/s: stick back, in the middle, in the middle while circling, forward; with the engine pulling; and never faster. */
+export const SPEEDS = { slow: 42.5 / KN, glide: 55 / KN, circle: 46 / KN, fast: 112 / KN, climb: 51 / KN, never: 145 / KN };
 /** Steps of the engine button: folded in, standing out, running, standing out after a run. */
 export const ENGINE = { in: 0, out: 1, runs: 2, stopped: 3 } as const;
 
@@ -143,10 +143,10 @@ export class Glider extends Aircraft {
     if (moving) for (const s of this.wing) {
       const uu = u - wz * s.y + wy * s.z, z = s.z / HALF, vv = v + wx * s.y - wy * s.x, nn = (n + wz * s.x - wx * s.z - air.roll * z) * s.cy + vv * s.cz, own = (this.wake * (0.92 + 0.24 * z * z) * free + this.lean * z) * Math.abs(uu);
       const d = s.z > 0 ? -a : a, ail = s.kind === 2 ? d * (d > 0 ? 14 : 24) * DEG : 0, cut = s.kind === 1 ? B : 0, top = (11.6 - (ail > 0 ? 9 * ail : 0) - 2 * cut + (Math.abs(z) > 0.6 ? 1.2 : 0)) * DEG * best;
-      const cl = this.strip(s, dt, uu, nn + own, -5 * DEG, 0.36 * ail - 0.075 * cut, top, (0.0052 + 0.02 * ail * ail) * slick, -0.085, W.incidence, 0.0016);
+      const cl = this.strip(s, dt, uu, nn + own, -5 * DEG, 0.36 * ail - 0.075 * cut, top, (0.0046 + 0.02 * ail * ail) * slick, -0.085, W.incidence, 0.0016);
       mean += (cl * s.area) / AREA; turn += (cl * z * s.area) / AREA; gone += (s.sep * s.area) / AREA; edge = Math.max(edge, Math.atan2(-(nn + own), uu) + W.incidence - top + 1.4 * DEG);
       // Plates across the flow, well behind the thickest part.
-      if (cut > 0.01) this.add(s.x - 0.25, s.y + 0.12, s.z, -0.5 * RHO_A * uu * Math.abs(uu) * 0.52 * cut, 0, 0);
+      if (cut > 0.01) this.add(s.x - 0.25, s.y + 0.12, s.z, -0.5 * RHO_A * uu * Math.abs(uu) * 0.72 * cut, 0, 0);
     }
     this.load = (this.FY - was) / (this.mass * G);
     const quick = Math.min(1, dt * Math.max(6, V * 0.6)); this.wake += (mean / (Math.PI * AR * 1.12) - this.wake) * quick; this.lean += ((turn * 5) / (Math.PI * AR) - this.lean) * quick;
@@ -201,7 +201,7 @@ export class Glider extends Aircraft {
       const heel = b.heel, q = Math.max(110, 0.5 * RHO_A * V * V), soft = Math.min(2.6, 480 / q), vs = this.slowest, heavy = Math.sqrt(this.mass / 650), power = this.runs && this.lever > 0.25;
       const bank = a * lerp(18, 48, smooth(vs * 1.02, vs * 1.35, V)) * DEG, wantRoll = clamp((bank - heel) * 1.9, -0.5, 0.5), airA = clamp((wantRoll - wx) * 2.4 * soft + this.leaned, -1, 1);
       // The speed the stick asks for, more of it in a turn; from there the way up or down that gets her to it.
-      const turnt = Math.sqrt(1 / Math.max(0.5, Math.cos(heel))), mid = lerp(SPEEDS.glide, SPEEDS.climb, power ? 1 : 0), aim = Math.max((e > 0 ? lerp(mid, SPEEDS.slow, e) : lerp(mid, SPEEDS.fast, -e)) * heavy * turnt, vs * 1.05 * turnt);
+      const turnt = Math.sqrt(1 / Math.max(0.5, Math.cos(heel))), mid = power ? SPEEDS.climb : lerp(SPEEDS.glide, SPEEDS.circle, smooth(0.25, 0.6, Math.abs(heel))), aim = Math.max((e > 0 ? lerp(mid, SPEEDS.slow, e) : lerp(mid, SPEEDS.fast, -e)) * heavy * turnt, vs * 1.05 * turnt);
       const path = V > 8 ? Math.asin(clamp((b.vy - this.air.y) / V, -1, 1)) : 0, gain = clamp((aim - V) * 0.28, -1.8, 1.6); let g = clamp(this.excess - gain / G, -0.45, 0.32); g = Math.min(g, ((CEILING - b.y) * 0.15) / Math.max(20, V));
       // Close to the grass he rounds out: the lower, the flatter, until she sits down by herself.
       if (!power && e > -0.35 && this.agl < 14) { const flat = (-0.3 - 0.21 * Math.max(0, this.agl - 0.3) - this.air.y) / Math.max(15, V); g = Math.max(g, lerp(flat, Math.max(g, flat), smooth(8, 14, this.agl))); }
@@ -210,8 +210,8 @@ export class Glider extends Aircraft {
       const calm = this.aloft * (Math.abs(bank - heel) < 0.15 ? 1 : 0); this.leaned = clamp(this.leaned + (bank - heel) * calm * dt * 0.8, -0.3, 0.3); this.braced = clamp(this.braced + this.slip * calm * dt * 0.9, -0.4, 0.4);
       const airE = this.trimmed + err * 1.25 * soft, airR = clamp(this.braced + this.slip * 2.6 + wantRoll * 0.75 * Math.min(1, soft) + (wy + lift * Math.sin(heel)) * 0.7, -1, 1);
       // On the grass the same thumb steers with the feet, the ailerons keep the wings level and the stick is held back until she flies.
-      const go = this.runs && this.lever > 0.05 || b.sog > 1.5; if (Math.abs(a) > 0.05 || !go || this.aloft > 0.5) this.keep = null; else this.keep ??= b.heading; const off = this.keep === null ? 0 : wrap(this.keep - b.heading);
-      const wetR = clamp(this.keep === null ? a * lerp(1, 0.45, smooth(6, 20, V)) + wy * 0.8 * smooth(4, 12, V) : off * 5 + wy * 2.6, -1, 1), wetA = clamp((-heel * 5 - wx * 1.5) * Math.min(2.6, soft), -1, 1), goal = (4.6 + 2 * smooth(vs * 1.02, vs * 1.12, V)) * DEG, wetE = V < 9 ? 0.85 : clamp((Math.max(goal, given > 0 ? goal + given * 3 * DEG : 0) + given * (given < 0 ? 4 : 0) * DEG - b.pitch) * 4 - wz * 1.2 + 0.35, -1, 1), f = this.aloft;
+      const go = this.runs && this.lever > 0.05 || b.sog > 1.5; if (!go || this.aloft > 0.5) this.keep = null; else { this.keep ??= b.heading; this.keep = b.heading + clamp(wrap(this.keep + a * lerp(0.7, 0.16, smooth(3, 18, V)) * dt - b.heading), -0.3, 0.3); } const off = this.keep === null ? 0 : wrap(this.keep - b.heading);
+      const wetR = clamp(this.keep === null ? a : off * 5 + wy * 2.6, -1, 1), wetA = clamp((-heel * 5 - wx * 1.5) * Math.min(2.6, soft), -1, 1), goal = (4.6 + 2 * smooth(vs * 1.02, vs * 1.12, V)) * DEG, wetE = V < 9 ? 0.85 : clamp((Math.max(goal, given > 0 ? goal + given * 3 * DEG : 0) + given * (given < 0 ? 4 : 0) * DEG - b.pitch) * 4 - wz * 1.2 + 0.35, -1, 1), f = this.aloft;
       if (f < 0.05) { this.leaned = this.braced = 0; this.trimmed = clamp(this.elevator * 0.5, -0.3, 0.4); }
       e = lerp(wetE, airE, f); a = lerp(wetA, airA, f); r = lerp(wetR, airR, f);
     } else {
