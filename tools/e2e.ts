@@ -58,7 +58,9 @@ try {
   // With the real rudder the same push on a tiller turns the boat to port; a wheel still turns her to starboard.
   await click(a, 'Menu'); await click(a, /^Settings/); await click(a, 'Real rudder'); ok('real rudder is saved', (await ev<string>(a, `${STORED}.settings.steering`)) === 'real'); await ev(a, 'app.resume()');
   const push = async () => { const h1 = await ev<number>(a, 'app.session.player.heading'); await a.mouse.move(pad.x + pad.width / 2, pad.y + 40); await a.mouse.down(); await a.mouse.move(pad.x + pad.width * 0.85, pad.y + 40, { steps: 4 }); await a.waitForTimeout(1200); const s1 = await ev<number>(a, 'app.session.steer'), knob = (await a.locator('.knob').boundingBox())!; if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/helm-${s1 < 0 ? 'tiller' : 'wheel'}.png` }); await a.mouse.up(); await a.waitForTimeout(200); return { s1, right: knob.x + knob.width / 2 > pad.x + pad.width * 0.6, turn: await ev<number>(a, `((app.session.player.heading - ${h1} + 9.4248) % 6.2832) - 3.1416`) }; };
-  const t = await push(); ok('tiller pushed right turns the boat to port', t.s1 < -0.5 && t.right && t.turn < -0.03, `steer ${t.s1.toFixed(2)}, turned ${(t.turn * 57.3).toFixed(0)}°`);
+  // The steps above leave her turning, or without way: begin from a steady reach.
+  await ev(a, `(() => { const s = app.session, b = s.player; s.hold = null; b.place(b.x, b.z, s.env.meanFrom + 1.6, 2.5); b.y += s.env.waves.height(b.x, b.z, 1, 1); })()`); await a.waitForTimeout(500);
+  const t = await push(); ok('tiller pushed right turns the boat to port', t.s1 < -0.5 && t.right && t.turn < -0.03, `steer ${t.s1.toFixed(2)}, turned ${(t.turn * 57.3).toFixed(0)}°, ${await ev<string>(a, 'app.session.player.stw.toFixed(1)')} m/s`);
   await ev(a, `app.profile.settings.steering = 'simple'; app.applySettings()`);
   const rail = (await a.locator('.slider[aria-label=Sheet]').locator('.rail').boundingBox())!;
   await a.mouse.click(rail.x + 20, rail.y + rail.height - 8); ok('sheet slider pulls in', (await ev<number>(a, 'app.session.player.c.sheet')) < 0.1);
