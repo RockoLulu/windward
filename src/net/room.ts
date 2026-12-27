@@ -13,7 +13,7 @@ import { cleanDeck, cleanInput, cleanShips, owns, settle, without, type CrewInpu
  * Peer-to-peer rooms over WebRTC. The host is the hub: guests talk to it and it relays.
  * Every device simulates only its own boat; wind and waves come from the shared seed and clock.
  */
-export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number; /** Member whose boat to sail on when exploring. */ with?: string; /** Set by versions that can share a boat. */ share?: number }
+export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number; /** Member whose boat to sail on when exploring. */ with?: string; /** Set by versions that can share a boat. */ share?: number; /** In the RIB: only come along to a race. Missing with whoever races, also in older versions. */ watch?: boolean }
 export interface StartInfo { mode: 'race' | 'cruise'; env: EnvConfig; race: RaceConfig | null; oneDesign: boolean; boat: BoatId | null; at: number; entries: Member[]; /** Who is on which boat, when boats can be shared; `entries` then lists the skippers only. */ ships?: Ship[] }
 export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number]; /** People on deck of a shared boat. */ d?: DeckState; /** Made fast: berth number, at anchor, or sails down, see game/dock.ts. */ m?: number }
 export interface RoomRules { mode: 'race' | 'cruise'; region: RegionId; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null; share?: boolean }
@@ -39,13 +39,15 @@ export const opts = env.VITE_PEER_HOST ? { config, host: env.VITE_PEER_HOST as s
 const ATTEMPT = 15000, GIVE_UP = 180000;
 const apart = () => t('Your friend\u2019s device was found, but these two networks do not let the devices talk to each other. It works when both are on the same Wi-Fi.');
 
-function cleanMember(m: unknown, id: string): Member {
+export function cleanMember(m: unknown, id: string): Member {
   const r = (m ?? {}) as Record<string, unknown>;
   return {
     id, name: String(r.name ?? 'Sailor').slice(0, 16) || 'Sailor', boat: BOAT_IDS.includes(r.boat as BoatId) ? (r.boat as BoatId) : 'laser',
-    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready, ch: cleanChannel(r.ch), ...(r.share === 1 ? { share: 1, with: typeof r.with === 'string' ? r.with.slice(0, 64) : undefined } : {}),
+    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready, ch: cleanChannel(r.ch), ...(r.share === 1 ? { share: 1, with: typeof r.with === 'string' ? r.with.slice(0, 64) : undefined } : {}), ...(r.watch === true ? { watch: true } : {}),
   };
 }
+/** Does this member take part in a race? Only the coach's boat can come along without. `one` is the class, null for any boat. */
+export const inRace = (m: Pick<Member, 'boat' | 'watch'>, one: BoatId | null) => !(m.watch && BOATS[one ?? m.boat].engine);
 const okState = (b: unknown): b is BoatState => {
   const s = b as BoatState;
   return !!s && typeof s.id === 'string' && Number.isFinite(s.t) && Array.isArray(s.s) && s.s.length <= 40 && s.s.every((v) => Number.isFinite(v));
@@ -58,8 +60,8 @@ export class Room {
   members: Member[] = [];
   rules: RoomRules = { mode: 'race', region: 'sweden', weather: 'fair', course: 'wl', laps: 1, oneDesign: true, boat: null, share: true };
   me: Member;
-  /** Members in a boat that can race; anybody in the RIB only comes along. */
-  get racers() { const one = this.rules.boat; return one ? (BOATS[one].engine ? 0 : this.members.length) : this.members.filter((m) => !BOATS[m.boat].engine).length; }
+  /** Members who race; whoever has the RIB may only come along. */
+  get racers() { return this.members.filter((m) => inRace(m, this.rules.boat)).length; }
   /** Shared boats under way. Empty when everybody sails alone. */
   ships: Ship[] = [];
   onChange: () => void = () => {};

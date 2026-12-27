@@ -3,9 +3,9 @@ import { audioSession } from '../game/audio.ts';
 import { awakeText } from '../game/awake.ts';
 import { COLORS } from '../game/profile.ts';
 import { places } from '../game/stations.ts';
-import { cleanCode, MAX_PLAYERS } from '../net/room.ts';
+import { cleanCode, inRace, MAX_PLAYERS } from '../net/room.ts';
 import { SHIP_UPGRADES } from '../sim/barque.ts';
-import { BOATS, BOAT_IDS, SAILING, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, UPGRADES, hullSpeed, upgradePrice, type BoatId, type UpgradeId } from '../sim/boats.ts';
 import { RIB_UPGRADES, TOP_SPEED, engineHp } from '../sim/rib.ts';
 import { fmtTime } from '../sim/race.ts';
 import { WEATHER, type WeatherId } from '../sim/weather.ts';
@@ -62,7 +62,7 @@ export class Menus {
     if (same) this.panel.querySelector('.body')!.scrollTop = top;
     this.app.panelMoved();
   }
-  private pick<T extends string | number | null>(label: string, opts: [T, string][], val: T, set: (v: T) => void, off = false) {
+  private pick<T extends string | number | boolean | null>(label: string, opts: [T, string][], val: T, set: (v: T) => void, off = false) {
     return h('fieldset', { disabled: off }, h('legend', null, label), h('div.seg', null, ...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: () => set(v) }, t))));
   }
   private toggle(label: string, note: string, val: boolean, set: (v: boolean) => void) {
@@ -181,7 +181,7 @@ export class Menus {
     const r = this.race, motor = !!BOATS[this.app.profile.boat].engine, me = () => this.raceSetup(), set = <K extends keyof RaceSetup>(k: K) => (v: RaceSetup[K]) => { r[k] = v; me(); };
     this.show('race', r.format === 'match' ? t('Match race') : t('Fleet race'), () => this.main(), [
       this.boatRow(me, true),
-      motor && h('p.note', null, t('The Coach RIB has no sails and does not race. Choose another boat, or take her out under Explore.')),
+      motor && h('p.note', null, t('Nobody on the computer drives a Coach RIB, so she races against friends only. Choose another boat, or take her out under Explore.')),
       this.regionRow(me),
       this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course')),
       this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps')),
@@ -240,20 +240,21 @@ export class Menus {
     const idle = r.mode === 'race' && !R.racers;
     this.show('lobby', t('Room {code}', { code: R.code }), () => this.main(), [
       h('fieldset', null, h('legend', null, t('Invite')), h('div.join', null, out, share), local && h('p.note', null, location.hostname === 'localhost' || location.hostname.startsWith('127.') ? t('This link only works on this computer. Open the game on its network or public address to invite others.') : t('This link only works for people on the same Wi-Fi.'))),
-      h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.id === R.me.id ? t('{name} (you)', { name: m.name }) : m.name), h('span', null, r.mode === 'cruise' && m.with ? t('with {name}', { name: R.members.find((q) => q.id === m.with)?.name ?? '' }) : t(BOATS[r.boat ?? m.boat].name)), h('em', null, i === 0 ? t('Host') : m.ready ? t('Ready') : t('Not ready'))))),
+      h('ul.members', null, ...R.members.map((m, i) => h('li', null, h('i', { style: `background:${m.color}` }), h('b', null, m.id === R.me.id ? t('{name} (you)', { name: m.name }) : m.name), h('span', null, r.mode === 'cruise' && m.with ? t('with {name}', { name: R.members.find((q) => q.id === m.with)?.name ?? '' }) : r.mode === 'race' && !inRace(m, r.boat) ? t('{boat}, watching', { boat: t(BOATS[r.boat ?? m.boat].name) }) : t(BOATS[r.boat ?? m.boat].name)), h('em', null, i === 0 ? t('Host') : m.ready ? t('Ready') : t('Not ready'))))),
       R.host && R.door ? h('p.note', { role: 'status' }, R.door) : null,
       r.mode === 'cruise' && r.share ? this.aboard() : null,
       !r.boat && !(r.mode === 'cruise' && R.me.with) ? h('fieldset', null, h('legend', null, t('Your boat')), h('div.seg', null, ...BOAT_IDS.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); R.setMe({ boat: id, up: P.upgrades[id] }); this.lobby(); } }, t(BOATS[id].name))))) : null,
-      r.mode === 'race' && !r.boat ? h('p.note', null, t('Whoever takes the Coach RIB comes along to watch and is not in the race.')) : null,
-      this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, (v) => R.setRules({ mode: v, boat: v === 'race' && r.boat && BOATS[r.boat].engine ? null : r.boat }), !R.host),
+      r.mode === 'race' && BOATS[r.boat ?? R.me.boat].engine ? this.pick(t('With the RIB'), [[false, t('Race')], [true, t('Only watch')]], !!R.me.watch, (v) => { R.setMe({ watch: v || undefined }); this.lobby(); }) : null,
+      r.mode === 'race' && (!r.boat || BOATS[r.boat].engine) ? h('p.note', null, r.boat ? t('Between two RIBs, whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.') : t('The Coach RIB can race too, or only come along to watch. Power gives way to sail.')) : null,
+      this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, set('mode'), !R.host),
       this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), r.region, set('region'), !R.host), this.credit(r.region),
-      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...(r.mode === 'race' ? SAILING : BOAT_IDS).map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host),
+      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...BOAT_IDS.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host),
       this.pick(t('Equipment'), [['yes', t('One design')], ['no', t('Own upgrades')]], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course'), !R.host) : null,
       r.mode === 'race' ? this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
       this.pick<W>(t('Weather'), r.mode === 'cruise' ? [['dynamic', t('Changing')], ...weathers()] : weathers(), r.weather, set('weather'), !R.host),
       h('div.links', null, h('button', { type: 'button', onclick: () => this.leave(() => this.lobby()) }, t('Leave room')))],
-      [R.host ? h('button.primary', { type: 'button', disabled: R.members.length < 2 || idle, onclick: () => this.app.hostStart() }, R.members.length < 2 ? t('Waiting for a friend') : idle ? t('Somebody has to take a sailing boat') : waiting ? t('Start ({n} not ready)', { n: waiting }) : t('Start')) : h('button.primary', { type: 'button', 'aria-pressed': String(R.me.ready), onclick: () => { R.setMe({ ready: !R.me.ready }); this.lobby(); } }, R.me.ready ? t('Ready. Waiting for the host') : t('I am ready'))]);
+      [R.host ? h('button.primary', { type: 'button', disabled: R.members.length < 2 || idle, onclick: () => this.app.hostStart() }, R.members.length < 2 ? t('Waiting for a friend') : idle ? t('Somebody has to race') : waiting ? t('Start ({n} not ready)', { n: waiting }) : t('Start')) : h('button.primary', { type: 'button', 'aria-pressed': String(R.me.ready), onclick: () => { R.setMe({ ready: !R.me.ready }); this.lobby(); } }, R.me.ready ? t('Ready. Waiting for the host') : t('I am ready'))]);
   }
 
   /** Own boat, or a place on somebody else's. */
@@ -346,7 +347,7 @@ export class Menus {
       h('p', null, t('The board or keel stops the boat sliding sideways. Keep it down upwind. In dinghies raise it when running to cut drag, but bring it down before you gybe or head up. The J/70 is less stiff with its keel up.')),
       h('p', null, REGION.id === 'caribbean' ? t('Watch the depth in the instruments: it turns yellow when the water under your keel or board gets thin, and red just before you touch. Keep to the waterways between the buoys. Coming in from sea, leave green cans to port (left) and red cones to starboard (right), and the other way round going out. In Europe the colours are swapped.') : t('Watch the depth in the instruments: it turns yellow when the water under your keel or board gets thin, and red just before you touch. Keep to the waterways between the buoys. Coming in from sea, leave red cans to port (left) and green cones to starboard (right), and the other way round going out. In the Caribbean the colours are swapped.')),
       h('p', null, t('The Moth and the AC75 fly on foils. Sail across the wind with the sheet in the band until the hull lifts, then head up or bear away in wide, smooth turns. The foils hold their own height. If she drops, go back across the wind and build speed again.')),
-      h('p', null, t('The Coach RIB has a throttle in place of the sheet. Push it up to go ahead, pull it down to go astern; in the middle the engine is out of gear. Give her enough to climb over her own bow wave, then ease off once she planes. The engine is also the rudder: without throttle or speed she hardly turns, and in a hard turn at full speed the propeller loses its grip. Slow down for waves. She does not race.')),
+      h('p', null, t('The Coach RIB has a throttle in place of the sheet. Push it up to go ahead, pull it down to go astern; in the middle the engine is out of gear. Give her enough to climb over her own bow wave, then ease off once she planes. The engine is also the rudder: without throttle or speed she hardly turns, and in a hard turn at full speed the propeller loses its grip. Slow down for waves. She races against friends, in a room.')),
       h('p', null, t('In a race, tap the chart in the corner to see the way round the course: where to tack or gybe, which side to leave each mark on, and which mark comes after. On the water the next mark stands in a magenta light, with an arrow that shows which way to turn round it. The Guide button draws the whole way on the water, with a big arrow for where to steer and a call before each tack or gybe.')),
       h('p', null, t('Switch on the Trainer when you set up a race to see the fastest way this boat could sail from here to the finish. It knows every shift and gust still to come, and what land does to the wind. Follow the yellow line. Under the big arrow you read where to tack or gybe and why; below the clock stand your speed and your angle to the wind next to the best ones, and the seconds lost against a perfect run. After the finish you see where the time went. Other boats are not part of the reckoning: give way when you have to. You can also sail with no opponents at all.')),
       h('p', null, t('Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.')),

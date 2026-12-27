@@ -1,6 +1,7 @@
-import type { BoatSim } from './boat.ts';
-import type { BoatSpec } from './boats.ts';
+import { BoatSim } from './boat.ts';
+import { BOATS, type BoatId, type BoatSpec } from './boats.ts';
 import { DEG, KN, bearingVec, clamp, wrap } from './math.ts';
+import { arena } from './world.ts';
 import { fixed, low, t as tr, txt } from '../ui/lang.ts';
 
 export type CourseKind = 'wl' | 'tri';
@@ -31,22 +32,30 @@ export interface Course {
   side: 1 | -1;
   leg: number;
   zone: number;
-  /** Room foilers get below the line to take off in. */
-  runup: number;
+  /** Length of the biggest boat, and whether boats of several classes sail. */
+  loa: number; mixed: boolean;
   /** Bearing of the first leg. Straight to windward, except for ships that cannot beat. */
   axis: number;
 }
 
-export function buildCourse(spec: BoatSpec, cfg: RaceConfig, windFrom: number, cx = 0, cz = 0): Course {
-  const side = cfg.match ? -1 : 1, ship = !!spec.square;
-  // A square-rigger reaches out and home, and rounds the far mark by wearing.
+/** Room a boat gets below the line: foilers to take off in, motor boats to climb onto the plane. */
+export const runup = (s: BoatSpec) => s.hull.loa * (s.flight ? (s.flight.arm ? 13 : 30) : s.engine ? 20 : 0);
+/** Length of the course for boats of one class. Foilers and motor boats cover the longest one that still fits the clear water in the middle of the archipelago. */
+function reach(s: BoatSpec, length: number) {
+  if (s.square) return Math.min(1800, 900 * length); if (s.engine) return Math.min(1500, 1250 * length);
+  const vmg = (0.36 * Math.sqrt(9.81 * s.hull.lwl) * (s.pace ?? 1)) * 0.72; return clamp(vmg * 125 * length, 200, s.flight ? 2050 : 1500);
+}
+
+/** `fleet`: the class, or in a mixed fleet that of every boat. The slowest set the length, the biggest the room to manoeuvre. */
+export function buildCourse(fleet: BoatSpec | BoatSpec[], cfg: RaceConfig, windFrom: number, cx = 0, cz = 0): Course {
+  const all = Array.isArray(fleet) ? fleet : [fleet], ships = all.filter((s) => s.square), ship = ships.length > 0, power = all.every((s) => s.engine), most = (f: (s: BoatSpec) => number) => Math.max(...all.map(f));
+  const side = cfg.match ? -1 : 1;
+  // A square-rigger reaches out and home, and rounds the far mark by wearing. Whoever sails against her comes along.
   const axis = ship ? windFrom - side * 90 * DEG : windFrom;
   const [ux, uz] = bearingVec(axis), rx = -uz, rz = ux;
-  const loa = spec.hull.loa;
-  const vmg = (0.36 * Math.sqrt(9.81 * spec.hull.lwl) * (spec.pace ?? 1)) * 0.72;
-  // Foilers cover the longest course that still fits the clear water in the middle of the archipelago.
-  const D = ship ? Math.min(1800, 900 * cfg.length) : clamp(vmg * 125 * cfg.length, 200, spec.flight ? 2050 : 1500);
-  const L = spec.flight ? Math.max(70, loa * 1.8 * (cfg.entries + 2)) : Math.max(40, loa * (ship ? 0.85 : 1.35) * (cfg.entries + 2));
+  const loa = most((s) => s.hull.loa);
+  const D = Math.max(loa * (ship ? 0 : 12), Math.min(...(ship ? ships : all).map((s) => reach(s, cfg.length))));
+  const L = most((s) => Math.max(s.flight ? 70 : 40, s.hull.loa * (s.flight ? 1.8 : s.square ? 0.85 : power ? 3 : 1.35) * (cfg.entries + 2)));
   const at = (up: number, right: number) => ({ x: cx + ux * up + rx * right, z: cz + uz * up + rz * right });
   const s = -D * 0.45;
   // The gate mark sits just above the line so finishing boats stay clear of it.
@@ -66,7 +75,15 @@ export function buildCourse(spec: BoatSpec, cfg: RaceConfig, windFrom: number, c
     legs.push(0);
     if (cfg.course === 'tri' && i === 0) legs.push(marks.length - 1);
   }
-  return { windFrom, axis, ux, uz, rx, rz, pin: at(s, -L / 2), boat: at(s, L / 2), marks, legs, side, leg: D, zone: loa * 3, runup: spec.flight ? loa * (spec.flight.arm ? 13 : 30) : 0 };
+  return { windFrom, axis, ux, uz, rx, rz, pin: at(s, -L / 2), boat: at(s, L / 2), marks, legs, side, leg: D, zone: loa * 3, loa, mixed: all.some((s) => s !== all[0]) };
+}
+
+/** The course of a race among friends. It hangs on the list of boats alone, never on who asks, so that every device lays the same one. */
+export function layCourse(boats: BoatId[], cfg: RaceConfig, windFrom: number): Course {
+  const fleet = boats.map((id) => BOATS[id]), power = fleet.every((s) => s.engine);
+  // Boats of several classes sail where the one that needs most water can. Motor boats alone need a longer course than small sailing boats.
+  const mid = fleet.map((s) => arena(new BoatSim('', s.id).draft, !!s.flight || power)).reduce((a, q) => (q.x > a.x ? q : a));
+  return buildCourse(fleet, cfg, windFrom, mid.x, mid.z);
 }
 
 export interface Racer {
@@ -94,6 +111,7 @@ export type RaceMsg = { to: string; text: string; kind: 'info' | 'bad' | 'good' 
 
 /** Who must keep clear under RRS Part 2 (simplified), and the rule. */
 export function giveWay(a: BoatSim, b: BoatSim): { boat: BoatSim; rule: string } {
+  if (a.engine || b.engine) return power(a, b);
   const tacking = (q: BoatSim) => Math.abs(q.twa) < q.spec.upTwa * 0.6 * DEG && q.stw > 0.4;
   const ta = tacking(a), tb = tacking(b);
   if (ta !== tb) return { boat: ta ? a : b, rule: txt('Rule 13: tacking too close') };
@@ -107,6 +125,18 @@ export function giveWay(a: BoatSim, b: BoatSim): { boat: BoatSim; rule: string }
   const [ux, uz] = bearingVec(a.wind.from);
   const up = (a.x - b.x) * ux + (a.z - b.z) * uz;
   return { boat: up > 0 ? a : b, rule: txt('Rule 11: windward keeps clear') };
+}
+
+/** The same with motor boats about: they keep clear of sails, and among themselves the rules of the road at sea hold. */
+function power(a: BoatSim, b: BoatSim): { boat: BoatSim; rule: string } {
+  if (!a.engine || !b.engine) return { boat: a.engine ? a : b, rule: txt('Power gives way to sail') };
+  // Where `q` lies seen from `p`: ahead, and to starboard, as shares of the distance.
+  const seen = (p: BoatSim, q: BoatSim) => { const dx = q.x - p.x, dz = q.z - p.z, d = (Math.hypot(dx, dz) || 1) * (Math.hypot(p.R[0], p.R[6]) || 1); return [(dx * p.R[0] + dz * p.R[6]) / d, (dz * p.R[0] - dx * p.R[6]) / d]; };
+  // More than 22.5 degrees abaft the beam counts as astern.
+  const [fa, sa] = seen(a, b), [fb, sb] = seen(b, a), behind = Math.cos(112.5 * DEG), over = (fa < behind) !== (fb < behind);
+  if (over) return { boat: fa < behind ? b : a, rule: txt('Whoever overtakes keeps clear') };
+  // Bow to bow both may have the other on the same side: then it is the one who has him further to starboard.
+  return { boat: sa !== sb ? (sa > sb ? a : b) : a.id < b.id ? a : b, rule: txt('Whoever has the other to starboard keeps clear') };
 }
 
 const SHORT = [-0.38, -0.13, 0.13, 0.38], LONG = Array.from({ length: 14 }, (_, i) => (i / 13 - 0.5) * 0.94);
@@ -150,16 +180,17 @@ export class Race {
 
   constructor(cfg: RaceConfig, course: Course) { this.cfg = cfg; this.course = course; this.t = -cfg.countdown; }
 
-  /** Starting slots below the line, reaching parallel to it. */
-  slot(i: number, loa: number) {
-    const c = this.course, n = this.cfg.entries;
-    const right = (i - (n - 1) / 2) * Math.max(loa * (c.runup ? 3 : 2.4), 14), down = Math.max(loa * 5, 45) + (i % 2) * loa * 2;
+  /** Starting slots below the line, reaching parallel to it. `i` counts the racers, and every one gets the room of the biggest boat. */
+  slot(i: number, s: BoatSpec) {
+    const c = this.course, loa = s.hull.loa, up = runup(s), ship = c.axis !== c.windFrom, off = i - (this.cfg.entries - 1) / 2, odd = i % 2;
+    const right = off * (ship ? c.loa * 0.95 : Math.max(c.loa * (up || c.mixed ? 3 : 2.4), 14));
+    // Motor boats can wait where they are, bow towards the line.
+    if (s.engine) return { ...this.at(up, right), heading: c.axis };
     // Ships are lined up on their way to the line already, two minutes out.
-    if (c.axis !== c.windFrom) return { ...this.at(loa * (4 + (i % 2)), (i - (n - 1) / 2) * loa * 0.95), heading: c.axis };
+    if (s.square) return { ...this.at(loa * (4 + odd), right), heading: c.axis };
     // Foilers all set off the same way, to turn and come back at the line at speed.
-    if (c.runup) return { ...this.at(c.runup + (i % 2) * loa * 3, right - c.runup * 0.5), heading: c.windFrom + Math.PI / 2 };
-    const mx = (c.pin.x + c.boat.x) / 2, mz = (c.pin.z + c.boat.z) / 2;
-    return { x: mx + c.rx * right - c.ux * down, z: mz + c.rz * right - c.uz * down, heading: c.windFrom - Math.PI / 2 * (i % 2 ? -1 : 1) };
+    if (up) return { ...this.at(up + odd * loa * 3, right - (c.mixed ? 0 : up * 0.5)), heading: c.windFrom + Math.PI / 2 };
+    return { ...this.at(Math.max(loa * 5, 45) + odd * loa * 2, right), heading: ship ? c.axis + Math.PI : c.windFrom - Math.PI / 2 * (odd ? -1 : 1) };
   }
 
   private at(down: number, right: number) {
@@ -180,7 +211,7 @@ export class Race {
     if (r.finish !== null || r.penalty >= 2) return;
     if (r.boat.spec.square) { r.added += 60; this.say(r.id, tr('Penalty. {why}. One minute is added to your time.', { why: tr(why) }), 'bad'); return; }
     r.penalty++; r.spin = 0; r.spinPeak = 0;
-    this.say(r.id, tr('Penalty. {why}. Sail a full 360° turn.', { why: tr(why) }), 'bad');
+    this.say(r.id, tr('Penalty. {why}. Make a full 360° turn.', { why: tr(why) }), 'bad');
   }
 
   update(t: number) {

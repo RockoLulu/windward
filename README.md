@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise, or take the coach's motor RIB out. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise, or take the coach's motor RIB out, or race her against your friends. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -42,7 +42,7 @@ The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, t
 
 The tall ship is a barque of 81 metres and 1,760 tonnes. She points no higher than about 60 degrees to the wind, needs a minute or two to tack, and in light air misses it: turn away from the wind instead. The sheet slider braces her yards, and *Reef* takes in the royals, then the topgallants, then the courses.
 
-The Coach RIB has an outboard instead of sails. Push the lever ahead and she lifts her bow, climbs over her own wave and planes from about 13 knots; flat out she makes about 37, less in a chop. She only steers while the propeller pushes or she has way on, and in a hard turn at speed the propeller can lose its grip: ease the throttle. She is for exploring and for keeping friends company, and does not race.
+The Coach RIB has an outboard instead of sails. Push the lever ahead and she lifts her bow, climbs over her own wave and planes from about 13 knots; flat out she makes about 37, less in a chop. She only steers while the propeller pushes or she has way on, and in a hard turn at speed the propeller can lose its grip: ease the throttle. She races against friends in a room, among RIBs or in a mixed fleet, or only comes along to watch; there are no computer opponents for her. Power gives way to sail. Between two RIBs, whoever has the other to starboard or overtakes gives way.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
@@ -54,7 +54,7 @@ Races, barrels, lighthouses and harbours earn credits for upgrades to sails, rig
 
 The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbean real shallows lie around the waterways. The instruments show the depth, yellow when the water under the keel or board gets thin and red just before it touches; the chart has depth contours, soundings when zoomed in, and the buoys. Coming in from sea, leave red cans to port and green cones to starboard; in the Caribbean the colours are the other way round, as they are in the real world. The buoys flash red and green at night.
 
-The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite, keelboats with deep keels and foilers off the mouth.
+The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite; keelboats with deep keels, foilers and RIBs among themselves race off the mouth.
 
 Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
 
@@ -67,6 +67,8 @@ Big foilers cannot lie beside anything, so the AC75 makes fast to a yellow buoy.
 ## Inviting friends
 
 *Race friends → Create room* gives a link for up to six players. The link points at wherever the game is hosted: from the published page it works for anyone, from `npm run dev` only on the same network. Every push to `main` publishes the game to GitHub Pages; `dist/` from `npm run build` also runs on any other static host. No game server is needed.
+
+In a race the host picks a class, the Coach RIB among them, or leaves it at *Any boat*. In a mixed fleet the slowest class sets the length of the course and the biggest boat the length of the line and the room at the start. Whoever has the RIB chooses *Race* or *Only watch*.
 
 Players connect directly to each other over WebRTC. Finding each other uses the free public [PeerJS](https://peerjs.com) broker, a third-party service with no uptime promise; as with any direct connection, players in a room can see each other's IP address. Two devices on different networks, above all mobile ones, often cannot reach each other directly and need a relay (TURN server); without one, both are told that their networks are in the way. Broker and relay are set at build time, the relay's name and password end up in the public page:
 
