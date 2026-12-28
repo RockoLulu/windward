@@ -94,7 +94,7 @@ The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for me
 The Arctic and the Antarctic are made up too. In the north fjords cut into bare mountains, two glaciers end in walls of ice that calve into the sea, and a settlement of coloured wooden houses lives from what a ship brings. In the south lie an ice shelf with table icebergs, a drowned volcano one can sail into, colonies of penguins on black sand, and a research station with a runway of ice.
 
 - **Ice**: floes, bergs and the low lumps called growlers drift with wind and current, and they are solid. A touch at walking pace is a knock; at speed it stops you, and it wrecks an aircraft on the water. Waterways, harbours, race areas and take-off runs stay open, and the chart hatches the waters where ice drifts. Everybody in a room has the same ice.
-- **Wind**: cold air falls off the glaciers in gusts that die away within two kilometres. Snow showers belong to the changing weather there; a white-out has to be picked.
+- **Wind**: cold air falls off the glaciers in gusts that die away within two kilometres. Snow showers belong to the changing weather there, and rarely a white-out.
 - **Light**: *Season* sets midnight sun or the dark months. In the dark, and on clear nights, there are polar lights.
 - **Rooms**: with somebody whose version does not know the new waters yet, the room sails in an old one.
 
