@@ -233,7 +233,7 @@ try {
 
   // Every region and the foiling boats, picked in the menu.
   const w = await open('', true);
-  for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser'], ['Danish coast', 'Dragon'], ['Schlei', 'Laser']]) {
+  for (const [region, boat] of [['Norwegian fjords', 'AC75'], ['Danish coast', 'Moth'], ['Caribbean', 'J/70'], ['Mediterranean', 'Swan 60'], ['Swedish skärgård', 'Laser'], ['Danish coast', 'Dragon'], ['Schlei', 'Laser'], ['Arctic', 'J/70'], ['Antarctic', 'Comfortina 39']]) {
     await click(w, /^Match race/); await click(w, region); await click(w, boat); await click(w, 'Go to the start');
     const got = await ev<{ r: string; b: string; deep: boolean; v: number; fly: number }>(w, `(async () => { const s = app.session, W = await import('/src/sim/world.ts'), { Skipper } = await import('/src/sim/ai.ts');
       s.me.ai = true; s.skippers.push(new Skipper(s.me, s.race, 'olympic', 5)); Object.defineProperty(s, 'steer', { get: () => s.player.c.steer, set() {}, configurable: true });

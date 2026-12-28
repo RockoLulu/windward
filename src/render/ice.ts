@@ -18,9 +18,9 @@ interface Model { n: number; rings: number; at: (form: number, i: number, ring: 
 /** Flat ice: a wet foot, a broken edge, snow on top with a low rim where pieces have rubbed. */
 const floeModel = (n: number, R: [k: number, y: number, v: number][]): Model => {
   // Corners ground round, the edge bitten by its neighbours: never further out than the outline that is solid.
-  const W = Math.round(n / 20), lines = SHAPES.map((_, f) => { const o = around[f](n); return o.map((_p, i) => { let x = 0, z = 0; for (let j = -W; j <= W; j++) { const q = o[(i + j + n) % n]; x += q[0]; z += q[1]; } x /= 2 * W + 1; z /= 2 * W + 1; const a = Math.atan2(z, x), e = (n > 20 ? 0.98 : 1) + (n > 20 ? 0.022 * vnoise(Math.cos(a) * 5, Math.sin(a) * 5, f + 31) + 0.014 * vnoise(Math.cos(a) * 14, Math.sin(a) * 14, f + 33) : 0); return [x * e, z * e]; }); });
+  const W = n > 20 ? 1 : 0, lines = SHAPES.map((_, f) => { const o = around[f](n); return o.map((_p, i) => { let x = 0, z = 0; for (let j = -W; j <= W; j++) { const q = o[(i + j + n) % n]; x += q[0]; z += q[1]; } x /= 2 * W + 1; z /= 2 * W + 1; const a = Math.atan2(z, x), e = n > 20 ? 0.985 - 0.07 * smooth(0.25, 0.6, vnoise(Math.cos(a) * 4, Math.sin(a) * 4, f + 31)) - 0.05 * smooth(0.1, 0.4, vnoise(Math.cos(a) * 11, Math.sin(a) * 11, f + 33)) - 0.025 * hash2(i, f, 35) : 1; return [x * e, z * e]; }); });
   return { n, rings: R.length, at: (f, i, r) => {
-    const [k, y, v] = R[r], p = lines[f][i], j = v > 0 && k > 0.5 ? 0.02 * (hash2(i, f, 41 + r) - 0.6) : 0, x = p[0] * (k + j), z = p[1] * (k + j), rim = k > 0.88 && k < 0.95 ? 0.75 * Math.max(0, vnoise(p[0] * 7, p[1] * 7, f + 47)) * hash2(i, f, 49) : 0;
+    const [k, y, v] = R[r], p = lines[f][i], j = v > 0 && k > 0.5 ? 0.02 * (hash2(i, f, 41 + r) - 0.6) : 0, x = p[0] * (k + j), z = p[1] * (k + j), rim = k > 0.88 && k < 0.95 ? 0.45 * Math.max(0, vnoise(p[0] * 7, p[1] * 7, f + 47)) * hash2(i, f, 49) : 0;
     return [x, y + rim + (v > 1 ? 0.22 * vnoise(x * 2.6, z * 2.6, f + 51) * smooth(1, 0.8, k) : 0), z, v]; } }; };
 const FLAT_RINGS: [number, number, number][] = [[0.9, -0.7, 0], [1.03, -0.16, 0], [1.0, 0.05, 0], [0.985, 0.55, 0.5], [0.965, 0.95, 1], [0.925, 1.08, 2], [0.84, 0.97, 2], [0.62, 0.98, 2], [0.34, 1.0, 2], [0, 1.0, 2]], FLAT = floeModel(60, FLAT_RINGS), FLAT_LOW = floeModel(32, FLAT_RINGS), FLAT_FAR = floeModel(12, [[1.0, -0.2, 0], [0.98, 0.95, 1], [0, 1, 2]]);
 /** Peaks of an iceberg, each cut by a few planes, over a sloping back. */
@@ -54,7 +54,7 @@ export const ICE_GLSL = /* glsl */ `uniform sampler2D uPatch; uniform float uDay
     float blue = clamp(0.25 + 3.4 * (n0 - 0.5) + 2.0 * (n1 - 0.5), 0.0, 1.0) * mix(1.0, 0.55, shelf) * smoothstep(1.02, 0.55, up + 0.6 * (n1 - 0.5));
     c = mix(vec3(0.76, 0.84, 0.885), vec3(0.36, 0.64, 0.79), blue); c = mix(c, vec3(0.88, 0.91, 0.935), smoothstep(0.62, 0.98, up + 0.35 * (n2 - 0.5)) * 0.85); c *= 0.86 + 0.32 * n3 * (1.0 - far) + 0.16 * far;
     float lay = pt(vec2(0.31 + u / 9000.0, (y + 0.05 * w) / 21.0 + seed)); c *= 1.0 - (0.1 + 0.14 * shelf) * smoothstep(0.53, 0.6, lay);
-    float cr = smoothstep(0.035, 0.0, abs(n1 - 0.47)) * mix(0.9, 0.35, shelf) + 0.6 * smoothstep(0.03, 0.0, abs(n2 - 0.44)) * (1.0 - 0.6 * far) * mix(1.0, 0.5, shelf); c = mix(c, vec3(0.05, 0.2, 0.31), min(0.85, cr) * smoothstep(-0.05, 0.12, up));
+    float c1 = pt(vec2((u + 0.6 * w) / 71.0, y / 1300.0 + 0.6)), c2 = pt(vec2((u + 0.3 * w) / 23.0, y / 420.0 + 0.1)), cr = smoothstep(0.03, 0.0, abs(c1 - 0.47)) * mix(0.9, 0.4, shelf) + 0.55 * smoothstep(0.035, 0.0, abs(c2 - 0.46)) * (1.0 - 0.5 * far) * mix(1.0, 0.5, shelf) + 0.3 * smoothstep(0.03, 0.0, abs(n1 - 0.47)) * (1.0 - shelf); c = mix(c, vec3(0.05, 0.2, 0.31), min(0.85, cr) * smoothstep(-0.05, 0.12, up));
     // Swell has polished the foot.
     float foot = smoothstep(2.6, 0.7, y + 1.4 * (n2 - 0.5)); c = mix(c, vec3(0.26, 0.55, 0.64), foot * 0.75); rough = mix(mix(0.62, 0.42, blue), 0.16, foot);
     vec3 al = ax > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); T = -al * (e1 * 3.6 * mix(1.0, 0.5, shelf) + e2 * 2.6) - vec3(0.0, 1.0, 0.0) * ey * 0.8 * (1.0 - far);

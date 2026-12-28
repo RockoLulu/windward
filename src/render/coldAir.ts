@@ -16,12 +16,12 @@ function cards(n: number) { const g = new THREE.InstancedBufferGeometry(); g.set
 class Snow {
   readonly mesh: THREE.Mesh; private readonly off = new THREE.Vector3(); private last = 0; private readonly u;
   constructor(atm: Atmosphere, high: boolean) {
-    const g = cards(high ? 5200 : 2300); this.u = { ...atm.u, uOff: { value: this.off }, uK: { value: 0 }, uGo: { value: new THREE.Vector3() } };
+    const g = cards(high ? 9000 : 3600); this.u = { ...atm.u, uOff: { value: this.off }, uK: { value: 0 }, uGo: { value: new THREE.Vector3() } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
       vertexShader: `attribute vec4 aR; uniform vec3 uOff, uGo; uniform float uK, uTime; varying vec2 vQ; varying float vA; void main() { vec3 B = vec3(36.0, 22.0, 36.0), p = aR.xyz * B + uOff * (0.8 + 0.4 * aR.w); p.xz += 0.35 * vec2(sin(uTime * (1.1 + aR.w) + aR.x * 40.0), cos(uTime * (0.9 + aR.z) + aR.y * 40.0)); p = mod(p - cameraPosition + B * 0.5, B) - B * 0.5 + cameraPosition; vec4 q = viewMatrix * vec4(p, 1.0); float d = length(q.xyz); vQ = position.xy;
         // Fast flakes are drawn out a little by the eye.
-        vec3 go = mat3(viewMatrix) * uGo; float s = 0.009 + 0.014 * aR.w * aR.w + d * 0.0011; vec2 e = normalize(go.xy + 1e-4); q.xy += e * position.x * s * (1.0 + 0.22 * length(go.xy)) + vec2(-e.y, e.x) * position.y * s; vA = smoothstep(0.5, 1.6, d) * smoothstep(18.0, 11.0, d) * (0.45 + 0.5 * aR.w); gl_Position = fract(aR.w * 7.3 + aR.x) < uK ? projectionMatrix * q : vec4(2.0); }`,
-      fragmentShader: `uniform vec3 uFogCol, uSkyLight; varying vec2 vQ; varying float vA; void main() { float d = 1.0 - dot(vQ, vQ); if (d <= 0.0) discard; gl_FragColor = vec4(mix(uFogCol, uSkyLight, 0.4) * 1.7, vA * smoothstep(0.0, 0.7, d)); ${OUT} }` }));
+        vec3 go = mat3(viewMatrix) * uGo; float s = 0.0045 + 0.007 * aR.w * aR.w + d * 0.0007; vec2 e = normalize(go.xy + 1e-4); q.xy += e * position.x * s * (1.0 + 0.15 * length(go.xy)) + vec2(-e.y, e.x) * position.y * s; vA = smoothstep(0.6, 2.0, d) * smoothstep(18.0, 11.0, d) * (0.45 + 0.5 * aR.w); gl_Position = fract(aR.w * 7.3 + aR.x) < uK ? projectionMatrix * q : vec4(2.0); }`,
+      fragmentShader: `uniform vec3 uFogCol, uSkyLight; varying vec2 vQ; varying float vA; void main() { float d = 1.0 - dot(vQ, vQ); if (d <= 0.0) discard; gl_FragColor = vec4(mix(uFogCol, uSkyLight, 0.4) * 1.7, vA * smoothstep(0.0, 1.0, d)); ${OUT} }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 30;
   }
   update(env: Env, t: number) { const dt = clamp(t - this.last, 0, 0.2), k = env.now.snow ?? 0, w = env.now.wind * 0.8, o = this.off; this.last = t; this.mesh.visible = k > 0.02; const x = -Math.sin(env.meanFrom) * w, z = Math.cos(env.meanFrom) * w; o.x = (o.x + x * dt) % 7200; o.y = (o.y - 1.3 * dt) % 4400; o.z = (o.z + z * dt) % 7200; this.u.uGo.value.set(x, -1.3, z); this.u.uK.value = smooth(0, 1, k); }

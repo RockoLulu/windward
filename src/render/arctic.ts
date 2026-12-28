@@ -19,7 +19,7 @@ export const arctic: Look = {
       float net = smoothstep(0.16, 0.04, b9 - a9) * nearf * smoothstep(-0.2, 0.3, pd + 0.3 * pa), bare = max(smoothstep(0.08, 0.5, pd + 0.55 * pc - 0.25 * pb), net * 0.7); c2 = mix(c2, c3, bare); T2 = mix(T2, T3 * 0.7, bare); float bog = smoothstep(0.75, 1.0, wet + 0.2 * pc) * smoothstep(0.12, 0.05, sl); c2 *= mix(vec3(1.0), vec3(0.62, 0.72, 0.5), bog);
       c = mix(c, c2, turf); T = mix(T, T2, turf); rough = mix(rough, r2, turf); }
     snowOn(smoothstep(0.35, 0.6, snow + 0.2 * (0.5 - hgt)), far, pc, c, T, rough); if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
-    if (gl > 0.0) { glacier(gl, smoothstep(230.0, 60.0, y + 60.0 * pb), y, pa, pb, pc, dd, far, c, T, rough);
+    if (gl > 0.0) { glacier(gl, smoothstep(230.0, 60.0, y + 60.0 * pb), y, pa, pb, pc, sl, far, c, T, rough);
       // Rock that fell on the ice where two streams met is carried down in dark bands.
       vec2 p = vWp.xz + 40.0 * vec2(pb, pc), a = vec2(5230.0, -1590.0), d = vec2(-1150.0, 250.0); float k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0), m1 = length(p - a - d * k); p -= vec2(120.0, -260.0); k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); m1 = min(m1, length(p - a - d * k) + 6.0); float mo = smoothstep(26.0, 6.0, m1 + 14.0 * pc) * 0.75; c = mix(c, vec3(0.2, 0.185, 0.175) * (0.7 + 0.6 * texture(uPatch, vWp.xz / 11.0).r), mo * gl); }
     soft = max(max(turf, beach), max(gl, snow));`,
