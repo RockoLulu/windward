@@ -3,6 +3,7 @@ import type { BoatSim } from '../sim/boat.ts';
 import type { Aircraft } from '../sim/wings.ts';
 import { PLANE } from '../sim/seaplaneShape.ts';
 import { GLIDER } from '../sim/gliderShape.ts';
+import { RACER } from '../sim/racerShape.ts';
 import { WHEELS } from '../sim/boats.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/math.ts';
 import { terrainHeight } from '../sim/world.ts';
@@ -35,5 +36,5 @@ export class AirCam {
     e.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z); l.set(e.x + (R[0] * d.x + R[1] * d.y + R[2] * d.z) * 20, e.y + (R[3] * d.x + R[4] * d.y + R[5] * d.z) * 20, e.z + (R[6] * d.x + R[7] * d.y + R[8] * d.z) * 20); up.set(R[1], R[4], R[7]);
   }
   /** Where the eyes are until the pilot sits there. */
-  static eye(b: BoatSim, o: THREE.Vector3) { const q = WHEELS(b.spec.id) ? GLIDER.eye : PLANE.eye; return o.set(q.x, q.y, q.z); }
+  static eye(b: BoatSim, o: THREE.Vector3) { const q = WHEELS(b.spec.id) ? GLIDER.eye : b.spec.id === 'racer' ? RACER.eye : PLANE.eye; return o.set(q.x, q.y, q.z); }
 }
