@@ -5,6 +5,8 @@ import { clamp, hash2, lerp, smooth } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { Atmosphere } from './sky.ts';
 
+/** A cloud with rising air under it, without the drift. */
+export interface Young { x: number; z: number; base: number; seed: number; lift: number }
 const NOW: Stage = { grown: 1, fading: 0, lift: 1 };
 /**
  * Clouds that have a place in the world, for those who fly among them. Each is a heap of soft puffs that always face the eye
@@ -13,7 +15,7 @@ const NOW: Stage = { grown: 1, fading: 0, lift: 1 };
  */
 export class Cumuli {
   readonly mesh: THREE.Mesh; private readonly far: number; private readonly per: number; private readonly max: number; private readonly a: THREE.InstancedBufferAttribute; private readonly b: THREE.InstancedBufferAttribute; private readonly c: THREE.InstancedBufferAttribute; private readonly g: THREE.InstancedBufferGeometry;
-  private readonly at = new THREE.Vector3(1e9, 0, 0); private wait = 0; private readonly known = new Map<number, { c: Cumulus | null; p: number[]; /** How well the ground feeds it, and when that was looked up. */ fed: number; when: number }>(); private key = ''; private readonly u;
+  /** Those round the eye that have lift under them. */ readonly young: Young[] = []; private readonly at = new THREE.Vector3(1e9, 0, 0); private wait = 0; private readonly known = new Map<number, { c: Cumulus | null; p: number[]; /** How well the ground feeds it, and when that was looked up. */ fed: number; when: number }>(); private key = ''; private readonly u;
   constructor(atm: Atmosphere, high: boolean) {
     this.far = high ? 8200 : 6200; this.per = high ? 26 : 14; this.max = high ? 1400 : 480; const q = new THREE.PlaneGeometry(2, 2), g = this.g = new THREE.InstancedBufferGeometry(); g.setIndex(q.index); g.setAttribute('position', q.attributes.position);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage); this.b = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aA', this.a); this.c = new THREE.InstancedBufferAttribute(new Float32Array(this.max), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aB', this.b); g.setAttribute('aC', this.c); g.instanceCount = 0;
@@ -49,11 +51,13 @@ export class Cumuli {
     const dx = env.driftX * SKY, dz = env.driftZ * SKY, C = CELL, key = String(coverOf(cover)); this.u.uMove.value.set(dx, dz); if (key !== this.key || this.known.size > 1500) { this.known.clear(); this.key = key; this.at.x = 1e9; }
     if (--this.wait > 0 && this.at.distanceToSquared(cam) < 400) return; this.wait = 40; this.at.copy(cam);
     const list: { d: number; p: number[]; i: number; c: Cumulus; k: number; f: number }[] = [], n = Math.ceil(this.far / C), ci = Math.floor((cam.x - dx) / C), cj = Math.floor((cam.z - dz) / C);
+    this.young.length = 0;
     // Kept as they are without drift, moved when they are written.
     for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
       const id = (i + 5000) * 10000 + j + 5000; let e = this.known.get(id); if (!e) { const c = cumulus(i, j, dx, dz, Number(key)); if (c) { c.x -= dx; c.z -= dz; } this.known.set(id, e = { c, p: c ? this.heap(c) : [], fed: 1, when: -1e9 }); } const c = e.c; if (!c || Math.hypot(c.x + dx - cam.x, c.z + dz - cam.z) > this.far) continue;
       // A young cloud is small, and so is one over cold water; an old one keeps its size and falls apart.
-      const s = stage(i, j, env.t, NOW); if (s.grown < 0.02) continue; if (Math.abs(env.t - e.when) > 25) { e.when = env.t; e.fed = env.feeds({ ...c, x: c.x + dx, z: c.z + dz }); } const k = lerp(0.3, 1, s.grown) * lerp(0.5, 1, e.fed), f = Math.max(s.fading, 1 - smooth(0.02, 0.3, s.grown));
+      const s = stage(i, j, env.t, NOW); if (s.grown < 0.02) continue; if (Math.abs(env.t - e.when) > 25) { e.when = env.t; e.fed = env.feeds({ ...c, x: c.x + dx, z: c.z + dz }); } const k = lerp(0.3, 1, s.grown) * lerp(0.5, 1, e.fed), lift = s.lift * e.fed, f = Math.max(s.fading, 1 - smooth(0.02, 0.3, s.grown));
+      if (lift > 0.3) this.young.push({ x: c.x, z: c.z, base: c.base, seed: c.seed, lift });
       for (let q = 0; q < e.p.length; q += 8) list.push({ d: Math.hypot(c.x + (e.p[q] - c.x) * k + dx - cam.x, c.base + (e.p[q + 1] - c.base) * k - cam.y, c.z + (e.p[q + 2] - c.z) * k + dz - cam.z), p: e.p, i: q, c, k, f });
     }
     list.sort((a, b) => a.d - b.d); const m = Math.min(this.max, list.length); for (let q = 0; q < m; q++) { const { p, i, c, k, f } = list[m - 1 - q]; this.a.setXYZW(q, c.x + (p[i] - c.x) * k + dx, c.base + (p[i + 1] - c.base) * k, c.z + (p[i + 2] - c.z) * k + dz, p[i + 3] * k); this.b.setXYZW(q, p[i + 4], p[i + 5] * k, p[i + 6], p[i + 7] * k); this.c.setX(q, f); } this.g.instanceCount = m; this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;

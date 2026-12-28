@@ -3,7 +3,7 @@ import type { BoatSim } from '../sim/boat.ts';
 import { FLIES, WHEELS, type Upgrades } from '../sim/boats.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/math.ts';
-import { terrainHeight } from '../sim/world.ts';
+import { REGION, terrainHeight } from '../sim/world.ts';
 import type { Course } from '../sim/race.ts';
 import type { Guide } from '../sim/route.ts';
 import { BoatModel, type BoatView } from './boatModel.ts';
@@ -16,6 +16,8 @@ import { RibModel } from './rib.ts';
 import { SeaplaneModel } from './seaplane.ts';
 import { Cumuli } from './cumulus.ts';
 import { throwShade } from './landShade.ts';
+import { Kettle } from './kettle.ts';
+import { SKY } from '../sim/cumuli.ts';
 import { AirCam } from './aircam.ts';
 import { GliderModel } from './glider.ts';
 import type { Aircraft } from '../sim/wings.ts';
@@ -55,7 +57,7 @@ export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 24000);
-  readonly atm: Atmosphere; world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly cumuli: Cumuli; readonly spray: Spray; readonly wildlife: Wildlife;
+  readonly atm: Atmosphere; world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly cumuli: Cumuli; readonly kettle: Kettle; readonly spray: Spray; readonly wildlife: Wildlife;
   readonly models = new Map<string, BoatView>();
   course: CourseProps | null = null; fleet: Fleet | null = null; beach: Beach | null = null; private readonly docks = new Docks(); private dock: Dock | null = null;
   mode: CamMode = 'chase';
@@ -91,8 +93,8 @@ export class View {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.atm = new Atmosphere(this.renderer, this.scene, this.high ? 2048 : 1024, this.high);
     this.world = new World(this.high, this.renderer, this.atm); this.wake = new Wake(this.high ? 512 : 384); this.ocean = new Ocean(this.renderer, this.atm, this.wake, this.high);
-    this.cumuli = new Cumuli(this.atm, this.high); this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm, this.high ? 2200 : 700); this.wildlife = new Wildlife(this.atm, this.high);
-    this.scene.add(this.world.root, this.ocean.mesh, this.cumuli.mesh, this.rain.mesh, this.spray.mesh, this.wildlife.root, this.docks.root);
+    this.cumuli = new Cumuli(this.atm, this.high); this.kettle = new Kettle(this.atm); this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm, this.high ? 2200 : 700); this.wildlife = new Wildlife(this.atm, this.high);
+    this.scene.add(this.world.root, this.ocean.mesh, this.cumuli.mesh, this.kettle.root, this.rain.mesh, this.spray.mesh, this.wildlife.root, this.docks.root);
     this.post = this.high ? new Post() : null;
     this.resize(); addEventListener('resize', () => this.resize());
   }
@@ -148,7 +150,7 @@ export class View {
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
-    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value));
+    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, this.cumuli.young, this.camera.position, env.t, env.driftX * SKY, env.driftZ * SKY, terrainHeight);
     this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
