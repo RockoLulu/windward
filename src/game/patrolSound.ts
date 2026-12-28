@@ -20,7 +20,7 @@ export class PatrolSound {
       const hz = 34 + 42 * rev; v.o[0].frequency.setTargetAtTime(hz, now, 0.15); v.o[1].frequency.setTargetAtTime(hz * 1.017, now, 0.15); v.tone.frequency.setTargetAtTime((260 + 520 * rev) / (1 + d / 450), now, 0.15); v.foam.gain.setTargetAtTime(0.6 * rev, now, 0.15); v.vol.gain.setTargetAtTime(k, now, 0.15); v.pan.pan.setTargetAtTime(clamp(Math.sin(Math.atan2(dx, -dz) - ear.az) * 0.85, -1, 1) * smooth(2, 15, d), now, 0.1);
       if (p.blue && p.target === me && d < 500 && now > this.next) { this.next = now + 11; this.horn(c, p, 2); }
     });
-    for (let i = l.length; i < this.voices.length; i++) this.voices[i].vol.gain.setTargetAtTime(0, now, 0.3);
+    /* A boat too far to be heard leaves a gap in the list. */ for (let i = l.length; i < this.voices.length; i++) this.voices[i]?.vol.gain.setTargetAtTime(0, now, 0.3);
   }
   /** Two notes in turn, late by the way the sound has to come. */
   private horn(c: AudioContext, p: Patrol, n: number) {
@@ -33,5 +33,5 @@ export class PatrolSound {
     for (const [i, m] of mouth.entries()) { m.type = 'bandpass'; m.Q.value = 6; o.connect(m).connect(talk); for (let q = 0; q < len; q += 0.09) m.frequency.setTargetAtTime(i ? 1200 + Math.random() * 1100 : 420 + Math.random() * 480, t + q, 0.025); } for (let q = 0; q < len; ) { const l = 0.07 + Math.random() * 0.13; o.frequency.setTargetAtTime(105 + Math.random() * 45 - 18 * (q / len), t + q, 0.03); talk.gain.setTargetAtTime(0.9 + Math.random() * 0.5, t + q, 0.012); talk.gain.setTargetAtTime(0.04, t + q + l * 0.72, 0.014); q += l + (Math.random() < 0.18 ? 0.14 : 0); } talk.gain.setTargetAtTime(0, t + len, 0.02);
     hiss.gain.setValueAtTime(0.07, t); hiss.gain.setValueAtTime(0.4, t + len + 0.12); hiss.gain.setValueAtTime(0, t + len + 0.26); talk.connect(hi); s.connect(hiss).connect(hi); hi.connect(lo).connect(out).connect(this.sound.out!); o.start(t); s.start(t); o.stop(t + len + 0.3); s.stop(t + len + 0.3); s.onended = () => out.disconnect();
   }
-  dispose() { const c = this.c; if (c) for (const v of this.voices) { v.vol.gain.setTargetAtTime(0, c.currentTime, 0.1); for (const o of [...v.o, v.src]) o.stop(c.currentTime + 0.6); v.src.onended = () => v.pan.disconnect(); } this.voices = []; }
+  dispose() { const c = this.c; if (c) for (const v of this.voices) if (v) { v.vol.gain.setTargetAtTime(0, c.currentTime, 0.1); for (const o of [...v.o, v.src]) o.stop(c.currentTime + 0.6); v.src.onended = () => v.pan.disconnect(); } this.voices = []; }
 }
