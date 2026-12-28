@@ -133,7 +133,9 @@ export class Racer extends Floatplane {
     else if (c.assist || this.astray || this.auto > 0) {
       const heel = b.heel, soft = Math.min(3, 2600 / q), path = V > 5 ? Math.asin(clamp(b.vy / V, -1, 1)) : 0, fast = smooth(vs * 1.15, vs * 2.2, V);
       const bank = Math.sign(a) * Math.abs(a) ** 1.25 * this.steep(V), wantRoll = clamp((bank - heel) * 2.7 + this.leaned, -1.9, 1.9), airA = clamp((wantRoll - wx) * 0.62 * soft, -1, 1);
-      let g = Math.sign(e) * Math.abs(e) ** 1.3 * 17 * DEG; g -= clamp((vs * (e < 0.12 ? 1.25 : 1.15) - V) * 0.02, 0, 0.25) * (e < 0.12 ? 1 : smooth(0.1, 0.5, this.lever)); g = Math.min(g, ((CEILING - b.y) * 0.16) / Math.max(40, V));
+      let g = Math.sign(e) * Math.abs(e) ** 1.3 * 17 * DEG; const dip = clamp((vs * (e < 0.12 ? 1.25 : 1.15) - V) * 0.02, 0, 0.25) * (e < 0.12 ? 1 : smooth(0.1, 0.5, this.lever));
+      // For speed he puts the nose down, but not into the sea: just off the water and under power he holds her there until she has it.
+      g -= this.lever > 0.3 ? Math.min(dip, (Math.max(0, this.agl - 1) * 0.25) / Math.max(25, V)) : dip; g = Math.min(g, ((CEILING - b.y) * 0.16) / Math.max(40, V));
       const lift = G / Math.max(25, V), heavy = LIMITS.grey * lift, wantPitch = clamp(((g - path) * 1.7) / Math.max(0.35, Math.cos(heel)) + lift * Math.sin(heel) * Math.tan(clamp(heel, -1.36, 1.36)), -1.2 * lift - 0.04, heavy), most = clamp((10.6 * DEG - this.alpha) * 3.2, -0.5, 0.5), err = clamp(wantPitch, -0.35, e < 0.12 ? most : Math.max(most, 0.3 * (1 - smooth(0.1, 0.5, this.lever)))) - wz;
       this.trimmed = clamp(this.trimmed + err * soft * lerp(1.7, 6, fast) * dt * this.aloft, -0.8, 1); const calm = this.aloft * (Math.abs(bank - heel) < 0.12 ? 1 : 0); this.leaned = clamp(this.leaned + (bank - heel) * calm * dt * 1.2, -0.3, 0.3); this.braced = clamp(this.braced + this.slip * calm * dt * 0.7, -0.3, 0.3);
       // He pulls as he banks and lets go as he levels out; trimming alone comes seconds too late at this speed.

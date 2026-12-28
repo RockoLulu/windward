@@ -36,7 +36,7 @@ import { ENGINE, type Glider } from '../sim/glider.ts';
 import { Dash } from './dash.ts';
 import { show, unit } from '../ui/units.ts';
 import { Trial } from './trial.ts';
-import { LONG_RUN } from '../sim/airfield.ts';
+import { LONG_RUN, beside, type Runway } from '../sim/airfield.ts';
 import { Soaring, fieldName, lineUp, nearest } from './soaring.ts';
 import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
 import { Meet } from './meet.ts';
@@ -194,7 +194,7 @@ export class Session {
     } else {
       view.setCourse(null);
       const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; if (!WHEELS(this.player.spec.id)) this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
-      const flies = WHEELS(this.player.spec.id) ? lineUp(this.env, cfg.mode === 'show' ? AIRFIELDS[0] : AIRFIELDS.find((q) => q.name === cfg.from) ?? nearest(h.x, h.z)[0], Math.max(0, i)) : FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i), cfg.boat === 'racer' ? LONG_RUN : undefined) : null, { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
+      const flies = WHEELS(this.player.spec.id) ? lineUp(this.env, cfg.mode === 'show' ? AIRFIELDS[0] : AIRFIELDS.find((q) => q.name === cfg.from) ?? nearest(h.x, h.z)[0], Math.max(0, i)) : FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i), cfg.boat === 'racer' ? LONG_RUN : undefined) : null; if (flies && cfg.boat === 'racer') this.lane = flies; const { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
       this.enter(this.player, cfg.upgrades, ship && mine ? mine.color : profile.color, profile.name || tr('You'), i);
       if (WHEELS(this.player.spec.id)) this.mid = { x, z }; const start = cfg.mode === 'show' ? this.mid : { x, z };
       this.env.wind(start.x, start.z, this.player.wind);
@@ -206,7 +206,7 @@ export class Session {
         if (HALF_X > WORLD_HALF) this.locals(rnd, n, names, paint); else for (let k = 0; k < n; k++) {
           // One is in sight of the harbour when the player casts off, the others are somewhere on their way.
           const ship = k === n - 1 && cfg.env.seed % 4 === 0, id = ship ? 'barque' : TAME[(k + Math.floor(rnd() * 2) + cfg.env.seed) % TAME.length], b = new BoatSim(`c${k}`, id), roads = new Roads(this.env.map, b.draft, rnd), near = k < 2 && !ship, small = b.spec.hull.loa < 6, port = HARBOURS[(k + cfg.env.seed) % HARBOURS.length], c = near ? start : small ? port : { x: 0, z: 0 }, taken = [start, ...this.boats];
-          const at = (ship ? null : roads.spot(c.x, c.z, near ? 230 : 300, near ? 1100 : small ? 1300 : 4000, rnd, taken)) ?? roads.spot(0, 0, 300, 3000, rnd, taken); if (!at) continue;
+          const find = () => (ship ? null : roads.spot(c.x, c.z, near ? 230 : 300, near ? 1100 : small ? 1300 : 4000, rnd, taken)) ?? roads.spot(0, 0, 300, 3000, rnd, taken); let at = find(); for (let i = 0; i < 30 && at && this.lane && !beside(this.lane, LONG_RUN, at.x, at.z, 260); i++) at = find(); if (!at) continue;
           this.enter(b, noUpgrades(), paint[k % paint.length], names[k], k + 4); this.env.wind(at.x, at.z, b.wind); this.spawn(b, at.x, at.z, b.wind.from + (rnd() < 0.5 ? 1.6 : -1.6));
           this.cruisers.push(new Cruiser(b, cfg.env.seed + k, roads)); (this.cruisers[this.cruisers.length - 1] as Cruiser).by = this.player;
         }
@@ -229,13 +229,13 @@ export class Session {
   }
   /** Yachts on passage up and down the channel, some way off to either side of the player. */
   private locals(rnd: () => number, n: number, names: string[], paint: string[]) {
-    const track = new Track(ROUTES[0]), ids = (['comfortina39', 'j70', 'dragon', 'comfortina39', 'j70', 'dragon'] as BoatId[]).slice(0, n), [at] = track.find(this.player.x, this.player.z);
+    const track = new Track(ROUTES[0]), ids = (['comfortina39', 'j70', 'dragon', 'comfortina39', 'j70', 'dragon'] as BoatId[]).slice(0, n), [at] = track.find(this.player.x, this.player.z), taken: number[] = [];
     ids.forEach((id, k) => {
-      const b = new BoatSim(`c${k}`, id), ahead = k % 2 ? 1 : -1, s = clamp(at + ahead * (330 + k * 260 + rnd() * 220), 80, track.length - 80), dir = (rnd() < 0.75 ? -ahead : ahead) as 1 | -1, [x, z, hx, hz] = track.point(s, dir, 10); this.enter(b, noUpgrades(), paint[k % paint.length], names[k], k + 4); this.spawn(b, x, z, vecBearing(hx, hz)); this.cruisers.push(new Passage(b, track, dir, CROSSINGS, rnd));
+      const b = new BoatSim(`c${k}`, id), ahead = k % 2 ? 1 : -1, s = clamp(at + ahead * (330 + k * 260 + rnd() * 220), 80, track.length - 80), dir = (rnd() < 0.75 ? -ahead : ahead) as 1 | -1, [x, z, hx, hz] = track.point(this.aside(track, s, dir, 10, 3.5, ahead, taken), dir, 10); this.enter(b, noUpgrades(), paint[k % paint.length], names[k], k + 4); this.spawn(b, x, z, vecBearing(hx, hz)); this.cruisers.push(new Passage(b, track, dir, CROSSINGS, rnd));
     });
-    for (const [k, kind] of (LOCAL[this.env.map.region] ?? []).entries()) { const ahead = k % 2 ? -1 : 1; this.afloat.push(new Workboat(kind, track, at + ahead * (240 + k * 330 + rnd() * 200), (rnd() < 0.7 ? -ahead : ahead) as 1 | -1, CROSSINGS, k + this.cfg.env.seed)); }
+    for (const [k, kind] of (LOCAL[this.env.map.region] ?? []).entries()) { const ahead = k % 2 ? -1 : 1; const s = at + ahead * (240 + k * 330 + rnd() * 200), dir = (rnd() < 0.7 ? -ahead : ahead) as 1 | -1; this.afloat.push(new Workboat(kind, track, this.aside(track, s, dir, 13, WORKBOATS[kind].speed, ahead, taken), dir, CROSSINGS, k + this.cfg.env.seed)); }
     // Rowers and paddlers go out by day while the wind is light.
-    if (this.env.map.region === 'schlei' && this.env.now.wind < 7 && this.env.hour > 8 && this.env.hour < 20) for (const [k, o] of OUTINGS.entries()) { const t = new Track(o.l.map(([x, z]) => [x, z, 20, 3])); this.afloat.push(new Workboat(o.kind, t, 80 + rnd() * (t.length - 160), rnd() < 0.5 ? 1 : -1, null, k, true)); }
+    if (this.env.map.region === 'schlei' && this.env.now.wind < 7 && this.env.hour > 8 && this.env.hour < 20) for (const [k, o] of OUTINGS.entries()) { const t = new Track(o.l.map(([x, z]) => [x, z, 20, 3])); const s = 80 + rnd() * (t.length - 160), dir = rnd() < 0.5 ? 1 : -1; this.afloat.push(new Workboat(o.kind, t, this.aside(t, s, dir, 4, WORKBOATS[o.kind].speed, 1), dir, null, k, true)); }
   }
   private entry(m: Member, i: StartInfo) { return { id: m.id, name: m.name, boat: i.boat ?? m.boat, up: i.oneDesign ? noUpgrades() : m.up, color: m.color }; }
   private aiUpgrades(c: SessionConfig): Upgrades { const u = noUpgrades(); if (c.skill === 'club') return u; for (const k of Object.keys(u) as (keyof Upgrades)[]) u[k] = Math.max(0, Math.round(c.upgrades[k] * (c.skill === 'olympic' ? 1 : 0.6))); return u; }
@@ -243,6 +243,13 @@ export class Session {
     this.boats.push(b); this.names.set(b.id, name);
     let n = 0; for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 900;
     this.view.addBoat(b, up, livery(color, b.spec.id, String(100 + n + i)));
+  }
+  /** Water the racing seaplane starts over: whoever else is put on the water does not begin there. */
+  private lane: Runway | null = null;
+  /** Metres along a line where somebody can begin and go on for a minute without getting into the lane, as near to `s` as possible; `ahead`: where to look first. */
+  private aside(l: Track, s: number, dir: number, off: number, v: number, ahead: number, taken: number[] = []): number {
+    const R = this.lane; if (!R) return s; const free = (q: number) => q >= 80 && q <= l.length - 80 && !taken.some((u) => Math.abs(u - q) < 160) && [0, 20, 40, 60].every((t) => { const [x, z] = l.point(q + dir * v * t, dir as 1 | -1, off); return beside(R, LONG_RUN, x, z, 45); });
+    for (let i = 0; i < 120; i++) for (const w of [ahead, -ahead]) if (free(s + w * i * 50)) { taken.push(s + w * i * 50); return s + w * i * 50; } return s;
   }
   private spawn(b: BoatSim, x: number, z: number, h: number) { if (WHEELS(b.spec.id)) b.c.engine = this.cfg.mode === 'show' ? ENGINE.stopped : ENGINE.runs; this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.engine ? 0 : b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); if (!WHEELS(b.spec.id)) b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
   /** Heading closest to `h` that the boat can actually sail. */

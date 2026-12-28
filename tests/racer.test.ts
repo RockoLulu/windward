@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { assign, cleanMember, earlier, type StartInfo } from '../src/net/room.ts';
 import { cleanPack, pace } from '../src/net/openwater.ts';
 import { moor } from '../src/game/flight.ts';
-import { LONG_RUN, struck } from '../src/sim/airfield.ts';
+import { freshProfile } from '../src/game/profile.ts';
+import { Session } from '../src/game/session.ts';
+import { LONG_RUN, beside, struck } from '../src/sim/airfield.ts';
 import { BoatSim } from '../src/sim/boat.ts';
 import { BOATS, FLIES, RACING, noUpgrades, type Upgrades } from '../src/sim/boats.ts';
 import { DEG, KN, clamp, wrap } from '../src/sim/math.ts';
@@ -21,7 +23,7 @@ function run(b: BoatSim, e: Env, s: number, each?: (t: number) => void) { for (l
 const make = (up: Upgrades = noUpgrades(), x = 0, z = 0) => { const b = new BoatSim('p', 'racer', up); b.place(x, z, 0, 0); return { b, E: b.engine as Racer }; };
 const aloft = (h: number, v: number, up = noUpgrades()) => { const q = make(up); q.b.y = h; q.b.vz = -v; Object.assign(q.E, { wet: 0, aloft: 1, lifted: 1, lever: 0.9 }); q.b.sub = 0; q.b.c.assist = true; return q; };
 /** Deep water without an end: her run is longer than most fjords. */
-const open = () => { const m = new DepthMap(0); m.heightAt = () => -30; const e = new Env({ seed: 3, weather: 'fair', windFrom: 0, hour: 12, dayRate: 0 }, m); e.weatherAt = sea().weatherAt; for (let i = 0; i < 3; i++) e.setTime(e.t + 100); return e; };
+const open = (seed = 3) => { const m = new DepthMap(0); m.heightAt = () => -30; const e = new Env({ seed, weather: 'fair', windFrom: 0, hour: 12, dayRate: 0 }, m); e.weatherAt = sea().weatherAt; for (let i = 0; i < 3; i++) e.setTime(e.t + 100); return e; };
 
 beforeEach(() => { setRegion('sweden'); standing.look = null; }); afterEach(() => { setRegion('sweden'); standing.look = null; });
 
@@ -29,6 +31,7 @@ describe('the racing seaplane in numbers', () => {
   it('has the size and the weight that were published', () => { const s = BOATS.racer; expect(Math.abs(s.hull.loa - 8.32)).toBeLessThan(0.12); expect(RACER.span).toBeCloseTo(9.48, 2); expect(make().b.mass).toBeGreaterThan(2850); expect(make().b.mass).toBeLessThan(3031); expect(RACING.includes('racer')).toBe(false); expect(FLIES('racer')).toBe(true); });
   it('flies as fast as in 1934 and as the garage says, with every engine', () => { for (const [i, said] of figures.top.entries()) { const { b, E } = aloft(400, (said - 3) / KN, { ...noUpgrades(), sails: i }); b.c.motor = 1; run(b, sea(), 90); expect(Math.abs(E.airspeed * KN - said), `${i}: ${(E.airspeed * KN).toFixed(1)}`).toBeLessThan(2.5); expect(Math.abs(b.vy)).toBeLessThan(0.8); if (!i) expect(Math.abs(E.airspeed * 3.6 - 709.2)).toBeLessThan(8); expect(E.mishap).toBe(''); } }, 60_000);
   it('stalls at about a hundred knots, and the horn sounds first', () => { const { b, E } = aloft(700, 70); b.c.motor = 0; b.c.stick = 0.12; let horn = 0, v = 0; run(b, sea(), 40, () => { if (E.horn && !horn) horn = E.airspeed * KN; if (!v && E.stall > 0.3) v = E.airspeed * KN; }); expect(horn).toBeGreaterThan(v || 90); if (v) { expect(v).toBeGreaterThan(90); expect(v).toBeLessThan(106); } });
+  it('leaps off a wave without the pilot putting her nose into the next one', () => { for (const pull of [0, 0.25]) for (const kn of [6, 12, 17]) for (const seed of [3, 8, 21]) { const { b, E } = make(), e = open(seed); e.weatherAt = sea(kn).weatherAt; for (let i = 0; i < 3; i++) e.setTime(e.t + 100); b.c.motor = 1; let off = false, sink = 0; run(b, e, 38, () => { if (E.airspeed * KN > 104) b.c.stick = pull; if (E.agl > 1.5) off = true; if (off && E.airspeed * KN > 104) sink = Math.max(sink, -b.vy); }); const at = `${pull} ${kn} ${seed}`; expect(E.mishap, at).toBe(''); expect(off, at).toBe(true); expect(sink, at).toBeLessThan(4); } }, 60_000);
   it('needs a long run and gets off by herself', () => { const { b, E } = make(), e = open(); b.c.motor = 1; let t0 = 0, x = 0, v = 0; run(b, e, 50, (t) => { if (E.airspeed * KN > 104) b.c.stick = 0.25; if (!t0 && E.agl > 1.5) { t0 = t; x = Math.hypot(b.x, b.z); v = E.airspeed * KN; } }); expect(E.mishap).toBe(''); expect(t0).toBeGreaterThan(28); expect(x).toBeGreaterThan(850); expect(x).toBeLessThan(LONG_RUN); expect(v).toBeGreaterThan(105); expect(v).toBeLessThan(130); expect(Math.abs(wrap(b.heading))).toBeLessThan(4 * DEG); }, 30_000);
 });
 
@@ -46,6 +49,13 @@ describe('her engine', () => {
 
 describe('among others', () => {
   it('finds water for her long run at every harbour', () => { for (const region of REGION_IDS) { setRegion(region); const m = new DepthMap(0), e = new Env({ seed: 3, region, weather: 'fair', windFrom: 4.4, hour: 12, dayRate: 0 }, m); for (const h of HARBOURS) expect(moor(e, h, 0, LONG_RUN).run, h.name).toBeGreaterThanOrEqual(LONG_RUN); } }, 60_000);
+  it('starts with nobody in her way', () => {
+    const none = (): any => new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? undefined : k === 'high' ? true : none()), set: () => true, apply: () => none() });
+    for (const [region, from] of [['sweden', 'Hemön Marina'], ['norway', 'Fjordbotn'], ['schlei', 'Kappeln'], ['schlei', 'Lindaunis'], ['schlei', 'Schlei-Segel-Club']] as const) for (const seed of [4, 17, 90, 133]) {
+      const s = new Session({ mode: 'cruise', from, env: { seed, region, weather: 'fair', windFrom: (190 + (seed % 90)) * DEG, hour: 14, dayRate: 0 }, boat: 'racer', upgrades: noUpgrades() }, none(), none(), freshProfile(), () => {}), { x, z, heading: h } = s.player;
+      for (const q of [...s.boats.filter((b) => b !== s.player), ...(s as unknown as { afloat: { x: number; z: number }[] }).afloat]) expect(beside({ x, z, h, run: 0 }, LONG_RUN, q.x, q.z, 40), `${from} ${seed}`).toBe(true); expect(s.boats.length).toBeGreaterThan(3);
+    }
+  }, 60_000);
   it('lies at buoys only: her wing is too low for what stands on a pontoon', () => { const b = make().b, l = ports().flatMap((p) => p.berths); expect(l.some((q) => suits(q, b.spec, b.draft))).toBe(true); expect(l.filter((q) => suits(q, b.spec, b.draft)).every((q) => q.kind === 'buoy')).toBe(true); });
   it('is believed at her speed, and nobody else is', () => { const { b } = aloft(300, 197), p = b.pack(); expect(p).toHaveLength(36); expect(cleanPack('racer', p, H)).not.toBeNull(); const v = (q: number[] | null) => q && Math.hypot(q[7], q[8], q[9]); expect(v(cleanPack('racer', p, H))).toBeCloseTo(197, 0); expect(v(cleanPack('seaplane', p, H)) ?? 0).toBeLessThan(120); expect(pace(1000, 200)).toBeLessThan(pace(1000, 60)); });
   it('looks like the seaplane to versions that do not know her', () => {
