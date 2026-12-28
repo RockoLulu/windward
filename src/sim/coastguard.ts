@@ -129,7 +129,7 @@ export class Patrol implements Mover {
     if (!c) { this.grip = 0; return; }
     const near = Math.hypot(c.x - this.x, c.z - this.z) < (c.spec.hull.beam + CUTTER.beam) / 2 + 6, same = Math.hypot(c.vx - this.vx, c.vz - this.vz) < 2.2;
     const spin = Math.abs(wrap(c.heading - this.kept)) / dt; this.kept = c.heading; this.dodge = Math.max(0, this.dodge - dt); if (spin > 0.35 && c.sog > 1) this.dodge = 1.2;
-    this.grip = clamp(this.grip + (near && same && !this.dodge ? (dt / BOARD) * (c.sog < 1.2 ? 1 : 0.21) : near ? 0 : -dt / 8), 0, 1);
+    this.grip = clamp(this.grip + (near && same && !this.dodge ? (dt / BOARD) * (c.sog < 1.2 ? 1 : 0.13) : near ? 0 : -dt / 8), 0, 1);
     if (this.grip >= 1) { if (w.held(c.id)) { w.caught(this, c.id); this.turnAway(w, 'caught', c.id); } else this.turnAway(w, 'clean', c.id); return; }
     // She is where they cannot go: they lie off and wait, but not all day.
     if (!near && this.sog < 2.5 && !open(w.env.map, this.x, this.z, c.x, c.z, CUTTER.needs)) { this.waited += dt; if (this.waited > WAIT) this.turnAway(w, 'shoal', c.id); }

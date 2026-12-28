@@ -33,6 +33,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Talk on the radio (rooms with friends) | hold the key on the handset | hold B |
 | Places on board, leave the helm | *On board* button | P then a number, L |
 | Walk, when not at the helm | stick, bottom left | arrow keys |
+| Mission: throw a package or heave it overboard, lights on or off | buttons | O, I |
 | Look around, zoom | drag, pinch | drag, wheel |
 
 The scale at the top right shows the sheet as a black line and the best trim as a coloured band; the slider marks it too. Hints, automatic trim and automatic hiking can be switched in Settings.
@@ -81,6 +82,15 @@ The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbe
 The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite; keelboats with deep keels, foilers and motor boats among themselves race off the mouth.
 
 Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
+
+### Missions
+
+*Menu → Missions* or the page of a harbour, while exploring. Nothing starts by itself, and without a mission there are no patrol boats.
+
+- **In the air** (seaplane or motor glider): three packages come on board while you stand still at a harbour or airfield, and their weight counts. The arrow leads to the mark; *Throw* lets one go. It keeps the speed of the plane, opens a small parachute, drifts with the wind and then floats, with smoke by day and a lamp by night. The nearer to the mark, the more it brings. From 100 m it falls for about 16 seconds and lands 40 to 80 m further on in still air, plus what the wind adds. Settings on the mission page can show a cross where it would land.
+- **On the water**: go alongside at less than 4 knots and wait a moment, then take the package to the quiet cove on the chart and stop there.
+- **Alone** the computer plays the other half. **In a room** set to *Sail together* everybody has the same mission, and everybody is paid in full.
+- **The coastguard** goes its rounds past harbours and fairways and notices what can be seen: parachutes, smoke, lamps, a boat that stops beside a package. The eye at the top fills as they grow suspicious. They are much faster than a sailing boat but need 1.6 m of water. Shallows, islands and the dark with your lights out help; so does a friend who draws them away, and nobody can step across to a boat that turns sharply. Heave to with cargo on board and it is gone, with a small fine; thrown overboard in time it only sinks.
 
 ### Docking
 
@@ -136,6 +146,7 @@ Each boat is simulated on one device, her skipper's, which reports her position,
 - **Motor boats and planing hulls**: they ride on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. Engines follow their torque curve against the propeller, which slips and races when it sucks air. The yacht has two shafts with rudders in their wash, the jetski a pump that needs water in its intake.
 - **Seaplane**: wing, tail and fin are cut into sections with lift, drag and stall from the air each of them meets, so a dropped wing, adverse yaw, slipping and the cushion over the water come by themselves. The propeller loses thrust with speed, blows over the tail and turns the plane against itself. The floats are planing hulls with a step. The wind grows with height, and there is rough air in the lee of hills.
 - **Motor glider**: the same wing sections with a glider's figures, one main wheel, a tail wheel and wing tips that can touch the ground. The rising air is worked out from the place, the time and the seed of the weather alone, so that everybody in a room finds the same lift under the same clouds.
+- **Packages**: a throw is one record of place, speed, wind and time, and everything after it follows from that and the clock, so that every device in a room sees the same fall and the same drift. One device, the host, decides who lifts what and steers the patrol boats (`src/sim/run.ts`, `coastguard.ts`, `src/net/runlink.ts`).
 - **Crew**: movable weight, trapezes on the 49er. After a capsize they swim round to the board (the foil on the Moth), lean out until the sail lifts and drains, and climb in over the side; left alone a dinghy slowly turns upside down.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
 
@@ -174,11 +185,11 @@ tools        polars, AI race runs, screenshots, browser test
 
 ```bash
 npm test           # physics, land, waterways, the Schlei, race route, trainer, radio and unit tests
-npm run test:e2e   # drives Chrome: races in all waters, capsize, a flight, two-player room
+npm run test:e2e   # drives Chrome: races in all waters, capsize, a flight, a mission, two-player room
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run test:meet  # strangers in open water, over a local broker
-npm run test:rooms # getting into a room when lines break, motor boat races, two people flying
+npm run test:rooms # getting into a room when lines break, motor boat races, two people flying, a mission for two
 npm run build
 ```
 
