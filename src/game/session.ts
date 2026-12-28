@@ -206,7 +206,7 @@ export class Session {
         if (HALF_X > WORLD_HALF) this.locals(rnd, n, names, paint); else for (let k = 0; k < n; k++) {
           // One is in sight of the harbour when the player casts off, the others are somewhere on their way.
           const ship = k === n - 1 && cfg.env.seed % 4 === 0, id = ship ? 'barque' : TAME[(k + Math.floor(rnd() * 2) + cfg.env.seed) % TAME.length], b = new BoatSim(`c${k}`, id), roads = new Roads(this.env.map, b.draft, rnd), near = k < 2 && !ship, small = b.spec.hull.loa < 6, port = HARBOURS[(k + cfg.env.seed) % HARBOURS.length], c = near ? start : small ? port : { x: 0, z: 0 }, taken = [start, ...this.boats];
-          const find = () => (ship ? null : roads.spot(c.x, c.z, near ? 230 : 300, near ? 1100 : small ? 1300 : 4000, rnd, taken)) ?? roads.spot(0, 0, 300, 3000, rnd, taken); let at = find(); for (let i = 0; i < 30 && at && this.lane && !beside(this.lane, LONG_RUN, at.x, at.z, 260); i++) at = find(); if (!at) continue;
+          const find = () => (ship ? null : roads.spot(c.x, c.z, near ? 230 : 300, near ? 1100 : small ? 1300 : 4000, rnd, taken)) ?? roads.spot(0, 0, 300, 3000, rnd, taken); let at = find(); for (let i = 0; i < 30 && at && this.lane && !beside(this.lane, LONG_RUN, at.x, at.z, 340); i++) at = find(); if (!at) continue;
           this.enter(b, noUpgrades(), paint[k % paint.length], names[k], k + 4); this.env.wind(at.x, at.z, b.wind); this.spawn(b, at.x, at.z, b.wind.from + (rnd() < 0.5 ? 1.6 : -1.6));
           this.cruisers.push(new Cruiser(b, cfg.env.seed + k, roads)); (this.cruisers[this.cruisers.length - 1] as Cruiser).by = this.player;
         }
