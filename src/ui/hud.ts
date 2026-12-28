@@ -86,7 +86,7 @@ export class Hud {
       b('power', txt('Engine out'), 'power', () => this.power()), b('wheel', txt('Wheel'), 'wheel', () => { c().skegs = !c().skegs; }),
       b('guide', txt('Guide'), 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
       b('fast', txt('Speed up'), 'fast', () => { if (this.s!.meet) { this.toast(t('Time cannot be sped up among other players: you all share one clock')); return; } this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }),
-      b('cargo', txt('Throw'), 'cargo', () => this.job.press()), b('lamps', txt('Lights'), 'lamps', () => this.job.light()), this.people.button);
+      b('lamps', txt('Lights'), 'lamps', () => this.job.light()), this.people.button);
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.pace, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
@@ -100,7 +100,7 @@ export class Hud {
           h('button.tool', { type: 'button', 'aria-label': L('Menu'), title: L('Menu (Esc)'), onclick: () => this.act.menu() }, icon('menu'))))),
       this.pin, this.cross, this.nav, this.trim, this.notices, this.coach, this.righting.root,
       this.people.root, h('div.left', null, this.buttons, this.pad, this.people.stick),
-      h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root), this.feet);
+      h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root), b('cargo', txt('Throw'), 'cargo', () => this.job.press()), this.feet);
     this.mini.addEventListener('click', () => this.act.chart());
     this.bindPad(); this.bindFeet(); this.bindKeys();
     this.dock = new Dockbar(act.ashore); this.job = new Runbar(this.btn.cargo, this.btn.lamps); this.notices.prepend(this.job.root, this.dock.root); this.root.hidden = true;
@@ -133,7 +133,7 @@ export class Hud {
   relang() { this.labels(); this.people.relang(); this.righting.relang(); this.dock.relang(); this.job.relang(); for (const q of [this.sheet, this.board, this.hike, this.throttle]) q.relang(); this.post = ''; this.refresh(); this.slow = 0; }
   toast(text: string, kind = 'info') {
     for (const o of [...this.toasts.children]) if (o.textContent === text) o.remove();
-    const e = h(`div.toast.${kind}`, null, text); this.toasts.append(e);
+    const e = h(`div.toast.${kind === 'radio' ? 'call' : kind}`, null, text); this.toasts.append(e);
     while (this.toasts.children.length > 2) this.toasts.firstChild!.remove();
     const ms = Math.min(4200, 1800 + text.length * 45); setTimeout(() => e.classList.add('gone'), ms); setTimeout(() => e.remove(), ms + 500);
   }
