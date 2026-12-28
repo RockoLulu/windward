@@ -181,9 +181,9 @@ export class View {
     const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5), plane = FLIES(b.spec.id) ? (b.engine as Aircraft) : null; let roll = 0; this.inside = false; this.upward.set(0, 1, 0);
     const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
     if (this.showroom) {
-      const a = t * 0.07 + this.yaw, r = (L * (L > 20 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
-      e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
-      l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
+      const base = WHEELS(b.spec.id) ? b.y - b.cg0y : 0, a = t * 0.07 + this.yaw, r = (L * (L > 20 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
+      e.set(b.x + Math.cos(a) * r * Math.cos(p), base + (base ? 0 : wy * 0.3) + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
+      l.set(b.x, base + mast * (portrait > 1 ? 0.3 : 0.4), b.z);
     } else if (plane && this.mode === 'helm' && !(this.self && this.self.y < 1.1)) {
       const o = this.head, f = this.self ? this.models.get(b.id)?.people?.eye(this.self.id, true, o) : this.models.get(b.id)?.people?.through(true, o); if (!f) AirCam.eye(b, o); if (this.snap || this.ride.distanceToSquared(o) > 1) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * 10));
       this.air.cockpit(b, this, this.ride, portrait > 1, e, l, this.upward); this.inside = true;

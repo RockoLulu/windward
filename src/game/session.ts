@@ -32,8 +32,8 @@ import type { Livery } from '../render/boatParts.ts';
 import type { Sound } from './audio.ts';
 import { Company, Mate } from './company.ts';
 import { Dock, type Order } from './dock.ts';
-import { ENGINE } from '../sim/glider.ts';
-import { Soaring, lineUp, nearest } from './soaring.ts';
+import { ENGINE, type Glider } from '../sim/glider.ts';
+import { Soaring, fieldName, lineUp, nearest } from './soaring.ts';
 import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
 import { Meet } from './meet.ts';
 import { cleanPack, type OpenWater } from '../net/openwater.ts';
@@ -139,7 +139,7 @@ export class Session {
   onFinish: () => void = () => {};
   onReward: (credits: number, why: string) => void = () => {};
   onHarbour: (name: string) => void = () => {};
-  private atHarbour = ''; private roads: { x: number; z: number }[] | null = null;
+  private atHarbour = ''; private landed = false; private roads: { x: number; z: number }[] | null = null;
   /** Buoys on station; those in the racing area are taken in for a race. */
   private readonly buoys: Seamark[]; private knocked = -9;
   readonly sounder = new Sounder();
@@ -187,8 +187,8 @@ export class Session {
       if (cfg.trainer && !net && this.me && !this.player.engine) this.tutor = new Tutor(race, this.me, cfg.env, map, cfg.boat, cfg.upgrades, this.buoys.filter((m) => Math.hypot(m.x - race.course.pin.x, m.z - race.course.pin.z) < 3000));
     } else {
       view.setCourse(null);
-      const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
-      const flies = WHEELS(this.player.spec.id) ? lineUp(this.env, cfg.mode === 'show' ? AIRFIELDS[0] : nearest(h.x, h.z)[0], Math.max(0, i)) : FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i)) : null, { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
+      const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; if (!WHEELS(this.player.spec.id)) this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
+      const flies = WHEELS(this.player.spec.id) ? lineUp(this.env, cfg.mode === 'show' ? AIRFIELDS[0] : AIRFIELDS.find((q) => q.name === cfg.from) ?? nearest(h.x, h.z)[0], Math.max(0, i)) : FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i)) : null, { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
       this.enter(this.player, cfg.upgrades, ship && mine ? mine.color : profile.color, profile.name || tr('You'), i);
       if (WHEELS(this.player.spec.id)) this.mid = { x, z }; const start = cfg.mode === 'show' ? this.mid : { x, z };
       this.env.wind(start.x, start.z, this.player.wind);
@@ -414,6 +414,7 @@ export class Session {
     if (this.waypoint && Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z) < (up ? 150 : p.spec.hull.loa + 30)) { this.waypoint = null; this.toast(tr('Waypoint reached'), 'good'); this.sound.good(); }
     if (!up) for (const q of TREASURES) if (!P.found.includes(q.id) && Math.hypot(q.x - p.x, q.z - p.z) < p.spec.hull.loa * 0.55 + 4) { P.found.push(q.id); this.view.world.treasures.get(q.id)!.visible = false; this.sound.good(); this.view.spray.burst(q.x, 0.6, q.z, 24, 2); this.onReward(q.value, tr('Barrel recovered')); }
     for (const l of LIGHTHOUSES) if (!P.visited.includes(l.name) && Math.hypot(l.x - p.x, l.z - p.z) < (p.spec.square ? 450 : up ? 320 : 170) && (!up || p.y < 260)) { P.visited.push(l.name); this.sound.good(); this.onReward(250, l.name); }
+    if (WHEELS(p.spec.id)) { const [f] = nearest(p.x, p.z), at = !up && p.sog < 1 && (p.engine as Glider).ready ? fieldName(f, this.env.map.region) : '', key = `${f.name} airfield`; if (at !== this.atHarbour) { this.atHarbour = at; if (at && !P.visited.includes(key)) { P.visited.push(key); if (this.landed) { this.sound.good(); this.onReward(200, at); } } } this.landed ||= up; return; }
     let at = '';
     // A ship calls by lying in the roads; the boats do the rest.
     if (p.spec.square) this.roads ??= HARBOURS.map(roads);

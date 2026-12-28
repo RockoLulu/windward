@@ -5,7 +5,7 @@ import { COLORS } from '../game/profile.ts';
 import { places } from '../game/stations.ts';
 import { cleanCode, inRace, MAX_PLAYERS } from '../net/room.ts';
 import { SHIP_UPGRADES } from '../sim/barque.ts';
-import { BOATS, BOAT_IDS, FLIES, RACING, TOP_KN, UPGRADES, airDraft, hullSpeed, upgradePrice, type BoatId, type BoatSpec, type UpgradeId } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, FLIES, RACING, WHEELS, TOP_KN, UPGRADES, airDraft, hullSpeed, upgradePrice, type BoatId, type BoatSpec, type UpgradeId } from '../sim/boats.ts';
 import { BoatSim } from '../sim/boat.ts';
 import { kindOf } from '../sim/motors.ts';
 import { fmtTime } from '../sim/race.ts';
@@ -16,6 +16,7 @@ import { clamp } from '../sim/math.ts';
 import { describe } from '../sim/route.ts';
 import type { Split } from '../sim/trainer.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
+import { AIRFIELDS } from '../sim/world.ts';
 import { h, icon, put } from './dom.ts';
 import { clockTime, company } from './strangers.ts';
 import { commonHour } from '../net/openwater.ts';
@@ -211,8 +212,8 @@ export class Menus {
   }
 
   explore() {
-    const c = this.cruise, P = this.app.profile, me = () => this.explore(); if (!HARBOURS.some((q) => q.name === c.from)) c.from = HARBOURS[0].name;
-    const ports = HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
+    const c = this.cruise, P = this.app.profile, me = () => this.explore(); const wheels = WHEELS(P.boat), all: readonly { name: string }[] = wheels ? AIRFIELDS : HARBOURS; if (!all.some((q) => q.name === c.from)) c.from = all[0].name;
+    const ports = wheels ? AIRFIELDS : HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
     this.show('explore', t('Explore'), () => this.main(), [
       this.regionRow(me),
       this.boatRow(me),
@@ -221,8 +222,8 @@ export class Menus {
       ...(P.settings.openWater ? [h('p.note', null, t('Weather and time of day are the same for everyone here. It is {time} now, and the weather changes.', { time: clockTime(commonHour(P.region, Date.now())) }))] : [
         this.pick<W>(t('Weather'), [['dynamic', t('Changing')], ...weathers()], c.weather, (v) => { c.weather = v; me(); }),
         this.pick(t('Time of day'), hours(), c.hour, (v) => { c.hour = v; me(); })]),
-      h('p.note', null, t('Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.'))],
-      [this.go(t('Cast off'), () => this.ask(me, () => this.app.startCruise(c)))]);
+      h('p.note', null, wheels ? t('Fly past the lighthouses and land on the other airfields for credits.') : t('Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.'))],
+      [this.go(wheels ? t('To the airfield') : t('Cast off'), () => this.ask(me, () => this.app.startCruise(c)))]);
   }
   /** Once per player, before the first trip: nothing is connected unless the answer is yes. */
   private ask(back: () => void, on: () => void) {
@@ -372,9 +373,9 @@ export class Menus {
       h('p', null, t('The Jetski steers with the jet of water alone: close the throttle and she runs straight on. Pull the lever down and a bucket turns the jet forward, which brakes. She leans into her turns by herself; full bar at full throttle in rough water can throw you off. Then swim to the stern, roll her upright and climb back on with the large button.')),
       h('p', null, t('The Seaplane takes off from water. Set half flaps, point her into the wind and push the lever right up. At 60 knots pull the stick down a little: like a real one, down lifts the nose. In the air, sideways banks and turns, and let go she levels out. Flaps up once you have height, and Hold keeps heading and height.')),
       h('p', null, t('To land, look for a kilometre of open water, best into the wind. Close the throttle, set full flaps and come down at about 60 knots. Just above the water, raise the nose a little and let her settle. If the horn sounds she is about to stall: stick up, more power. Taxi slowly, make fast like any boat, and keep clear of trees, bridges and masts.')),
-      h('p', null, t('The Motor Glider starts from the grass of an airfield, green on the chart. Push the lever up and keep her straight: at 45 knots she flies. When you are high enough, tap the engine button twice, to stop it and to fold it in, and bring the wheel up. From then on the lever works the airbrakes.')),
+      h('p', null, t('The Motor Glider starts from the grass of an airfield, green on the chart. Push the lever up and keep her straight: at 45 knots she flies. When you are high enough, tap the engine button twice, to stop it and to fold it in, and fold the wheel in. From then on the lever works the airbrakes.')),
       h('p', null, t('Without the engine she loses a good half metre a second and goes 45 metres ahead for each one down. To stay up, find air that rises faster: under the heaped clouds by day, above all over land, where you circle; and along slopes that the wind blows against, where you go to and fro. Beeps and a green arc mean up, the hum and a red arc mean down. At night and in rain there is nothing under the clouds.')),
-      h('p', null, t('The green line on the chart is as far as she gets without the engine. To land, put the wheel down, line up with an airfield into the wind at about 55 knots and hold the slope with the airbrakes. If it does not work out, extend and start the engine in good time, or land in a meadow: from there you are taken back.')),
+      h('p', null, t('The green line on the chart is as far as she gets without the engine. To land, put the wheel out, line up with an airfield into the wind at about 55 knots and hold the slope with the airbrakes. If it does not work out, extend and start the engine in good time, or land in a meadow: from there you are taken back.')),
       h('p', null, t('In a race, tap the chart in the corner to see the way round the course: where to tack or gybe, which side to leave each mark on, and which mark comes after. On the water the next mark stands in a magenta light, with an arrow that shows which way to turn round it. The Guide button draws the whole way on the water, with a big arrow for where to steer and a call before each tack or gybe.')),
       h('p', null, t('Switch on the Trainer when you set up a race to see the fastest way this boat could sail from here to the finish. It knows every shift and gust still to come, and what land does to the wind. Follow the yellow line. Under the big arrow you read where to tack or gybe and why; below the clock stand your speed and your angle to the wind next to the best ones, and the seconds lost against a perfect run. After the finish you see where the time went. Other boats are not part of the reckoning: give way when you have to. You can also sail with no opponents at all.')),
       h('p', null, t('Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.')),

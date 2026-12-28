@@ -51,9 +51,9 @@ export class Soaring extends Flying<Glider> {
     const w = this.warn([tr('Close to the stall: ease the stick forward'), tr('Stalled: stick forward')]); if (w) return w;
     if (V > SPEEDS.never * 0.93) return tr('Too fast for her: ease the stick back');
     const [f, away] = nearest(b.x, b.z), over = b.y - b.cg0y - f.y, pull = c.engine === ENGINE.runs, high = E.agl > 150;
-    if (pull) return !E.runs ? '' : E.agl > 300 && c.motor > 0.3 ? tr('High enough: stop the engine, fold it in and look for rising air') : high && E.gear > 0.5 ? tr('Wheel up: she flies better') : '';
+    if (pull) return !E.runs ? '' : E.agl > 300 && c.motor > 0.3 ? tr('High enough: stop the engine, fold it in and look for rising air') : high && E.gear > 0.5 ? tr('Wheel in: she flies better') : '';
     if (c.engine !== ENGINE.in && E.agl > 60) return tr('Fold the engine in: standing out it costs half her glide');
-    if (E.agl < 130 && b.vy < 0.3 && E.gear < 0.5) return tr('Wheel down before you land');
+    if (E.agl < 130 && b.vy < 0.3 && E.gear < 0.5) return tr('Wheel out before you land');
     // Coming home: an airfield close enough to see, and the height over it against the way still to go.
     if (away < 2200 && over < 260 && E.gear > 0.5) {
       const go = Math.max(1, away - 250); if (E.agl < 4) return tr('Hold her off just above the grass and let her sit down');
@@ -62,7 +62,7 @@ export class Soaring extends Flying<Glider> {
     }
     if (E.agl < 130) return tr('Low: extend and start the engine, or choose a meadow into the wind');
     if (c.flaps > 0.15) return tr('Airbrakes in: they cost a lot of height');
-    if (E.gear > 0.5 && high) return tr('Wheel up: she flies better');
+    if (E.gear > 0.5 && high) return tr('Wheel in: she flies better');
     const lift = E.lifted; if (lift > 1.2 && Math.abs(b.heel) < 14 * DEG) return s.env.thermal(b.x, b.y, b.z, E.agl).up > 0.8 ? tr('Rising air: bank and circle in it') : tr('The slope lifts you: stay along it on the windward side');
     if (lift < -1.3 && V * KN < 62) return tr('Sinking air: stick forward, through it quickly');
     if (over < away / STILL + 40 && E.agl < 450) return tr('The nearest airfield is almost out of reach');
