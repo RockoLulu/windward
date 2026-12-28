@@ -36,7 +36,10 @@ export function madeOf(g: Grid, x: number, z: number): number {
 }
 
 const f1 = (v: number) => v.toFixed(4);
-/** Needs dots() of LAND_GLSL. `slopeOf` gives the dunes' gradient as well, for light on their crests. */
+/** Value noise out of the table that the physics reads too. */
+export const DOTS_GLSL = /* glsl */ `float dots(vec2 p, float s) { p += s * vec2(37.4, 91.7); vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) & 255, b = (a + 1) & 255;
+  return mix(mix(texelFetch(uDots, a, 0).r, texelFetch(uDots, ivec2(b.x, a.y), 0).r, u.x), mix(texelFetch(uDots, ivec2(a.x, b.y), 0).r, texelFetch(uDots, b, 0).r, u.x), u.y); }`;
+/** Needs dots(). `slopeOf` gives the dunes' gradient as well, for light on their crests. */
 export const DUNES_GLSL = /* glsl */ `
 vec3 dots3(vec2 p, float s) { p += s * vec2(37.4, 91.7); vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f); ivec2 a = ivec2(i) & 255, b = (a + 1) & 255;
   float A = texelFetch(uDots, a, 0).r, B = texelFetch(uDots, ivec2(b.x, a.y), 0).r, C = texelFetch(uDots, ivec2(a.x, b.y), 0).r, D = texelFetch(uDots, b, 0).r, k = A - B - C + D; return vec3(A + (B - A) * u.x + (C - A) * u.y + k * u.x * u.y, du * vec2(B - A + k * u.y, C - A + k * u.x)); }

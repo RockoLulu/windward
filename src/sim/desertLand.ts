@@ -24,7 +24,7 @@ const KESSIM: Line = [[-3480, 1830, 200], [-3300, 2300, 330], [-3560, 2760, 190]
 const CALM: [number, number, number, number][] = [[OASIS.x, OASIS.z, OASIS.floor, 900], [-1700, -4640, 520, 1050], [-3330, -2560, 260, 620], [1130, -2560, 420, 900]];
 
 /** Sand from the west against red rock in the east; a gorge the sea has filled, salt flats and a lagoon behind a spit. The west is open sea. */
-export function desert(): Grid {
+export function desertLand(): Grid {
   const north: [number, number][] = [[-8000, -2250], [-5700, -2500], [-4300, -2080], [-3300, -2520], [-2250, -2140], [-1150, -2480], [150, -2130], [1050, -2420], [1750, -2130], [2600, -1850], [8000, -1850]];
   const east: [number, number][] = [[-8000, 1500], [-2400, 1650], [-1650, 2420], [-900, 2210], [0, 2430], [850, 2230], [1600, 2650], [2500, 3060], [3200, 3900], [3900, 4650], [4700, 5200], [8000, 5000]];
   const g = new Grid(M, HALF), wob = broad((x, z) => 460 * fbm(x, z, 1250, 611, 2) + 260 * fbm(x, z, 430, 613, 2));

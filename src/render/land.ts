@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DOTS, type Grid, type Sample } from '../sim/landform.ts';
-import { DUNE, DUNES_GLSL } from '../sim/dunes.ts';
+import { DOTS_GLSL, DUNE, DUNES_GLSL } from '../sim/dunes.ts';
 import { clamp, smooth } from '../sim/math.ts';
 import { ground } from '../sim/schlei.ts';
 import { STRIP_GLSL, stripUniforms } from '../sim/airstrips.ts';
@@ -13,8 +13,7 @@ const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positi
 /** The same sum as gridHeight in world.ts. uLand: cells across, metres per cell, half the width, roughness; uLandH: half the width and height, 1 where land goes on mirrored past every edge, 0 where the east is open sea. */
 export const landGlsl = (made: boolean) => /* glsl */ `
 precision highp sampler2D; uniform sampler2D uGrid, uDots; uniform vec4 uLand; uniform vec3 uLandH; ${STRIP_GLSL}
-float dots(vec2 p, float s) { p += s * vec2(37.4, 91.7); vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) & 255, b = (a + 1) & 255;
-  return mix(mix(texelFetch(uDots, a, 0).r, texelFetch(uDots, ivec2(b.x, a.y), 0).r, u.x), mix(texelFetch(uDots, ivec2(a.x, b.y), 0).r, texelFetch(uDots, b, 0).r, u.x), u.y); }
+${DOTS_GLSL}
 ${made ? DUNES_GLSL + '\n/** Slope and make-up of the ground under the sand, and how far it is left to itself. */ vec4 gLand = vec4(0.0);' : ''}
 float landHeight(vec2 p) {
   vec2 n = vec2(uLand.x, uLandH.y * 2.0 / uLand.y), u = (p + uLandH.xy) / uLand.y; if (uLandH.z < 0.5) u.x = min(u.x, n.x); u -= floor(u / (2.0 * n)) * 2.0 * n; u = n - abs(n - u);
