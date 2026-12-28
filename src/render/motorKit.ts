@@ -5,6 +5,7 @@ import { clamp, lerp } from '../sim/math.ts';
 import { quality } from './assets.ts';
 import { V } from './boatParts.ts';
 import type { Finish, Hardware } from './hardware.ts';
+import { GLIDER } from '../sim/gliderShape.ts';
 
 /** Building blocks of the motor yacht and the jetski: everything opaque ends up in one mesh with one material that knows what each face is made of. */
 
@@ -21,14 +22,24 @@ export const dusk = (day: number, glow: number) => { night.uNight.value = clamp(
 export const dark = () => night.uNight.value;
 
 export interface Paint { material: THREE.MeshStandardMaterial; accent: THREE.Color; hull: THREE.Color; time: { value: number }; wet: { value: number }; /** Instruments of an aircraft: airspeed, height, climb, engine speed as needle angles; bank, pitch, heading, turn; boost, height by the thousand, slip. */ dial: { value: THREE.Vector4[] }; /** Two corners of the room whose lamps are on by night; everywhere under a roof unless told otherwise. */ room: { value: THREE.Vector3[] } }
+/** A wing that bends: how far its tip stands above the straight one, and a surface that turns about a hinge on it (a point and the angle, the axis). */
+export interface Flex { tip: { value: number }; hinge: { value: THREE.Vector4[] } }
+const FLEX = `uniform float uFlex; uniform vec4 uHinge[2]; vec3 hinged(vec3 p) { vec3 a = uHinge[1].xyz; float c = cos(uHinge[0].w); return p * c + cross(a, p) * sin(uHinge[0].w) + a * dot(a, p) * (1.0 - c); }
+      vec2 flexed(vec3 p) { float a = max(0.0, abs(p.z) - 0.4) / 8.6 * step(-2.5, p.x); return uFlex * vec2(a * a * (1.5 - 0.5 * a), (3.0 * a - 1.5 * a * a) / 8.6); }\n`;
+const FLEXED = `{ transformed = uHinge[0].xyz + hinged(transformed - uHinge[0].xyz); vec2 fl = flexed(transformed); float up = transformed.y - ${GLIDER.wing.y.toFixed(3)} - ${GLIDER.wing.dihedral.toFixed(4)} * abs(transformed.z); transformed.y += fl.x; transformed.z -= sign(transformed.z) * fl.y * up; }`;
+/** Shadow of a bending wing. */
+export function flexDepth(f: Flex) {
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, { uFlex: f.tip, uHinge: f.hinge }); s.vertexShader = FLEX + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${FLEXED}`); }; m.customProgramCacheKey = () => 'flexdepth'; return m;
+}
 /** Panels are seen from both sides and their normals may point inwards; the offset against shadow acne has to go towards the light all the same. */
 const TOWARDS = THREE.ShaderChunk.shadowmap_vertex.replace('shadowWorldNormal * directionalLightShadows', '( dot( shadowWorldNormal, vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) ) > 0.0 ? - 1.0 : 1.0 ) * shadowWorldNormal * directionalLightShadows');
 /** One per boat, for her colours; the program is shared. */
-export function motorMaterial(accent: string, hull: string): Paint {
+export function motorMaterial(accent: string, hull: string, flex?: Flex): Paint {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), p: Paint = { material: m, accent: new THREE.Color(accent), hull: new THREE.Color(hull), time: { value: 0 }, wet: { value: 0 }, dial: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, room: { value: [V(-1e4, -1e4, -1e4), V(1e4, 1e4, 1e4)] } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, night, { uAccent: { value: p.accent }, uHull: { value: p.hull }, uT: p.time, uWet: p.wet, uDial: p.dial, uRoom: p.room });
     s.vertexShader = 'attribute vec4 aFin; varying vec4 vFin; varying vec2 vM; varying vec3 vOb;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFin = aFin; vM = uv; vOb = position;').replace('#include <shadowmap_vertex>', TOWARDS);
+    if (flex) { Object.assign(s.uniforms, { uFlex: flex.tip, uHinge: flex.hinge }); s.vertexShader = FLEX + s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ objectNormal = hinged(objectNormal); float sl = flexed(position).y * sign(position.z); objectNormal.yz += vec2(objectNormal.z, -objectNormal.y) * vec2(sl); }').replace('#include <begin_vertex>', `#include <begin_vertex>\n${FLEXED}`); }
     s.fragmentShader = /* glsl */ `varying vec4 vFin; varying vec2 vM; varying vec3 vOb; uniform vec3 uAccent, uHull; uniform float uNight, uGlow, uT, uWet; uniform vec4 uDial[3]; uniform vec3 uRoom[2]; float gR, gB; vec3 gE;
       float h1(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); }
       float v1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
@@ -95,7 +106,7 @@ export function motorMaterial(accent: string, hull: string): Paint {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.68, 0.4) * uNight * uGlow * 0.55 * smoothstep(0.62, 0.3, ao) * step(3.0, dot(step(uRoom[0], vOb) * step(vOb, uRoom[1]), vec3(1.0))); }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;');
   };
-  m.customProgramCacheKey = () => 'motor'; return p;
+  m.customProgramCacheKey = () => (flex ? 'motorflex' : 'motor'); return p;
 }
 
 let pane: THREE.MeshStandardMaterial | null = null;
