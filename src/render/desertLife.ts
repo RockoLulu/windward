@@ -7,7 +7,7 @@ import { Shape, blend, hex, pose, type Node, type Pin, type RGB } from './animal
 import { Flock, birdMaterial } from './birds.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
-const HIDE = hex(0xc49a68), PALE = hex(0xdcbd90), DARK = hex(0x7d5a38);
+const HIDE = hex(0xa97e50), PALE = hex(0xc6a272), DARK = hex(0x664527);
 /** Dromedary, 2.1 m to the hump. Pins of the legs: which leg, hip x and y, knee y. */
 function camel(high: boolean): THREE.BufferGeometry {
   const g = new Shape(), R = (a: number, b: number) => (high ? a : b), coat = (s: number, c: number, x: number, y: number): RGB => blend(blend(HIDE, PALE, clamp(-c, 0, 1) * 0.6), DARK, 0.35 * clamp(vnoise(x * 5, y * 6 + s, 7) + 0.35, 0, 1) + (y > 1.95 && x < 0.4 ? 0.35 : 0));

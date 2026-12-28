@@ -39,10 +39,14 @@ export const desert: Look = {
     soft = 1.0;
     if (rk < 1.0) {
       // Sand: pale by the sea and in the hollows, redder up the slopes, streaked by the wind that sorts its grains.
-      flat2(2.0, far, c, T, rough); { float m = smoothstep(50.0, 420.0, dd); c = mix(c, textureLod(uGc, vec3(p / 900.0, 2.0), 9.0).rgb * TINT[2], 0.8 * m); T *= 1.0 - 0.7 * m; } float lum = dot(c, vec3(0.3, 0.6, 0.1)), red = smoothstep(-0.5, 0.6, 0.55 * pa + 0.35 * pb + y / 75.0 - 0.15), st = texture(uPatch, vec2(dot(p, D) / 1500.0, dot(p, vec2(-D.y, D.x)) / 95.0)).r * 2.0 - 1.0;
-      c = mix(c, vec3(lum), 0.35) * mix(vec3(0.74, 0.66, 0.53), vec3(0.8, 0.5, 0.27), red); c *= 1.0 + 0.09 * st + 0.07 * pc; c = mix(c, c * vec3(1.07, 1.02, 0.95), lee); T *= 0.35 * (1.0 - lee);
+      flat2(2.0, far, c, T, rough); { float m = smoothstep(50.0, 420.0, dd); c = mix(c, textureLod(uGc, vec3(p / 900.0, 2.0), 9.0).rgb * TINT[2], 0.8 * m); T *= 1.0 - 0.7 * m; } float st = texture(uPatch, vec2(dot(p, D) / 1500.0, dot(p, vec2(-D.y, D.x)) / 95.0)).r * 2.0 - 1.0, sm = texture(uPatch, vec2(dot(p, D) / 210.0, dot(p, vec2(-D.y, D.x)) / 33.0)).r * 2.0 - 1.0, lum = dot(c, vec3(0.3, 0.6, 0.1)), red = smoothstep(-0.5, 0.6, 0.55 * pa + 0.35 * pb + y / 62.0 - 0.2 + 0.5 * st);
+      c = mix(c, vec3(lum), 0.35) * mix(vec3(0.74, 0.66, 0.53), vec3(0.8, 0.5, 0.27), red); c *= 1.0 + 0.2 * st + 0.16 * sm + 0.08 * pc;
+      // Heavy dark grains stay behind where the wind takes the light ones; tongues of sand run down the steep side.
+      c *= mix(vec3(1.0), vec3(0.74, 0.7, 0.72), smoothstep(0.08, 0.5, 0.9 * sm + 0.7 * st + 0.35 * pc) * (1.0 - lee) * 0.75); c = mix(c, c * vec3(1.07, 1.02, 0.95) * (1.0 + 0.3 * (texture(uPatch, vec2(dot(p, vec2(-D.y, D.x)) / 52.0, y / 260.0)).r - 0.5)), lee); T *= 0.35 * (1.0 - lee);
       // Ripples a hand high, and broader ones of coarse grains between them, across the wind. None hold on a face that slides.
       float hard = smoothstep(0.9, 1.6, y) * (1.0 - lee) * (1.0 - pan) * (1.0 - green), u = dot(p, D), w1 = dots(p / 1.7, 4.0), w2 = dots(p / 9.0, 5.0), a1 = (u + 0.16 * w1 + 0.9 * w2) / 0.17, a2 = (u + 2.6 * w2 + 0.5 * w1) / 2.3, f1 = fwidth(a1), f2 = fwidth(a2), k1 = smoothstep(0.5, 0.12, f1) * hard, k2 = smoothstep(0.5, 0.12, f2) * hard * smoothstep(-0.3, 0.4, pd + 0.6 * pc);
+      // Low waves of sand, a stone's throw apart, ride up the back of the big dunes.
+      float a3 = (u + 11.0 * dots(p / 70.0, 8.0) + 3.0 * w2) / 19.0, k3 = smoothstep(0.6, 0.15, fwidth(a3)) * hard * smoothstep(-0.35, 0.3, pb + 0.5 * pc), s3 = sin(a3 * 6.2832); T.xz -= D * 0.11 * k3 * (s3 + 0.4 * cos(a3 * 12.566)); c *= 1.0 - 0.05 * k3 * cos(a3 * 6.2832);
       float s1 = sin(a1 * 6.2832), s2 = sin(a2 * 6.2832); T.xz -= D * (0.34 * k1 * (s1 + 0.35 * cos(a1 * 12.566)) + 0.16 * k2 * s2); c *= 1.0 - 0.1 * k1 * cos(a1 * 6.2832) - 0.1 * k2 * cos(a2 * 6.2832);
       // Sheets of gravel lie bare between the dunes.
       float bare = smoothstep(0.1, 0.42, pb + 0.5 * pc) * smoothstep(0.1, 0.04, sl) * smoothstep(1.8, 3.0, y) * (1.0 - green) * (1.0 - pan); if (bare > 0.0) { vec3 c2, T2; float r2; flat2(4.0, far, c2, T2, r2); c = mix(c, c2 * vec3(0.95, 0.9, 0.86), 0.7 * bare); T = mix(T, T2 * 0.7, bare); } rough = 0.95;
