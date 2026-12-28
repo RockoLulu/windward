@@ -11,6 +11,7 @@ import type { Env, WindSample } from '../sim/weather.ts';
 import { terrainHeight } from '../sim/world.ts';
 import { Builder, skin, type P3 } from './build.ts';
 import type { Spray } from './fx.ts';
+import { Searchlight } from './searchlight.ts';
 import { FOG_GLSL } from './glsl.ts';
 import { Lights, shipMaterial } from './ships.ts';
 import { DECK, GEL, Hull, STEEL, TEAK, Yard } from './shipyard.ts';
@@ -54,7 +55,7 @@ interface Hulk { mesh: THREE.Mesh; heave: number; pitch: number; roll: number; w
 /** Everything a mission puts into the picture. Made with the first mission, so a cruise without one costs nothing. */
 export class Contraband {
   readonly root = new THREE.Group(); readonly deals: Smuggling; nearest = 1e9; private readonly paint; private readonly lights: Lights; private readonly geo: Record<'bale' | 'canopy' | 'dan' | 'float' | 'dory' | 'cutter', THREE.BufferGeometry>;
-  private readonly bales: THREE.Mesh[] = []; private readonly chutes: THREE.Mesh[] = []; private readonly stowed: THREE.Mesh[] = []; private readonly dan: THREE.Mesh; private readonly floats: THREE.InstancedMesh; private readonly dory: THREE.Mesh; private readonly tender: THREE.Mesh; private readonly boats: Hulk[] = []; private readonly smoke: Smoke; private readonly ray: THREE.Mesh; private readonly glow: { value: number };
+  private readonly bales: THREE.Mesh[] = []; private readonly chutes: THREE.Mesh[] = []; private readonly stowed: THREE.Mesh[] = []; private readonly dan: THREE.Mesh; private readonly floats: THREE.InstancedMesh; private readonly dory: THREE.Mesh; private readonly tender: THREE.Mesh; private readonly boats: Hulk[] = []; private readonly smoke: Smoke; private readonly ray = new Searchlight(); private readonly glow: { value: number };
   private readonly p = new THREE.Vector3(); private readonly q = new THREE.Vector3(); private readonly m = new THREE.Matrix4(); private readonly wind: WindSample = { x: 0, z: 0, speed: 0, from: 0 }; private side = 0;
   constructor(d: Smuggling, atm: Atmosphere, high: boolean) {
     this.deals = d; const { material, glow } = shipMaterial(atm); this.paint = material; this.glow = glow; const make = (f: (b: Builder) => void) => { const b = new Builder(); b.at(0, 0, 0); f(b); return b.mesh(material)!.geometry; }, y = new Yard(high ? 2 : 1, 5); cutter(y);
@@ -63,7 +64,7 @@ export class Contraband {
     for (let i = 0; i < 4; i++) this.boats.push({ mesh: add(this.geo.cutter), heave: 0, pitch: 0, roll: 0, wake: `cg${i}` });
     this.lights = new Lights(110, atm); this.root.add(this.lights.points); this.smoke = new Smoke(atm); this.root.add(this.smoke.mesh);
     // The lamp on the roof: a cone of lit haze, brightest at the lamp.
-    this.ray = new THREE.Mesh(new THREE.ConeGeometry(9, 110, 48, 1, true).translate(0, -55, 0).rotateZ(Math.PI / 2 + 0.03), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uK: { value: 0 } }, vertexShader: 'varying float vX; varying vec3 vN, vE; void main(){ vX = position.x / 110.0; vec4 q = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vE = -q.xyz; gl_Position = projectionMatrix * q; }', fragmentShader: 'uniform float uK; varying float vX; varying vec3 vN, vE; void main(){ float f = abs(dot(normalize(vN), normalize(vE))); gl_FragColor = vec4(vec3(0.85, 0.93, 1.0) * uK * pow(f, 1.6) * pow(1.0 - vX, 1.7), 1.0); }' })); this.ray.visible = false; this.ray.renderOrder = 24; this.root.add(this.ray);
+    this.root.add(this.ray.root);
   }
   /** Sit a small thing on the water. */
   private sit(m: THREE.Object3D, x: number, z: number, h: number, L: number, env: Env, t: number, k = 1) {
@@ -88,11 +89,11 @@ export class Contraband {
       this.load(r.parcels.filter((p) => p.at === 'quay').length, env, player, t);
     }
     r.patrols.forEach((p, i) => {
-      const H = this.boats[i], m = H?.mesh; if (!m) return; const d = Math.hypot(p.x - cam.x, p.z - cam.z); m.visible = d < env.now.vis * 1.2 + 400 && d < 7000; if (i === 0) this.ray.visible = false; if (!m.visible) return; const f = 1 - Math.exp(-dt * 4), sh = Math.sin(p.heading), ch = -Math.cos(p.heading), a = env.map.shelterAt(p.x, p.z), w = (k: number, l: number) => env.waves.height(p.x + sh * k - ch * l, p.z + ch * k + sh * l, a, 2.2), v = Math.abs(p.sog), up = smooth(4, 10, v);
+      const H = this.boats[i], m = H?.mesh; if (!m) return; const d = Math.hypot(p.x - cam.x, p.z - cam.z); m.visible = d < env.now.vis * 1.2 + 400 && d < 7000; if (i === 0) this.ray.root.visible = false; if (!m.visible) return; const f = 1 - Math.exp(-dt * 4), sh = Math.sin(p.heading), ch = -Math.cos(p.heading), a = env.map.shelterAt(p.x, p.z), w = (k: number, l: number) => env.waves.height(p.x + sh * k - ch * l, p.z + ch * k + sh * l, a, 2.2), v = Math.abs(p.sog), up = smooth(4, 10, v);
       if (d < 1800) { const fore = w(4.5, 0), aft = w(-4.5, 0); H.heave += ((fore + aft) / 2 + 0.28 * up - H.heave) * f; H.pitch += ((fore - aft) / 9 * 0.8 + 0.075 * up + Math.sin(t * 5.3 + i) * 0.012 * up - H.pitch) * f; H.roll += ((w(0, 1.6) - w(0, -1.6)) / 3.2 * 0.7 - H.roll) * f; } m.position.set(p.x, H.heave - (d * d) / 1.48e7, p.z); m.rotation.set(-H.roll, Math.PI / 2 - p.heading, H.pitch); m.updateMatrixWorld(); close(m);
       const at = (x: number, y: number, z: number, c: THREE.Color, k: number) => { this.q.set(x, y, z).applyMatrix4(m.matrixWorld); put(this.q.x, this.q.y, this.q.z, c, k); }, b = wrap(Math.atan2(cam.x - p.x, p.z - cam.z) - p.heading) * 57.3, ahead = smooth(116, 110, Math.abs(b));
       at(-1.6, 4.9, 0, CLEAR, ahead * dim); at(0.6, 2.5, 1.5, GREEN, 0.85 * dim * smooth(-2, 1, b) * smooth(116, 110, b)); at(0.6, 2.5, -1.5, RED, 0.85 * dim * smooth(2, -1, b) * smooth(-116, -110, b)); at(-6.5, 1.8, 0, CLEAR, 0.8 * dim * smooth(108, 114, Math.abs(b)));
-      if (p.blue) { const q = (t * 2.1 + i * 0.37) % 1, on = (s: number) => { const k = (q + s) % 1; return k < 0.32 && (k * 14) % 1 < 0.55 ? 1 : 0; }; at(-0.6, 3.3, 0.78, BLUE, 1.5 * on(0)); at(-0.6, 3.3, -0.78, BLUE, 1.5 * on(0.5)); if (night > 0.4) { at(0.95, 3.15, 0, CLEAR, 1.3 * smooth(100, 20, Math.abs(b))); const R = this.ray, k = this.deals.den.boats.find((o) => o.id === p.target), want = k && p.mode === 'chase' ? clamp(wrap(Math.atan2(k.x - p.x, p.z - k.z) - p.heading), -0.7, 0.7) : Math.sin(t * 0.7) * 0.7; R.visible = true; R.position.copy(this.q.set(0.95, 3.1, 0).applyMatrix4(m.matrixWorld)); R.rotation.y = Math.PI / 2 - p.heading - want; (R.material as THREE.ShaderMaterial).uniforms.uK.value = 0.17 * night * glow; } }
+      if (p.blue) { const q = (t * 2.1 + i * 0.37) % 1, on = (s: number) => { const k = (q + s) % 1; return k < 0.32 && (k * 14) % 1 < 0.55 ? 1 : 0; }; at(-0.6, 3.3, 0.78, BLUE, 1.5 * on(0)); at(-0.6, 3.3, -0.78, BLUE, 1.5 * on(0.5)); if (night > 0.4) { at(0.95, 3.15, 0, CLEAR, 1.3 * smooth(100, 20, Math.abs(b))); const k = p.mode === 'chase' ? this.deals.den.boats.find((o) => o.id === p.target) : null, near = k && Math.hypot(k.x - p.x, k.z - p.z), sweep = p.heading + Math.sin(t * 0.7) * 0.7; if (near && near < 130 && Math.abs(wrap(Math.atan2(k.x - p.x, p.z - k.z) - p.heading)) < 1.9) this.ray.aim(this.q.set(0.95, 3.1, 0).applyMatrix4(m.matrixWorld), k.x, k.z, night * glow, env, t); else if (!this.ray.root.visible) this.ray.aim(this.q.set(0.95, 3.1, 0).applyMatrix4(m.matrixWorld), p.x + Math.sin(sweep) * 48, p.z - Math.cos(sweep) * 48, night * glow, env, t); } }
       if (d < 260) { wake.stern(H.wake, p.x, p.z, p.heading, 13.5, 3.9, v, dt); const n = Math.floor(up * v * 9 * dt + Math.random()); for (let j = 0; j < n; j++) { const s = Math.random() < 0.5 ? 1 : -1, l = 2 + Math.random() * 2.5, o = s * (1.2 + Math.random() * 0.6), out = s * (1 + Math.random() * 3); spray.emit(p.x + sh * l - ch * o, H.heave + 0.1, p.z + ch * l + sh * o, p.vx * 0.55 - ch * out, 0.6 + Math.random() * 1.6, p.vz * 0.55 + sh * out, 0.08 + Math.random() ** 2 * 0.4, 0.4 + Math.random() * 0.6); } }
     });
     // Boats at sea by night carry lights, and whoever puts them out is harder to find.
@@ -116,7 +117,7 @@ export class Contraband {
       for (let j = 0; j < n && i >= 0; j++) { const m = this.stowed[i--], x = l - j * 0.74 * k, y = u + 0.2 * k - cg, z = o; m.visible = true; m.position.set(b.x + R[0] * x + R[1] * y + R[2] * z, b.y + R[3] * x + R[4] * y + R[5] * z, b.z + R[6] * x + R[7] * y + R[8] * z); m.quaternion.set(b.qx, b.qy, b.qz, b.qw).multiply(TURN); m.scale.setScalar(k); }
     } void player;
   }
-  dispose() { this.root.removeFromParent(); for (const g of Object.values(this.geo)) g.dispose(); this.floats.dispose(); this.lights.dispose(); this.smoke.dispose(); this.ray.geometry.dispose(); (this.ray.material as THREE.Material).dispose(); this.paint.dispose(); }
+  dispose() { this.root.removeFromParent(); for (const g of Object.values(this.geo)) g.dispose(); this.floats.dispose(); this.lights.dispose(); this.smoke.dispose(); this.ray.dispose(); this.paint.dispose(); }
 }
 const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 /** Where packages are lashed: metres ahead of the middle, height of the deck there, their size, and how far to starboard. */
