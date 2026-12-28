@@ -12,6 +12,7 @@ import { ENGINE, SPEEDS, type Glider } from '../sim/glider.ts';
 import { STILL } from '../game/soaring.ts';
 import { NOTCHES } from '../sim/seaplane.ts';
 import type { Aircraft } from '../sim/wings.ts';
+import { LIMITS, WATER, type Racer } from '../sim/racer.ts';
 import { DEG, TAU, clamp, smooth, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
@@ -41,6 +42,7 @@ export class Hud {
   /** The trainer's figures: time lost, and own speed and angle beside the best ones. */
   private readonly lost = h('b'); private readonly mine = [h('b'), h('b')]; private readonly ideal = [h('b'), h('b')];
   private readonly pace = h('div.pace', { hidden: true }, h('p', null, this.lost), h('div', null, h('span'), h('small', null, L('you')), h('small', null, L('best')), h('span', null, L('Speed')), this.mine[0], this.ideal[0], h('span', null, L('Angle')), this.mine[1], this.ideal[1]));
+  /** What a hard turn takes from the pilot's sight. */ private readonly faint = h('div.faint', { hidden: true }); private dim = 0;
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
   /** Everything the game tells or offers in passing: small, under the instruments, clear of the boat. */
   readonly notices = h('div.notices', null, this.toasts); private readonly dock: Dockbar;
@@ -89,7 +91,7 @@ export class Hud {
     this.race.append(this.clock, this.leg, this.pace, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     // Marks first, so that instruments cover them.
-    this.notices.append(this.flags.card); this.root.append(this.flags.root, ...this.marks.map((m) => m.e),
+    this.notices.append(this.flags.card); this.root.append(this.faint, this.flags.root, ...this.marks.map((m) => m.e),
       h('div.top', null,
         h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: L('Change unit'), onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', this.depthName, () => (this.plane?.airborne ? 'height' : 'depth'))), h('div.cells', null, cell('hdg', L('Heading'), 'heading'), cell('wind', this.windName, 'wind'), cell('heel', this.heelName), cell('vmg', this.vmgName, 'speed'), cell('climb', L('Climb'), 'climb'), cell('agl', this.aglName, 'height')))),
         this.race,
@@ -141,11 +143,12 @@ export class Hud {
   private nextUnit(k: keyof Units) { const u = this.units; u[k] = (u[k] + 1) % UNITS[k].length; this.slow = 0; (document.activeElement as HTMLElement | null)?.blur(); this.act.save(); }
   private toggleHold() { const s = this.s!; s.hold = s.hold === null ? s.player.heading : null; this.padPull = 0; if (s.hold === null) this.padSteer = 0; }
   private get plane() { const p = this.s?.player; return p && FLIES(p.spec.id) ? (p.engine as Aircraft) : null; }
+  private get racer() { const p = this.s?.player; return p?.spec.id === 'racer' ? (p.engine as Racer) : null; }
   private get glider() { const p = this.s?.player; return p && WHEELS(p.spec.id) ? (p.engine as Glider) : null; }
   /** The engine button does whatever comes next: out, start, stop, in. */
   private power() { const c = this.s!.player.c; c.engine = (c.engine + 1) % 4; c.motor = 0; if (c.engine === ENGINE.runs) c.flaps = 0; this.labels(); }
   /** In the order of a flight: up once she is away, down for landing, back to the middle to go round. */
-  private flaps() { const c = this.s!.player.c, i = NOTCHES.reduce((a, v, k) => (Math.abs(v - c.flaps) < Math.abs(NOTCHES[a] - c.flaps) ? k : a), 0); c.flaps = NOTCHES[i === 1 ? 0 : i === 0 ? 2 : 1]; }
+  private flaps() { if (this.s!.player.spec.id === 'racer') return; const c = this.s!.player.c, i = NOTCHES.reduce((a, v, k) => (Math.abs(v - c.flaps) < Math.abs(NOTCHES[a] - c.flaps) ? k : a), 0); c.flaps = NOTCHES[i === 1 ? 0 : i === 0 ? 2 : 1]; }
   private reef() { const p = this.s!.player, c = p.c; c.reef = (Math.round(c.reef) + 1) % (p.spec.reefs + 1); if (p.spec.square) this.toast(t([txt('All sail set'), txt('Royals and light staysails in'), txt('Topgallants in'), txt('Courses in: topsails and lower staysails')][c.reef])); }
   /** One notch at a time like an engine lever, always through neutral. A paddle has no slow. */
   private ahead() { const c = this.s!.player.c, slow = this.s!.player.spec.hull.loa < 6 ? 1 : SLOW; c.motor = c.motor < 0 ? 0 : c.motor === 0 ? slow : c.motor < 0.5 ? 1 : 0; }
@@ -163,7 +166,7 @@ export class Hud {
     // Everybody finds the controls of their own station; the rest is somebody else's job.
     const bare = s.player.stow, fast = !!s.dock?.tie, may = (...l: Ctl[]) => l.some((q) => s.may(q) && !(bare && SAILING.includes(q)) && !fast), sp = s.player.spec, power = !!sp.engine, line = !power && may('sheet', 'head'), free = s.company?.station?.job !== 'helm' && !!s.company;
     this.pad.hidden = !may('steer') || free; this.sheet.root.hidden = !line; this.btn.auto.hidden = !line; this.btn.hold.hidden = !may('steer'); this.btn.kite.hidden = !sp.kite || !may('kite'); this.btn.flat.hidden = !!sp.square || power || !may('flat'); this.btn.reef.hidden = !sp.reefs || !may('reef'); this.btn.motor.hidden = !!s.race || power || !may('motor'); this.throttle.root.hidden = !power || !may('motor'); this.btn.hike.hidden = !!sp.square || power || !may('hike');
-    const fly = FLIES(sp.id); this.btn.flaps.hidden = !FLOATS(sp.id) || fast || !s.may('motor'); this.btn.skegs.hidden = !FLOATS(sp.id) || fast || c.assist || !s.may('motor'); this.feet.hidden = !fly || fast || !this.bare() || !s.may('steer') || free; on('flaps', c.flaps > 0.1, c.flaps < 0.2 ? t('Flaps up') : c.flaps < 0.8 ? t('Flaps 1') : t('Flaps 2')); on('skegs', c.skegs); const wheels = WHEELS(sp.id) && s.may('motor'); this.btn.power.hidden = this.btn.wheel.hidden = !wheels; if (wheels) { on('power', c.engine > 0, [t('Engine out'), t('Start engine'), t('Stop engine'), t('Engine in')][c.engine]); this.btn.power.setAttribute('aria-label', this.btn.power.textContent!); on('wheel', c.skegs, c.skegs ? t('Wheel out') : t('Wheel in')); } this.root.classList.toggle('feet', !this.feet.hidden);
+    const fly = FLIES(sp.id); this.btn.flaps.hidden = !FLOATS(sp.id) || sp.id === 'racer' || fast || !s.may('motor'); this.btn.skegs.hidden = !FLOATS(sp.id) || fast || c.assist || !s.may('motor'); this.feet.hidden = !fly || fast || !this.bare() || !s.may('steer') || free; on('flaps', c.flaps > 0.1, c.flaps < 0.2 ? t('Flaps up') : c.flaps < 0.8 ? t('Flaps 1') : t('Flaps 2')); on('skegs', c.skegs); const wheels = WHEELS(sp.id) && s.may('motor'); this.btn.power.hidden = this.btn.wheel.hidden = !wheels; if (wheels) { on('power', c.engine > 0, [t('Engine out'), t('Start engine'), t('Stop engine'), t('Engine in')][c.engine]); this.btn.power.setAttribute('aria-label', this.btn.power.textContent!); on('wheel', c.skegs, c.skegs ? t('Wheel out') : t('Wheel in')); } this.root.classList.toggle('feet', !this.feet.hidden);
     this.board.root.hidden = sp.board.type === 'fixed' || !sp.board.travel || !may('board'); this.root.classList.toggle('onfoot', free); if (!sp.square) this.sheet.name(lineOf(s).head ? (s.player.kiteUp > 0.5 ? txt('Kite') : txt('Jib')) : s.company?.watch.split ? txt('Main') : txt('Sheet'));
     const lazy = power || this.own().autoHike || !may('hike'); this.hike.root.hidden = lazy; this.root.classList.toggle('three', !lazy && !this.board.root.hidden);
   }
@@ -219,7 +222,7 @@ export class Hud {
 
   // ------------------------------------------------------------ per frame
   update(dt: number) {
-    const s = this.s; if (!s) return;
+    const s = this.s; if (!s) return; { const g = this.racer?.grey ?? 0; if (Math.abs(g - this.dim) > 0.01 || !g !== !this.dim) { this.dim = g; this.faint.style.opacity = g.toFixed(2); this.faint.hidden = !g; } }
     const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
     const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}${this.glider ? `${c.engine}${+c.skegs}` : ''}`; if (sig !== this.post) { this.post = sig; if (this.glider) this.labels(); this.refresh(); if (this.pad.hidden) this.letGo(true); }
     const line = lineOf(s), trims = p.engine ? s.may('motor') && !s.dock?.tie : s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
@@ -268,9 +271,9 @@ export class Hud {
     const U = this.units;
     put(this.speed, show(U, 'speed', Math.abs(p.stw))); put(this.speedUnit, unit(U, 'speed')); put(this.cells.hdg, show(U, 'heading', p.heading)); put(this.windName, t('Wind {unit}', { unit: unit(U, 'wind') })); put(this.cells.wind, `${show(U, 'wind', p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
     if (p.engine) { put(this.cells.heel, s.dock?.tie ? t('Off') : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
-    const E = this.plane; if (E) {
-      /* Lying still in a breeze she makes no way: what the air does counts once she runs. */ const run = E.airborne && E.agl > 1 ? 1 : smooth(4, 12, p.stw); put(this.speed, show(U, 'speed', p.sog + (E.airspeed - p.sog) * run)); this.speed.classList.toggle('hot', !!G && E.airspeed > SPEEDS.never * 0.93 || E.horn || E.stall > 0.35 && E.airborne); put(this.cells.climb, show(U, 'climb', E.airborne ? (G ? G.vario : E.climbing) : 0)); const near = E.airborne && (E.agl < 150 || E.agl < p.y * 0.6);
-      put(this.aglName, near ? t('Above ground') : t('Revs')); put(this.cells.agl, near ? show(U, 'height', E.agl) : s.dock?.tie ? t('Off') : String(Math.round(E.rpm / 50) * 50)); put(this.depthName, E.airborne || G ? t('Height') : t('Depth')); if (G && !near && G.out < 0.1) { put(this.aglName, t('Reach')); put(this.cells.agl, show(U, 'dist', Math.max(0, E.agl) * STILL)); }
+    const E = this.plane, Z = this.racer; if (E) {
+      /* Lying still in a breeze she makes no way: what the air does counts once she runs. */ const run = E.airborne && E.agl > 1 ? 1 : smooth(4, 12, p.stw); put(this.speed, show(U, 'speed', p.sog + (E.airspeed - p.sog) * run)); this.speed.classList.toggle('hot', !!G && E.airspeed > SPEEDS.never * 0.93 || !!Z && E.airspeed > LIMITS.warn || E.horn || E.stall > 0.35 && E.airborne); put(this.cells.climb, show(U, 'climb', E.airborne ? (G ? G.vario : E.climbing) : 0)); const near = !Z && E.airborne && (E.agl < 150 || E.agl < p.y * 0.6);
+      put(this.aglName, near ? t('Above ground') : t('Revs')); put(this.cells.agl, near ? show(U, 'height', E.agl) : s.dock?.tie ? t('Off') : String(Math.round(E.rpm / 50) * 50)); put(this.depthName, E.airborne || G ? t('Height') : t('Depth')); if (Z) { put(this.aglName, t('Coolant')); put(this.cells.agl, `${Math.round(Z.coolant)} °C`); } this.cells.agl.classList.toggle('hot', !!Z && Z.coolant > WATER.warn); if (G && !near && G.out < 0.1) { put(this.aglName, t('Reach')); put(this.cells.agl, show(U, 'dist', Math.max(0, E.agl) * STILL)); }
     }
     this.cells.heel.classList.toggle('hot', !p.engine && Math.abs(p.heel) / DEG > p.spec.heelTarget + (p.spec.flight ? 22 : 12));
     const high = !!E?.airborne || !!G; put(this.cells.depth, high ? show(U, 'height', p.y - 1.1) : show(U, 'depth', s.sounder.depth)); this.cells.depth.className = high ? '' : ['', 'low', 'danger'][s.sounder.level];
@@ -373,6 +376,8 @@ export class Hud {
     if (p.tws > 0.4) rim(p.twa, MAGENTA); if (s.waypoint) { const a = vecBearing(s.waypoint.x - p.x, s.waypoint.z - p.z) - p.heading; g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(Math.sin(a) * R * 0.9, -Math.cos(a) * R * 0.9, 4, 0, TAU); g.fill(); g.stroke(); }
     // The variometer round the left side: up from the middle for lift, down for sink, five metres a second to the end.
     const G = this.glider; if (G) { const a = Math.PI, v = E.airborne ? clamp(G.vario / 5, -1, 1) * 1.15 : 0; for (const [col, wide] of [['rgba(251,248,238,.85)', 8], [v > 0 ? '#1f9d55' : '#c8202c', 5]] as const) { g.strokeStyle = col; g.lineWidth = wide; g.lineCap = 'butt'; g.beginPath(); if (wide > 6) g.arc(0, 0, R - 5, a - 1.15, a + 1.15); else g.arc(0, 0, R - 5, Math.min(a, a + v), Math.max(a, a + v)); g.stroke(); } g.fillStyle = INK; g.fillRect(-R, -1, 10, 2); }
+    // Her cooling water round the same side, from the bottom up: the red part is where it boils.
+    const Z = this.racer; if (Z) { const at = (c: number) => Math.PI - 1.15 + 2.3 * clamp((c - 20) / 95, 0, 1), arc = (c0: number, c1: number, col: string, wide: number) => { g.strokeStyle = col; g.lineWidth = wide; g.beginPath(); g.arc(0, 0, R - 5, at(c0), at(c1)); g.stroke(); }; g.lineCap = 'butt'; arc(20, 115, 'rgba(251,248,238,.85)', 8); arc(WATER.warn, 115, 'rgba(200,32,44,.45)', 8); arc(20, Math.max(21, Z.coolant), Z.coolant > WATER.warn ? '#c8202c' : Z.coolant > 90 ? '#e39a12' : '#1f9d55', 5); }
     if (E.horn) { g.fillStyle = 'rgba(200,32,44,.92)'; g.fillRect(-R * 0.62, -R * 0.52, R * 1.24, R * 0.34); g.fillStyle = '#fff'; g.font = `700 ${Math.round(R * 0.32)}px "Barlow Condensed", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t('STALL'), 0, -R * 0.34); }
     g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
   }

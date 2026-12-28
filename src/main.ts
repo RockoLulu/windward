@@ -131,7 +131,7 @@ export class App {
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
   async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void, key?: string) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1, soar: 1 }, cancel, tell, key);
+    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1, soar: 1, swift: 1 }, cancel, tell, key);
     this.room = room; this.radio.attach(room);
     this.saved = { code: room.code, host: room.host, key: room.proof }; keepRoom(this.saved);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); };

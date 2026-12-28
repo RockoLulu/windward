@@ -46,11 +46,11 @@ export function cleanSailor(v: unknown): Sailor | null {
 }
 const size = new Map<BoatId, number>(), sizeOf = (b: BoatId) => { let n = size.get(b); if (!n) size.set(b, n = new BoatSim('', b).packLength); return n; };
 /** How high, how fast, up and down, and how quickly round: what a boat can do, and what an aircraft can. */
-const AFLOAT = [12, 42, 8, 3], ALOFT = [1700, 110, 60, 5];
+const AFLOAT = [12, 42, 8, 3], ALOFT = [1700, 110, 60, 5], /** The racing seaplane, also in a dive. */ SWIFT = [1700, 250, 200, 6];
 /** A report of a boat, brought into the range of what a boat can do; null for nonsense. */
 export function cleanPack(boat: BoatId, v: unknown, half: [number, number]): number[] | null {
   if (!Array.isArray(v) || v.length !== sizeOf(boat)) return null; for (const n of v) if (typeof n !== 'number' || !Number.isFinite(n)) return null;
-  const p = v.slice() as number[], q = Math.hypot(p[3], p[4], p[5], p[6]), k = (i: number, a: number, b: number) => { p[i] = clamp(p[i], a, b); }, air = FLIES(boat), [high, fast, rise, spin] = air ? ALOFT : AFLOAT;
+  const p = v.slice() as number[], q = Math.hypot(p[3], p[4], p[5], p[6]), k = (i: number, a: number, b: number) => { p[i] = clamp(p[i], a, b); }, air = FLIES(boat), [high, fast, rise, spin] = boat === 'racer' ? SWIFT : air ? ALOFT : AFLOAT;
   if (Math.abs(p[0]) > half[0] + 400 || Math.abs(p[2]) > half[1] + 400 || p[1] > high || p[1] < -12 || q < 0.9 || q > 1.1 || Math.hypot(p[7], p[9]) > fast) return null;
   for (let i = 3; i < 7; i++) p[i] /= q; k(8, -rise, rise); for (let i = 10; i < 13; i++) k(i, -spin, spin);
   k(13, -1.6, 1.6); k(14, 0, 1); k(15, -1.5, 1.5); k(16, 0, 1); k(17, 0, 4); k(18, 0, 1); k(19, 0, 1); k(20, 0, 1); k(21, 0, 1);
@@ -61,8 +61,8 @@ export function cleanPack(boat: BoatId, v: unknown, half: [number, number]): num
 export function read(t: unknown, max: number): Record<string, unknown> | null {
   if (typeof t !== 'string' || t.length > max) return null; try { const o = JSON.parse(t); return o && typeof o === 'object' && !Array.isArray(o) && typeof o.k === 'string' ? o : null; } catch { return null; }
 }
-/** Seconds between reports of a boat to somebody this far away. */
-export const pace = (d: number) => (d < 400 ? 0.1 : d < 1200 ? 0.25 : 1);
+/** Seconds between reports of a boat to somebody this far away; `v`: her speed, for whoever is very fast is close by soon. */
+export const pace = (d: number, v = 0) => ((d -= Math.max(0, v - 90) * 6) < 400 ? 0.1 : d < 1200 ? 0.25 : 1);
 
 /** This device's idea of the host's clock. Steady once it is set: a host cannot shake the sea by changing its mind. */
 export class Clock {
@@ -234,7 +234,7 @@ export class OpenWater {
       const at = this.seen.get(g.who!.id)?.s, out: [string, number, number[], number?][] = [];
       for (const q of [{ id: this.me.id, m: this.mine?.m, s: this.mine?.s, t: this.mine?.t ?? 0, at: this.mine?.at ?? 0 }, ...this.seen.values()]) {
         if (!q.s || q.id === g.who!.id || (g.next.get(q.id) ?? 0) > n || g.had.get(q.id) === q.at) continue; g.had.set(q.id, q.at);
-        g.next.set(q.id, n + pace(at ? Math.hypot(at[0] - q.s[0], at[2] - q.s[2]) : 0) * 1000 - 40); out.push(q.m === undefined ? [q.id, q.t, q.s] : [q.id, q.t, q.s, q.m]);
+        g.next.set(q.id, n + pace(at ? Math.hypot(at[0] - q.s[0], at[2] - q.s[2]) : 0, at ? Math.max(Math.hypot(q.s[7], q.s[9]), Math.hypot(at[7], at[9])) : 0) * 1000 - 40); out.push(q.m === undefined ? [q.id, q.t, q.s] : [q.id, q.t, q.s, q.m]);
       }
       if (out.length) g.line.send(JSON.stringify({ k: 'all', b: out }));
     }
@@ -265,8 +265,8 @@ export class OpenWater {
   private trim() { this.after(9000, () => { if (this.state !== 'host') return; const on = new Set([...this.guests].map((g) => g.who!.id)); for (const id of [...this.seen.keys()]) if (!on.has(id)) this.gone(id); }); }
   /** Where this player's boat is; called with every picture, sent as often as somebody near needs it. */
   tell(s: number[], t: number, m?: number) {
-    const n = performance.now(); let near = 1e9; for (const q of this.seen.values()) if (q.s) near = Math.min(near, Math.hypot(q.s[0] - s[0], q.s[2] - s[2]));
-    if (n - this.said < pace(near) * 1000 - 8) return; this.said = n; t = Math.round(t * 1000) / 1000; this.mine = { s, t, at: n, m }; if (this.hub && this.hub.backlog < 60000) this.hub.send(JSON.stringify({ k: 'at', t, s, m }));
+    const n = performance.now(); let near = 1e9, fast = Math.hypot(s[7], s[9]); for (const q of this.seen.values()) if (q.s) { near = Math.min(near, Math.hypot(q.s[0] - s[0], q.s[2] - s[2])); fast = Math.max(fast, Math.hypot(q.s[7], q.s[9])); }
+    if (n - this.said < pace(near, fast) * 1000 - 8) return; this.said = n; t = Math.round(t * 1000) / 1000; this.mine = { s, t, at: n, m }; if (this.hub && this.hub.backlog < 60000) this.hub.send(JSON.stringify({ k: 'at', t, s, m }));
   }
   /** Is anybody listening? Spares the work of a report. */
   get company() { return this.seen.size > 0; }

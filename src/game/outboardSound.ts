@@ -39,9 +39,11 @@ class Motor {
     this.gear = c.createGain(); this.gear.gain.value = 0; this.whine.connect(this.gear); const src = c.createBufferSource(); src.buffer = noise; src.loop = true; src.start(); this.wet = c.createBiquadFilter(); this.wet.type = 'bandpass'; this.wet.Q.value = 0.45; this.churn = c.createGain(); this.churn.gain.value = 0; src.connect(this.wet).connect(this.churn);
     this.vol = c.createGain(); this.vol.gain.value = 0; this.pan = c.createStereoPanner(); for (const q of [sh, this.gear, this.churn]) q.connect(this.vol); this.vol.connect(this.pan).connect(out); this.stops = [this.fire, this.beat, this.whine, src, ...(this.twin ? [this.twin] : [])];
   }
-  private readonly stops: AudioScheduledSourceNode[];
+  private readonly stops: AudioScheduledSourceNode[]; private was = -1; private at = 0; private closing = 0;
+  /** Higher while she comes, lower once she is past: only the racing seaplane is fast enough to be heard to do it. */
+  private shift(d: number, now: number) { if (this.tn !== TONES.race) return 1; const dt = now - this.at; if (dt > 0.008) { const v = this.was < 0 || dt > 0.5 ? 0 : (d - this.was) / dt; if (Math.abs(v) < 420) this.closing += (v - this.closing) * Math.min(1, dt * 14); this.was = d; this.at = now; } return clamp(343 / Math.max(120, 343 + this.closing), 0.55, 2.2); }
   update(c: BaseAudioContext, ear: { x: number; z: number; az: number }, out: AudioNode) {
-    const b = this.b, E = b.engine!, tn = this.tn, now = c.currentTime, T = 0.045, dx = b.x + b.R[0] * E.px - ear.x, dz = b.z + b.R[6] * E.px - ear.z, d = Math.hypot(dx, dz), hz = E.rpm / 120, r = E.revs, load = clamp(Math.abs(E.lever), 0, 1) * (1 - 0.7 * E.vent), air = E.vent, jet = b.spec.engine!.drive === 'jet', dry = jet && (E as Jet).dry;
+    const b = this.b, E = b.engine!, tn = this.tn, now = c.currentTime, T = 0.045, dx = b.x + b.R[0] * E.px - ear.x, dz = b.z + b.R[6] * E.px - ear.z, d = Math.hypot(dx, dz), hz = (E.rpm / 120) * this.shift(d, now), r = E.revs, load = clamp(Math.abs(E.lever), 0, 1) * (1 - 0.7 * E.vent), air = E.vent, jet = b.spec.engine!.drive === 'jet', dry = jet && (E as Jet).dry;
     if (this.twin) this.twin.frequency.setTargetAtTime(Math.max(1, (E as Twin).port / 120) * 1.007, now, T);
     this.fire.frequency.setTargetAtTime(hz, now, T); this.beat.frequency.setTargetAtTime(dry && r > 0.9 ? 17 : hz / 2, now, T); this.whine.frequency.setTargetAtTime(hz * tn.whine, now, T); this.rough.gain.setTargetAtTime(dry && r > 0.9 ? 0.62 : tn.rough[0] - (tn.rough[0] - tn.rough[1]) * smooth(0.15, 0.6, r), now, T);
     // Out of the water a jetski screams against its limiter, which cuts the spark in and out, and the hiss is gone.

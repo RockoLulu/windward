@@ -232,7 +232,7 @@ export class View {
     const helm = (this.mode === 'helm' || (this.mode === 'deck' && !!this.self)) && !this.showroom, c = this.camera.position;
     if (helm || this.snap) c.copy(e); else {
       // Ride along with the boat as drawn: at 40 knots the odd extra physics step in a frame is a visible jerk.
-      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = (b.spec.flight || b.engine) && Math.hypot(mx, mz) < (plane ? 25 : 6); c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; if (plane) c.y += clamp(b.y - this.height, -9, 9) * plane.aloft; c.lerp(e, k);
+      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = (b.spec.flight || b.engine) && Math.hypot(mx, mz) < (plane ? b.spec.id === 'racer' ? 90 : 25 : 6); c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; if (plane) c.y += clamp(b.y - this.height, -9, 9) * plane.aloft; c.lerp(e, k);
     }
     this.last.set(b.x, b.z); this.height = b.y;
     const floor = Math.max(env.waves.height(c.x, c.z, env.map.shelterAt(c.x, c.z)), terrainHeight(c.x, c.z)) + 0.55;
@@ -244,6 +244,8 @@ export class View {
     this.snap = false;
     // The higher the eye, the farther the horizon, and the less there is close to it.
     const up = plane ? smooth(8, 60, c.y) : 0; this.camera.near = this.inside ? lerp(0.5, 2, up) : helm ? 0.12 : lerp(lerp(0.3, 1, clamp(L / 20, 0, 1)), clamp(0.12 * c.distanceTo(l), 0.6, 4), up); this.camera.far = up > 0 ? 120000 : 24000;
+    // A wider look at very high speed: more of what is about to pass.
+    { const w = portrait > 1 ? 68 : 52, f = this.camera.fov, swift = b.spec.id === 'racer' && !this.showroom && this.mode !== 'bird'; this.camera.fov = swift ? f + (w + 9 * smooth(70, 200, b.sog) - f) * k : w; }
     this.camera.updateProjectionMatrix();
   }
 

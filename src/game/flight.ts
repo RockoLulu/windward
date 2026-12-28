@@ -1,9 +1,10 @@
 import { FLOATS } from '../sim/boats.ts';
 import { t as tr, txt } from '../ui/lang.ts';
 import type { BoatSim } from '../sim/boat.ts';
-import { ahead, runway, struck, type Runway } from '../sim/airfield.ts';
+import { RUN, ahead, runway, struck, type Runway } from '../sim/airfield.ts';
 import { DEG, KN, clamp } from '../sim/math.ts';
 import type { Plane } from '../sim/seaplane.ts';
+import type { Floatplane } from '../sim/floatplane.ts';
 import { type Aircraft, type Mishap } from '../sim/wings.ts';
 import type { Ship } from '../sim/traffic.ts';
 import type { Workboat } from '../sim/workboats.ts';
@@ -19,7 +20,7 @@ export const MISHAPS: Record<Exclude<Mishap, ''>, string> = {
   house: txt('You flew into a building'), bridge: txt('You flew into a bridge'), mast: txt('You caught a mast'), ship: txt('You flew into a boat'), fast: txt('Too fast: she did not stand that'),
 };
 /** Where to begin near a harbour: the nearest water long enough to take off from. Without any, where a boat would. */
-export function moor(env: Env, h: Harbour, i: number): Runway { const a = berth(h, 0, 0.7); return park(env, runway(env.map, a.x, a.z, env.meanFrom, env.now.wind) ?? { x: a.x, z: a.z, h: h.dir, run: 0 }, i); }
+export function moor(env: Env, h: Harbour, i: number, run = RUN): Runway { const a = berth(h, 0, 0.7); return park(env, runway(env.map, a.x, a.z, env.meanFrom, env.now.wind, undefined, run) ?? { x: a.x, z: a.z, h: h.dir, run: 0 }, i); }
 /** Several planes at the same start lie side by side, wing tips well apart. */
 function park(env: Env, r: Runway, i: number): Runway {
   if (!i) return r; const fx = Math.sin(r.h), fz = -Math.cos(r.h); let n = 0;
@@ -41,7 +42,7 @@ export abstract class Flying<T extends Aircraft = Aircraft> {
   /** Sixty times a second. */
   fixed(dt: number) {
     const { s, plane: E } = this, b = s.player; if (!s.mine()) return;
-    if (!E.mishap && !b.capsized && b.sog > 8) { const why = struck(b, s.boats, s.ships) || (b.y < 9 && s.craft.some((w) => Math.hypot(w.x - b.x, w.z - b.z) < w.spec.hull.loa * 0.45 + 1.5) ? 'ship' : ''); if (why) E.crash(why); }
+    if (!E.mishap && !b.capsized && b.sog > 8) { const why = struck(b, s.boats, s.ships, dt) || (b.y < 9 && s.craft.some((w) => Math.hypot(w.x - b.x, w.z - b.z) < w.spec.hull.loa * 0.45 + 1.5) ? 'ship' : ''); if (why) E.crash(why); }
     this.over = E.mishap ? this.over + dt : 0; if (this.over > PAUSE) this.rescue();
     this.still = this.stuck && b.sog < 0.8 && !b.capsized ? this.still + dt : 0;
     if (E.airborne && E.agl > 3) { this.flew = true; this.went = s.env.t; }
@@ -55,9 +56,15 @@ export abstract class Flying<T extends Aircraft = Aircraft> {
     for (const q of TREASURES) if (!s.found(q.id) && !this.spied.has(q.id) && Math.hypot(q.x - b.x, q.z - b.z) < 220) { this.spied.add(q.id); s.toast(tr('A barrel is floating down there: land and taxi up to it')); }
   }
 
+  /** Water she uses up in a take-off, metres. */
+  protected get way() { return 560; }
+  /** Is land in the way she flies? */
+  protected get land() { return ahead(this.s.player, 9) < 9; }
+  /** Bank from which she is told to level the wings, degrees. */
+  protected get steep() { return 62; }
   /** Somebody lies in the way of the take-off, or will soon. */
   protected get blocked() {
-    const { s } = this, b = s.player, fx = Math.sin(b.heading), fz = -Math.cos(b.heading), hits = (x: number, z: number, vx: number, vz: number, w: number) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz, t = clamp(Math.sqrt(Math.max(0, a) / 1.1), 0, 30) * (1 - Math.min(0.7, b.stw / 40)), X = dx + vx * t, Z = dz + vz * t; return a > 6 && a < 560 && Math.abs(X * fz - Z * fx) < 9 + w; };
+    const { s } = this, b = s.player, fx = Math.sin(b.heading), fz = -Math.cos(b.heading), hits = (x: number, z: number, vx: number, vz: number, w: number) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz, t = clamp(Math.sqrt(Math.max(0, a) / 1.1), 0, 30) * (1 - Math.min(0.7, b.stw / 40)), X = dx + vx * t, Z = dz + vz * t; return a > 6 && a < this.way && Math.abs(X * fz - Z * fx) < 9 + w; };
     return s.boats.some((o) => o !== b && !flying(o) && hits(o.x, o.z, o.vx, o.vz, o.spec.hull.beam)) || s.ships.some((o) => o.here && hits(o.x, o.z, o.hx * o.v, o.hz * o.v, o.spec.loa / 3)) || s.craft.some((o) => hits(o.x, o.z, 0, 0, 4));
   }
   /** What goes for everything with wings, most urgent first; `way` says how to get out of a stall, near one and in it. */
@@ -66,26 +73,28 @@ export abstract class Flying<T extends Aircraft = Aircraft> {
     if (E.stall > 0.3 && E.alpha > 9 * DEG) return way[1];
     if (E.horn) return way[0];
     if (E.astray) return tr('Edge of the chart: she is turned back');
-    if (Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) > -E.margin * 1.7) return tr('The edge of the chart is close: turn round');
-    if (E.agl > 12 && ahead(b, 9) < 9) return tr('Land ahead: climb or turn away');
-    if (Math.abs(b.heel) > 62 * DEG && E.agl < 250) return tr('Level the wings');
+    if (Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) > -E.brink) return tr('The edge of the chart is close: turn round');
+    if (E.agl > 12 && this.land) return tr('Land ahead: climb or turn away');
+    if (Math.abs(b.heel) > this.steep * DEG && E.agl < 250) return tr('Level the wings');
     if (b.y > 1420) return tr('This is as high as she goes');
     return '';
   }
 }
 
 /** From the water and back to it. */
-export class Flight extends Flying<Plane> {
+export class Flight<T extends Floatplane = Plane> extends Flying<T> {
+  /** Free water she needs to get off, metres. */
+  protected get run() { return RUN; }
   protected get stuck() { return this.s.player.aground && this.plane.wet < 0.5; }
   /** Back on water nearby where she can take off again. */
   override rescue() {
-    const { s } = this, b = s.player, env = s.env, near = (x: number, z: number) => runway(env.map, x, z, env.meanFrom, env.now.wind); let r = near(clamp(b.x, -HALF_X + 700, HALF_X - 700), clamp(b.z, -HALF_Z + 700, HALF_Z - 700));
-    if (!r) { let best = 1e9, at = HARBOURS[0]; for (const h of HARBOURS) { const d = Math.hypot(h.x - b.x, h.z - b.z); if (d < best) { best = d; at = h; } } r = moor(env, at, 0); }
+    const { s } = this, b = s.player, env = s.env, near = (x: number, z: number) => runway(env.map, x, z, env.meanFrom, env.now.wind, undefined, this.run); let r = near(clamp(b.x, -HALF_X + 700, HALF_X - 700), clamp(b.z, -HALF_Z + 700, HALF_Z - 700));
+    if (!r) { let best = 1e9, at = HARBOURS[0]; for (const h of HARBOURS) { const d = Math.hypot(h.x - b.x, h.z - b.z); if (d < best) { best = d; at = h; } } r = moor(env, at, 0, this.run); }
     this.settle(r); b.y += env.waves.height(r.x, r.z, env.map.shelterAt(r.x, r.z), 1); s.cut(); s.toast(tr('Back on the water, ready to go again'), 'good');
   }
 
   override advise(threat: boolean): string {
-    const { s, plane: E } = this, b = s.player, V = E.airspeed, kn = V * KN, vs = E.slowest, sit = !E.airborne;
+    const { s } = this, E = this.plane as Floatplane as Plane, b = s.player, V = E.airspeed, kn = V * KN, vs = E.slowest, sit = !E.airborne;
     if (E.mishap || b.capsized) return ''; if (this.stranded) return '';
     if (sit) {
       if (b.aground) return tr('Aground: pull the lever right back and paddle off');

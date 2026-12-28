@@ -21,9 +21,9 @@ export type Place = [x: number, z: number, yaw: number, gait: number, u: number]
 export type Row = [id: string, station: string, asked: number, on: number, ...Place];
 export interface DeckState { c: number[]; h: number | null; p: Row[]; /** Open requests: from, to, station. */ a: [from: string, to: string, station: string][] }
 
-interface Sailor { id: string; boat: BoatId; with?: string; share?: number; fly?: number; soar?: number }
+interface Sailor { id: string; boat: BoatId; with?: string; share?: number; fly?: number; soar?: number; swift?: number }
 /** Does the version somebody has know this boat? */
-export const knows = (m: { fly?: number; soar?: number }, boat: BoatId) => (WHEELS(boat) ? !!m.soar : !!m.fly || !FLIES(boat));
+export const knows = (m: { fly?: number; soar?: number; swift?: number }, boat: BoatId) => (WHEELS(boat) ? !!m.soar : boat === 'racer' ? !!m.swift : !!m.fly || !FLIES(boat));
 const ID = 64, num = (v: unknown, lim: number): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim, text = (v: unknown, n = ID): v is string => typeof v === 'string' && v.length <= n;
 const place = (p: unknown[]): p is Place => num(p[0], 200) && num(p[1], 60) && num(p[2], 1e4) && num(p[3], 2) && num(p[4], 1), hold = (h: unknown): h is number | null => h === null || num(h, 1e4), controls = (c: unknown): c is number[] => Array.isArray(c) && c.length === CONTROLS && c.every((v) => num(v, 10));
 

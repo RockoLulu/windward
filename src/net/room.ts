@@ -13,7 +13,7 @@ import { cleanDeck, cleanInput, cleanShips, knows, owns, settle, without, type C
  * Peer-to-peer rooms over WebRTC. The host is the hub: guests talk to it and it relays.
  * Every device simulates only its own boat; wind and waves come from the shared seed and clock.
  */
-export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number; /** Member whose boat to sail on when exploring. */ with?: string; /** Set by versions that can share a boat. */ share?: number; /** Set by versions that know aircraft. */ fly?: number; /** Set by versions that know the motor glider. */ soar?: number; /** In the RIB: only come along to a race. Missing with whoever races, also in older versions. */ watch?: boolean }
+export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number; /** Member whose boat to sail on when exploring. */ with?: string; /** Set by versions that can share a boat. */ share?: number; /** Set by versions that know aircraft. */ fly?: number; /** Set by versions that know the motor glider. */ soar?: number; /** Set by versions that know the racing seaplane. */ swift?: number; /** In the RIB: only come along to a race. Missing with whoever races, also in older versions. */ watch?: boolean }
 export interface StartInfo { mode: 'race' | 'cruise'; env: EnvConfig; race: RaceConfig | null; oneDesign: boolean; boat: BoatId | null; at: number; entries: Member[]; /** Who is on which boat, when boats can be shared; `entries` then lists the skippers only. */ ships?: Ship[] }
 export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number]; /** People on deck of a shared boat. */ d?: DeckState; /** Made fast: berth number, at anchor, or sails down, see game/dock.ts. */ m?: number }
 export interface RoomRules { mode: 'race' | 'cruise'; region: RegionId; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null; share?: boolean }
@@ -43,7 +43,7 @@ export function cleanMember(m: unknown, id: string): Member {
   const r = (m ?? {}) as Record<string, unknown>;
   return {
     id, name: String(r.name ?? 'Sailor').slice(0, 16) || 'Sailor', boat: BOAT_IDS.includes(r.boat as BoatId) ? (r.boat as BoatId) : 'laser',
-    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready, ch: cleanChannel(r.ch), ...(r.share === 1 ? { share: 1, with: typeof r.with === 'string' ? r.with.slice(0, 64) : undefined } : {}), ...(r.watch === true ? { watch: true } : {}), ...(r.fly === 1 ? { fly: 1 } : {}), ...(r.soar === 1 ? { soar: 1 } : {}),
+    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready, ch: cleanChannel(r.ch), ...(r.share === 1 ? { share: 1, with: typeof r.with === 'string' ? r.with.slice(0, 64) : undefined } : {}), ...(r.watch === true ? { watch: true } : {}), ...(r.fly === 1 ? { fly: 1 } : {}), ...(r.soar === 1 ? { soar: 1 } : {}), ...(r.swift === 1 ? { swift: 1 } : {}),
   };
 }
 /** Does this member take part in a race? Only the coach's boat can come along without. `one` is the class, null for any boat. */
@@ -54,13 +54,17 @@ const okState = (b: unknown): b is BoatState => {
 };
 export const cleanStates = (l: BoatState[]) => l.slice(0, MAX_PLAYERS).filter(okState).map((b) => (b.d || b.m !== undefined ? { ...b, d: b.d && cleanDeck(b.d), m: Number.isInteger(b.m) && b.m! >= 0 && b.m! <= BARE ? b.m : undefined } : b));
 
-/** What a version hears that does not know a boat: another in her place, the RIB for an aircraft, the seaplane for the glider where they fly already. Reports begin alike. */
-export function earlier(m: Msg, to: { fly?: number; soar?: number } = {}): Msg {
+/** Where the racing seaplane reports her heat, below zero, and others their flaps. */
+const HEAT = 30, FASTEST = 109;
+const slowed = (l: number[]) => { const p = l.slice(), v = Math.hypot(p[7], p[9]); p[HEAT] = 0; if (v > FASTEST) { p[7] *= FASTEST / v; p[9] *= FASTEST / v; } return p; };
+/** What a version hears that does not know a boat: another in her place, the RIB for an aircraft, the seaplane for any other where they fly already. Reports begin alike. */
+export function earlier(m: Msg, to: { fly?: number; soar?: number; swift?: number } = {}): Msg {
   const boat = <T extends { boat: BoatId | null }>(q: T): T => (q.boat && !knows(to, q.boat) ? { ...q, boat: to.fly ? 'seaplane' : 'rib' } : q);
   if (m.k === 'members') return { ...m, list: m.list.map(boat), rules: m.rules.boat && !knows(to, m.rules.boat) ? { ...m.rules, boat: null } : m.rules };
   if (m.k === 'start') return { ...m, info: { ...m.info, entries: m.info.entries.map(boat) } };
   // The seaplane they draw reports three numbers less, and they count.
-  if (m.k === 'st' && to.fly) return { ...m, b: m.b.map((s) => (s.s.length === 39 ? { ...s, s: s.s.slice(0, 36) } : s)) };
+  // And they believe nobody who is faster than theirs: what is left is where she is, and that is right.
+  if (m.k === 'st' && to.fly) return { ...m, b: m.b.map((s) => (s.s.length === 39 && !to.soar ? { ...s, s: s.s.slice(0, 36) } : s.s.length === 36 && s.s[HEAT] < 0 && !to.swift ? { ...s, s: slowed(s.s) } : s)) };
   return m;
 }
 /** Who sails what: aircraft do not race, and somebody whose version does not know them keeps their own boat, whatever the class. */
@@ -227,7 +231,7 @@ export class Room {
     if (m) this.onLeave(id, m.name);
   }
   private fan(m: Msg, except = '') { for (const [id, c] of this.conns) if (id !== except && c.open) c.send(this.worded(m, id)); }
-  private worded(m: Msg, id: string) { const to = this.members.find((x) => x.id === id); return to?.fly && to.soar ? m : earlier(m, to); }
+  private worded(m: Msg, id: string) { const to = this.members.find((x) => x.id === id); return to?.fly && to.soar && to.swift ? m : earlier(m, to); }
   private sync() { this.members = settle(this.members, this.rules.boat); this.me.with = this.members.find((m) => m.id === this.me.id)?.with; this.fan({ k: 'members', list: this.members, rules: this.rules }); this.onChange(); }
 
   // Shared boats, host side. Orders go to the device that simulates the boat, and a boat always has one that does.

@@ -5,6 +5,7 @@ import { Floatplane, design, type Knock } from './floatplane.ts';
 import { DEG, G, KN, RHO_A, approach, clamp, lerp, smooth, wrap } from './math.ts';
 import { RACER, SKATE } from './racerShape.ts';
 import { CEILING, type Strip } from './wings.ts';
+import { HALF_X, HALF_Z } from './world.ts';
 
 const PILOT = RACER.seats[0], SIT = 0.24, CG = RACER.cg, HALF = RACER.span / 2, W = RACER.wing;
 /** The Italian record machine of 1934. Published: size, wing area, 2,505 kg empty and 2,907 kg loaded, a V24 of up to 3,100 hp and 709.2 km/h. Stalling speed, take-off run, heat and everything else are reckoned. `hullMass` is the empty weight and 322 kg of fuel, oil and water. */
@@ -72,8 +73,15 @@ export class Racer extends Floatplane {
   override get py() { return RACER.prop.y; }
   /** Reckoned, not published: 100 knots at 2,907 kg. */
   get slowest() { return (100 / KN) * Math.sqrt(this.b.mass / 2907) / Math.sqrt(1 + (this.b.mods.foilMax - 1) * 0.3); }
-  /** Room to turn round in, with the four g the pilot pulls for it. */
-  override get margin() { return 260 + 0.028 * Math.max(60, this.airspeed) ** 2; }
+  /** Room she needs to turn round before the edge, with the bank the pilot takes for it. Straight at it that is more than a kilometre, along it almost nothing: only so is the world wide enough for her. */
+  override get margin() { return this.room(1.2); }
+  override get brink() { return this.room(5); }
+  protected override get steepest() { return 1.33; }
+  private steep(V: number) { return Math.min(lerp(28, 75, smooth(this.slowest * 1.15, this.slowest * 2.2, V)) * DEG, Math.acos(1 / Math.max(1.13, 0.74 * (V / this.slowest) ** 2))); }
+  private room(late: number) {
+    const b = this.b, V = Math.max(40, Math.hypot(b.vx, b.vz)), r = Math.min(1250, (V * V) / (G * Math.tan(this.steep(V)))), need = (p: number, v: number) => { const out = clamp((v * Math.sign(p)) / V, 0, 1); return 90 + r * (1 - Math.sqrt(1 - out * out)) + late * V * out; }, x = Math.abs(b.x) - HALF_X, z = Math.abs(b.z) - HALF_Z;
+    return Math.max(x + need(b.x, b.vx), z + need(b.z, b.vz)) - Math.max(x, z);
+  }
   override reset() { super.reset(); this.down = this.lean = this.trimmed = this.leaned = this.braced = this.grey = 0; this.coolant = WATER.start; for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
 
   /** Twelve cylinders behind twelve, each half with a propeller of its own: they turn against each other, and nothing pulls her to one side. */
@@ -119,7 +127,7 @@ export class Racer extends Floatplane {
     if (dead) e = a = r = 0;
     else if (c.assist || this.astray || this.auto > 0) {
       const heel = b.heel, soft = Math.min(3, 2600 / q), path = V > 5 ? Math.asin(clamp(b.vy / V, -1, 1)) : 0, fast = smooth(vs * 1.15, vs * 2.2, V);
-      const bank = Math.sign(a) * Math.abs(a) ** 1.25 * Math.min(lerp(28, 75, fast) * DEG, Math.acos(1 / Math.max(1.13, 0.74 * (V / vs) ** 2))), wantRoll = clamp((bank - heel) * 2.7 + this.leaned, -1.9, 1.9), airA = clamp((wantRoll - wx) * 0.62 * soft, -1, 1);
+      const bank = Math.sign(a) * Math.abs(a) ** 1.25 * this.steep(V), wantRoll = clamp((bank - heel) * 2.7 + this.leaned, -1.9, 1.9), airA = clamp((wantRoll - wx) * 0.62 * soft, -1, 1);
       let g = Math.sign(e) * Math.abs(e) ** 1.3 * 17 * DEG; g -= clamp((vs * (e < 0.12 ? 1.25 : 1.15) - V) * 0.02, 0, 0.25) * (e < 0.12 ? 1 : smooth(0.1, 0.5, this.lever)); g = Math.min(g, ((CEILING - b.y) * 0.16) / Math.max(40, V));
       const lift = G / Math.max(25, V), heavy = LIMITS.grey * lift, wantPitch = clamp(((g - path) * 1.7) / Math.max(0.35, Math.cos(heel)) + lift * Math.sin(heel) * Math.tan(clamp(heel, -1.36, 1.36)), -1.2 * lift - 0.04, heavy), most = clamp((10.6 * DEG - this.alpha) * 3.2, -0.5, 0.5), err = clamp(wantPitch, -0.35, e < 0.12 ? most : Math.max(most, 0.3 * (1 - smooth(0.1, 0.5, this.lever)))) - wz;
       this.trimmed = clamp(this.trimmed + err * soft * lerp(1.7, 6, fast) * dt * this.aloft, -0.8, 1); const calm = this.aloft * (Math.abs(bank - heel) < 0.12 ? 1 : 0); this.leaned = clamp(this.leaned + (bank - heel) * calm * dt * 1.2, -0.3, 0.3); this.braced = clamp(this.braced + this.slip * calm * dt * 0.7, -0.3, 0.3);
@@ -141,8 +149,8 @@ export class Racer extends Floatplane {
     this.level ??= this.agl < 40 ? b.y + 80 : b.y; const V = Math.max(50, this.airspeed), way = clamp((this.level - b.y) * 0.3, -10, 12) / V, s = way / (17 * DEG); c.steer = clamp(e * 1.6, -0.7, 0.7); c.stick = Math.sign(s) * Math.min(0.8, Math.abs(s) ** (1 / 1.3));
   }
 
-  /** Others see how hot she is; there are no flaps to report. */
-  protected get levers(): [number, number] { return [clamp((this.coolant - 20) / 100, 0, 1), this.lifted]; }
-  protected set levers(v) { this.coolant = 20 + v[0] * 100; this.lifted = v[1]; }
+  /** Others see how hot she is, where others have their flaps: below zero, so that such a report is known for hers. */
+  protected get levers(): [number, number] { return [-clamp((this.coolant - 20) / 100, 0.01, 1), this.lifted]; }
+  protected set levers(v) { this.coolant = 20 - v[0] * 100; this.lifted = v[1]; }
   override mirror(p: number[], o: number, k: number) { super.mirror(p, o, k); if (p.length < o + 14) return; this.washed = this.lever > 0.02 ? 26 * Math.sqrt(this.lever) * (1 - 0.8 * smooth(20, 190, this.airspeed)) : 0; }
 }
