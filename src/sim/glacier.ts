@@ -22,16 +22,21 @@ export interface Glacier { line: Line; front?: Front; /** Metres over which the 
 const o = { d: 0, v: 0 };
 /** Lays the ice into the finished land: a surface that arches a little, dark troughs along its sides, and a clean step at the wall. */
 export function ice(g: Grid, all: Glacier[]) {
+  const on = new Float32Array(g.h.length);
+  const crown = (x: number, z: number, d: number, v: number, w: number, h: number) => (d >= w ? h : lerp(v + 14 * smooth(0, -260, d) + 5 * vnoise(x / 190, z / 190, 611) + 2.5 * vnoise(x / 60, z / 60, 613) - 9 * smooth(-60, 20, d) * smooth(130, 30, d), Math.max(h, v - 6), smooth(20, w, d)));
   for (const { line, front: f, side: w = 300 } of all) g.each((x, z, i) => {
     let h = g.h[i]; toLine(line, x + 85 * vnoise(x / 330, z / 330, 617) + 25 * vnoise(x / 90, z / 90, 619), z + 85 * vnoise(x / 330, z / 330, 621) + 25 * vnoise(x / 90, z / 90, 623), o); const { d, v } = o; if (d > w && !f) return h;
     if (f) {
       const [a, q] = local(f, x, z), s = Math.abs(q) / f.half;
       // Deep water right up to the wall, and room for whatever breaks off it.
       if (a > 0) { const k = smooth(1.12, 0.96, s) * smooth(700, 420, a); return k > 0 ? Math.min(h, lerp(h, -f.deep, k)) : h; }
-      if (a > -900 && s < 1.25) { const top = brink(f, clamp(q, -f.half, f.half)) + Math.max(0, v - f.h) * smooth(0, 900, -a) + 0.05 * Math.min(200, -a), k = smooth(1.2, 1, s); if (k > 0) h = lerp(h, top, k); if (a > -500 && s < 1) return h; }
+      // Behind the wall the surface climbs evenly into that of the river of ice.
+      if (a > -900 && s < 1.25) { const k = smooth(1.2, 1, s); if (k > 0) { const top = brink(f, clamp(q, -f.half, f.half)) + Math.max(0, v - f.h) * smooth(0, 900, -a) + 0.05 * Math.min(200, -a); on[i] = Math.max(on[i], k * (a > -450 ? 1 : 0), smooth(55, -5, d)); return lerp(crown(x, z, d, v, w, h), lerp(top, crown(x, z, d, v, w, h), smooth(-420, -900, a)), k); } }
       if (d > w) return h;
     }
-    if (d < w) { const crown = v + 14 * smooth(0, -260, d) + 5 * vnoise(x / 190, z / 190, 611) + 2.5 * vnoise(x / 60, z / 60, 613); h = lerp(crown - 9 * smooth(-60, 20, d) * smooth(130, 30, d), Math.max(h, v - 6), smooth(20, w, d)); }
+    if (d < w) { h = crown(x, z, d, v, w, h); on[i] = Math.max(on[i], smooth(55, -5, d)); }
     return h;
   });
+  // The ground shader reads there where water runs, and above that where the ice lies.
+  for (let i = 0; i < on.length; i++) g.flow[i] = Math.max(620 * on[i], Math.min(g.flow[i], 280));
 }

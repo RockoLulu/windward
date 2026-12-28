@@ -13,7 +13,7 @@ import type { Country, Site } from './villages.ts';
 
 /** What a scene is made with and lives by. */
 export interface Stage { atm: Atmosphere; /** Houses' paint; the ground's own rock. */ paint: THREE.Material; rock: THREE.Material; high: boolean; /** Takes up what a flyer can hit. */ tops: (g: THREE.BufferGeometry) => void }
-export interface Scene { root: THREE.Object3D; update(env: Env, t: number, cam: THREE.Vector3, day: number, glow: number): void; dispose(): void }
+export interface Scene { root: THREE.Object3D; update(env: Env, t: number, cam: THREE.Vector3, day: number, glow: number): void; dispose(): void; /** What stands in the water close by and is mirrored in it, and how far off that is. */ close?(): { root: THREE.Object3D; nearest: number } | null }
 export type RGB = [number, number, number];
 /** Slots: 0 bare rock, 1 broken rock, 2 beach, 3 turf, 4 soil or woodland floor, 5 canopy, 6 snow or whatever else lies on top. */
 export interface GroundLook { layers: string[]; tint: RGB[]; /** Average colours until the pictures are there, 0-255. */ flat: RGB[]; /** Metres one picture covers. */ size: number[] }

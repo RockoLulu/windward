@@ -60,7 +60,7 @@ function islandMesh(i: Island, high: boolean): THREE.BufferGeometry {
 export class World {
   readonly root = new THREE.Group(); readonly region = REGION.id;
   private readonly props: Props; private readonly airfields: Airfields; readonly buoys: Buoys; private readonly crossings: CrossingModels | null = null; private readonly craft: WorkboatModels | null = null; private readonly town: Town | null = null;
-  readonly treasures = new Map<number, THREE.Group>(); private readonly ground: GroundMaterials; readonly land: Land | null = null; private readonly falls: Falls | null = null; private readonly scene: Scene | null = null; private readonly renderer: THREE.WebGLRenderer; private readonly atm: Atmosphere;
+  readonly treasures = new Map<number, THREE.Group>(); private readonly ground: GroundMaterials; readonly land: Land | null = null; private readonly falls: Falls | null = null; readonly scene: Scene | null = null; private readonly renderer: THREE.WebGLRenderer; private readonly atm: Atmosphere;
 
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
     this.renderer = renderer; this.atm = atm; this.ground = new GroundMaterials(REGION.id, atm); const land = this.ground.isles;

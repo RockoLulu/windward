@@ -163,6 +163,7 @@ export class View {
     this.course?.way.update(env, t, best ? null : way, player, this.camera.position); this.course?.best.update(env, best ? way : null, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && !(FLIES(b.spec.id) && (b.engine as Aircraft).agl > 40) && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
+    const floes = this.world.scene?.close?.(); if (floes && this.high && floes.nearest < 110) near.add(floes.root);
     if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     if (this.beach && this.high && this.beach.nearest < 120) near.add(this.beach.root);
     this.ocean.reflect(this.renderer, this.scene, this.camera, plane && plane.agl > 14 ? 0 : player.waterY, near);

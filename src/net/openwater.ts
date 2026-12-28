@@ -1,7 +1,7 @@
 import { BoatSim } from '../sim/boat.ts';
 import { BOATS, BOAT_IDS, FLIES, type BoatId } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
-import type { EnvConfig } from '../sim/weather.ts';
+import { hasDark, type EnvConfig } from '../sim/weather.ts';
 import type { RegionId } from '../sim/world.ts';
 import { Bucket } from './air.ts';
 import type { Broker, Door, Line } from './broker.ts';
@@ -28,7 +28,7 @@ export const dayOf = (ms: number) => Math.floor((ms - TURN) / DAY);
 export const slotName = (region: RegionId, day: number, slot: number) => `windward-open${VERSION}-${region}-${day}-${hash(`${VERSION}/${region}/${day}/${slot}`).toString(36)}`;
 /** Weather, light and ships of a region on a day: the same for everybody there. */
 export function commonSea(region: RegionId, day: number): EnvConfig {
-  const h = hash(`${region}/${day}`); return { seed: h % 1000000, region, weather: 'dynamic', windFrom: ((190 + (h % 90)) * Math.PI) / 180, hour: (h >>> 9) % 24, dayRate: 1 / 240 };
+  const h = hash(`${region}/${day}`); return { seed: h % 1000000, region, weather: 'dynamic', windFrom: ((190 + (h % 90)) * Math.PI) / 180, hour: (h >>> 9) % 24, dayRate: 1 / 240, ...(hasDark(region) && (h >>> 14) % 3 === 0 ? { dark: true } : {}) };
 }
 /** Seconds into the day, which is the time in the game. */
 export const commonTime = (ms: number, day: number) => Math.max(0, (ms - TURN - day * DAY) / 1000);

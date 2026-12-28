@@ -67,6 +67,6 @@ export const arctic: Realm = {
     aground: [[3180, -1820, 46, 21, 31, 20, 0], [3650, -560, 33, 15, 24, 75, 0], [2050, -1760, 27, 13, 20, 130, 0], [2480, 2560, 26, 12, 21, 40, 0], [2830, 3560, 34, 16, 25, 100, 0], [-3900, -2150, 30, 11, 22, 10, 0]] },
   // Walls from the glaciers' time go straight down; off the low coast the bottom slopes away slowly.
   bed: (x, z, s, h) => { const w = 14 + 40 * smooth(-0.2, 0.6, vnoise(x / 420, z / 420, 861)) * smooth(1500, -2500, x); return moat(ARCTIC_FRONTS, x, z, h, Math.max(h, -(0.35 + 0.1 * Math.min(s, w) + 1.1 * Math.max(0, s - w)), -58 - 12 * vnoise(x / 520, z / 520, 863))); },
-  strips: [strip('Kolnes', -2650, 2600, 70, 26.1, 0.0012, 1), strip('Nordsletta', -2300, -1850, 90, 6.4, 0.0035, -1)], course: course(-300, 100, 95), tight: true,
+  strips: [strip('Kolnes', -2650, 2600, 70, 26.1, 0.0012, 1), strip('Nordsletta', -2300, -1850, 90, 6.4, 0.0035, -1)], course: course(-300, 100, 95), tight: true, cold: true, dark: -13, weathers: ['whiteout'], cycle: ['fair', 'light', 'fresh', 'fair', 'squall', 'light', 'fair', 'fresh', 'light', 'gale', 'fair', 'whiteout'],
   cover: ({ h, slope, a, b }) => { const snow = smooth(150, 330, h + 90 * a + 60 * b) * smooth(1.15, 0.7, slope); return { kind: snow > 0.5 ? 'snow' : slope > 0.55 || h > 130 ? 'rock' : 'grass', wood: 0 }; },
 };

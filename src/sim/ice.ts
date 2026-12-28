@@ -93,12 +93,17 @@ export class Ice {
     for (const l of ALL) { const c = LAYERS[l].cell, u = x + HALF - this.dx, v = z + HALF - this.dz, j1 = Math.floor((v + R) / c + 0.02); for (let j = Math.floor((v - R) / c - 0.02); j <= j1; j++) for (let o = (j & 1) * 0.5, i1 = Math.floor((u + R) / c - o + 0.02), i = Math.floor((u - R) / c - o - 0.02); i <= i1; i++) { const f = this.piece(l, i, j); if (f && (f.x - x) ** 2 + (f.z - z) ** 2 < (f.r + R) ** 2) out.push(f); } }
     return out;
   }
+  /** How thick small ice lies, 0..1. */
+  thick(x: number, z: number) { return Math.max(read(this.map.floes, x, z), read(this.map.growlers, x, z)); }
+  /** The last piece to break off a wall: which wall, how far along, seconds ago, how large 0..1. The same for everybody, like all of it. */
+  calved(i: number): { q: number; age: number; size: number } { const n = 190 + 47 * i, o = this.t + 1000 + n * hash2(this.seed, i, 931), k = Math.floor(o / n), f = this.drift.fronts[i]; return { q: (hash2(k, i, 933) * 1.5 - 0.75) * f.half, age: o - k * n, size: hash2(k, i, 935) }; }
   /** Every piece of a layer that is about, for the picture. */
-  all(l: Layer, x: number, z: number, R: number, out: Floe[]): Floe[] { out.length = 0; const c = LAYERS[l].cell, u = x + HALF - this.dx, v = z + HALF - this.dz, m = this.part(l); for (let j = Math.floor((v - R) / c); j <= (v + R) / c; j++) for (let i = Math.floor((u - R) / c); i <= (u + R) / c; i++) { const X = (i + 0.5) * c - HALF + this.dx, Z = (j + 0.5) * c - HALF + this.dz; if (Math.abs(X) > EDGE || Math.abs(Z) > EDGE || (X - x) ** 2 + (Z - z) ** 2 > (R + c) ** 2 || read(m, X, Z) + read(m, X + c / 2, Z) + read(m, X - c / 2, Z) + read(m, X, Z + c / 2) + read(m, X, Z - c / 2) <= 0) continue; const f = this.piece(l, i, j); if (f) out.push(f); } return out; }
+  all(l: Layer, x: number, z: number, R: number, out: Floe[]): Floe[] { out.length = 0; const c = LAYERS[l].cell, u = x + HALF - this.dx, v = z + HALF - this.dz, m = this.part(l); for (let j = Math.floor((v - R) / c); j <= (v + R) / c; j++) for (let i = Math.floor((u - R) / c); i <= (u + R) / c; i++) { const X = (i + 0.5 + (j & 1) * 0.5) * c - HALF + this.dx, Z = (j + 0.5) * c - HALF + this.dz; if (Math.abs(X) > EDGE || Math.abs(Z) > EDGE || (X - x) ** 2 + (Z - z) ** 2 > (R + c) ** 2 || read(m, X, Z) + read(m, X + c / 2, Z) + read(m, X - c / 2, Z) + read(m, X, Z + c / 2) + read(m, X, Z - c / 2) <= 0) continue; const f = this.piece(l, i, j); if (f) out.push(f); } return out; }
 
+  /** Hulls that met() was asked about, for small ice that only the picture has. */ readonly hulls = new Map<string, { x: number; z: number; ux: number; uz: number; l: number; w: number }>();
   /** Keeps a hull out of the ice, and shoves aside what is light enough. Returns the hardest blow, or null. */
   meet(b: BoatSim, dt: number): Knock | null {
-    const L = b.spec.hull.loa, o = outline(b), R = b.R, up = R[4] > 0.6, m = b.mass; let worst: Knock | null = null;
+    const L = b.spec.hull.loa, o = outline(b), R = b.R, up = R[4] > 0.6, m = b.mass; let own = this.hulls.get(b.id); if (!own) this.hulls.set(b.id, own = { x: 0, z: 0, ux: 0, uz: 0, l: L, w: b.spec.hull.beam }); own.x = b.x; own.z = b.z; own.ux = R[0]; own.uz = R[6]; let worst: Knock | null = null;
     const say = (v: number, kind: Knock['kind']) => { if (!worst || v > worst.v) worst = { v, kind }; };
     for (const f of this.near(b.x, b.z, L * 0.55 + 1)) {
       if (b.y - b.cg0y > f.top + 1.2) continue; const P = SHAPES[f.form], share = f.mass / (f.mass + m); let deep = 0, nx = 0, nz = 0, rx = 0, rz = 0;

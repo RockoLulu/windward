@@ -28,6 +28,8 @@ export interface Realm {
   /** Weather that is offered only here, and what changing weather goes through instead of the usual. */ weathers?: WeatherId[]; cycle?: WeatherId[];
   /** Share of the wind there is at an hour of the day, in fair weather: a sea breeze. */ breeze?: (hour: number) => number;
   /** Air rises over the hot ground without any cloud, and this much more strongly. */ dry?: number;
+  /** Height of the sun over the equator in the dark half of the year, degrees; the other half is in `region.sun`. */ dark?: number;
+  /** What falls is snow, and cold air pours down the glaciers in gusts. */ cold?: true;
   /** Air dammed up in the valleys turns with them, as in Norway. */ valleys?: true;
 }
 

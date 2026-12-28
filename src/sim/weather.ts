@@ -2,6 +2,7 @@ import { txt } from '../ui/lang.ts';
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, vecBearing, wrap } from './math.ts';
 import { DRY, SKY, coverOf, fed, thermals, type Cumulus, type Thermal } from './cumuli.ts';
 import { DepthMap, REGIONS, terrainHeight, type RegionId } from './world.ts';
+import type { Front } from './glacier.ts';
 import type { Realm } from './realm.ts';
 import { REALMS } from './realms.ts';
 import type { Wash } from './wash.ts';
@@ -19,8 +20,10 @@ export interface Weather {
   swell: number;
   /** Sand in the air, 0..1. */
   sand?: number;
+  /** Falling and blowing snow, 0..1. */
+  snow?: number;
 }
-export type WeatherId = 'light' | 'fair' | 'fresh' | 'squall' | 'gale' | 'sandstorm';
+export type WeatherId = 'light' | 'fair' | 'fresh' | 'squall' | 'gale' | 'sandstorm' | 'whiteout';
 export const WEATHER: Record<WeatherId, Weather & { name: string; /** Only where a region asks for it. */ rare?: true }> = {
   light: { name: txt('Light airs'), wind: 3.6, gust: 0.22, cloud: 0.2, rain: 0, vis: 14000, storm: 0, swell: 0.15 },
   fair: { name: txt('Fair breeze'), wind: 6.4, gust: 0.24, cloud: 0.4, rain: 0, vis: 16000, storm: 0, swell: 0.25 },
@@ -28,6 +31,7 @@ export const WEATHER: Record<WeatherId, Weather & { name: string; /** Only where
   squall: { name: txt('Rain squalls'), wind: 11, gust: 0.42, cloud: 0.92, rain: 0.75, vis: 3800, storm: 0.35, swell: 0.6 },
   gale: { name: txt('Gale'), wind: 17.5, gust: 0.34, cloud: 1, rain: 1, vis: 2600, storm: 1, swell: 1.3 },
   sandstorm: { name: txt('Sandstorm'), wind: 14, gust: 0.4, cloud: 0.55, rain: 0, vis: 480, storm: 0, swell: 0.4, sand: 1, rare: true },
+  whiteout: { name: txt('White-out'), wind: 12.5, gust: 0.3, cloud: 1, rain: 0, vis: 230, storm: 0, swell: 0.5, snow: 1, rare: true },
 };
 
 export interface EnvConfig {
@@ -41,6 +45,8 @@ export interface EnvConfig {
   hour: number;
   /** In-game hours per real second. */
   dayRate: number;
+  /** The dark half of the year, where a region has one. */
+  dark?: boolean;
 }
 /** Moving air at a height: east, up, south, and how much faster it rises at the starboard wing tip than in the middle. m/s. */
 export interface Air { x: number; y: number; z: number; roll: number }
@@ -56,6 +62,10 @@ const DYN_LEN = 280;
 export const SAND_FROM = 28 * DEG;
 /** Is there such weather in a region? */
 export const offered = (r: RegionId, w: WeatherId) => !WEATHER[w].rare || !!realm(r)?.weathers?.includes(w);
+/** In the cold it snows. */
+export const weatherName = (r: RegionId, w: WeatherId) => (realm(r)?.cold && w === 'squall' ? txt('Snow squalls') : WEATHER[w].name);
+/** Has it a season without sun? */
+export const hasDark = (r: RegionId) => realm(r)?.dark !== undefined;
 /** What a sailing begins with, put right where a choice does not fit the region. */
 export function settled(c: EnvConfig): EnvConfig { if (c.weather === 'dynamic' || !WEATHER[c.weather].rare) return c; if (!offered(c.region ?? 'sweden', c.weather)) c.weather = 'fair'; else if (c.weather === 'sandstorm') c.windFrom = SAND_FROM; return c; }
 const realm = (r: RegionId) => (REALMS as Partial<Record<RegionId, Realm>>)[r];
@@ -71,6 +81,7 @@ export class Env {
   hour: number;
   /** Current mean direction, including the slow oscillation. */
   meanFrom: number;
+  private readonly cold: boolean; /** Glaciers that cold air pours down. */ private readonly falls: Front[]; private readonly fell: [number, number, number] = [0, 0, 0];
   /** Displacement of the gust pattern. */
   driftX = 0; driftZ = 0;
   shadowers: Shadower[] = [];
@@ -81,7 +92,7 @@ export class Env {
 
   constructor(cfg: EnvConfig, map = new DepthMap(cfg.windFrom)) {
     this.cfg = cfg;
-    this.map = map;
+    this.map = map; const R = realm(map.region); this.cold = !!R?.cold; this.falls = (this.cold && R?.ice?.fronts) || [];
     this.gusts = new NoiseTile(cfg.seed);
     this.waves = new WaveField(cfg.seed, cfg.windFrom);
     const r = mulberry(cfg.seed + 99);
@@ -97,7 +108,8 @@ export class Env {
     const w = this.forecast(t), breeze = realm(this.map.region)?.breeze; if (!breeze) return w; const calm = (1 - smooth(9.7, 13, w.wind)) * (1 - (w.sand ?? 0));
     return { ...w, wind: w.wind * lerp(1, breeze((this.cfg.hour + t * this.cfg.dayRate) % 24), calm) };
   }
-  private forecast(t: number): Weather {
+  private forecast(t: number): Weather { const w = this.outlook(t); return this.cold && w.rain ? { ...w, snow: Math.max(w.snow ?? 0, 0.85 * w.rain), rain: 0, vis: w.vis * 0.75 } : w; }
+  private outlook(t: number): Weather {
     if (this.cfg.weather !== 'dynamic') return WEATHER[this.cfg.weather]; const DYN = realm(this.map.region)?.cycle ?? COMMON;
     const s = t / DYN_LEN + Math.floor(this.ph[3]);
     // Always begin a session in fair weather.
@@ -105,7 +117,7 @@ export class Env {
     const i = Math.floor(s), f = smooth(0.45, 1, s - i);
     const a = at(i), b = at(i + 1);
     const o = {} as Weather;
-    for (const k of ['wind', 'gust', 'cloud', 'rain', 'vis', 'storm', 'swell'] as const) o[k] = lerp(a[k], b[k], f); if (a.sand || b.sand) { o.sand = lerp(a.sand ?? 0, b.sand ?? 0, f); o.vis = a.vis * (b.vis / a.vis) ** f; }
+    for (const k of ['wind', 'gust', 'cloud', 'rain', 'vis', 'storm', 'swell'] as const) o[k] = lerp(a[k], b[k], f); if (a.snow || b.snow) { o.snow = lerp(a.snow ?? 0, b.snow ?? 0, f); o.vis = a.vis * (b.vis / a.vis) ** f; } if (a.sand || b.sand) { o.sand = lerp(a.sand ?? 0, b.sand ?? 0, f); o.vis = a.vis * (b.vis / a.vis) ** f; }
     return o;
   }
 
@@ -134,7 +146,7 @@ export class Env {
     let from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG;
     from += this.map.windTurn(x, z, from);
     let v = this.now.wind * Math.max(0.25, 1 + this.now.gust * g);
-    v *= 1 - this.map.windShadow(x, z, from);
+    v *= 1 - this.map.windShadow(x, z, from); let fx = 0, fz = 0; if (this.falls.length) { const q = this.falling(x, z); fx = q[0]; fz = q[1]; }
     for (const s of this.shadowers) {
       if (s.id === selfId) continue;
       const dx = x - s.x, dz = z - s.z;
@@ -146,7 +158,18 @@ export class Env {
     }
     const [ux, uz] = bearingVec(from);
     out.x = -ux * v; out.z = -uz * v; out.speed = v; out.from = wrap(from);
+    if (fx || fz) { out.x += fx; out.z += fz; out.speed = Math.sqrt(out.x * out.x + out.z * out.z); if (out.speed > 0.05) out.from = wrap(vecBearing(-out.x, -out.z)); }
     return out;
+  }
+
+  /** Cold air falling off a glacier: it breaks out over the water in gusts and dies away two kilometres off. East, south, strength 0..1. */
+  falling(x: number, z: number): [number, number, number] {
+    const o = this.fell; o[0] = o[1] = o[2] = 0; for (const f of this.falls) {
+      const dx = x - f.x, dz = z - f.z, a = dx * f.ux + dz * f.uz; if (a > 2100 || a < -1500) continue; const q = Math.abs(dz * f.ux - dx * f.uz), k = smooth(f.half * 1.15 + 0.15 * Math.max(0, a), f.half * 0.6, q) * smooth(2100, 300, a); if (k <= 0) continue;
+      // Each gust is a front that runs out over the water.
+      const s = this.t / 95 - a / 1150 + f.seed, g = smooth(0.05, 0.75, this.gusts.sample(s * 0.31 + 0.2, f.seed * 0.37 + q / 5200)) * (0.75 + 0.25 * this.gusts.sample(s * 2.3, 0.6)), v = (2.2 + 0.35 * this.now.wind) * k * (0.25 + 1.15 * g) * (f.shelf ? 0.6 : 1); o[0] += f.ux * v; o[1] += f.uz * v; o[2] = Math.max(o[2], k * g);
+    }
+    return o;
   }
 
   /**
@@ -163,7 +186,7 @@ export class Env {
     // Air has to follow the ground: up the weather side of a hill, down the lee side.
     let rise = 0; if (h < 500 && hill + terrainHeight(x, z) > 2) { const e = 45, q = Math.exp(-Math.max(0, h - Math.max(0, terrainHeight(x, z))) / 90), a = Math.max(0, terrainHeight(x - sx * e, z - sz * e)), b = Math.max(0, terrainHeight(x + sx * e, z + sz * e)); rise = clamp((a - b) / (2 * e), -0.5, 0.5) * now.wind * tall * q * 0.7; }
     const s = up(6), p = up(-6), side = n(0, 640, 0.31) * rough, along = n(0, 780, 0.83) * rough; out.y = clamp((s + p) / 2 + rise, -9, 9) * smooth(0, 14, h); out.roll = ((s - p) / 2) * smooth(0, 14, h); if (soar) out.y += this.thermal(x, h, z).up * soar;
-    out.x = -sx * (v + along) - sz * side; out.z = -sz * (v + along) + sx * side; w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
+    out.x = -sx * (v + along) - sz * side; out.z = -sz * (v + along) + sx * side; if (this.falls.length && h < 400) { const q = this.falling(x, z), k = Math.exp(-h / 110); out.x += q[0] * k; out.z += q[1] * k; out.y -= 0.12 * Math.hypot(q[0], q[1]) * k * smooth(4, 40, h); } w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
   }
 
   private readonly warm: Thermal = { up: 0, inside: 0 }; private heat = 0; private heated = -1; private readonly dry = (x: number, z: number) => smooth(-1.5, 1.5, this.map.heightAt(x, z));
@@ -197,7 +220,7 @@ export class Env {
   sun() {
     const place = REGIONS[this.map.region].sun;
     if (place) {
-      const [lat, dec] = [place[0] * DEG, place[1] * DEG], H = ((this.hour - place[2]) / 24) * TAU, y = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H);
+      const [lat, dec] = [place[0] * DEG, ((this.cfg.dark && realm(this.map.region)?.dark) || place[1]) * DEG], H = ((this.hour - place[2]) / 24) * TAU, y = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H);
       const x = -Math.cos(dec) * Math.sin(H), n = Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.cos(H) * Math.sin(lat); return { x, y, z: -n, day: clamp(smooth(-0.1, 0.22, y), 0, 1) };
     }
     // Nordic summer: sunrise about 05, noon at 13, sunset about 21.

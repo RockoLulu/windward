@@ -9,7 +9,7 @@ import { BOATS, BOAT_IDS, FLIES, RACING, WHEELS, TOP_KN, UPGRADES, airDraft, hul
 import { BoatSim } from '../sim/boat.ts';
 import { kindOf } from '../sim/motors.ts';
 import { fmtTime } from '../sim/race.ts';
-import { WEATHER, offered, type WeatherId } from '../sim/weather.ts';
+import { WEATHER, hasDark, offered, weatherName, type WeatherId } from '../sim/weather.ts';
 import { HALF_X, HALF_Z, HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
@@ -29,7 +29,8 @@ type W = WeatherId | 'dynamic';
 export interface RaceSetup { format: 'match' | 'fleet'; course: 'wl' | 'tri'; laps: number; weather: WeatherId; skill: Skill;
   /** Show the fastest way; `alone` then leaves the opponents at home. */
   trainer: boolean; alone: boolean }
-const weathers = (r: RegionId): [WeatherId, string][] => (Object.keys(WEATHER) as WeatherId[]).filter((k) => offered(r, k)).map((k) => [k, t(WEATHER[k].name)]);
+const weathers = (r: RegionId): [WeatherId, string][] => (Object.keys(WEATHER) as WeatherId[]).filter((k) => offered(r, k)).map((k) => [k, t(weatherName(r, k))]);
+const seasons = (): [boolean, string][] => [[false, t('Bright summer')], [true, t('Dark winter')]];
 const cr = (n: number) => `${grouped(n)} cr`;
 
 /** One panel, many pages. The live sea stays visible beside (or above) it. */
@@ -54,7 +55,7 @@ export class Menus {
   private readonly app: App;
   page = '';
   race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club', trainer: false, alone: false };
-  cruise: { weather: W; hour: number; from: string } = { weather: 'dynamic', hour: 14, from: '' };
+  cruise: { weather: W; hour: number; from: string; dark?: boolean } = { weather: 'dynamic', hour: 14, from: '' };
   /** Unsent feedback survives leaving the page. */
   private readonly draft: { kind: FeedbackKind; text: string; details: boolean } = { kind: 'Problem', text: '', details: true };
   private back: () => void = () => {};
@@ -222,6 +223,7 @@ export class Menus {
       P.settings.openWater === null ? null : this.toggle(t('Sail among other players'), t('Your name and your device\u2019s internet address become visible to them'), P.settings.openWater, (v) => { P.settings.openWater = v; this.app.save(); me(); }),
       ...(P.settings.openWater ? [h('p.note', null, t('Weather and time of day are the same for everyone here. It is {time} now, and the weather changes.', { time: clockTime(commonHour(P.region, Date.now())) }))] : [
         this.pick<W>(t('Weather'), [['dynamic', t('Changing')], ...weathers(P.region)], c.weather, (v) => { c.weather = v; me(); }),
+        hasDark(P.region) ? this.pick<boolean>(t('Season'), seasons(), !!c.dark, (v) => { c.dark = v; me(); }) : null,
         this.pick(t('Time of day'), hours(), c.hour, (v) => { c.hour = v; me(); })]),
       h('p.note', null, wheels ? t('Fly past the lighthouses and land on the other airfields for credits.') : t('Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.'))],
       [this.go(wheels ? t('To the airfield') : t('Cast off'), () => this.ask(me, () => this.app.startCruise(c)))]);
@@ -273,6 +275,7 @@ export class Menus {
       r.mode === 'race' ? this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course'), !R.host) : null,
       r.mode === 'race' ? this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
       this.pick<W>(t('Weather'), r.mode === 'cruise' ? [['dynamic', t('Changing')], ...weathers(r.region)] : weathers(r.region), r.weather, set('weather'), !R.host),
+      r.mode === 'cruise' && hasDark(R.waters) ? this.pick<boolean>(t('Season'), seasons(), !!r.dark, (v) => R.setRules({ dark: v }), !R.host) : null,
       h('div.links', null, h('button', { type: 'button', onclick: () => this.leave(() => this.lobby()) }, t('Leave room')))],
       [R.host ? h('button.primary', { type: 'button', disabled: R.members.length < 2 || idle, onclick: () => this.app.hostStart() }, R.members.length < 2 ? t('Waiting for a friend') : idle ? t('Somebody has to race') : waiting ? t('Start ({n} not ready)', { n: waiting }) : t('Start')) : h('button.primary', { type: 'button', 'aria-pressed': String(R.me.ready), onclick: () => { R.setMe({ ready: !R.me.ready }); this.lobby(); } }, R.me.ready ? t('Ready. Waiting for the host') : t('I am ready'))]);
   }
