@@ -24,7 +24,7 @@ export interface Level {
   /** Seconds after which they let somebody go whom they cannot get hold of. */ tire: number; /** How well they step across to a boat under way, of one lying still, and to one that keeps turning sharply. */ bold: number; swift: number; /** Do they call the others: never, for whoever is too fast for one of them, always. */ team: 0 | 1 | 2; /** Fine and pay, times the usual. */ fine: number; pay: number;
 }
 export const LEVELS: readonly Level[] = [
-  { boats: [1, 2], see: 0.7, mind: 0.6, top: 12, hail: 14, wait: 20, search: 20, peace: 300, tire: 60, bold: 0.17, swift: 0, team: 0, fine: 0.5, pay: 0.8 },
+  { boats: [1, 2], see: 0.7, mind: 0.6, top: 12, hail: 14, wait: 20, search: 20, peace: 300, tire: 65, bold: 0.13, swift: 0, team: 0, fine: 0.5, pay: 0.8 },
   { boats: [2, 3], see: 1, mind: 1, top: 14, hail: 9, wait: 40, search: 45, peace: 170, tire: 150, bold: 0.13, swift: 0.045, team: 1, fine: 1, pay: 1 },
   { boats: [3, 4], see: 1.2, mind: 1.4, top: 19, hail: 6, wait: 75, search: 110, peace: 90, tire: 300, bold: 0.2, swift: 0.1, team: 2, fine: 2, pay: 1.5 },
 ];
@@ -52,7 +52,7 @@ export interface Watch { t: number; env: Env; level: Level; light: Light; craft:
 export class Patrol implements Mover {
   readonly id: number; readonly spec = { hull: { loa: CUTTER.loa, beam: CUTTER.beam } }; x: number; z: number; vx = 0; vz = 0; heading: number; sog = CUTTER.round;
   mode: Mode = 'round'; /** Called by another of them, to cut somebody off. */ helps = false; /** Boat or package she is after. */ target = ''; /** Boarding, 0..1. */ grip = 0;
-  readonly eyes = new Map<string, Eye>(); private readonly tips = new Map<number, number>(); private readonly drift = new Map<number, Point>(); private readonly beat: Point[]; private leg = 0; private way: Point[] = []; private goal: Point | null = null; private planned = -99; private clock = 0; private since = 0; private waited = 0; private want = 0; private turnTo: number; private held = 0; private seeing = 0; private kept = 0; private dodge = 0; private readonly spots: Point[] = []; private bar: { p: Point | null; t: number } = { p: null, t: -9 };
+  readonly eyes = new Map<string, Eye>(); private readonly tips = new Map<number, number>(); private readonly drift = new Map<number, Point>(); private readonly beat: Point[]; private leg = 0; private way: Point[] = []; private goal: Point | null = null; private planned = -99; private clock = 0; private since = 0; private waited = 0; private want = 0; private turnTo: number; private held = 0; private seeing = 0; private kept = 0; private dodge = 0; /** Stands in somebody's way rather than beside her. */ private post = false; private readonly spots: Point[] = []; private bar: { p: Point | null; t: number } = { p: null, t: -9 };
   constructor(id: number, beat: Point[], h = 0) { this.id = id; this.beat = beat; this.x = beat[0].x; this.z = beat[0].z; this.leg = 1 % beat.length; this.heading = this.turnTo = beat.length > 1 ? vecBearing(beat[1].x - this.x, beat[1].z - this.z) : h; }
   get blue() { return this.mode === 'chase' || this.mode === 'search'; }
   /** The most she suspects somebody of. */
@@ -104,13 +104,13 @@ export class Patrol implements Mover {
   }
 
   private decide(w: Watch) {
-    this.radio(w); const L = w.level, c = w.craft.find((q) => q.id === this.target), e = c && this.eyes.get(c.id); this.since = w.t - this.held;
+    this.radio(w); this.post = false; const L = w.level, c = w.craft.find((q) => q.id === this.target), e = c && this.eyes.get(c.id); this.since = w.t - this.held;
     if (this.mode === 'chase') {
       if (!c || !e) { this.set('round', '', w.t); return; }
       if (c.up) { // Nobody catches an aircraft with a boat: they shout, and follow for a while.
         this.goal = { x: e.x + e.vx * 6, z: e.z + e.vz * 6 }; if (w.level.team && [...this.tips.values()].some((k) => k >= 1) || this.since > 35 || !e.now && this.since > 12) this.turnAway(w, 'lost', c.id); return; }
       const lag = w.t - e.at; if (!e.now && lag > 4 && (Math.hypot(e.x - this.x, e.z - this.z) < 45 || lag > 40)) { this.set('search', c.id, w.t); this.spots.length = 0; const h = vecBearing(e.vx, e.vz); for (const [a, r] of [[0, 130], [1.1, 200], [-1.1, 200], ...(L.search > 60 ? [[0.5, 330], [-0.5, 330], [2, 260], [-2, 260]] : [])]) this.spots.push({ x: e.x + Math.sin(h + a) * r, z: e.z - Math.cos(h + a) * r }); if (this.helps) this.spots.reverse(); return; }
-      if (this.since > L.tire && this.grip < 0.6 && c.sog > 1 && !this.helps) { this.turnAway(w, 'tired', c.id); return; } if (this.helps && Math.hypot(e.x - this.x, e.z - this.z) > 150) { this.goal = this.cut(w, c, e); return; }
+      if (this.since > L.tire && this.grip < 0.6 && c.sog > 1 && !this.helps) { this.turnAway(w, 'tired', c.id); return; } if (this.helps && (Math.hypot(e.x - this.x, e.z - this.z) > 150 || this.mates(w).some((m) => m.target === c.id && m.grip > 0.1))) { this.post = true; this.goal = this.cut(w, c, e); return; } // Not in the way of the one alongside.
       const k = Math.min(lag, 8); this.goal = { x: e.x + e.vx * k, z: e.z + e.vz * k };
     } else if (this.mode === 'search') {
       if (e?.now) { this.set('chase', this.target, w.t); return; } if (this.since > L.search || !this.spots.length) { this.turnAway(w, 'lost', this.target, this.helps); return; }
@@ -134,7 +134,7 @@ export class Patrol implements Mover {
     const map = w.env.map, need = CUTTER.needs, c = this.mode === 'chase' || this.mode === 'look' ? w.craft.find((q) => q.id === this.target && !q.up) : undefined, e = c && this.eyes.get(c.id), f = this.mode === 'seize' ? w.flotsam.find((q) => `${q.id}` === this.target) : undefined;
     let top = this.mode === 'round' ? CUTTER.round : this.mode === 'look' || this.mode === 'seize' ? CUTTER.look : w.level.top - 0.22 * w.env.now.wind; if (this.mode === 'search' || this.mode === 'chase' && !this.helps && w.t - this.held < w.level.hail) top *= 0.6;
     if ((this.clock -= dt) <= 0) {
-      this.clock = 0.2; const g = this.goal ?? this; let x = g.x, z = g.z, d = Math.hypot(x - this.x, z - this.z), vx = 0, vz = 0; const beside = c && e?.now && d < 130;
+      this.clock = 0.2; const g = this.goal ?? this; let x = g.x, z = g.z, d = Math.hypot(x - this.x, z - this.z), vx = 0, vz = 0; const beside = c && e?.now && d < 130 && !this.post;
       if (beside) { // Up on her quarter and along with her, at a boat's width.
         const s = Math.sign((this.z - c.z) * Math.sin(c.heading) + (this.x - c.x) * Math.cos(c.heading)) || 1, off = (c.spec.hull.beam + CUTTER.beam) / 2 + (this.mode === 'look' ? 45 : 2.6), hx = Math.cos(c.heading) * s, hz = Math.sin(c.heading) * s; x = c.x + hx * off; z = c.z + hz * off; vx = c.vx; vz = c.vz; d = Math.hypot(x - this.x, z - this.z);
       }
