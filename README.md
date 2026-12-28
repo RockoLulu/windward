@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. Or leave the sails ashore and drive the coach's RIB, an 80-foot motor yacht or a jetski: exploring, racing against the computer, or racing your friends. Or take off in a seaplane and see the same waters from the air. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. Or leave the sails ashore and drive the coach's RIB, an 80-foot motor yacht or a jetski: exploring, racing against the computer, or racing your friends. Or take off in a seaplane or a motor glider and see the same waters from the air. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -19,7 +19,8 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Sheet in / ease | right slider, down / up | S / W or ↓ ↑ |
 | Throttle of a motor boat | right lever, up is ahead | W / S, N for neutral |
 | Fly: bank, nose up or down | the pad is a stick: sideways, down / up | ← →, ↓ / ↑ |
-| Flaps, rudder pedals, water rudders | button; pedals and rudders with *Real rudder* | F, Q / E, J |
+| Seaplane: flaps, rudder pedals, water rudders | button; pedals and rudders with *Real rudder* | F, Q / E, J |
+| Motor glider: engine, wheel, airbrakes | buttons; the lever works the airbrakes while the engine is off | N, J, F |
 | Board or keel | left slider | F down, R up |
 | Crew weight | turn off Auto hike | Q in, E out |
 | Gennaker or spinnaker, flatten, reef | buttons | G, X, V |
@@ -38,7 +39,7 @@ The scale at the top right shows the sheet as a black line and the best trim as 
 
 Ribbons on the sails show the flow: all streaming aft is right, fluttering to windward means pull in or bear away, drooping to leeward means ease or head up. The vane at the masthead points into the apparent wind; close-hauled, its tail sits over one of the two tabs.
 
-Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the larger boats and the motor boats have a wheel, the jetski a handlebar. In the seaplane *Simple* means that you choose bank and climb and she levels out when you let go; with *Real rudder* you have the bare stick and the pedals.
+Steering comes in two kinds, also in Settings. *Simple* turns the boat the way you push. *Real rudder* puts your hand on the helm: on the Laser, Moth, 49er, J/70 and Dragon you push a tiller, so the boat turns the other way; the larger boats and the motor boats have a wheel, the jetski a handlebar. In the seaplane and the motor glider *Simple* means that you choose bank and climb (with the glider's engine off: bank and speed) and she levels out when you let go; with *Real rudder* you have the bare stick and the pedals.
 
 The Moth and the AC75 fly on foils. Sail across the wind until the hull lifts, then head up or bear away in wide, smooth turns.
 
@@ -59,6 +60,13 @@ The **Seaplane** is a bush plane on two floats: 14.6 m of wing, 2.3 tonnes, a ra
 - **Landing**: into the wind, full flaps, little throttle, then hold her a metre above the water until she settles. Touching down across the wind or nose first can turn her over.
 
 Trees, houses, masts and bridges are solid. After a crash the game says what happened and puts her back on open water near by; after a landing on a field a button does that. On the water she swings into the wind like a weathercock, and the water rudders under the floats steer her at a walk. She lies at guest pontoons and low quays, where the wing passes over the edge, or at a buoy. She flies up to 1,500 m, and turns round by herself at the edge of the map. By default pulling the pad down raises the nose, as on a real stick; *Settings* has it the other way round.
+
+The **Motor Glider** is a two-seater with 18 m of slender wing, 650 kg with both seats taken, and a 65 hp engine that folds away into the body. She starts from grass airfields, at least two in every region, marked green on the chart. All of them are made up, also those on the Schlei.
+
+- **Taking off**: lever up, keep her straight; at about 45 knots she flies by herself, after 150 to 300 m. She climbs about 3 m/s. High enough, tap the engine button to stop it, once more to fold it in, and bring the wheel in.
+- **Gliding**: best at 55 knots, 45 m ahead for each one down, and she sinks least, 0.6 m/s, at about 45. She stalls at about 38 and must never go faster than 145. The engine standing out costs almost half the glide, open airbrakes most of it. The green line on the chart is as far as she gets from here.
+- **Staying up**: by day the air rises under the heaped clouds, best over land and under clouds with a clear edge, and sinks between them; the ones in rags carry nobody any more. It also rises where the wind blows against a slope. The variometer beeps when you go up and hums when you go down; you can switch the tone off in Settings. At night and in rain only the slopes are left.
+- **Landing**: wheel out, into the wind at about 55 knots, and hold the slope with the airbrakes; right out they work the wheel brake too. Landing in a meadow or on the water ends the flight, and one tap takes you back to the airfield.
 
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
@@ -105,7 +113,7 @@ Everybody in open water has the same weather, time of day and ships, worked out 
 
 ### Sharing a boat
 
-When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, five on the RIB, two on the jetski, up to six on the seaplane and the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75, the tall ship and the seaplane two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
+When a room is set to *Sail together*, everyone picks their own boat or a place on a friend's: one on a Laser or Moth, two on a 49er, three on a Dragon, four on a J/70, five on the RIB, two on the jetski, two on the motor glider, up to six on the seaplane and the bigger ones. The skipper gets the helm, the second player the sheets, the third the headsail and gennaker. *On board* lists the places; tap one, or walk there and stop. If somebody has it already they are asked, and with one tap you change places. On the Swan, the AC75, the tall ship and both aircraft two can steer. On the ship the second player braces the yards and the third takes in sail, and there are 80 metres of deck to walk. What nobody holds, the skipper works, or the crew.
 
 Everybody's weight counts where they stand, a lot on a skiff and little on a maxi. If the skipper leaves, somebody on board takes over; if the host leaves, the room closes. Sailing alone on a keelboat you can also leave the helm and walk about while the autopilot holds the course.
 
@@ -127,6 +135,7 @@ Each boat is simulated on one device, her skipper's, which reports her position,
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
 - **Motor boats and planing hulls**: they ride on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. Engines follow their torque curve against the propeller, which slips and races when it sucks air. The yacht has two shafts with rudders in their wash, the jetski a pump that needs water in its intake.
 - **Seaplane**: wing, tail and fin are cut into sections with lift, drag and stall from the air each of them meets, so a dropped wing, adverse yaw, slipping and the cushion over the water come by themselves. The propeller loses thrust with speed, blows over the tail and turns the plane against itself. The floats are planing hulls with a step. The wind grows with height, and there is rough air in the lee of hills.
+- **Motor glider**: the same wing sections with a glider's figures, one main wheel, a tail wheel and wing tips that can touch the ground. The rising air is worked out from the place, the time and the seed of the weather alone, so that everybody in a room finds the same lift under the same clouds.
 - **Crew**: movable weight, trapezes on the 49er. After a capsize they swim round to the board (the foil on the Moth), lean out until the sail lifts and drains, and climb in over the side; left alone a dinghy slowly turns upside down.
 - **Wind and sea**: gusts drift downwind and are drawn on the water where the sails feel them. Shifts oscillate. Islands and other boats cast wind shadows. Waves build with the wind and shrink in shelter and shallow water.
 

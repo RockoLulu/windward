@@ -4,7 +4,7 @@ import type { BoatSim } from '../sim/boat.ts';
 import { ahead, runway, struck, type Runway } from '../sim/airfield.ts';
 import { DEG, KN, clamp } from '../sim/math.ts';
 import type { Plane } from '../sim/seaplane.ts';
-import { TURN_BACK, type Aircraft, type Mishap } from '../sim/wings.ts';
+import { type Aircraft, type Mishap } from '../sim/wings.ts';
 import type { Ship } from '../sim/traffic.ts';
 import type { Workboat } from '../sim/workboats.ts';
 import type { Env } from '../sim/weather.ts';
@@ -66,7 +66,7 @@ export abstract class Flying<T extends Aircraft = Aircraft> {
     if (E.stall > 0.3 && E.alpha > 9 * DEG) return way[1];
     if (E.horn) return way[0];
     if (E.astray) return tr('Edge of the chart: she is turned back');
-    if (Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) > -TURN_BACK - 420) return tr('The edge of the chart is close: turn round');
+    if (Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) > -E.margin * 1.7) return tr('The edge of the chart is close: turn round');
     if (E.agl > 12 && ahead(b, 9) < 9) return tr('Land ahead: climb or turn away');
     if (Math.abs(b.heel) > 62 * DEG && E.agl < 250) return tr('Level the wings');
     if (b.y > 1420) return tr('This is as high as she goes');

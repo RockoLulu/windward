@@ -87,6 +87,8 @@ export class Glider extends Aircraft {
   override get px() { return GLIDER.pylon.x; }
   override get py() { return GLIDER.pylon.y + GLIDER.pylon.long * this.out; }
   override get slowest() { return 19.55 * Math.sqrt(this.mass / 650) / Math.sqrt(this.b.mods.foilMax) * (1 + 0.06 * this.brakes); }
+  /** Slow as she is, she needs little: some airfields lie not far from the edge. */
+  override get margin() { return 90 + 0.16 * Math.max(26, this.airspeed) ** 2; }
   /** On the grass of an airfield, wheel down: from here she can start again. */
   get ready() { const b = this.b; return this.gear > 0.9 && AIRFIELDS.some((s) => { const [d, w] = onStrip(s, b.x, b.z); return Math.abs(d) < s.length / 2 + 40 && w > -26 && w < 60; }); }
   override reset() {

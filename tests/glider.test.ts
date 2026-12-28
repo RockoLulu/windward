@@ -84,6 +84,10 @@ describe('from grass to grass', () => {
         const seats = [0, 1, 2, 3, 4, 5].map((i) => lineUp(e, s, i)); seats.forEach((p, i) => seats.forEach((q, k) => { if (k > i) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan(22); })); expect(Math.cos(e.wind(s.x, s.z, { x: 0, z: 0, speed: 0, from: 0 }).from - seats[0].h)).toBeGreaterThan(-0.01);
         const { b, E } = make(seats[0].x, seats[0].z, seats[0].h); run(b, e, 4); expect(E.ready, s.name).toBe(true); expect(E.mishap).toBe(''); expect(b.sog, s.name).toBeLessThan(0.6); expect(E.airborne).toBe(false); expect(nearest(b.x, b.z)[0]).toBe(s); } }
   }, 60_000);
+  it('has room for an approach before the edge of the chart turns her round', () => {
+    for (const r of REGION_IDS) { region(r); for (const s of AIRFIELDS) for (const way of [1, -1]) { const p = spot(s, -way * (s.length / 2 + 500), 0), { b, E } = aloft(s.y + 80, 27, { ...p, h: s.h + (way > 0 ? 0 : Math.PI) }); expect(Math.max(Math.abs(p.x) - HALF_X, Math.abs(p.z) - HALF_Z), `${s.name} ${way}`).toBeLessThan(-E.margin); run(b, sky('still', { region: r }), 1); expect(E.astray).toBe(false); } }
+    region('denmark'); const { b, E } = aloft(400, 27, { z: -HALF_Z + 700 }); let far = 0, turned = false; run(b, sky('still'), 60, () => { far = Math.max(far, -b.z); turned ||= E.astray; }); expect(turned).toBe(true); expect(far).toBeLessThan(HALF_Z); expect(b.z).toBeGreaterThan(-HALF_Z + 200);
+  });
   it('says that the fields on the real Schlei are made up', () => { region('schlei'); expect(fieldName(AIRFIELDS[0], 'schlei')).toMatch(/made up/); region('denmark'); expect(fieldName(AIRFIELDS[0], 'denmark')).not.toMatch(/made up/); });
 
   const game = (b: BoatSim, e: Env, said: string[]) => ({ player: b, boats: [b], env: e, ships: [], craft: [], helm: { hold: null, steer: 0, stick: 0 }, toast: (s: string) => { said.push(s); }, cut: () => {}, mine: () => true, found: () => false });

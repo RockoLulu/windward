@@ -35,6 +35,8 @@ export abstract class Aircraft extends Motor {
   g = 1;
   /** Beyond the edge: the pilot is turning back. */
   astray = false;
+  /** How far from the edge of the chart she is turned round, metres: room for a turn at the speed she flies. */
+  get margin() { return TURN_BACK; }
   /** Height the autopilot keeps, metres above the sea; null while it does not fly. */
   level: number | null = null; protected auto = 0;
   /** Places that meet trees, houses and masts, body axes from the centre of gravity. */
@@ -62,7 +64,7 @@ export abstract class Aircraft extends Motor {
   protected world(p: { x: number; y: number; z: number }, Fx: number, Fy: number, Fz: number) { const R = this.b.R; this.add(p.x, p.y, p.z, R[0] * Fx + R[3] * Fy + R[6] * Fz, R[1] * Fx + R[4] * Fy + R[7] * Fz, R[2] * Fx + R[5] * Fy + R[8] * Fz); }
   /** Way home as an angle to steer, and whether she has gone too far out: from there the pilot turns her round. */
   protected stray(still: boolean) {
-    const b = this.b, over = Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) + TURN_BACK, home = wrap(Math.atan2(-b.x, b.z) - b.heading);
+    const b = this.b, over = Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) + this.margin, home = wrap(Math.atan2(-b.x, b.z) - b.heading);
     if (still) this.astray = false; else if (!this.astray) this.astray = over > 0 && Math.abs(home) > 1.3; else if (over < -40 && Math.abs(home) < 0.5) this.astray = false; return home;
   }
   protected spin(dt: number, m: number, Ix: number, Iy: number, Iz: number) {
