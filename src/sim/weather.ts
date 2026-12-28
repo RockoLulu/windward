@@ -154,7 +154,7 @@ export class Env {
   /** Rising and sinking air under and between the clouds: by day, over land, in fair weather. */
   thermal(x: number, h: number, z: number, above = h): Thermal {
     if (this.heated !== this.t) { this.heated = this.t; const n = this.now; this.heat = smooth(0.12, 0.6, this.sun().y) * (1 - smooth(0.04, 0.25, n.rain)) * (1 - smooth(12, 17, n.wind)); }
-    return thermals(x, h, above, z, this.driftX * SKY, this.driftZ * SKY, coverOf(this.now.cloud), this.heat, this.dry, this.warm);
+    return thermals(x, h, above, z, this.driftX * SKY, this.driftZ * SKY, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, coverOf(this.now.cloud), this.heat, this.dry, this.warm);
   }
   /**
    * The same air for a glider, who lives on it: heights count from the ground below, a slope lifts as far up as it is tall and out in front of it,
