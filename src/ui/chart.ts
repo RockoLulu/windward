@@ -121,7 +121,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   g.imageSmoothingEnabled = true; g.drawImage(chartImage(s.env.map), X(-HALF_X), Y(-HALF_Z), HALF_X * 2 * f.k, HALF_Z * 2 * f.k);
   g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center';
   if (big) { g.save(); g.translate(w / 2, hh / 2); g.scale(f.k, f.k); g.translate(-f.x, -f.z); g.strokeStyle = 'rgba(20,45,66,.34)'; g.lineWidth = 1 / f.k; g.stroke(deepLine(s.env.map)); if (wide && f.k > 0.05) { g.strokeStyle = 'rgba(20,38,58,.8)'; g.stroke(outline()); } g.restore(); }
-  if (big) stranded(g, s, f, X, Y);
+  stranded(g, s, f, X, Y);
   if (big) soundings(g, w, hh, s.env.map, f, X, Y);
   waterways(g, w, hh, f, big, X, Y, !!s.race);
   if (big) {
