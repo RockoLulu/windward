@@ -46,7 +46,7 @@ const DUST = /* glsl */ `uniform vec3 uSunCol, uSunDir, uSkyLight; ${FOG_GLSL}
   float h(vec2 p) { p = fract(p * vec2(0.1031, 0.113)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); }
   float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
   vec3 dust(vec3 v, float thin) { return vec3(0.86, 0.62, 0.4) * (uSkyLight * 0.85 + uSunCol * (0.16 + 0.5 * pow(max(dot(v, uSunDir), 0.0), 6.0) * thin)); }`;
-const OUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+const OUT = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>';
 /** One square per puff, turned to the eye. */
 function puffs(n: number, max: number, seeds: (i: number) => [number, number, number, number]) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const a = new Float32Array(n * max * 4); for (let i = 0; i < n * max; i++) a.set(seeds(i), i * 4);
