@@ -15,18 +15,18 @@ export type Word = 'halt' | 'low' | 'caught' | 'clean' | 'lost' | 'shoal' | 'fou
 
 /** A patrol boat: metres, water she needs under her, m/s on her rounds and going to have a look. */
 export const CUTTER = { loa: 13.5, beam: 3.9, needs: 1.6, round: 5, look: 8.5 };
-/** Seconds alongside that end a chase: of a boat lying still. Nobody steps across to one under way as easily, and not at all while she turns sharply. */
+/** Seconds alongside that end a chase: of a boat lying still. Nobody steps across to one under way as easily, and least of all while she turns sharply. */
 export const BOARD = 5;
 /** How keen the coastguard is. Whatever the level, they know only what one of them has seen. */
 export interface Level {
   /** Patrol boats, and with more than two players. */ boats: [number, number]; /** How far they see by day and how fast they grow suspicious, times the usual. In the dark all eyes are alike. */ see: number; mind: number; /** m/s flat out. */ top: number;
   /** Seconds they give somebody to heave to before they come at full speed, seconds they wait where they cannot follow, seconds they search, and seconds they leave somebody in peace afterwards. */ hail: number; wait: number; search: number; peace: number;
-  /** Seconds after which they let somebody go whom they cannot get hold of. */ tire: number; /** How well they step across to a boat under way, of one lying still. */ bold: number; /** Do they call the others: never, for whoever is too fast for one of them, always. */ team: 0 | 1 | 2; /** Fine and pay, times the usual. */ fine: number; pay: number;
+  /** Seconds after which they let somebody go whom they cannot get hold of. */ tire: number; /** How well they step across to a boat under way, of one lying still, and to one that keeps turning sharply. */ bold: number; swift: number; /** Do they call the others: never, for whoever is too fast for one of them, always. */ team: 0 | 1 | 2; /** Fine and pay, times the usual. */ fine: number; pay: number;
 }
 export const LEVELS: readonly Level[] = [
-  { boats: [1, 2], see: 0.7, mind: 0.6, top: 12, hail: 14, wait: 20, search: 20, peace: 300, tire: 60, bold: 0.17, team: 0, fine: 0.5, pay: 0.8 },
-  { boats: [2, 3], see: 1, mind: 1, top: 14, hail: 9, wait: 40, search: 45, peace: 170, tire: 150, bold: 0.13, team: 1, fine: 1, pay: 1 },
-  { boats: [3, 4], see: 1.2, mind: 1.4, top: 19, hail: 6, wait: 75, search: 110, peace: 90, tire: 300, bold: 0.2, team: 2, fine: 2, pay: 1.5 },
+  { boats: [1, 2], see: 0.7, mind: 0.6, top: 12, hail: 14, wait: 20, search: 20, peace: 300, tire: 60, bold: 0.17, swift: 0, team: 0, fine: 0.5, pay: 0.8 },
+  { boats: [2, 3], see: 1, mind: 1, top: 14, hail: 9, wait: 40, search: 45, peace: 170, tire: 150, bold: 0.13, swift: 0.045, team: 1, fine: 1, pay: 1 },
+  { boats: [3, 4], see: 1.2, mind: 1.4, top: 19, hail: 6, wait: 75, search: 110, peace: 90, tire: 300, bold: 0.2, swift: 0.1, team: 2, fine: 2, pay: 1.5 },
 ];
 export const USUAL = 1;
 export const levelOf = (v: unknown) => (v === 0 || v === 1 || v === 2 ? v : USUAL);
@@ -161,7 +161,7 @@ export class Patrol implements Mover {
     if (!c) { this.grip = 0; return; }
     const near = Math.hypot(c.x - this.x, c.z - this.z) < (c.spec.hull.beam + CUTTER.beam) / 2 + 6, same = Math.hypot(c.vx - this.vx, c.vz - this.vz) < 2.2;
     const spin = Math.abs(wrap(c.heading - this.kept)) / dt; this.kept = c.heading; this.dodge = Math.max(0, this.dodge - dt); if (spin > 0.35 && c.sog > 1) this.dodge = 1.2;
-    this.grip = clamp(this.grip + (near && same && !this.dodge ? (dt / BOARD) * (c.sog < 1.2 ? 1 : w.level.bold) : near ? 0 : -dt / 8), 0, 1);
+    this.grip = clamp(this.grip + (near && (same || this.dodge) ? (dt / BOARD) * (this.dodge ? w.level.swift * (c.dark ? lerp(0.4, 1, w.light.day) : 1) : c.sog < 1.2 ? 1 : w.level.bold) : near ? 0 : -dt / 8), 0, 1);
     if (this.grip >= 1) { if (w.held(c.id)) { w.caught(this, c.id); this.turnAway(w, 'caught', c.id); } else this.turnAway(w, 'clean', c.id); return; }
     // She is where they cannot go: they lie off and wait, but not all day.
     if (!near && this.sog < 2.5 && !open(w.env.map, this.x, this.z, c.x, c.z, CUTTER.needs)) { this.waited += dt; if (this.waited > w.level.wait) this.turnAway(w, 'shoal', c.id); }
