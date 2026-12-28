@@ -159,10 +159,10 @@ export class Company {
   /** Nearest station within reach. */
   close(): Station | null { let best = 0.6, r: Station | null = null; for (const s of this.watch.stations) { const p = this.spot(s), d = Math.hypot(p[0] - this.walker.x, p[1] - this.walker.z); if (d < best) { best = d; r = s; } } return r; }
 
-  private note() { const c = this.b.c; this.seen[0] = c.motor; this.seen[1] = c.flaps; this.seen[2] = +c.skegs; }
+  private note() { const c = this.b.c; this.seen[0] = c.motor; this.seen[1] = c.flaps; this.seen[2] = +c.skegs; this.seen[3] = c.engine; }
   /** Two pilots: both sticks add up, and a lever stays where it was put last. */
   private fly(mine: boolean, hands: string[]) {
-    const c = this.b.c, h = this.helm, near = (a: number, b: number) => Math.abs(a - b) < 1e-3; if (!near(c.motor, this.seen[0]) || !near(c.flaps, this.seen[1]) || +c.skegs !== this.seen[2]) { this.touch++; this.shifted = this.t; }
+    const c = this.b.c, h = this.helm, near = (a: number, b: number) => Math.abs(a - b) < 1e-3; if (!near(c.motor, this.seen[0]) || !near(c.flaps, this.seen[1]) || +c.skegs !== this.seen[2] || c.engine !== this.seen[3]) { this.touch++; this.shifted = this.t; }
     let v = mine ? h.stick : 0, r = mine ? h.pedals : 0, flown = mine && Math.abs(h.steer) + Math.abs(h.stick) + Math.abs(h.pedals) > 0.06 ? this.own : null;
     for (const m of this.mates) { if (m === this.me || !m.c || !hands.includes(m.id)) continue; if (this.owner) { if (m.touch >= 0 && m.touch !== m.c[TOUCH]) levers(c, m.c); m.touch = m.c[TOUCH]; } v += m.c[2]; r += m.c[3]; if (flown === null && Math.abs(m.c[0]) + Math.abs(m.c[2]) + Math.abs(m.c[3]) > 0.06) flown = m.c[1] > 0; }
     if (this.owner && h.hold !== null && Math.abs(v) > 0.1) h.hold = this.lastHold = null; if (flown !== null) c.assist = flown; c.stick = clamp(v, -1, 1); c.pedals = clamp(r, -1, 1); this.note();

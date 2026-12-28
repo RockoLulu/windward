@@ -73,10 +73,10 @@ const ORDER: Record<Ctl, Job[]> = {
 };
 /** Controls on the wire: steer, auto trim, sheet, head (-1 with the main, -2 automatic), board, auto hike, hike, kite, reef, flat, motor, righting: 0 no, 1 on the board, up to 2 leaning out, 3 stepping in. */
 export const CONTROLS = 12;
-/** An aircraft uses the same twelve places for other things: steer, assist, stick, pedals, flaps, water rudders and, in the eighth, how often this hand has moved a lever. */
+/** An aircraft uses the same twelve places for other things: steer, assist, stick, pedals, flaps or airbrakes, water rudders or wheel, engine button and, in the eighth, how often this hand has moved a lever. */
 export const TOUCH = 7;
 const rd = (v: number) => Math.round(v * 1000) / 1000;
-export const wings = (c: Controls, steer: number, stick: number, pedals: number, touch: number): number[] => [rd(steer), +c.assist, rd(stick), rd(pedals), rd(c.flaps), +c.skegs, 0, touch % 10, 0, 0, rd(c.motor), 0];
+export const wings = (c: Controls, steer: number, stick: number, pedals: number, touch: number): number[] => [rd(steer), +c.assist, rd(stick), rd(pedals), rd(c.flaps), +c.skegs, c.engine, touch % 10, 0, 0, rd(c.motor), 0];
 export const encode = (c: Controls, steer: number): number[] => [rd(steer), +c.autoTrim, rd(c.sheet), c.head === null ? -1 : c.head === 'auto' ? -2 : rd(c.head), rd(c.board), +c.autoHike, rd(c.hike), +c.kite, c.reef, rd(c.flat), c.motor, c.righting ? 1 + rd(c.heave) : 0];
 /** Takes over the controls named in `ctl` from a message. Values are held to what the boat can do, whatever was sent. */
 export function apply(c: Controls, v: number[], ctl: (k: Ctl) => boolean, s: BoatSpec) {
@@ -93,8 +93,8 @@ export function apply(c: Controls, v: number[], ctl: (k: Ctl) => boolean, s: Boa
   if (ctl('righting') && v[11] > 0) { c.righting = true; c.heave = Math.max(c.heave, clamp(v[11] - 1, 0, STEP_IN)); }
 }
 
-/** Throttle, flaps and water rudders of an aircraft. */
-export const levers = (c: Controls, v: number[]) => { c.flaps = clamp(v[4], 0, 1); c.skegs = v[5] > 0; c.motor = clamp(v[10], -1, 1); };
+/** Throttle, flaps, water rudders and engine of an aircraft. */
+export const levers = (c: Controls, v: number[]) => { c.flaps = clamp(v[4], 0, 1); c.skegs = v[5] > 0; c.motor = clamp(v[10], -1, 1); c.engine = clamp(Math.round(v[6]), 0, 3); };
 
 // ---------------------------------------------------------------- the watch
 

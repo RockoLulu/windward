@@ -54,7 +54,7 @@ export function cleanPack(boat: BoatId, v: unknown, half: [number, number]): num
   if (Math.abs(p[0]) > half[0] + 400 || Math.abs(p[2]) > half[1] + 400 || p[1] > high || p[1] < -12 || q < 0.9 || q > 1.1 || Math.hypot(p[7], p[9]) > fast) return null;
   for (let i = 3; i < 7; i++) p[i] /= q; k(8, -rise, rise); for (let i = 10; i < 13; i++) k(i, -spin, spin);
   k(13, -1.6, 1.6); k(14, 0, 1); k(15, -1.5, 1.5); k(16, 0, 1); k(17, 0, 4); k(18, 0, 1); k(19, 0, 1); k(20, 0, 1); k(21, 0, 1);
-  if (BOATS[boat].engine) { k(22, 0, 1000); for (let i = 23; i < p.length; i++) k(i, -1, i === 27 ? 20 : 1); return p; }
+  if (BOATS[boat].engine) { k(22, 0, 1000); for (let i = 23; i < p.length; i++) { const w = i === 38 ? 9 : 1; k(i, -w, i === 27 ? 20 : w); } return p; }
   const f = p.length - ((p.length - 22) % 4 ? 3 : 0); for (let i = 22; i < f; i += 4) { k(i, -3.2, 3.2); k(i + 1, 0, 1); k(i + 2, 0, 1); k(i + 3, -3.2, 3.2); } for (let i = f; i < p.length; i++) k(i, 0, 1); return p;
 }
 /** Text from the line, or null when it is no short JSON object. */

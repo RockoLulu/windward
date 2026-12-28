@@ -1,3 +1,4 @@
+import { WHEELS } from '../sim/boats.ts';
 import type { BoatSim } from '../sim/boat.ts';
 import { fixed, t as tr } from '../ui/lang.ts';
 import { anchorage, roads } from '../sim/barque.ts';
@@ -37,7 +38,7 @@ export class Dock {
   }
   /** Which harbour is near, and what is free there. */
   private look() {
-    const p = this.host.player; let best = 360; this.near = this.close = null; this.offer = -1; this.hint = ''; this.free = []; if (p.engine?.airborne) return;
+    const p = this.host.player; let best = 360; this.near = this.close = null; this.offer = -1; this.hint = ''; this.free = []; if (p.engine?.airborne || WHEELS(p.spec.id)) return;
     for (const q of ports()) { const at = p.spec.square ? roads(q.harbour) : q.harbour; let d = Math.hypot(at.x - p.x, at.z - p.z); for (const b of q.berths) d = Math.min(d, Math.hypot(b.x - p.x, b.z - p.z)); if (d < best) { best = d; this.near = q; } }
     this.free = this.near ? this.near.berths.filter((b) => suits(b, p.spec, p.draft) && !this.taken(b)) : []; if (this.tie || !this.near) return;
     const v = Math.hypot(p.vx, p.vz);

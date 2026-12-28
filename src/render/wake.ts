@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Motor } from '../sim/planing.ts';
 import { FLIES, FLOATS, WHEELS } from '../sim/boats.ts';
+import type { Aircraft } from '../sim/wings.ts';
 import type { Plane } from '../sim/seaplane.ts';
 import { GLIDER } from '../sim/gliderShape.ts';
 import { FLOAT, PLANE } from '../sim/seaplaneShape.ts';
@@ -170,7 +171,7 @@ export class Wake {
   }
   /** Shadow of an aircraft: body, wing and tailplane, each thrown down-sun from where it is, softer the higher she flies. */
   private wings(b: BoatSim, sun: THREE.Vector3, light: number) {
-    const E = b.engine as Plane, R = b.R, W = PLANE.wing, T = PLANE.tailplane; if (E.agl > 120 || sun.y < 0.06 || this.shades.length > SHADE - 4) return;
+    const E = b.engine as Aircraft, R = b.R, W = PLANE.wing, T = PLANE.tailplane; if (E.agl > 120 || sun.y < 0.06 || this.shades.length > SHADE - 4) return;
     const cast = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, w: number) => {
       const p = [[x0, y0, z0], [x1, y1, z1]].map(([x, h, z]) => { const y = h - b.cg0y, k = Math.max(0, b.y + R[3] * x + R[4] * y + R[5] * z - (E.agl > 14 ? 0 : b.waterY)) / sun.y; return [b.x + b.shX + R[0] * x + R[1] * y + R[2] * z - sun.x * k, b.z + b.shZ + R[6] * x + R[7] * y + R[8] * z - sun.z * k]; });
       const dx = p[1][0] - p[0][0], dz = p[1][1] - p[0][1], blur = E.agl * 0.012; this.shades.push({ x: (p[0][0] + p[1][0]) / 2, z: (p[0][1] + p[1][1]) / 2, l: Math.hypot(dx, dz) / 2 + blur, w: w + blur, ang: Math.atan2(dz, dx), a: light * smooth(0.06, 0.2, sun.y) * (1 - smooth(20, 120, E.agl)) }); };
