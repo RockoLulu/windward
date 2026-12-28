@@ -5,7 +5,7 @@ import { Shape, blend, hex, type Node, type RGB } from './animalShapes.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
-export type SwimmerKind = 'porpoise' | 'whitebeak' | 'orca' | 'orcaCow' | 'bottlenose' | 'spotted' | 'striped' | 'common' | 'humpback' | 'fin' | 'sperm' | 'minke' | 'seal' | 'turtle';
+export type SwimmerKind = 'porpoise' | 'whitebeak' | 'orca' | 'orcaCow' | 'bottlenose' | 'spotted' | 'striped' | 'common' | 'humpback' | 'fin' | 'sperm' | 'minke' | 'seal' | 'turtle' | 'ray';
 /** Skin colour by distance from the nose (0..1) and how far down the side (0 back .. 1 belly). */
 type Skin = (n: number, v: number) => RGB;
 interface Plan {
@@ -110,6 +110,13 @@ const PLANS: Record<SwimmerKind, () => Plan> = {
     const back = hex(0x5d5a52), belly = hex(0xa69f8e), spot = hex(0x2f2d29);
     return { L: 2.1, body: [[0, 0.002, -0.018, 0.012], [0.025, 0.026, -0.036, 0.034], [0.065, 0.046, -0.05, 0.048], [0.12, 0.058, -0.058, 0.056], [0.19, 0.068, -0.076, 0.07], [0.3, 0.1, -0.11, 0.11], [0.43, 0.118, -0.12, 0.132], [0.57, 0.108, -0.108, 0.12], [0.7, 0.082, -0.08, 0.09], [0.82, 0.052, -0.05, 0.056], [0.91, 0.028, -0.028, 0.034], [0.95, 0.012, -0.012, 0.02]], fin: hex(0x4c4942), dorsal: null, flipper: [0.27, -0.45, 0.13, 0.06, 0.9, 0.9], fluke: [0.07, 0.07, 0.05, 0.13], eye: [0.052, 0.36, 0.017], gloss: 0.5,
       skin: (n, v) => { if (n < 0.012) return hex(0x1a1816); const c = blend(back, belly, under(v + n2(n, v, 14) * 0.15, 0.62, 0.2)); return blend(c, spot, smooth(0.18, 0.42, vnoise(n * 46, v * 13, 21) + 0.5 * vnoise(n * 90, v * 27, 22)) * 0.7); } };
+  },
+  // Spotted eagle ray: a pair of wings with a duck's bill in front and a whip behind.
+  ray: () => {
+    const back = hex(0x2c2a31), pale = hex(0xd9d6cc), spots = (u: number, v: number) => smooth(0.3, 0.42, vnoise(u, v, 23)), wing = (t: number, c: number, top: boolean): RGB => top ? blend(back, pale, spots(t * 13, c * 11) * 0.75) : blend(pale, back, smooth(0.8, 1, t) * 0.6);
+    return { L: 1.2, body: [[0, 0.012, -0.03, 0.05], [0.05, 0.035, -0.045, 0.085], [0.14, 0.085, -0.055, 0.12], [0.3, 0.115, -0.06, 0.2], [0.55, 0.095, -0.05, 0.2], [0.8, 0.045, -0.03, 0.1], [0.96, 0.014, -0.014, 0.025]], fin: back, dorsal: [0.88, 0.05, 0.07, 0.05], flipper: [0.42, 0, 0.92, 0.7, 0.02, 0.28], flipperPaint: wing, fluke: [0.07, 0.09, 0.01, 0.03], eye: [0.12, 0.42, 0.018], gloss: 0.3,
+      extra: (g, L) => { g.loft([[-2.4 * L, 0, 0.002 * L, 0.002 * L], [-1.4 * L, -0.01, 0.005 * L, 0.005 * L], [-0.44 * L, 0, 0.012 * L, 0.012 * L]], 12, 5, () => back); },
+      skin: (n, v) => v > 0.55 ? pale : blend(back, pale, spots(n * 17, v * 6) * 0.75) };
   },
   turtle: () => {
     const shell = hex(0x5b4a2c), dark = hex(0x2f2718), skin = hex(0x7d7550), pale = hex(0xc8bd8c);

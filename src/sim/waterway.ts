@@ -1,11 +1,12 @@
+import { iceAt } from './ice.ts';
 import { clamp } from './math.ts';
 import type { DepthMap } from './world.ts';
 
 export interface Point { x: number; z: number }
-/** Water of at least `need` metres all along a straight line, with `room` metres to either side? */
+/** Water of at least `need` metres and no ice all along a straight line, with `room` metres to either side? */
 export function open(map: DepthMap, ax: number, az: number, bx: number, bz: number, need: number, room = 0) {
   const L = Math.hypot(bx - ax, bz - az), hx = (bx - ax) / (L || 1), hz = (bz - az) / (L || 1), n = Math.ceil(L / 9);
-  for (let i = 0; i <= n; i++) { const d = (L * i) / (n || 1), x = ax + hx * d, z = az + hz * d; if (map.heightAt(x, z) > -need || (room && (map.heightAt(x - hz * room, z + hx * room) > -need || map.heightAt(x + hz * room, z - hx * room) > -need))) return false; }
+  for (let i = 0; i <= n; i++) { const d = (L * i) / (n || 1), x = ax + hx * d, z = az + hz * d; if (map.heightAt(x, z) > -need || iceAt(x, z) > 0.02 || (room && (map.heightAt(x - hz * room, z + hx * room) > -need || map.heightAt(x + hz * room, z - hx * room) > -need))) return false; }
   return true;
 }
 /** Metres of such water ahead, up to `reach`. */
@@ -25,7 +26,7 @@ export function lane(map: DepthMap, from: Point, to: Point, need: number, limit 
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       if (!di && !dj) continue; const x = i + di, y = j + dj; if (x < 1 || y < 1 || x >= N - 1 || y >= map.nz - 1) continue; const q = y * N + x; if (done.has(q) || D[q] > -need || (di && dj && (D[j * N + x] > -need || D[y * N + i] > -need))) continue;
       // Narrow water costs a little more, so that she keeps off the banks.
-      const tight = D[q + 1] > -need || D[q - 1] > -need || D[q + N] > -need || D[q - N] > -need ? 1.6 : 1, w = g + (di && dj ? 1.414 : 1) * tight, was = far.get(q); if (was !== undefined && was <= w) continue; far.set(q, w); back.set(q, c); push(q, w + 1.3 * Math.hypot(x - bi, y - bj));
+      const tight = D[q + 1] > -need || D[q - 1] > -need || D[q + N] > -need || D[q - N] > -need ? 1.6 : iceAt((x + 0.5) * S - map.halfX, (y + 0.5) * S - map.halfZ) > 0.02 ? 5 : 1, w = g + (di && dj ? 1.414 : 1) * tight, was = far.get(q); if (was !== undefined && was <= w) continue; far.set(q, w); back.set(q, c); push(q, w + 1.3 * Math.hypot(x - bi, y - bj));
     }
   }
   const at = (c: number): Point => ({ x: ((c % N) + 0.5) * S - map.halfX, z: (((c / N) | 0) + 0.5) * S - map.halfZ }), raw: Point[] = []; for (let c: number | undefined = best; c !== undefined && c !== a; c = back.get(c)) raw.unshift(at(c));

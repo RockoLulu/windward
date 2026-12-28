@@ -91,6 +91,8 @@ The sea floor shelves towards the shores, and in Sweden, Denmark and the Caribbe
 
 The Schlei runs 42 km from Schleswig to the Baltic at Schleimünde, metre for metre, with its own buoys and landmarks. Beside the channel it is two to four metres deep. The bridges at Kappeln and Lindaunis open when you come near: wait for two green lights. Give the cable ferries at Arnis and Missunde room; they stop for you. The water is brown with silt and clears off the mouth; besides yachts you meet a fishing cutter, an excursion boat and a work boat. Small boats race on the Grosse Breite; keelboats with deep keels, foilers and motor boats among themselves race off the mouth.
 
+The desert coast is made up. Dunes run down into the sea, an arm of water winds through a gorge of red rock with room for a mast or a wing, and behind it lie salt flats, a lagoon with reefs and mangroves, and an oasis with an airfield on hard sand. The sea breeze builds through the day. Thermals over the sand often have no cloud on top: dust devils show where they are, for everybody at the same places. Now and then the weather brings a sandstorm; watch for the brown wall in the north-east. Caravans, flamingos and the sails of the wooden cargo boats keep to the shared clock too.
+
 Tap speed, wind, heading, depth or a distance to change its unit. Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast.
 
 ### Missions

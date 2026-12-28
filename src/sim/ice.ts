@@ -141,6 +141,11 @@ export class Ice {
   settle(dt: number) { for (const [k, q] of this.shoved) { const d = Math.exp(-dt * 0.5), b = Math.exp(-dt / 45); q.vx *= d; q.vz *= d; q.x = q.x * b + q.vx * dt; q.z = q.z * b + q.vz * dt; if (q.x * q.x + q.z * q.z < 0.01 && q.vx * q.vx + q.vz * q.vz < 1e-4) this.shoved.delete(k); } }
   /** Is it worth looking for ice here at all? */
   about(x: number, z: number) { return iceAt(x, z) > 0 || this.drift.fronts.some((f) => { const [a, q] = local(f, x, z); return a > -90 && a < 60 && Math.abs(q) < f.half + 30; }); }
+  /** Metres without ice ahead on heading `h`, for whoever needs `room` metres to either side. */
+  ahead(x: number, z: number, h: number, reach: number, room: number): number {
+    if (!this.about(x, z) && !this.about(x + Math.sin(h) * reach, z - Math.cos(h) * reach)) return reach; const sx = Math.sin(h), sz = -Math.cos(h); let d = reach; for (const f of this.near(x + sx * reach / 2, z + sz * reach / 2, reach / 2 + room)) { const dx = f.x - x, dz = f.z - z, a = dx * sx + dz * sz, q = dx * sz - dz * sx, r = f.r * 0.92 + room, w = r * r - q * q; if (w > 0 && a > 0) d = Math.min(d, Math.max(0, a - Math.sqrt(w))); }
+    for (const f of this.drift.fronts) for (let u = 20; u < d; u += 20) { const [a, q] = local(f, x + sx * u, z + sz * u); if (a < FACE + room && a > -90 && Math.abs(q) < f.half) d = u - 20; } return d;
+  }
   /** Is there ice at this point and height? For wings and masts. */
   solid(x: number, y: number, z: number): boolean {
     if (y > 75) return false; for (const f of this.near(x, z, 0.5)) { if (y > f.top) continue; const X = x - f.x, Z = z - f.z, u = (X * f.c + Z * f.s) / f.a, v = (Z * f.c - X * f.s) / f.b, d = Math.sqrt(u * u + v * v); if (d < 0.9 && (f.kind !== BERG || y < f.top * (1.15 - 0.9 * d))) return true; }

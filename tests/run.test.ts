@@ -66,11 +66,11 @@ describe('a chase', () => {
 
 describe('a run', () => {
   it('finds a mark in deep water and a quiet cove everywhere, for deep boats too', () => {
-    for (const region of ['sweden', 'norway', 'denmark', 'caribbean', 'mediterranean', 'schlei'] as RegionId[]) {
+    for (const region of ['sweden', 'norway', 'denmark', 'caribbean', 'mediterranean', 'schlei', 'arctic', 'antarctic', 'desert'] as RegionId[]) {
       setRegion(region); const m = region === 'sweden' ? map : new DepthMap(3.6), e = new Env({ seed: 3, region, weather: 'fair', windFrom: 3.6, hour: 14, dayRate: 0 }, m);
       for (const draft of region === 'schlei' ? [0.9, 1.6] : [0.9, 2.4]) for (const [i, h] of HARBOURS.entries()) { const q = berth(h, 0, draft), r = Run.plan(setting(e, [craft({ x: q.x, z: q.z, draft })], { seed: i + 3 })); expect(r, `${region} ${h.name} ${draft}`).not.toBeNull(); expect(m.heightAt(r!.mark.x, r!.mark.z)).toBeLessThan(-draft - 1); expect(m.heightAt(r!.cove.x, r!.cove.z)).toBeLessThan(-draft - 0.9); expect(r!.patrols.length, `${region} ${h.name}`).toBeGreaterThan(0); for (const p of r!.patrols) expect(terrainHeight(p.x, p.z)).toBeLessThan(-CUTTER.needs); }
     } setRegion('sweden');
-  }, 60_000);
+  }, 120_000);
   it('alone in a boat: a plane comes over, three packages near the mark, all of them brought home', () => {
     const e = env(), c = craft(off()), r = Run.plan(setting(e, [c]))!; r.patrols = []; expect(r.parcels.every((p) => p.by === COURIER)).toBe(true);
     c.x = r.mark.x + 300; c.z = r.mark.z; pass(r, e, [c], 1); expect(r.courier).not.toBeNull(); expect(courierAt(r.courier!, e.t, map).y).toBeGreaterThan(80);

@@ -2,7 +2,7 @@ import { each } from './realms.ts';
 import type { RegionId } from './world.ts';
 
 /** Ships by what they do. None of them is a real ship. */
-export type ShipKind = 'feeder' | 'coaster' | 'ropax' | 'express' | 'island' | 'carferry' | 'yacht' | 'work';
+export type ShipKind = 'feeder' | 'coaster' | 'ropax' | 'express' | 'island' | 'carferry' | 'yacht' | 'work' | 'dhow' | 'fisher';
 export interface ShipSpec {
   loa: number; beam: number; draft: number;
   /** Height of the bulk that takes the wind, metres. */
@@ -25,6 +25,9 @@ export const SHIPS: Record<ShipKind, ShipSpec> = {
   carferry: { loa: 66, beam: 14, draft: 3.4, air: 13, kn: 12, wash: 0.18, horn: [165, 208], looks: 2 },
   yacht: { loa: 62, beam: 11, draft: 3.4, air: 15, kn: 13, wash: 0.28, horn: [196, 247, 294], looks: 3 },
   work: { loa: 13.5, beam: 4.5, draft: 1.7, air: 4, kn: 8.5, wash: 0.13, horn: [311], looks: 3 },
+  // Wooden boats under a lateen sail; against the wind they furl it and start the engine.
+  dhow: { loa: 25, beam: 6.8, draft: 2.3, air: 12, kn: 7.5, wash: 0.13, horn: [262], looks: 3 },
+  fisher: { loa: 11.5, beam: 3.1, draft: 1, air: 6, kn: 5.5, wash: 0.06, horn: [392], looks: 3 },
 };
 
 /** Points [x, z, half width of the water used] or the name of a waterway from sea to harbour, with a minus from harbour to sea. */

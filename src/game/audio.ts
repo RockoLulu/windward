@@ -4,6 +4,7 @@ import { clamp, smooth } from '../sim/math.ts';
 import { FLIES, WHEELS, type BoatId } from '../sim/boats.ts';
 import type { Glider } from '../sim/glider.ts';
 import type { Aircraft } from '../sim/wings.ts';
+import { DesertSound } from './desertSound.ts';
 import { SeaSound } from './seaSound.ts';
 import { clockStuck, type ClockMark } from './audioClock.ts';
 
@@ -42,6 +43,7 @@ export class Sound {
   private readonly ch: Record<string, Loop> = {};
   private noise!: AudioBuffer; private sea!: SeaSound;
   private slapAt = 0; private clickAt = 0; private shoreAt = 0; private shore = 0; private day = 1; private bow = 0; private full = 1; private pos = 0; private reed: { o: OscillatorNode; g: GainNode } | null = null; private dry = false; private shakeAt = 0;
+  private sand: DesertSound | null = null;
   readonly ear: Ear = { x: 0, z: 0, az: 0 };
   enabled = true;
 
@@ -79,7 +81,7 @@ export class Sound {
   /** Holds the sea and sails back while somebody speaks. */
   duck(on: boolean) { if (this.ctx) this.under.gain.setTargetAtTime(on ? 0.4 : 1, this.ctx.currentTime, on ? 0.06 : 0.3); }
   build(c: BaseAudioContext) {
-    this.ctx = c; this.reed = this.tune = null; const R = c.sampleRate;
+    this.ctx = c; this.sand = null; this.reed = this.tune = null; const R = c.sampleRate;
     this.master = c.createGain(); this.master.gain.value = this.enabled ? VOL : 0;
     // A gale with flogging sails must not clip.
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.18; this.under = c.createGain(); this.master.connect(this.under).connect(lim).connect(c.destination);
@@ -112,7 +114,7 @@ export class Sound {
 
     // Water along the hull: gurgle when slow, rush and hiss when fast, near silence on the foils.
     const hull = air ? 1 - fly : 1 - 0.85 * fly; this.of = b.spec.id; this.flight(air, a, now);
-    this.sea.load(env.map.region);
+    this.sea.load(env.map.region); if (env.map.region === 'desert') (this.sand ??= new DesertSound(this.ctx, this.master, this.air, this.noise)).update(env, t, this.ear); else if (this.sand) { this.sand.silence(); this.sand = null; }
     this.set('water', clamp(0.012 * smooth(0.15, 0.7, hs) * low + v * 0.017, 0, 0.15) * (1 + 0.35 * Math.sin(t * 1.7)) * hull, 420 + v * 130 / L);
     this.set('bow', clamp(v * v * 0.0016, 0, 0.13) * (1 + clamp(-b.vy, 0, 1.4)) * hull, 1500 + Math.min(v, 14) * 130);
     if (this.sea.hull(v, L, hs, hull)) this.set('lap', 0); else this.set('lap', (0.1 + 0.3 * smooth(0.3, 3, v)) * (1 - 0.6 * smooth(5, 9, v)) * Math.min(1.3, 0.55 + hs) * hull, 1100 + v * 220, 1.15 / Math.sqrt(L));

@@ -1,5 +1,6 @@
 import { type Mover, shove } from './crossings.ts';
 import type { BoatSim } from './boat.ts';
+import { ICE } from './ice.ts';
 import { TAU, clamp, lerp, smooth, vecBearing, wrap } from './math.ts';
 import { buoyAhead, type Seamark } from './seamarks.ts';
 import type { Env } from './weather.ts';
@@ -138,6 +139,8 @@ export class Patrol implements Mover {
   private clear(w: Watch, h: number, after: string) {
     const reach = 14 + this.sog * 4.5, sx = Math.sin(h), sz = -Math.cos(h), b = buoyAhead(w.buoys, this.x, this.z, sx, sz, reach, CUTTER.beam / 2 + 3); if (b) h -= b * 0.32;
     for (const o of [...w.others, ...w.craft]) { if (o === this || (o as Craft).id === after || (o as Craft).up) continue; const dx = o.x + o.vx * 2 - this.x, dz = o.z + o.vz * 2 - this.z, a = dx * sx + dz * sz, q = dz * sx - dx * sz, room = 6 + o.spec.hull.loa * 0.6; if (a > 0 && a < reach + o.spec.hull.loa && Math.abs(q) < room) { h += q > 0 ? -0.45 : 0.45; if (a < 16 + o.spec.hull.loa / 2) this.want = Math.min(this.want, 2); break; } }
+    // Ice: round it on the side that is open, slowly where there is no such side.
+    if (ICE) { const far = Math.min(90, reach + 12), free = (o: number) => Math.min(ICE!.ahead(this.x, this.z, h + o, far, CUTTER.beam / 2 + 2), ahead(w.env.map, this.x, this.z, h + o, far, CUTTER.needs, 6)), f = ICE.ahead(this.x, this.z, h, far, CUTTER.beam / 2 + 2); if (f < far) { let best = f, to = 0; for (const o of [0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.4, -2.4]) { const q = free(o); if (q > best + 8) { best = q; to = o; } if (best >= far) break; } h += to; this.want = Math.min(this.want, Math.max(1.2, best * 0.16)); } }
     if (ahead(w.env.map, this.x, this.z, h, 26, CUTTER.needs, 6) < 20) for (const o of [0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 2, -2, 2.7]) if (ahead(w.env.map, this.x, this.z, h + o, 30, CUTTER.needs, 6) >= 30) return h + o; return h;
   }
   block(b: BoatSim) { return shove(b, this.x, this.z, Math.sin(this.heading), -Math.cos(this.heading), CUTTER.loa / 2, CUTTER.beam / 2); }

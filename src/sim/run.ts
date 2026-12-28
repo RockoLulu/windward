@@ -1,6 +1,7 @@
 import { txt } from '../ui/lang.ts';
 import { Patrol, view, type Craft, type Flotsam, type Light, type Watch, type Word } from './coastguard.ts';
 import type { Mover } from './crossings.ts';
+import { iceAt } from './ice.ts';
 import { TAU, clamp, mulberry, vecBearing } from './math.ts';
 import { reserved } from './ports.ts';
 import type { Seamark } from './seamarks.ts';
@@ -47,10 +48,10 @@ export function sites(map: DepthMap, rnd: () => number, at: Point, near: number,
   for (let pass = 0; pass < 4; pass++) {
     const need = draft + 1, wide = [90, 60, 35, 20][pass];
     for (let i = 0; i < 40; i++) {
-      const mark = ring(at, near, far * (1 + pass * 0.4)); if (!inside(mark) || !off(mark, pass < 2 ? 380 : 200) || busy(mark.x, mark.z) || map.heightAt(mark.x, mark.z) > -(need + (pass < 2 ? 3 : 1)) || land(mark, wide)) continue;
+      const mark = ring(at, near, far * (1 + pass * 0.4)); if (!inside(mark) || !off(mark, pass < 2 ? 380 : 200) || busy(mark.x, mark.z) || iceAt(mark.x, mark.z) > 0 || map.heightAt(mark.x, mark.z) > -(need + (pass < 2 ? 3 : 1)) || land(mark, wide)) continue;
       if (draft > 0) { const w = lane(map, at, mark, need); const e = w[w.length - 1]; if (!e || Math.hypot(e.x - mark.x, e.z - mark.z) > 30) continue; }
       let cove: Point | null = null, best = 2 - pass; for (let j = 0; j < 220; j++) {
-        const c = ring(mark, 420, 1300 + pass * 500), h = map.heightAt(c.x, c.z); if (h > -need || h < -(need + 7 + pass * 4) || !inside(c) || !off(c, 420) || reserved(c.x, c.z) || busy(c.x, c.z)) continue;
+        const c = ring(mark, 420, 1300 + pass * 500), h = map.heightAt(c.x, c.z); if (h > -need || h < -(need + 7 + pass * 4) || !inside(c) || !off(c, 420) || reserved(c.x, c.z) || busy(c.x, c.z) || iceAt(c.x, c.z) > 0) continue;
         const s = land(c, 110) + 2 * (1 - map.shelterAt(c.x, c.z)); if (s > best) { best = s; cove = c; }
       }
       if (!cove) continue; const w = lane(map, mark, cove, need), e = w[w.length - 1]; if (e && Math.hypot(e.x - cove.x, e.z - cove.z) < 30) return { mark, cove };
@@ -60,7 +61,7 @@ export function sites(map: DepthMap, rnd: () => number, at: Point, near: number,
 }
 /** Rounds of the patrol boats: past harbours, lighthouses and along the fairways of the neighbourhood, in deep water all the way. */
 export function beats(map: DepthMap, rnd: () => number, mid: Point, n: number, mark: Point = mid): Point[][] {
-  const deep = (x: number, z: number) => map.heightAt(x, z) < -4 && ahead(map, x, z, 0, 40, 3) >= 40 && ahead(map, x, z, Math.PI, 40, 3) >= 40, near = (p: Point) => Math.hypot(p.x - mid.x, p.z - mid.z), off = (p: Point) => Math.hypot(p.x - mark.x, p.z - mark.z), known: Point[] = [];
+  const deep = (x: number, z: number) => Math.abs(x) < map.halfX - 60 && Math.abs(z) < map.halfZ - 60 && map.heightAt(x, z) < -4 && iceAt(x, z) === 0 && ahead(map, x, z, 0, 40, 3) >= 40 && ahead(map, x, z, Math.PI, 40, 3) >= 40, near = (p: Point) => Math.hypot(p.x - mid.x, p.z - mid.z), off = (p: Point) => Math.hypot(p.x - mark.x, p.z - mark.z), known: Point[] = [];
   for (const h of HARBOURS) for (let u = 90; u < 400; u += 30) { const p = { x: h.x + Math.sin(h.dir) * u, z: h.z - Math.cos(h.dir) * u }; if (deep(p.x, p.z) && !reserved(p.x, p.z)) { known.push(p); break; } }
   for (const l of LIGHTHOUSES) for (let a = rnd() * TAU, i = 0; i < 12; i++, a += TAU / 12) { const p = { x: l.x + Math.sin(a) * 220, z: l.z + Math.cos(a) * 220 }; if (deep(p.x, p.z)) { known.push(p); break; } }
   for (const r of ROUTES) for (const [x, z] of r) if (deep(x, z)) known.push({ x, z });

@@ -27,7 +27,7 @@ export interface Look {
   /** Rough colours for the picture in the water, see FAR in land.ts. */ far: [number, number, number, number, number, number];
   water: Water; /** Reefs, weed and rock on the bed, 0..1 for a cell of the depth map. */ growth?: (m: DepthMap, i: number, j: number) => number;
   /** How clear the air is and how much the clouds dim, see AIR in sky.ts. */ air: [clear: number, cloud: number];
-  /** Stars beyond the usual, 0..1. */ stars?: number; /** Polar lights: how strong, and 1 where they stand in the south. */ aurora?: [strength: number, south: number]; /** Turtles in the shallows. */ turtles?: true;
+  /** Stars beyond the usual, 0..1. */ stars?: number; /** Polar lights: how strong, and 1 where they stand in the south. */ aurora?: [strength: number, south: number]; /** Turtles in the shallows. */ turtles?: true; rays?: true;
   /** What only this region has: a group of its own among the land. */ scene?: (s: Stage) => Scene;
   /** Foliage sheet and what of it grows here, null where nothing grows. */ plants: Plants | null; woods: Recipe | null;
   /** Layer that is the surface of the airfields, and its colour cut short and long. */ grass: [layer: number, short: string, long: string]; roof: number; wall: number;
@@ -35,5 +35,5 @@ export interface Look {
   pods: [SwimmerKind, number, number, boolean][]; whales: WhaleKind[]; seals?: true; birds: [BirdKind, number, Habit][]; /** Bird that shows thermals. */ soarer: BirdKind;
   /** Chart: three depth contours with a blue of their own, one that is a mere line, metres between height contours. */ bands: [number, number, number, number, number];
   /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void; wild?: (c: Country) => void;
-  /** Crews in summer clothes. */ warm?: true;
+  /** Crews in summer clothes, and with sun hats aboard keelboats and motor boats. */ warm?: true; hats?: true;
 }
