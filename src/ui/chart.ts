@@ -10,13 +10,14 @@ import { AIRFIELDS } from '../sim/world.ts';
 import { fieldName, reach } from '../game/soaring.ts';
 import { gate } from '../sim/trial.ts';
 import { t } from './lang.ts';
+import { seen } from '../render/realms.ts';
 
 export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8', YELLOW = '#ffc400';
 let raster: HTMLCanvasElement | null = null, rasterOf = '';
 const RES = 1024;
 
 /** Depth contours, the first three with a blue of their own and the last a mere line, and metres between height contours. A fjord and a sandbank need different ones. */
-const BANDS: Record<string, [number, number, number, number, number]> = { sweden: [3, 6, 10, 20, 20], norway: [5, 10, 20, 50, 100], denmark: [3, 6, 10, 20, 20], caribbean: [3, 6, 10, 20, 100], mediterranean: [5, 10, 20, 50, 50], schlei: [2, 4, 8, 10, 10] };
+const BANDS: Record<string, [number, number, number, number, number]> = { sweden: [3, 6, 10, 20, 20], norway: [5, 10, 20, 50, 100], denmark: [3, 6, 10, 20, 20], caribbean: [3, 6, 10, 20, 100], mediterranean: [5, 10, 20, 50, 50], schlei: [2, 4, 8, 10, 10], ...seen('bands') };
 
 /** Chart image in the style of a paper nautical chart: buff land with shaded heights, blue shoals, white deep water. */
 function chartImage(map: DepthMap): HTMLCanvasElement {

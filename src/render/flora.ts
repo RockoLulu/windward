@@ -4,6 +4,7 @@ import { terrainHeight, type RegionId } from '../sim/world.ts';
 import { loadTexture, quality } from './assets.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 import { merge, tube } from './boatParts.ts';
+import { seen } from './realms.ts';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 type R = () => number;
@@ -109,13 +110,16 @@ const GROVES = {
   maquis: { r: 6.5, mix: [['macchia', 7, 2.9], ['macchia', 6, 1.7]] }, garrigue: { r: 6.5, mix: [['macchia', 9, 1.4], ['agave', 1, 1]] }, pineta: { r: 12, mix: [['stonepine', 5, 11], ['macchia', 6, 2]] },
 } satisfies Record<string, Grove>;
 export type Plant = Kind | keyof typeof GROVES;
-const PLANTS: Record<RegionId, { sheet: string; rows: number; hue?: Partial<Record<Kind, [number, number, number]>>; list: Plant[] }> = {
+export interface Plants { sheet: string; rows: number; hue?: Partial<Record<Kind, [number, number, number]>>; list: Plant[] }
+/** Null where nothing grows. */
+const PLANTS: Record<RegionId, Plants | null> = {
   sweden: { sheet: 'foliage', rows: 2, list: ['pine', 'spruce', 'birch', 'juniper'] },
   norway: { sheet: 'foliage', rows: 2, list: ['pine', 'spruce', 'birch', 'juniper', 'sprucewood', 'birchwood', 'pinewood'] },
   denmark: { sheet: 'foliage-denmark', rows: 3, list: ['beech', 'thorn', 'dunepine', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
   schlei: { sheet: 'foliage-denmark', rows: 3, hue: { reed: [0.36, 0.42, 0.34] }, list: ['beech', 'thorn', 'marram', 'rose', 'reed', 'beechwood', 'dunes', 'roses', 'reeds'] },
   caribbean: { sheet: 'foliage-caribbean', rows: 3, list: ['palm', 'broadleaf', 'seagrape', 'under', 'bougain', 'flame', 'jungle', 'canopy', 'scrub'] },
   mediterranean: { sheet: 'foliage-mediterranean', rows: 3, list: ['olive', 'cypress', 'stonepine', 'macchia', 'agave', 'oleander', 'maquis', 'garrigue', 'pineta'] },
+  ...seen('plants'),
 };
 
 interface Member { sp: number; x: number; z: number; s: number; w: number; r: number }
@@ -127,8 +131,8 @@ const F = 10;
 export class Planting {
   data = new Float32Array(F * 4096); n = 0; /** From here on they stand where only a flyer sees them. */ hidden = Infinity; readonly types: Type[] = []; readonly singles: { kind: Kind; v: number }[] = []; private readonly first = new Map<Plant, [number, number]>();
   constructor(region: RegionId) {
-    for (const p of PLANTS[region].list) if (p in SPECIES) { const s = spec(p as Kind); this.first.set(p, [this.types.length, s.variants]); for (let v = 0; v < s.variants; v++) { this.types.push({ plant: p, half: s.half, views: 8, h: 1, sp: this.singles.length, members: null }); this.singles.push({ kind: p as Kind, v }); } }
-    for (const p of PLANTS[region].list) if (p in GROVES) {
+    const list = PLANTS[region]?.list ?? []; for (const p of list) if (p in SPECIES) { const s = spec(p as Kind); this.first.set(p, [this.types.length, s.variants]); for (let v = 0; v < s.variants; v++) { this.types.push({ plant: p, half: s.half, views: 8, h: 1, sp: this.singles.length, members: null }); this.singles.push({ kind: p as Kind, v }); } }
+    for (const p of list) if (p in GROVES) {
       const g = (GROVES as unknown as Record<string, Grove>)[p], r = mulberry(p.length * 77 + p.charCodeAt(1)), n = g.mix.reduce((a, m) => a + m[1], 0), members: Member[] = []; let h = 0, i = 0;
       for (const [kind, count, tall] of g.mix) for (let k = 0; k < count; k++, i++) { const a = i * 2.39996 + r() * 0.7, d = g.r * 0.86 * Math.sqrt((((i * 0.618) % 1) * 0.6 + (i + 0.5) / n * 0.4)), s = tall * (0.8 + r() * 0.4), [f, vs] = this.first.get(kind)!; h = Math.max(h, s); members.push({ sp: f + Math.floor(r() * vs), x: Math.cos(a) * d, z: Math.sin(a) * d, s, w: 0.9 + r() * 0.3, r: r() * 6.28 }); }
       for (const m of members) { m.x /= h; m.z /= h; m.s /= h; }
@@ -165,7 +169,7 @@ export class Flora {
   constructor(p: Planting, region: RegionId, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
     this.p = p; this.d = p.data; this.atm = atm;
     for (let i = 0; i < p.n; i++) { const k = this.key(this.d[i * F], this.d[i * F + 2]), g = this.grid.get(k); if (g) g.push(i); else this.grid.set(k, [i]); }
-    const S = PLANTS[region]; void loadTexture(`nature/${S.sheet}${quality.high ? '' : '-s'}.webp`, { srgb: true }).then((t) => { if (!this.gone) this.build(t, renderer, S.rows, S.hue); }).catch((e: unknown) => console.warn('Trees could not be loaded', e));
+    const S = PLANTS[region]; if (S) void loadTexture(`nature/${S.sheet}${quality.high ? '' : '-s'}.webp`, { srgb: true }).then((t) => { if (!this.gone) this.build(t, renderer, S.rows, S.hue); }).catch((e: unknown) => console.warn('Trees could not be loaded', e));
   }
   private key(x: number, z: number) { return Math.floor(x / this.cell) * 4096 + Math.floor(z / this.cell); }
   /** Top of the highest plant whose crown reaches over a point. Crowns count as round and somewhat smaller than they are, for branches give way. */
@@ -177,7 +181,7 @@ export class Flora {
   /** Frees what is not reachable through geometries and materials: pictures, instance buffers, the leaf sheet. */
   dispose() { this.gone = true; for (const t of this.trash) t.dispose(); this.trash.length = 0; this.grid.clear(); this.standing.clear(); }
 
-  private build(map: THREE.Texture, renderer: THREE.WebGLRenderer, rows: number, hues?: (typeof PLANTS)[RegionId]['hue']) {
+  private build(map: THREE.Texture, renderer: THREE.WebGLRenderer, rows: number, hues?: Plants['hue']) {
     const high = quality.high, max = high ? 420 : 70, { types, singles } = this.p, vary = rows > 2, leaf = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.78 }), barks = new Map<number, THREE.MeshStandardMaterial>();
     this.trash.push(map);
     leaf.onBeforeCompile = (s) => {

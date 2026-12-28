@@ -5,6 +5,7 @@ import { clamp, lerp, smooth } from '../sim/math.ts';
 import { WAVES } from '../sim/waves.ts';
 import { SkyPanorama } from './clouds.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
+import { seen } from './realms.ts';
 
 type RGB = [number, number, number];
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
@@ -34,7 +35,7 @@ function air(d: THREE.Vector3, sun: THREE.Vector3, haze: number): RGB {
 }
 
 /** How far the air of a region carries the eye, and how much of the fair-weather cloud it gets. Thick weather is the same everywhere. */
-const AIR: Record<RegionId, [clear: number, cloud: number]> = { sweden: [1, 1], norway: [1.7, 1.05], denmark: [1.15, 1.1], schlei: [1.1, 1.1], caribbean: [1.5, 0.95], mediterranean: [1.45, 0.4] };
+const AIR: Record<RegionId, [clear: number, cloud: number]> = { sweden: [1, 1], norway: [1.7, 1.05], denmark: [1.15, 1.1], schlei: [1.1, 1.1], caribbean: [1.5, 0.95], mediterranean: [1.45, 0.4], ...seen('air') };
 
 /** Uniforms shared by sky and water, plus the matching three.js lights and fog. */
 export class Atmosphere {

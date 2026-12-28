@@ -7,6 +7,7 @@ import { STRIP_GLSL, stripUniforms } from '../sim/airstrips.ts';
 import { AIRFIELDS, terrainHeight, type RegionId } from '../sim/world.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { GroundMaterials } from './ground.ts';
+import { seen } from './realms.ts';
 import type { Atmosphere } from './sky.ts';
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -32,7 +33,7 @@ const tileVert = (made: boolean) => /* glsl */ `
   if (ty < 0.0) ty -= min(6.0, td * 0.002) * min(1.0, -ty); vWp = vec3(wp.x, ty, wp.y); ${made ? 'vLand = gLand;' : ''}`;
 
 /** Rough colours for the picture in the water: rock, low cover, woods, top; metres where woods end and the top begins. */
-const FAR: Record<RegionId, [number, number, number, number, number, number]> = { sweden: [0x555555, 0x555555, 0x555555, 0x555555, 9e3, 9e3], norway: [0x5d6064, 0x55603a, 0x26331f, 0xdfe4ea, 360, 700], denmark: [0xb9ad92, 0x6f7a3c, 0x6f7a3c, 0x6f7a3c, 9e3, 9e3], schlei: [0x6f7a3c, 0x6c7a3a, 0x6c7a3a, 0x6c7a3a, 9e3, 9e3], caribbean: [0x4c443b, 0x3c5a20, 0x2c4a18, 0x2c4a18, 9e3, 9e3], mediterranean: [0xa39a8a, 0x84784f, 0x55573a, 0x84784f, 400, 9e3] };
+const FAR: Record<RegionId, [number, number, number, number, number, number]> = { sweden: [0x555555, 0x555555, 0x555555, 0x555555, 9e3, 9e3], norway: [0x5d6064, 0x55603a, 0x26331f, 0xdfe4ea, 360, 700], denmark: [0xb9ad92, 0x6f7a3c, 0x6f7a3c, 0x6f7a3c, 9e3, 9e3], schlei: [0x6f7a3c, 0x6c7a3a, 0x6c7a3a, 0x6c7a3a, 9e3, 9e3], caribbean: [0x4c443b, 0x3c5a20, 0x2c4a18, 0x2c4a18, 9e3, 9e3], mediterranean: [0xa39a8a, 0x84784f, 0x55573a, 0x84784f, 400, 9e3], ...seen('far') };
 
 let dotsTex: THREE.DataTexture | null = null;
 const LEVELS = 8, LEAF = 128;

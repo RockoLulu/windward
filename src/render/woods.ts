@@ -3,6 +3,7 @@ import { ISLANDS, WORLD_HALF, terrainHeight, type RegionId } from '../sim/world.
 import type { Plant, Planting } from './flora.ts';
 import type { Relief } from './relief.ts';
 import { growSchlei, hedgeSchlei } from './schlei.ts';
+import { seen } from './realms.ts';
 
 type Put = (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: number; sink?: number }) => boolean;
 /** Decides what grows at a point: called for each visible land point of a jittered grid. `s` steepness, `d` distance to the water. */
@@ -22,7 +23,8 @@ function skargard(p: Planting, land: Relief, high: boolean) {
   }
 }
 
-const RULES: Record<Exclude<RegionId, 'sweden' | 'schlei'>, { step: number; far: number; rule: Rule; coast?: (c: { x: number; z: number; ux: number; uz: number; back: number; rnd: () => number; put: Put; k: number }) => void }> = {
+export interface Recipe { step: number; far: number; rule: Rule; coast?: (c: { x: number; z: number; ux: number; uz: number; back: number; rnd: () => number; put: Put; k: number }) => void }
+const RULES: Record<Exclude<RegionId, 'sweden' | 'schlei'>, Recipe | null> = {
   // Birch by the water and up at the tree line, spruce between, meadows on the flat shelves, bare rock where it is too steep.
   norway: { step: 17, far: 25, rule: ({ x, z, h, s, d, rnd, n, put, k }) => {
     const line = 480 + 110 * vnoise(x * 0.002, z * 0.002, 41) - 130 * smooth(0.7, 1.3, s), up = smooth(line, line - 200, h); if (rnd() > up) return;
@@ -63,6 +65,7 @@ const RULES: Record<Exclude<RegionId, 'sweden' | 'schlei'>, { step: number; far:
     if (rnd() > smooth(1.45, 0.6, s) * (0.8 + 0.5 * n) * smooth(420, 240, h - 120 * n)) return;
     put(h > 14 && rnd() < 0.55 + n * 0.6 ? 'maquis' : 'garrigue', x, z, (0.8 + rnd() * 0.5) * k); void d;
   }, coast: ({ x, z, ux, uz, rnd, put }) => { for (let i = 0; i < 2; i++) { const a = 14 + rnd() * 25, b = (rnd() - 0.5) * 40, px = x - ux * a - uz * b, pz = z - uz * a + ux * b, h = terrainHeight(px, pz); if (h > 2 && h < 30) put(rnd() < 0.3 ? 'agave' : 'macchia', px, pz, 0.9 + rnd() * 1.2); } } },
+  ...seen('woods'),
 };
 
 /** Fills the planting for a region. Everything follows the ground itself, so it does not matter whether land is an island or a mainland. */
@@ -73,7 +76,7 @@ export function grow(region: RegionId, p: Planting, land: Relief, high: boolean)
     if (!land.free(x, z, 2.5)) return false; const h = terrainHeight(x, z); if (h < -0.4) return false; const [gx, gz] = land.grad(x, z), l = Math.hypot(gx, gz, 1), st = Math.hypot(gx, gz);
     p.add(plant, x, h - (o.sink ?? Math.min(2.2, 0.12 + st * (s < 3 && p.types.length ? 1.2 : 0.8))), z, s, o.w ?? 0.88 + rnd() * 0.28, o.turn ?? rnd() * 6.283, rnd(), -gx / l, -gz / l); return true;
   };
-  if (region === 'schlei') { growSchlei(put, land, high); return; } const R = RULES[region];
+  if (region === 'schlei') { growSchlei(put, land, high); return; } const R = RULES[region]; if (!R) return;
   // Two grids: fine along the water, coarse with bigger groves up the slopes behind.
   for (const [step, near] of [[R.step * thin, true], [R.far * thin, false]] as const) {
     const n = Math.floor((WORLD_HALF * 2 - 80) / step), k = (near ? 1 : R.far / R.step) * (high ? 1 : 1.32);
@@ -95,7 +98,7 @@ export function growInland(region: RegionId, p: Planting, land: Relief, high: bo
     p.add(plant, x, h - (o.sink ?? Math.min(2.2, 0.12 + Math.hypot(gx, gz) * 0.8)), z, s, o.w ?? 0.88 + rnd() * 0.28, o.turn ?? rnd() * 6.283, rnd(), -gx / l, -gz / l); return true;
   };
   if (region === 'schlei') { hedgeSchlei(put, land, rnd, [high ? 1100 : 620, high ? 4200 : 2600], high ? 17 : 30, false); return; }
-  const R = RULES[region], step = R.far * (high ? 1.15 : 1.7), n = Math.floor((WORLD_HALF * 2 - 80) / step), k = (R.far / R.step) * (high ? 1.1 : 1.5);
+  const R = RULES[region]; if (!R) return; const step = R.far * (high ? 1.15 : 1.7), n = Math.floor((WORLD_HALF * 2 - 80) / step), k = (R.far / R.step) * (high ? 1.1 : 1.5);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = -WORLD_HALF + 40 + (i + hash2(i, j, 7)) * step, z = -WORLD_HALF + 40 + (j + hash2(i, j, 8)) * step, d = land.inland(x, z); if (d < 100 || land.visible(x, z)) continue; const h = land.height(x, z); if (h < 0.8) continue; const [gx, gz] = land.grad(x, z); R.rule({ x, z, h, d, s: Math.hypot(gx, gz), rnd, n: vnoise(x * 0.011, z * 0.011, 45), put, k });
   }

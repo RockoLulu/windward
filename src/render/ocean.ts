@@ -11,6 +11,8 @@ import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
 import { WASH_GLSL, washUniforms } from './wash.ts';
 import type { Wake } from './wake.ts';
+import { LOOKS, seen } from './realms.ts';
+import type { RealmId } from '../sim/realms.ts';
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** Ripples too short for the maps of the sea: tile size, longest and shortest wave in metres, spread about the wind, angle of the tile to the wind. The tiles lie crosswise so that their repeats never line up. */
@@ -63,7 +65,7 @@ function foamTexture(r: THREE.WebGLRenderer, px: number): THREE.Texture {
 
 type RGB = [number, number, number];
 /** What the water is made of: light lost per metre, colour of deep and of shoal water, the bed, what grows on it, light through the crests, usual depth. */
-interface Water { fade: RGB; deep: RGB; shoal: RGB; bed: RGB; weed: RGB; glow: RGB; depth: number; /** White water along the shore: strength, and depth where it starts. */ surf: [number, number] }
+export interface Water { fade: RGB; deep: RGB; shoal: RGB; bed: RGB; weed: RGB; glow: RGB; depth: number; /** White water along the shore: strength, and depth where it starts. */ surf: [number, number] }
 const WATER: Record<RegionId, Water> = {
   sweden: { fade: [0.62, 0.16, 0.19], deep: [0.0035, 0.0165, 0.0215], shoal: [0.012, 0.068, 0.062], bed: [0.42, 0.36, 0.25], weed: [0.1, 0.1, 0.05], glow: [0.004, 0.036, 0.03], depth: 32, surf: [1, 0.8] },
   norway: { fade: [0.66, 0.27, 0.28], deep: [0.0022, 0.0098, 0.0125], shoal: [0.0045, 0.028, 0.026], bed: [0.17, 0.16, 0.13], weed: [0.06, 0.055, 0.025], glow: [0.003, 0.026, 0.024], depth: 90, surf: [0.35, 0.8] },
@@ -72,10 +74,12 @@ const WATER: Record<RegionId, Water> = {
   schlei: { fade: [1.15, 0.78, 1.1], deep: [0.0085, 0.0215, 0.0215], shoal: [0.032, 0.045, 0.029], bed: [0.3, 0.27, 0.18], weed: [0.055, 0.07, 0.03], glow: [0.01, 0.029, 0.02], depth: 14, surf: [0.5, 0.35] },
   caribbean: { fade: [0.36, 0.052, 0.034], deep: [0.0016, 0.0165, 0.0455], shoal: [0.008, 0.105, 0.135], bed: [0.74, 0.7, 0.58], weed: [0.17, 0.125, 0.06], glow: [0.003, 0.05, 0.062], depth: 45, surf: [1, 0.95] },
   mediterranean: { fade: [0.4, 0.075, 0.046], deep: [0.0016, 0.0105, 0.0365], shoal: [0.004, 0.05, 0.085], bed: [0.6, 0.55, 0.43], weed: [0.05, 0.062, 0.035], glow: [0.003, 0.034, 0.05], depth: 60, surf: [0.7, 0.9] },
+  ...seen('water'),
 };
 /** Reefs, weed and rock on the bed, 0..1 for every cell of the depth map. */
 function growth(m: DepthMap, i: number, j: number): number {
   const N = m.nx, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26) return 0; const x = i * m.texel, z = j * m.texel;
+  if (m.region in LOOKS) { const g = LOOKS[m.region as RealmId].growth; return g ? g(m, i, j) : 0; }
   // Bare rock swept by the waves, bladderwrack below it, mud in the deeps.
   if (m.region === 'sweden') return h < -12 ? 0 : smooth(0.1, -0.45, vnoise(x / 95, z / 95, 46) + 0.5 * vnoise(x / 41, z / 41, 47)) * smooth(-0.9, -2, h) * 0.85;
   if (m.region === 'norway') return 1;
