@@ -1,6 +1,7 @@
 import { NoiseTile, smooth } from './math.ts';
 import { groundAt } from './schlei.ts';
 import { broken } from './airstrips.ts';
+import { REALMS, type RealmId } from './realms.ts';
 import { AIRFIELDS, LAND, REGION, terrainHeight } from './world.ts';
 
 let tile: NoiseTile | null = null;
@@ -23,6 +24,7 @@ export function coverAt(x: number, z: number): Cover {
   } else if (REGION.id === 'schlei') { const g = groundAt(x, z); wood = g === 1 ? 1 : 0; kind = g === 4 ? 'beach' : g === 0 ? 'field' : 'grass'; return { kind: wood ? 'forest' : kind, h, slope, wood };
   } else if (REGION.id === 'caribbean') { wood = smooth(2.6, 4.5, h) * smooth(2.2, 1.6, slope) * (1 - smooth(0.3, 0.5, b) * smooth(90, 40, h) * smooth(0.5, 0.3, slope)); kind = slope > 1.7 ? 'rock' : 'grass'; }
   else if (REGION.id === 'mediterranean') { wood = smooth(0, 0.4, b) * smooth(1.05, 0.7, slope) * smooth(4, 12, h) * 0.8; kind = slope > 0.85 ? 'rock' : a > 0.05 && slope > 0.12 && slope < 0.6 && h < 190 ? 'field' : 'scrub'; }
+  else if (REGION.id in REALMS) { ({ kind, wood } = REALMS[REGION.id as RealmId].cover({ x, z, h, slope, a, b })); return { kind, h, slope, wood }; }
   if (h < 2.4 && slope < 0.22) kind = 'beach'; else if (wood > 0.5) kind = 'forest';
   return { kind, h, slope, wood };
 }

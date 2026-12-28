@@ -14,6 +14,7 @@ import { type Atmosphere } from './sky.ts';
 import { Tops } from './tops.ts';
 import { Settlement } from './villages.ts';
 import { grow, growInland } from './woods.ts';
+import { seen } from './realms.ts';
 
 /** Ice-worn boulder: a few flat facets, rounded edges, small chips. */
 function boulder(detail: number): THREE.BufferGeometry {
@@ -74,7 +75,7 @@ export class Props {
   private strew(land: Relief, high: boolean) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), put = (x: number, z: number, s: number, rnd: () => number) => { m.compose(V(x, terrainHeight(x, z) + s * 0.05, z), q.setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3)), V(s * 1.3, s * 0.7, s)); this.rocks.push(m.clone()); };
     if (REGION.id === 'sweden') for (const i of ISLANDS) { const rnd = mulberry(i.seed); for (let t = 0; t < (i.r < 90 ? 26 : 60); t++) { const a = rnd() * 6.283; let d = i.r * i.asp * 1.4; for (; d > 0; d -= 4) if (terrainHeight(i.x + Math.cos(a) * d, i.z + Math.sin(a) * d) > -0.7) break; put(i.x + Math.cos(a) * d, i.z + Math.sin(a) * d, 0.7 + rnd() ** 2 * 3.4, rnd); } }
-    else { const rnd = mulberry(23), per = { norway: 2.2, denmark: 0.5, caribbean: 0.5, mediterranean: 1.7, schlei: 0.12 }[REGION.id] * (high ? 1 : 0.5); for (const c of land.coast) { const steep = clamp(c.back / 12, 0.25, 1.6); for (let k = per * steep * (vnoise(c.x * 0.006, c.z * 0.006, 29) + 1); k > rnd(); k--) { const a = rnd() * 9 - 5, b = (rnd() - 0.5) * 40, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b, h = terrainHeight(x, z); if (h > -1.6 && h < 2.5 && land.free(x, z, 3)) put(x, z, 0.5 + rnd() ** 2.4 * (REGION.id === 'denmark' ? 1.3 : 3.2), rnd); } } }
+    else { const rnd = mulberry(23), per = { norway: 2.2, denmark: 0.5, caribbean: 0.5, mediterranean: 1.7, schlei: 0.12, ...seen('boulders') }[REGION.id] * (high ? 1 : 0.5); for (const c of land.coast) { const steep = clamp(c.back / 12, 0.25, 1.6); for (let k = per * steep * (vnoise(c.x * 0.006, c.z * 0.006, 29) + 1); k > rnd(); k--) { const a = rnd() * 9 - 5, b = (rnd() - 0.5) * 40, x = c.x - c.ux * a - c.uz * b, z = c.z - c.uz * a + c.ux * b, h = terrainHeight(x, z); if (h > -1.6 && h < 2.5 && land.free(x, z, 3)) put(x, z, 0.5 + rnd() ** 2.4 * (REGION.id === 'denmark' ? 1.3 : 3.2), rnd); } } }
   }
   /** Fine boulders near the camera, plain ones beyond. */
   private sortRocks(cam: THREE.Vector3) {

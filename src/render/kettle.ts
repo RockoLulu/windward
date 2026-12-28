@@ -5,8 +5,9 @@ import { Flock, birdMaterial, type BirdKind } from './birds.ts';
 import { pose } from './animalShapes.ts';
 import type { Young } from './cumulus.ts';
 import type { Atmosphere } from './sky.ts';
+import { seen } from './realms.ts';
 
-const KIND: Record<RegionId, BirdKind> = { sweden: 'eagle', norway: 'eagle', denmark: 'eagle', schlei: 'eagle', caribbean: 'frigate', mediterranean: 'eagle' }, MAX = 24, CLIMB = 420;
+const KIND: Record<RegionId, BirdKind> = { sweden: 'eagle', norway: 'eagle', denmark: 'eagle', schlei: 'eagle', caribbean: 'frigate', mediterranean: 'eagle', ...seen('soarer') }, MAX = 24, CLIMB = 420;
 /** Large birds that circle in some of the rising air and so show a pilot where it is. Where each of them is follows from the cloud and the time alone. */
 export class Kettle {
   readonly root = new THREE.Group(); private readonly mat: THREE.Material; private flock: Flock | null = null; private kind: BirdKind | '' = '';

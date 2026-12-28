@@ -8,13 +8,14 @@ import { V } from './boatParts.ts';
 import { BOARDS, Builder, METAL, SLATE, STONE, skin, type P3 } from './build.ts';
 import { BODY } from './gliderHull.ts';
 import { gabled, side } from './houses.ts';
+import { seen } from './realms.ts';
 import type { Tops } from './tops.ts';
 
 /** Which way the landing T of each field points: 1 along the strip, -1 against it. */
 const TEE = { value: new Float32Array([1, 1, 1]) };
 export const fieldUniforms = (l: readonly Airstrip[]) => ({ ...stripUniforms(l), uTee: TEE });
 /** Layer of the ground pictures that is grass, and its colour cut short. */
-const GRASS: Record<RegionId, [layer: number, short: string, long: string]> = { sweden: [3, '1.16, 1.16, 0.84', '0.92, 0.9, 0.66'], norway: [4, '1.2, 1.12, 0.86', '1.0, 0.92, 0.66'], denmark: [3, '1.18, 1.14, 0.8', '0.96, 0.96, 0.62'], schlei: [3, '1.14, 1.14, 0.8', '0.86, 0.95, 0.62'], caribbean: [3, '1.05, 1.02, 0.8', '0.84, 0.82, 0.62'], mediterranean: [3, '1.1, 1.16, 0.86', '0.96, 0.96, 0.8'] };
+const GRASS: Record<RegionId, [layer: number, short: string, long: string]> = { sweden: [3, '1.16, 1.16, 0.84', '0.92, 0.9, 0.66'], norway: [4, '1.2, 1.12, 0.86', '1.0, 0.92, 0.66'], denmark: [3, '1.18, 1.14, 0.8', '0.96, 0.96, 0.62'], schlei: [3, '1.14, 1.14, 0.8', '0.86, 0.95, 0.62'], caribbean: [3, '1.05, 1.02, 0.8', '0.84, 0.82, 0.62'], mediterranean: [3, '1.1, 1.16, 0.86', '0.96, 0.96, 0.8'], ...seen('grass') };
 /** Paints the airfields over whatever the ground would be: rough grass, shorter where it is mown, chalk on it. Between fields it ends at a furrow, elsewhere it runs out. Comes after the uniforms of STRIP_GLSL and the function `ground`. */
 export const FIELD_GLSL = (r: RegionId) => /* glsl */ `uniform vec4 uStrips[3]; uniform vec2 uStripL[3]; uniform float uTee[3];
   float cv(float d, float w) { return clamp(0.5 - d / w, 0.0, 1.0); }
@@ -83,7 +84,7 @@ export class Airfields {
     const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }); if (!l.length) return;
     l.forEach((s, k) => {
       const b = new Builder(), ry = Math.PI / 2 - s.h, put = (along: number, across: number, turn: number, f: () => void, lift = 0) => { const p = spot(s, along, across); b.at(p.x, s.y + s.slope * along + lift, p.z, ry + turn); f(); };
-      const front = s.side > 0 ? Math.PI : 0, roof = { sweden: 0x7c3a2c, norway: 0x4d5458, denmark: 0x5b6a63, schlei: 0x5b6a63, caribbean: 0xa8493a, mediterranean: 0x9c5a40 }[region], wall = { sweden: 0x7c2a1e, norway: 0x8a2f22, denmark: 0xd9d4c4, schlei: 0x55685a, caribbean: 0xd8c27a, mediterranean: 0xd9cdb0 }[region], own = [0x2467a8, 0xc8371f, 0x2f7d4f][k];
+      const front = s.side > 0 ? Math.PI : 0, roof = { sweden: 0x7c3a2c, norway: 0x4d5458, denmark: 0x5b6a63, schlei: 0x5b6a63, caribbean: 0xa8493a, mediterranean: 0x9c5a40, ...seen('roof') }[region], wall = { sweden: 0x7c2a1e, norway: 0x8a2f22, denmark: 0xd9d4c4, schlei: 0x55685a, caribbean: 0xd8c27a, mediterranean: 0xd9cdb0, ...seen('wall') }[region], own = [0x2467a8, 0xc8371f, 0x2f7d4f][k];
       put(HANGAR[0], HANGAR[1], front, () => hangar(b, roof)); put(HANGAR[0] + 30, HANGAR[1] - 1, front, () => hut(b, wall, roof));
       put(HANGAR[0] + 58, HANGAR[1] - 8, 0.35 * s.side, () => parked(b, own), 0.02); put(HANGAR[0] - 22, HANGAR[1] - 2, 0.08, () => trailer(b, own)); put(HANGAR[0] - 23, HANGAR[1] + 2.4, 0.05, () => trailer(b, [0xc8371f, 0x2f7d4f, 0x2467a8][k]));
       // Edge boards like little roofs, so that they show from the ground too.

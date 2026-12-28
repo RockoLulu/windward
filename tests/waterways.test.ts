@@ -7,7 +7,7 @@ import { buildCourse } from '../src/sim/race.ts';
 import { WATERWAYS } from '../src/sim/seafloor.ts';
 import { bump, buoyAhead, settle, type Seamark } from '../src/sim/seamarks.ts';
 import { Env } from '../src/sim/weather.ts';
-import { DepthMap, HARBOURS, REGION_IDS, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, berth, setRegion, terrainHeight } from '../src/sim/world.ts';
+import { DepthMap, HARBOURS, REGIONS, REGION_IDS, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, berth, setRegion, terrainHeight } from '../src/sim/world.ts';
 
 /** Every place a boat drawing `d` metres can get to from the middle, on a 20 m grid. */
 function reachable(d: number) {
@@ -56,7 +56,7 @@ describe.each(REGION_IDS.filter((r) => r !== 'schlei'))('waterways of %s', (id) 
     setRegion(id); const m = new DepthMap(4), N = m.nx, near: number[] = [], shoals: number[] = [];
     for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) { const h = m.depth[j * N + i]; if (h < 0 && [1, -1, N, -N].some((o) => m.depth[j * N + i + o] > 0)) near.push(h); }
     near.sort((a, b) => a - b); expect(near[Math.floor(near.length / 2)]).toBeGreaterThan(id === 'norway' || id === 'sweden' ? -6 : -3.5);
-    if (id === 'norway' || id === 'mediterranean') return;
+    if (REGIONS[id].seabed <= -60) return; // Deep right up to the rocks.
     // Much of what lies within 300 m of the edge of a waterway is too shallow for a keel.
     ROUTES.forEach((l) => along(l, 60, (x, z, half, hx, hz) => { if (Math.hypot(x, z) > 1700) for (const s of [-1, 1]) for (const o of [100, 200]) { const h = terrainHeight(x + hz * s * (half + o), z - hx * s * (half + o)); if (h < 0) shoals.push(h > -4 ? 1 : 0); } }));
     expect(shoals.reduce((a, b) => a + b, 0) / shoals.length).toBeGreaterThan(0.25);

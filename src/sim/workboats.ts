@@ -2,6 +2,7 @@ import type { BoatSim } from './boat.ts';
 import { type Crossings, type Mover, shove } from './crossings.ts';
 import { clamp, mulberry, vecBearing, wrap } from './math.ts';
 import type { Track } from './passage.ts';
+import { each } from './realms.ts';
 import { txt } from '../ui/lang.ts';
 import type { RegionId } from './world.ts';
 
@@ -10,7 +11,7 @@ export type WorkboatKind = 'excursion' | 'cutter' | 'workboat' | 'four' | 'inrig
 export const WORKBOATS: Record<WorkboatKind, { loa: number; beam: number; speed: number; name: string }> = { excursion: { loa: 27, beam: 5.6, speed: 4.4, name: txt('the excursion boat') }, cutter: { loa: 11.5, beam: 4, speed: 3.6, name: txt('a fishing boat') }, workboat: { loa: 9.5, beam: 3.8, speed: 3.1, name: txt('a work boat') },
   four: { loa: 13.4, beam: 3, speed: 3.3, name: txt('a rowing boat') }, inrigger: { loa: 8.6, beam: 2.8, speed: 2.3, name: txt('a rowing boat') }, kayak: { loa: 5, beam: 1.2, speed: 1.6, name: txt('a kayak') } };
 /** Which commercial craft a region sees in its channel, in the order they are met. Only small ones fit up the Schlei. */
-export const LOCAL: Partial<Record<RegionId, WorkboatKind[]>> = { schlei: ['cutter', 'excursion', 'workboat'] };
+export const LOCAL: Partial<Record<RegionId, WorkboatKind[]>> = { schlei: ['cutter', 'excursion', 'workboat'], ...each('local') };
 
 /** A small motor vessel that follows the channel, waits for bridges and stops for anyone in its way. It moves on rails of its own: no hull physics. */
 export class Workboat implements Mover {

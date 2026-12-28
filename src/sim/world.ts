@@ -3,6 +3,8 @@ import { AIRSTRIPS, broken, level, levelled, type Airstrip } from './airstrips.t
 import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
+import { isle as I, land as L, type Realm } from './realm.ts';
+import { REALMS, each, type RealmId } from './realms.ts';
 import { layBuoys, type Fairway, type Seamark } from './seamarks.ts';
 import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, moleHeight, places, schleiBerth, schleiGrid } from './schlei.ts';
 import { townHeight } from './schleswig.ts';
@@ -25,13 +27,6 @@ export interface Harbour { name: string; x: number; z: number; /** Bearing the j
 export function berth(h: Harbour, i: number, draught = 0): { x: number; z: number; dir: number } { if (REGION.id === 'schlei') return schleiBerth(h, i, draught, terrainHeight); const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2), out = REGION.id === 'denmark' || REGION.id === 'mediterranean' ? 150 : 110 /* outside the breakwaters */; return { x: h.x + Math.sin(h.dir) * out - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * out - Math.sin(h.dir) * s, dir: h.dir }; }
 export interface Lighthouse { name: string; x: number; z: number }
 export interface Treasure { id: number; x: number; z: number; value: number }
-
-const I = (name: string, x: number, z: number, r: number, h: number, asp = 1, rot = 0, trees = 1): Island => ({
-  name, x, z, r, h, asp, rot, trees, seed: Math.abs(Math.round(x * 7 + z * 13)), kind: r < 90 ? 'skerry' : 'island',
-});
-
-/** A place on the mainland or a large island whose shape comes from shores.ts. */
-const L = (name: string, x: number, z: number, r: number, h: number, trees = 1): Island => ({ ...I(name, x, z, r, h, 1, 0, trees), kind: 'island', land: true });
 
 export const WORLD_HALF = 5120;
 /** Half the width and height of the region being sailed; all but the Schlei are squares. */
@@ -88,7 +83,7 @@ function shorePoint(name: string, bearing: number, elev: number): { x: number; z
   return { x: i.x, z: i.z };
 }
 
-export type RegionId = 'sweden' | 'norway' | 'denmark' | 'caribbean' | 'mediterranean' | 'schlei';
+export type RegionId = 'sweden' | 'norway' | 'denmark' | 'caribbean' | 'mediterranean' | 'schlei' | RealmId;
 export interface Region {
   id: RegionId; name: string; blurb: string;
   /** Usual depth of open water, metres, negative. */
@@ -177,6 +172,8 @@ export const REGIONS: Record<RegionId, Region> = {
     id: 'schlei', name: txt('Schlei'), blurb: txt('The real one, from Schleswig to the Baltic: 42 km of narrows, broads and bridges.'), seabed: -14, rough: 0.12, shape: schleiGrid, sun: [54.6, 19, 13.4],
     islands: NAMES.map(([n, x, z, r]) => L(n, x, z, r, 20, 0.4)), harbours: QUAYS.map(([n, , , dir]) => [n, n, (dir * Math.PI) / 180]), lights: [],
   },
+  // These have a file each.
+  ...each('region'),
 };
 export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 
@@ -205,7 +202,7 @@ export function setRegion(id: RegionId) {
     // Racing needs room for five metres of foil, whatever the wind.
     for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (h[j * n + k] > -12) { const x = g.pos(k), z = g.pos(j), r = Math.sqrt(x * x + z * z); if (r < 1640) h[j * n + k] = Math.min(h[j * n + k], lerp(-12, -3, smooth(1480, 1640, r))); }
     const harbours = () => REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), quays = harbours();
-    const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60, schlei: 0 }[REGION.id], shore); if (!LAND) BED = g;
+    const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60, schlei: 0, ...each('bank') }[REGION.id], shore); if (!LAND) BED = g;
     b = { land: LAND, bed: BED, places: [harbours(), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id)), layBuoys(WATERWAYS[REGION.id], ways, terrainHeight), ways] };
     if (LAND) { level(LAND, AIRFIELDS); makeRoom(); }
     built.set(REGION.id, b);
@@ -245,7 +242,7 @@ export class DepthMap {
     for (let j = 0; j < this.nz; j++)
       for (let i = 0; i < N; i++) { const x = (i + 0.5) * this.texel - HALF_X, z = (j + 0.5) * this.texel - HALF_Z; this.depth[j * N + i] = wide ? Math.max(LAND!.at(x, z, at).h, moleHeight(x, z)) : terrainHeight(x, z); }
     this.computeShelter(windFrom);
-    if (REGION.id === 'norway') this.axis = this.valleys();
+    if (REGION.id === 'norway' || (REALMS as Partial<Record<RegionId, Realm>>)[REGION.id]?.valleys) this.axis = this.valleys();
   }
   /** Which way the fjords run: main direction of the slopes in the neighbourhood, turned a quarter. */
   private valleys() {

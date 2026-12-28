@@ -4,13 +4,10 @@ import { AIRFIELDS, type RegionId } from '../sim/world.ts';
 import { asset, quality } from './assets.ts';
 import { FIELD_GLSL, fieldUniforms } from './airfields.ts';
 import { FLY_GLSL, flyUniforms } from './landShade.ts';
+import { look, type GroundLook, type RGB } from './realm.ts';
+import { seen } from './realms.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
-type RGB = [number, number, number];
-/** Slots: 0 bare rock, 1 broken rock, 2 beach, 3 turf, 4 soil or woodland floor, 5 canopy, 6 snow or whatever else lies on top. */
-export interface GroundLook { layers: string[]; tint: RGB[]; /** Average colours until the pictures are there, 0-255. */ flat: RGB[]; /** Metres one picture covers. */ size: number[] }
-const FLAT: Record<string, RGB> = { granite: [150, 144, 138], crag: [90, 88, 72], sand: [205, 188, 155], turf: [100, 112, 62], floor: [78, 78, 50], face: [118, 116, 114], strata: [118, 114, 110], lime: [170, 162, 150], coral: [125, 118, 106], dry: [160, 136, 96], stones: [140, 122, 96], moss: [74, 80, 42], snow: [226, 228, 230], canopy: [52, 66, 34] };
-const look = (o: [string, RGB, number][]): GroundLook => ({ layers: o.map((k) => k[0]), tint: o.map((k) => k[1]), size: o.map((k) => k[2]), flat: o.map((k) => FLAT[k[0]]) });
 const W: RGB = [1, 1, 1];
 export const LOOK: Record<RegionId, GroundLook> = {
   sweden: look([['granite', W, 7], ['crag', W, 21], ['sand', W, 3.4], ['turf', W, 4.5], ['floor', W, 5.5]]),
@@ -19,6 +16,7 @@ export const LOOK: Record<RegionId, GroundLook> = {
   schlei: look([['stones', [1.0, 0.86, 0.7], 6], ['stones', [1.0, 0.86, 0.7], 9], ['sand', [1.1, 1.06, 0.97], 3.4], ['turf', [0.95, 1.05, 0.85], 4.5], ['dry', [1.15, 1.08, 0.72], 4], ['canopy', [0.8, 0.95, 0.75], 90]]),
   caribbean: look([['face', [0.55, 0.47, 0.4], 13], ['coral', [0.62, 0.58, 0.52], 9], ['sand', [1.5, 1.52, 1.62], 3.4], ['turf', [0.95, 1.2, 0.75], 5], ['floor', [1, 1, 0.9], 5.5], ['canopy', [0.52, 0.74, 0.42], 100]]),
   mediterranean: look([['lime', [1.12, 1.1, 1.06], 17], ['lime', [1.0, 0.95, 0.88], 41], ['sand', [1.3, 1.24, 1.12], 3.4], ['dry', [0.7, 0.72, 0.62], 5], ['stones', [0.92, 0.86, 0.76], 5], ['canopy', [0.5, 0.56, 0.46], 58]]),
+  ...seen('ground'),
 };
 
 /** One picture per layer, colour above, normal and roughness below, gathered into two texture arrays. */
@@ -119,6 +117,7 @@ const COVER: Record<RegionId, string> = {
     if (maq > 0.0) woods(smoothstep(0.28, 0.55, maq + 0.12 * pd), mix(vec3(0.8, 0.85, 0.75), vec3(1.25, 1.1, 0.85), smoothstep(-0.2, 0.3, pd)), c, T, rough, ao);
     if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
     soft = max(beach, soil);`,
+  ...seen('cover'),
 };
 
 /** Shared by every piece of ground: layers of the region, and the masks for woods and fields. */

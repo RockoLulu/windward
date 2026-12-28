@@ -1,4 +1,5 @@
 import { Grid, type Line, clamp, fbm, lerp, shoreDistance, smooth, toLine, vnoise } from './landform.ts';
+import { each } from './realms.ts';
 import { schleiWay } from './schlei.ts';
 import type { Fairway, Waterways } from './seamarks.ts';
 import type { RegionId } from './world.ts';
@@ -59,6 +60,7 @@ export const WATERWAYS: Record<RegionId, Waterways> = {
     { name: 'Karavos', pts: [[2350, 850, 80, 12]], to: 'Karavos', quiet: true },
     { name: 'Lykanthos', pts: [[1330, 3150, 80, 12]], to: 'Lykanthos', quiet: true },
   ], cardinals: [['south', -350, -1650], ['north', -2790, -170], ['east', 4560, 520], ['east', 2530, 3700], ['west', 4110, -1080]] },
+  ...each('ways'),
 };
 interface Quay { name: string; x: number; z: number; dir: number }
 /** Centrelines including their ends at the quays. */
@@ -71,9 +73,9 @@ const out = { d: 0, v: 0 };
 export function fairwayGap(id: RegionId, x: number, z: number): number { let d = 1e9; for (const f of WATERWAYS[id].fairways) d = Math.min(d, toLine(f.pts as Line, x, z, out).d); return d; }
 
 /** What a cell of the bed knows: place, distance to the shore, height so far, distance to the nearest fairway, 0 in the racing area to 1 outside it, and the region's broad swell. */
-type Bed = (x: number, z: number, s: number, h: number, c: number, open: number, big: number) => number;
+export type Bed = (x: number, z: number, s: number, h: number, c: number, open: number, big: number) => number;
 /** Noise so wide that an 80 m raster holds it. */
-const BROAD: Partial<Record<RegionId, (x: number, z: number) => number>> = { sweden: (x, z) => fbm(x, z, 1500, 501, 2), denmark: (x, z) => fbm(x, z, 1100, 521, 2), mediterranean: (x, z) => fbm(x, z, 620, 583, 2) };
+const BROAD: Partial<Record<RegionId, (x: number, z: number) => number>> = { sweden: (x, z) => fbm(x, z, 1500, 501, 2), denmark: (x, z) => fbm(x, z, 1100, 521, 2), mediterranean: (x, z) => fbm(x, z, 620, 583, 2), ...each('broad') };
 const BEDS: Partial<Record<RegionId, Bed>> = {
   // Ice-worn rock: long backs that run north-west, flat on top, with sudden drops into clay-filled deeps between them.
   sweden: (x, z, s, _h, c, open, big) => {
@@ -97,6 +99,7 @@ const BEDS: Partial<Record<RegionId, Bed>> = {
     const w = 55 + 45 * vnoise(x / 420, z / 420, 581), bank = smooth(0.52, 0.72, big + 0.2 * smooth(700, 200, s)) * open;
     return Math.max(h, -(0.4 + 0.075 * Math.min(s, w) + 0.3 * Math.max(0, s - w)), lerp(-60, -4 - 3 * vnoise(x / 70, z / 70, 585), bank));
   },
+  ...each('bed'),
 };
 
 /** Give the bed its shape and return the distance to the shore. `top` adds the land that the grid does not hold. */

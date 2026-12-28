@@ -5,6 +5,7 @@ import { pose } from './animalShapes.ts';
 import { Flock, birdMaterial, canSit, type BirdKind } from './birds.ts';
 import { rnd, type Habitat, type LifeEvent } from './habitat.ts';
 import type { Atmosphere } from './sky.ts';
+import { seen } from './realms.ts';
 
 /** Airspeed m/s, beats per second, stroke, share of gliding, turn rate, wings at rest: arm, hand, sweep. */
 interface Flight { v: number; f: number; amp: number; glide: number; turn: number; arm: number; hand: number; sweep: number; call?: LifeEvent['kind'] }
@@ -15,7 +16,7 @@ const FL: Record<BirdKind, Flight> = {
   eagle: { v: 9.5, f: 1.8, amp: 0.45, glide: 0.93, turn: 0.4, arm: 0.05, hand: 0.08, sweep: 0.02, call: 'eagle' }, puffin: { v: 16, f: 8, amp: 0.55, glide: 0, turn: 0.6, arm: 0.12, hand: -0.1, sweep: 0.1 }, pelican: { v: 10.5, f: 1.8, amp: 0.5, glide: 0.7, turn: 0.5, arm: 0.07, hand: -0.05, sweep: 0.06, call: 'pelican' },
   frigate: { v: 9, f: 1.4, amp: 0.4, glide: 0.97, turn: 0.4, arm: 0.13, hand: -0.2, sweep: 0.08 }, shearwater: { v: 13, f: 3.6, amp: 0.42, glide: 0.86, turn: 1.1, arm: -0.02, hand: -0.07, sweep: 0.03, call: 'shearwater' }, flyingfish: { v: 13, f: 0, amp: 0, glide: 1, turn: 0.3, arm: 0.12, hand: 0.03, sweep: 0 },
 };
-type Habit = 'roam' | 'port' | 'dive' | 'line' | 'soar' | 'skim' | 'raft' | 'perch' | 'fish';
+export type Habit = 'roam' | 'port' | 'dive' | 'line' | 'soar' | 'skim' | 'raft' | 'perch' | 'fish';
 type Mode = 'off' | 'air' | 'hover' | 'plunge' | 'under' | 'follow' | 'float' | 'perch' | 'flee';
 const CAST: Record<RegionId, [BirdKind, number, Habit][]> = {
   sweden: [['herring', 6, 'roam'], ['blackhead', 5, 'roam'], ['herring', 5, 'port'], ['tern', 4, 'dive'], ['cormorant', 5, 'line'], ['cormorant', 5, 'perch'], ['herring', 3, 'perch'], ['drake', 4, 'raft'], ['duck', 3, 'raft'], ['swan', 2, 'raft'], ['herring', 4, 'raft']],
@@ -24,6 +25,7 @@ const CAST: Record<RegionId, [BirdKind, number, Habit][]> = {
   caribbean: [['royaltern', 4, 'roam'], ['pelican', 5, 'line'], ['pelican', 3, 'dive'], ['frigate', 4, 'soar'], ['royaltern', 3, 'dive'], ['pelican', 3, 'raft'], ['pelican', 3, 'port'], ['flyingfish', 9, 'fish']],
   schlei: [['blackhead', 3, 'roam'], ['blackhead', 2, 'port'], ['cormorant', 2, 'perch'], ['swan', 2, 'raft'], ['duck', 2, 'raft']],
   mediterranean: [['yellowleg', 7, 'roam'], ['yellowleg', 5, 'port'], ['shearwater', 7, 'skim'], ['tern', 3, 'dive'], ['yellowleg', 4, 'raft'], ['yellowleg', 4, 'perch'], ['cormorant', 3, 'perch']],
+  ...seen('birds'),
 };
 
 interface Bird {

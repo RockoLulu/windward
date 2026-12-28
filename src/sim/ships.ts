@@ -1,3 +1,4 @@
+import { each } from './realms.ts';
 import type { RegionId } from './world.ts';
 
 /** Ships by what they do. None of them is a real ship. */
@@ -85,4 +86,5 @@ export const TRAFFIC: Partial<Record<RegionId, Plan>> = {
     ships: [['feeder', 1.5, ['coast', 'south']], ['ropax', 1, ['south', 'coast']], ['yacht', 3, ['isles', 'coast']], ['island', 1.5, ['isles', 'south']], ['coaster', 1, ['coast']], ['work', 3, ['isles']]],
     anchored: [['yacht', 650, -1700], ['yacht', 2350, 500], ['yacht', 2830, -2020]],
   },
+  ...each('traffic'),
 };

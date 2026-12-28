@@ -14,11 +14,12 @@ import { recline, sunHat } from './gliderCrew.ts';
 import { leatherHelmet, pilot } from './racerCrew.ts';
 import type { Mate } from '../game/company.ts';
 import { REGION, type RegionId } from '../sim/world.ts';
+import { seen } from './realms.ts';
 
 /** Sailors baked by tools/bake/crew.ts, and the same people in shorts (w). */
 type Base = 'd1' | 'd2' | 'd3' | 'k1' | 'k2' | 'k3' | 'k4';
 type Name = Base | `${Base}w`;
-const WARM = new Set<RegionId>(['caribbean', 'mediterranean']);
+const WARM = new Set<RegionId>(['caribbean', 'mediterranean', ...Object.entries(seen('warm')).filter((q) => q[1]).map((q) => q[0] as RegionId)]);
 /** The sailor `n` as dressed in the region being sailed. */
 export const worn = (n: Base): Name => (WARM.has(REGION.id) ? `${n}w` : n);
 interface Kit { bones: string[]; groups: [number, number][]; J: Record<string, THREE.Vector3>; geo: THREE.BufferGeometry; /** Views of `geo` left by people who have gone. Disposing of one would take the buffers from everybody else. */ spare: THREE.BufferGeometry[]; maps: Record<'albedo' | 'normal' | 'orm', THREE.Texture> }
