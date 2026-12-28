@@ -29,6 +29,8 @@ export const put = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.t
 const P: Record<string, string> = {
   flaps: 'M3 10c4-4 10-4 14-2M17 8l4 7M3 10h11',
   skegs: 'M4 9h16M16 9v9h4V9M4 6h16',
+  power: 'M8 21L12 8M12 3v10M9.500 3.500h5M5 21h14M3 8h2M19 8h2',
+  wheel: 'M12 20a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 15.500v-1M4 5h16M12 5v5',
   kite: 'M12 3c5 3 7 8 6 13-3 2-9 2-12 0C5 11 7 6 12 3zM12 3v18M6 16l6 5 6-5',
   reef: 'M8 3v18M8 4c6 4 9 9 10 14H8M8 13h8M8 9.500h5',
   flat: 'M7 3v18M7 4c3 5 5 9 6 15H7M16 8l4 4-4 4',

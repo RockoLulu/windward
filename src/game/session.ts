@@ -32,6 +32,7 @@ import type { Livery } from '../render/boatParts.ts';
 import type { Sound } from './audio.ts';
 import { Company, Mate } from './company.ts';
 import { Dock, type Order } from './dock.ts';
+import { ENGINE } from '../sim/glider.ts';
 import { Soaring, lineUp, nearest } from './soaring.ts';
 import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
 import { Meet } from './meet.ts';
@@ -236,7 +237,7 @@ export class Session {
     let n = 0; for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 900;
     this.view.addBoat(b, up, livery(color, b.spec.id, String(100 + n + i)));
   }
-  private spawn(b: BoatSim, x: number, z: number, h: number) { this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.engine ? 0 : b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); if (!WHEELS(b.spec.id)) b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
+  private spawn(b: BoatSim, x: number, z: number, h: number) { if (WHEELS(b.spec.id)) b.c.engine = this.cfg.mode === 'show' ? ENGINE.stopped : ENGINE.runs; this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.engine ? 0 : b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); if (!WHEELS(b.spec.id)) b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
   /** Heading closest to `h` that the boat can actually sail. */
   private reach(h: number) { if (this.player.spec.engine) return h; const w = this.env.meanFrom, r = wrap(w - h); return Math.abs(r) < 70 * DEG ? w - (Math.sign(r) || 1) * 70 * DEG : h; }
 
@@ -257,7 +258,7 @@ export class Session {
     while (this.acc >= DT) { this.acc -= DT; this.fixed(); }
     if (net) this.network(step); this.meet?.frame(dt);
     for (const b of this.boats) this.effects(b);
-    this.messages(); this.advise(dt); if (!flying(this.player) && this.sounder.update(this.player, step) && this.cfg.mode !== 'show') this.sound.shoal(); if (this.company || this.others.size) this.cast(dt);
+    this.messages(); this.advise(dt); if (!flying(this.player) && !WHEELS(this.player.spec.id) && this.sounder.update(this.player, step) && this.cfg.mode !== 'show') this.sound.shoal(); if (this.company || this.others.size) this.cast(dt);
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
     this.navigate(dt);
     this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.tutor || this.profile.settings.guide ? this.guide : null, !!this.tutor?.lesson);
@@ -424,6 +425,7 @@ export class Session {
   private advise(dt: number) {
     this.coachClock -= dt; if (this.coachClock > 0) return; this.coachClock = 0.7;
     const b = this.player, twa = Math.abs(b.twa) / DEG, heel = Math.abs(b.heel) / DEG, main = b.sails[0], dinghy = b.spec.board.type === 'daggerboard', lifts = b.spec.board.travel > 0, al = Math.abs(main?.alpha ?? 0) / DEG, off = main ? main.pos - (main.auto ?? main.pos) : 0;
+    if (this.flight && WHEELS(b.spec.id)) { this.coach = this.flight.advise(false); return; }
     if (this.flight) { this.coach = this.dock?.tie || (this.dock && this.dock.offer >= 0 && b.c.motor < 0.05) ? '' : this.dock?.hint && !flying(b) && b.sog < 4 ? (this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast')) : this.flight.advise(!flying(b) && !!this.traffic?.threat(b)); return; }
     if (b.engine) { this.coach = this.drive(b, b.engine); return; }
     let s = '';

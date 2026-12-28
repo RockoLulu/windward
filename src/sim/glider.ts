@@ -169,7 +169,7 @@ export class Glider extends Aircraft {
     const grass = this.ready, park = b.sog < 1.2 && this.lever < 0.02 ? 1 : 0, hold = 0.28 * Math.max(park, smooth(0.6, 1, this.brakes));
     if (this.gear > 0.9) borne += this.foot(dt, WHEEL, m, hold + (grass ? 0 : 0.07), 0);
     borne += this.foot(dt, TAIL, m, grass ? 0 : 0.05, -this.rudder * 32 * DEG * (b.stw < 0 ? 1 : 1)); for (const p of TIPS) borne += this.foot(dt, p, m, 0, 0); for (const p of BODY) borne += this.foot(dt, p, m, 0, 0);
-    this.wet = Math.min(1.5, borne / (m * G)); b.aground = this.down; b.sub = this.afloat ? Math.min(1, this.wet) : 0;
+    this.wet = Math.min(1.5, borne / (m * G)); b.sub = this.afloat ? Math.min(1, this.wet) : 0;
   }
   /** One place that touches; returns how hard it carries. `turned` is the angle a wheel is steered to. */
   private foot(dt: number, p: Foot, m: number, brake: number, turned: number): number {

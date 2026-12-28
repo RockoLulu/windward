@@ -1,7 +1,8 @@
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, smooth } from '../sim/math.ts';
-import { FLIES } from '../sim/boats.ts';
+import { FLIES, WHEELS, type BoatId } from '../sim/boats.ts';
+import type { Glider } from '../sim/glider.ts';
 import type { Aircraft } from '../sim/wings.ts';
 import { SeaSound } from './seaSound.ts';
 import { clockStuck, type ClockMark } from './audioClock.ts';
@@ -78,7 +79,7 @@ export class Sound {
   /** Holds the sea and sails back while somebody speaks. */
   duck(on: boolean) { if (this.ctx) this.under.gain.setTargetAtTime(on ? 0.4 : 1, this.ctx.currentTime, on ? 0.06 : 0.3); }
   build(c: BaseAudioContext) {
-    this.ctx = c; this.reed = null; const R = c.sampleRate;
+    this.ctx = c; this.reed = this.tune = null; const R = c.sampleRate;
     this.master = c.createGain(); this.master.gain.value = this.enabled ? VOL : 0;
     // A gale with flogging sails must not clip.
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.18; this.under = c.createGain(); this.master.connect(this.under).connect(lim).connect(c.destination);
@@ -110,7 +111,7 @@ export class Sound {
     this.set('wind', air ? 0.28 * smooth(3, 75, a) + clamp(a * a * 0.0004, 0, 0.06) : clamp(a * a * 0.0011, 0, 0.3), 260 + Math.min(a, 30) * 34); const wires = b.spec.square ? 0.6 : 1; this.set('whistle', smooth(10 * wires, 24, a) * 0.05 / wires, (1100 + Math.min(a, 30) * 45) * wires);
 
     // Water along the hull: gurgle when slow, rush and hiss when fast, near silence on the foils.
-    const hull = air ? 1 - fly : 1 - 0.85 * fly; this.flight(air, a, now);
+    const hull = air ? 1 - fly : 1 - 0.85 * fly; this.of = b.spec.id; this.flight(air, a, now);
     this.sea.load(env.map.region);
     this.set('water', clamp(0.012 * smooth(0.15, 0.7, hs) * low + v * 0.017, 0, 0.15) * (1 + 0.35 * Math.sin(t * 1.7)) * hull, 420 + v * 130 / L);
     this.set('bow', clamp(v * v * 0.0016, 0, 0.13) * (1 + clamp(-b.vy, 0, 1.4)) * hull, 1500 + Math.min(v, 14) * 130);
@@ -140,11 +141,20 @@ export class Sound {
   }
   /** What an aircraft adds: the reed in the wing that sings before the stall, the shaking in it, and the floats touching. */
   private flight(E: Aircraft | null, a: number, now: number) {
-    if (!E) { this.reed?.g.gain.setTargetAtTime(0, now, 0.03); return; } const c = this.ctx!;
+    this.sing(E && WHEELS(this.of) && this.vario && E.airborne ? (E as Glider) : null, now); if (!E) { this.reed?.g.gain.setTargetAtTime(0, now, 0.03); return; } const c = this.ctx!;
     if (!this.reed) { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 520; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.6; g.gain.value = 0; o.connect(f).connect(g).connect(this.master); o.start(); this.reed = { o, g }; }
     this.reed.g.gain.setTargetAtTime(E.horn ? 0.13 : 0, now, 0.03); this.reed.o.frequency.setTargetAtTime(500 + 90 * E.stall + a, now, 0.1);
     if (E.stall > 0.25 && E.airborne && now > this.shakeAt) { this.shakeAt = now + 0.08; this.burst(150, 0.09, 0.5 * E.stall); }
-    if (this.dry && !E.airborne && E.airspeed > 12) { const k = clamp(0.35 + E.slam * 0.12, 0.3, 1.2); this.splash(k); this.thump(k * 0.6); } this.dry = E.airborne;
+    if (this.dry && !E.airborne && E.airspeed > 12) { const k = clamp(0.35 + E.slam * 0.12, 0.3, 1.2); if (!WHEELS(this.of) || (E as Glider).afloat) this.splash(k); this.thump(k * 0.6); } this.dry = E.airborne;
+  }
+  /** Tone of the variometer, off by the player's wish. */ vario = true; private of: BoatId = 'laser';
+  private tune: { o: OscillatorNode; g: GainNode } | null = null; private beat = 0; private heardAt = 0;
+  /** The variometer: quick high beeps in rising air, the quicker and higher the better; a low steady hum once she sinks more than in still air. */
+  private sing(E: Glider | null, now: number) {
+    const dt = clamp(now - this.heardAt, 0, 0.1); this.heardAt = now; if (!E) { this.tune?.g.gain.setTargetAtTime(0, now, 0.03); return; }
+    if (!this.tune) { const c = this.ctx!, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; g.gain.value = 0; o.connect(g).connect(this.master); o.start(); this.tune = { o, g }; }
+    const v = E.vario, up = v > 0.15, { o, g } = this.tune; this.beat = (this.beat + dt * (1.6 + 1.1 * clamp(v, 0, 5))) % 1; o.frequency.setTargetAtTime(up ? 520 + 130 * Math.min(v, 6) : 300 + 45 * Math.max(-4, v), now, 0.04);
+    g.gain.setTargetAtTime(up ? (this.beat < 0.5 ? 0.05 : 0) : v < -1.6 ? 0.022 : 0, now, 0.012);
   }
   private fill(k: number, big: number) { this.burst(420 / big, 0.22 * big, 0.95 * k); this.burst(1700, 0.09, 0.4 * k, 'bandpass'); }
 

@@ -5,6 +5,9 @@ import { CROSSINGS } from '../sim/crossings.ts';
 import { ports, suits } from '../sim/ports.ts';
 import type { Seamark } from '../sim/seamarks.ts';
 import { TAU, clamp, vnoise } from '../sim/math.ts';
+import { WHEELS } from '../sim/boats.ts';
+import { AIRFIELDS } from '../sim/world.ts';
+import { fieldName, reach } from '../game/soaring.ts';
 import { t } from './lang.ts';
 
 export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8', YELLOW = '#ffc400';
@@ -73,6 +76,17 @@ function harbours(g: CanvasRenderingContext2D, w: number, hh: number, s: Session
 }
 
 /** Draw the chart into `g` (CSS px units) centred on frame. North is always up. */
+/** The chart symbol of a grass airfield with its strip to scale, and round a glider the line she reaches without her engine. */
+function airfields(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, big: boolean, X: (x: number) => number, Y: (z: number) => number) {
+  const p = s.player, mine = WHEELS(p.spec.id); if (!big && !mine) return;
+  if (mine && s.cfg.mode !== 'show' && p.engine!.airborne) { const l = reach(s); g.strokeStyle = 'rgba(12,110,70,.9)'; g.fillStyle = 'rgba(20,150,90,.1)'; g.lineWidth = big ? 2 : 1.4; g.setLineDash(big ? [8, 5] : []); g.beginPath(); l.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.closePath(); g.fill(); g.stroke(); g.setLineDash([]); }
+  for (const a of AIRFIELDS) {
+    const x = X(a.x), y = Y(a.z), R = big ? 1 : 0.8; if (x < -40 || y < -40 || x > w + 40 || y > hh + 40) continue; const L = Math.max(a.length * f.k, 13 * R), W = Math.max(a.width * f.k, 3 * R);
+    g.save(); g.translate(x, y); g.rotate(a.h); g.fillStyle = '#5d9a4a'; g.strokeStyle = INK; g.lineWidth = 1; g.fillRect(-W / 2, -L / 2, W, L); g.strokeRect(-W / 2, -L / 2, W, L); g.restore();
+    if (L < 40) { g.strokeStyle = INK; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, 8 * R, 0, TAU); g.stroke(); }
+    if (big) { g.font = '600 12px "Barlow Condensed", sans-serif'; g.strokeStyle = 'rgba(247,246,236,.8)'; g.lineWidth = 2.5; g.fillStyle = '#23591c'; const n = fieldName(a, s.env.map.region); g.strokeText(n, x, y + Math.max(20, L * 0.5 * Math.abs(Math.cos(a.h)) + 13)); g.fillText(n, x, y + Math.max(20, L * 0.5 * Math.abs(Math.cos(a.h)) + 13)); }
+  }
+}
 export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, big: boolean, found: number[]) {
   const X = (x: number) => (x - f.x) * f.k + w / 2, Y = (z: number) => (z - f.z) * f.k + hh / 2;
   g.fillStyle = '#f7faf9'; g.fillRect(0, 0, w, hh);
@@ -129,6 +143,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     // The mark to sail to, or before the start the first one, may be off the chart: point at it from the edge.
     if (t) { const m = s.me!.started ? t : c.marks[c.legs[0]], e = edge(X(m.x), Y(m.z), w, hh, 9, 4); if (e) { g.save(); g.translate(e.x, e.y); g.rotate(e.a); g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -8); g.lineTo(5, 5); g.lineTo(0, 2.5); g.lineTo(-5, 5); g.closePath(); g.fill(); g.stroke(); g.restore(); } }
   }
+  if (!s.race) airfields(g, w, hh, s, f, big, X, Y);
   // Rivals stay small and flat; the player goes on top of everything.
   const p = s.player, col = (id: string) => s.view.models.get(id)?.livery.accent ?? '#555', px = X(p.x), py = Y(p.z);
   // Ships to scale when that is large enough to see, small craft as dots.
