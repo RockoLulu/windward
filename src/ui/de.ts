@@ -1083,6 +1083,7 @@ export const de: Record<string, string> = {
   "Best glide": "Bestes Gleiten",
   "1:{n} at {v} kn": "1:{n} bei {v} kn",
   "Least sink": "Geringstes Sinken",
+  "Somebody here has an older version without {region}, so you all sail here instead: {other}.": "Jemand hier hat eine ältere Version ohne {region}. Ihr segelt deshalb alle hier: {other}.",
   "Somebody here has an older version, sees another boat in place of your aircraft and cannot fly along.": "Jemand hier hat eine ältere Version, sieht statt des Flugzeugs etwas anderes und kann nicht mitfliegen.",
   "The boat turns the way you push. Aircraft bank and climb as you ask and level out by themselves.": "Das Boot dreht in die Richtung, in die du schiebst. Flugzeuge legen sich dabei von selbst in die Kurve, steigen und richten sich wieder auf.",
   "Aircraft: push the stick up to climb, instead of pulling it down": "Flugzeuge: Knüppel hochschieben zum Steigen, statt ihn runterzuziehen",
