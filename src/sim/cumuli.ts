@@ -14,7 +14,7 @@ export function cumulus(i: number, j: number, dx: number, dz: number, cover: num
   if (Math.max(terrainHeight(x, z), terrainHeight(x + r, z), terrainHeight(x - r, z), terrainHeight(x, z + r), terrainHeight(x, z - r)) > base - 120) return null; return c;
 }
 function heap(i: number, j: number, dx: number, dz: number, cover: number): Cumulus | null {
-  const h = hash2(i, j, 211); if (h > 0.62 * smooth(0.08, 0.6, cover) * (1 - smooth(0.7, 0.9, cover))) return null; const s = hash2(i, j, 213), r = lerp(150, 430, s * s);
+  const h = hash2(i, j, 211); if (h > 0.8 * smooth(0.08, 0.6, cover) * (1 - smooth(0.7, 0.9, cover))) return null; const s = hash2(i, j, 213), r = lerp(150, 430, s * s);
   return { x: (i + 0.2 + 0.6 * hash2(i, j, 214)) * CELL + dx, z: (j + 0.2 + 0.6 * hash2(i, j, 215)) * CELL + dz, base: 960 + 170 * hash2(i, j, 216), r, tall: clamp(r * lerp(0.5, 0.95, hash2(i, j, 217)), 90, 380), seed: h * 1000 + s };
 }
 /** How fast the squares of the sky go, compared with the gusts: for the picture and for whoever flies under them. */
