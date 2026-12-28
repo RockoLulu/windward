@@ -29,9 +29,11 @@ export const CRUISE = 47, PASS = 66;
 const FINE = [40, 30];
 
 export const reachOf = (c: { spec: { hull: { loa: number } } }) => c.spec.hull.loa * 0.55 + 4;
+/** Seaplanes lie well off where a harbour is narrow or shallow; the tender comes out to them, m. */
+const ROADS = 750;
 /** Where an aircraft of this kind takes freight on board: the nearest harbour or airfield. */
 export const quayFor = (c: Pick<Craft, 'x' | 'z' | 'loads'>) => { const l: { name: string; x: number; z: number }[] = c.loads === 'grass' ? AIRFIELDS : HARBOURS; let b = l[0]; for (const q of l) if (Math.hypot(q.x - c.x, q.z - c.z) < Math.hypot(b.x - c.x, b.z - c.z)) b = q; return b; };
-export const atQuay = (c: Craft) => { const q = quayFor(c); return !c.up && !!q && Math.hypot(q.x - c.x, q.z - c.z) < (c.loads === 'grass' ? 420 : 200); };
+export const atQuay = (c: Craft) => { const q = quayFor(c); return !c.up && !!q && Math.hypot(q.x - c.x, q.z - c.z) < (c.loads === 'grass' ? 420 : ROADS); };
 /** Height of the computer's plane along its line: low, but over the hills. */
 export function courierAt(c: Courier, t: number, map: DepthMap) {
   const s = (t - c.t) * CRUISE, sx = Math.sin(c.h), sz = -Math.cos(c.h); let y = 0, w = 0; for (let d = -900; d <= 900; d += 150) { let top = 0; for (const e of [-250, 0, 250]) top = Math.max(top, map.heightAt(c.x + sx * (s + d + e), c.z + sz * (s + d + e))); const k = 1 - Math.abs(d) / 1050; y += k * top; w += k; }
