@@ -20,7 +20,7 @@ class Snow {
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
       vertexShader: `attribute vec4 aR; uniform vec3 uOff, uGo; uniform float uK, uTime; varying vec2 vQ; varying float vA; void main() { vec3 B = vec3(36.0, 22.0, 36.0), p = aR.xyz * B + uOff * (0.8 + 0.4 * aR.w); p.xz += 0.35 * vec2(sin(uTime * (1.1 + aR.w) + aR.x * 40.0), cos(uTime * (0.9 + aR.z) + aR.y * 40.0)); p = mod(p - cameraPosition + B * 0.5, B) - B * 0.5 + cameraPosition; vec4 q = viewMatrix * vec4(p, 1.0); float d = length(q.xyz); vQ = position.xy;
         // Fast flakes are drawn out a little by the eye.
-        vec3 go = mat3(viewMatrix) * uGo; float s = 0.0045 + 0.007 * aR.w * aR.w + d * 0.0007; vec2 e = normalize(go.xy + 1e-4); q.xy += e * position.x * s * (1.0 + 0.15 * length(go.xy)) + vec2(-e.y, e.x) * position.y * s; vA = smoothstep(0.6, 2.0, d) * smoothstep(18.0, 11.0, d) * (0.45 + 0.5 * aR.w); gl_Position = fract(aR.w * 7.3 + aR.x) < uK ? projectionMatrix * q : vec4(2.0); }`,
+        vec3 go = mat3(viewMatrix) * uGo; float s = 0.0045 + 0.007 * aR.w * aR.w + d * 0.0009; vec2 e = normalize(go.xy + 1e-4); q.xy += e * position.x * s * (1.0 + 0.15 * length(go.xy)) + vec2(-e.y, e.x) * position.y * s; vA = smoothstep(0.6, 2.0, d) * smoothstep(18.0, 11.0, d) * (0.6 + 0.4 * aR.w); gl_Position = fract(aR.w * 7.3 + aR.x) < uK ? projectionMatrix * q : vec4(2.0); }`,
       fragmentShader: `uniform vec3 uFogCol, uSkyLight; varying vec2 vQ; varying float vA; void main() { float d = 1.0 - dot(vQ, vQ); if (d <= 0.0) discard; gl_FragColor = vec4(mix(uFogCol, uSkyLight, 0.4) * 1.7, vA * smoothstep(0.0, 1.0, d)); ${OUT} }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 30;
   }
