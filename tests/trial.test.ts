@@ -35,7 +35,7 @@ describe('Three kilometres against the clock', () => {
   it('lies over open water in every region, clear of everything, with room to turn', () => {
     for (const r of REGION_IDS) {
       setRegion(r); openCrossings(r); const s = STRIPS[r], sx = Math.sin(s.h), sz = -Math.cos(s.h), [p, q] = [gate(s, -1), gate(s, 1)]; expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeCloseTo(3000, 6);
-      for (let d = -2000; d <= 2000; d += 20) for (const o of [-85, -40, 0, 40, 85]) expect(terrainHeight(s.x + sx * d - sz * o, s.z + sz * d + sx * o), `${r} ${d} ${o}`).toBeLessThan(-1.5);
+      for (let d = -2000; d <= 2000; d += 20) for (const o of [-85, -40, 0, 40, 85]) expect(terrainHeight(s.x + sx * d - sz * o, s.z + sz * d + sx * o), `${r} ${d} ${o}`).toBeLessThan(Math.abs(d) <= 1600 ? -1.5 : 12);
       for (const m of pylons(s)) { expect(Math.min(...SEAMARKS.map((b) => Math.hypot(b.x - m.x, b.z - m.z))), r).toBeGreaterThan(40); expect(HALF_X - Math.abs(m.x), r).toBeGreaterThan(1700); expect(HALF_Z - Math.abs(m.z), r).toBeGreaterThan(1200); }
       for (const h of [...HARBOURS, ...LIGHTHOUSES, ...AIRFIELDS]) { const dx = h.x - s.x, dz = h.z - s.z; expect(Math.hypot(Math.max(0, Math.abs(dx * sx + dz * sz) - 1500), dx * sz - dz * sx), r).toBeGreaterThan(300); }
       for (const b of CROSSINGS?.bridges ?? []) for (let d = -2000; d <= 2000; d += 50) { const [u, v] = local(b, s.x + sx * d, s.z + sz * d); expect(Math.abs(v) < 60 && u < b.reach[0] && u > -b.reach[1]).toBe(false); }

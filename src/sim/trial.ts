@@ -5,7 +5,9 @@ import type { RegionId } from './world.ts';
 export interface Strip3 { x: number; z: number; /** Way of the first direction, radians from north. */ h: number }
 const at = (x: number, z: number, h: number): Strip3 => ({ x, z, h: h * DEG });
 /** Middle of the course in each region. Searched for so that it lies over deep water, clear of buoys, harbours and ships' routes, with a run-in at both ends and room to turn. */
-export const STRIPS: Record<RegionId, Strip3> = { sweden: at(-220, -220, 30), norway: at(680, -20, 157.5), denmark: at(-520, -320, 150), caribbean: at(-520, -320, 150), mediterranean: at(80, -320, 60), schlei: at(7800, 10800, 75) };
+export const STRIPS: Record<RegionId, Strip3> = { sweden: at(-220, -220, 30), norway: at(-720, -480, 70), denmark: at(-520, -320, 150), caribbean: at(-520, -320, 150), mediterranean: at(80, -320, 60), schlei: at(7800, 10800, 75) };
+/** Between these mountains nothing as fast as the racer turns round low over the water, wherever one puts the line; slower aircraft do. */
+export const TIGHT: readonly RegionId[] = ['norway'];
 /** Metres: between the gates, from the middle of a gate to its pylons, and how high one may fly, which is as high as the pylons are. */
 export const LENGTH = 3000, HALF = 75, TOP = 75;
 /** Seconds before the gate for which she must already be that low, and the ten in which, as over the whole course, she may not sink by more than so many metres: whoever comes out of a dive would bring its speed along. */

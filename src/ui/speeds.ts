@@ -19,6 +19,7 @@ export function speedPage(s: Session, p: Profile, again: () => void, resume: () 
   return [
     h('p.blurb', null, t('Three kilometres between two pairs of pylons, once each way. The mean of both counts, so the wind helps nobody.')),
     T ? h('button.row.switch', { type: 'button', 'aria-pressed': String(T.on), onclick: () => { T.switch(!T.on); if (T.on) resume(); else again(); } }, h('b', null, T.on ? t('Speed course: on') : t('Speed course: off')), h('span', null, T.on ? t('The pylons stand. Tap to take them away.') : t('Puts up the pylons and shows the way to the nearer gate'))) : h('p.note', null, t('Fly there in an aircraft while exploring to switch the course on.')),
+    T?.tight ? h('p.note', null, t('Too tight for her here: between these mountains she cannot turn round low at speed. For a record, fly in another region.')) : null,
     h('ul.rules', null, ...[t('Fly through the gate, no higher than the pylons: 75 m.'), t('Be that low for half a minute before the gate already, and do not come down more than 30 m on the way: a dive does not count.'), t('Fly out through the far gate, turn as you like, and come back within ten minutes without touching the water.')].map((x) => h('li', null, x))),
     h('h2', null, t('Best speeds')), h('div.seg', null, ...all.map((b) => h('button', { type: 'button', 'aria-pressed': String(b === id), onclick: () => { picked = b; again(); } }, t(BOATS[b].name)))),
     list.length ? h('ol.speeds', null, ...list) : h('p.note', null, t('Nobody has flown it in this aircraft yet.')),

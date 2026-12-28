@@ -1159,4 +1159,5 @@ export const de: Record<string, string> = {
   "3 km speed course": "3-km-Messstrecke",
   "Switched on": "Eingeschaltet",
   "Against the clock and the record of 1934": "Gegen die Uhr und den Rekord von 1934",
+  "Too tight for her here: between these mountains she cannot turn round low at speed. For a record, fly in another region.": "Hier ist es zu eng für sie: Zwischen diesen Bergen kann sie bei hohem Tempo nicht tief wenden. Für einen Rekord flieg in einer anderen Region.",
 };
