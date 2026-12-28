@@ -120,6 +120,8 @@ const COVER: Record<RegionId, string> = {
   ...seen('cover'),
 };
 
+const HEADS: Partial<Record<RegionId, string>> = seen('head');
+
 /** Shared by every piece of ground: layers of the region, and the masks for woods and fields. */
 const HEAD = (l: GroundLook) => /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uGc, uGn; uniform sampler2D uPatch; uniform float uHs; varying vec3 vWp, vWn; vec3 gN; float gR, gAO = 1.0, gSoft = 0.0; vec3 dPx, dPy;
   const vec3 TINT[7] = vec3[7](${Array.from({ length: 7 }, (_, i) => vec(l.tint[i] ?? W)).join(', ')}); const float SIZE[7] = float[7](${Array.from({ length: 7 }, (_, i) => (l.size[i] ?? 5).toFixed(1)).join(', ')});
@@ -195,7 +197,7 @@ export class GroundMaterials {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u, fieldUniforms(AIRFIELDS), flyUniforms, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
       s.vertexShader = `varying vec3 vWp;\n${head}\n` + s.vertexShader.replace('#include <begin_vertex>', `${vertex}\nvec3 transformed = vWp;`);
-      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n${LAND_FNS}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n#define HQ ${quality.high ? '1.0' : '0.0'}\n${LAND_FNS}\n${HEADS[this.region] ?? ''}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
         { vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); if (uLandH.z < 0.5) mu.x = min(mu.x, 0.9999); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
           float ao = M.z, wet = M.w, sl = length(G.xz) / max(G.y, 0.05), y = vWp.y, dd = length(cameraPosition - vWp), far = smoothstep(40.0, 500.0, dd); dPx = dFdx(vWp); dPy = dFdy(vWp);
           float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0; pc += (texture(uPatch, vWp.xz / 53.0 + 0.2).r - 0.5) * 0.9;

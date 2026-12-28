@@ -1,12 +1,44 @@
+import { DOTS_GLSL, DRIFT, DUNES_GLSL } from '../sim/dunes.ts';
+import { OASIS, SALT } from '../sim/desertLand.ts';
 import { look, type Look } from './realm.ts';
 
+const v2 = (a: readonly number[]) => `vec2(${a.map((v) => v.toFixed(3)).join(', ')})`;
 export const desert: Look = {
-  ground: look([['face', [0.95, 0.74, 0.55], 15], ['strata', [1.0, 0.78, 0.58], 34], ['sand', [1.25, 1.1, 0.86], 3.4], ['dry', [1.1, 0.95, 0.75], 5], ['stones', [1.0, 0.85, 0.68], 6], ['canopy', [0.5, 0.56, 0.42], 90]]),
+  ground: look([['strata', [1.12, 0.72, 0.5], 34], ['face', [1.1, 0.74, 0.54], 15], ['sand', [1.24, 1.0, 0.72], 3.4], ['dry', [1.0, 0.92, 0.62], 5], ['stones', [1.12, 0.84, 0.64], 6], ['canopy', [0.66, 0.74, 0.5], 60]]),
+  /** What the vertices know of the land under the sand; the crests themselves are worked out for every pixel. */
+  head: `varying vec4 vLand; uniform sampler2D uDots; ${DOTS_GLSL} ${DUNES_GLSL}
+    float cracks(vec2 p) { vec2 i = floor(p), f = p - i; float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y), q = i + o; q = fract(sin(vec2(dot(q, vec2(127.1, 311.7)), dot(q, vec2(269.5, 183.3)))) * 43758.5); o += q * 0.8 + 0.1 - f; float d = dot(o, o); if (d < a) { b = a; a = d; } else b = min(b, d); } return sqrt(b) - sqrt(a); }`,
   cover: `
-    rock(c, T, rough, hgt); float k = smoothstep(1.0, 0.65, sl + 0.2 * pc); if (k > 0.0) cover(2.0, k, 0.4, c, T, rough);
-    float beach = smoothstep(2.6, 1.6, y + 0.4 * pc) * smoothstep(0.4, 0.2, sl); if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
-    soft = max(k, beach);`,
-  far: [0x9a7a5a, 0xc9a877, 0xc9a877, 0xc9a877, 9e3, 9e3], water: { fade: [0.36, 0.056, 0.036], deep: [0.0016, 0.0155, 0.043], shoal: [0.008, 0.1, 0.13], bed: [0.74, 0.68, 0.54], weed: [0.17, 0.125, 0.06], glow: [0.003, 0.05, 0.062], depth: 45, surf: [0.7, 0.9] },
-  air: [1.1, 0.4], plants: null, woods: null, grass: [3, '1.0, 0.95, 0.85', '0.85, 0.8, 0.7'], roof: 0xc9b48c, wall: 0xd9c49a, boulders: 0.6,
-  pods: [], whales: [], birds: [['yellowleg', 6, 'roam'], ['yellowleg', 4, 'port'], ['tern', 3, 'dive']], soarer: 'eagle', bands: [3, 6, 10, 20, 50], warm: true,
+    float mk = wet * 2.0 - 1.0, lee = 0.0, near = smoothstep(mix(1000.0, 2600.0, HQ), mix(600.0, 1700.0, HQ), dd); wet = 0.0; vec2 p = vWp.xz; const vec2 D = ${v2(DRIFT)};
+    if (vLand.z > 0.015 && near > 0.0 && y > -3.0) { vec4 du = dunes(p, vLand.z * vLand.w); vec2 gg = vLand.xy + du.xy; vec3 G1 = normalize(vec3(-gg.x, 1.0, -gg.y)); lee = du.w * near; G = normalize(mix(G, G1, near)); vWn = G; sl = length(G.xz) / max(G.y, 0.05); }
+    else lee = smoothstep(0.42, 0.56, sl) * step(0.0, mk);
+    float rk = smoothstep(-0.22, -0.55, mk + 0.12 * pc), o = length(p - ${v2([OASIS.x, OASIS.z])}), green = smoothstep(${OASIS.green}.0, ${OASIS.green - 60}.0, o + 40.0 * pc + 60.0 * pb) * smoothstep(0.2, 0.7, y), pan = smoothstep(1.1, 0.95, length((p - ${v2([SALT.x, SALT.z])}) / ${v2([SALT.rx, SALT.rz])}) + 0.16 * pd + 0.03 * pc) * smoothstep(1.9, 1.5, y);
+    soft = 1.0;
+    if (rk < 1.0) {
+      // Sand: pale by the sea and in the hollows, redder up the slopes, streaked by the wind that sorts its grains.
+      flat2(2.0, far, c, T, rough); float lum = dot(c, vec3(0.3, 0.6, 0.1)), red = smoothstep(-0.5, 0.6, 0.55 * pa + 0.35 * pb + y / 75.0 - 0.15), st = texture(uPatch, vec2(dot(p, D) / 1500.0, dot(p, vec2(-D.y, D.x)) / 95.0)).r * 2.0 - 1.0;
+      c = mix(c, vec3(lum), 0.35) * mix(vec3(1.06, 1.02, 0.94), vec3(1.2, 0.86, 0.56), red); c *= 1.0 + 0.09 * st + 0.07 * pc; c = mix(c, c * vec3(1.07, 1.02, 0.95), lee); T *= 0.35 * (1.0 - lee);
+      // Ripples a hand high, and broader ones of coarse grains between them, across the wind. None hold on a face that slides.
+      float hard = smoothstep(0.9, 1.6, y) * (1.0 - lee) * (1.0 - pan) * (1.0 - green), u = dot(p, D), w1 = dots(p / 1.7, 4.0), w2 = dots(p / 9.0, 5.0), a1 = (u + 0.16 * w1 + 0.9 * w2) / 0.17, a2 = (u + 2.6 * w2 + 0.5 * w1) / 2.3, f1 = fwidth(a1), f2 = fwidth(a2), k1 = smoothstep(0.5, 0.12, f1) * hard, k2 = smoothstep(0.5, 0.12, f2) * hard * smoothstep(-0.3, 0.4, pd + 0.6 * pc);
+      float s1 = sin(a1 * 6.2832), s2 = sin(a2 * 6.2832); T.xz -= D * (0.34 * k1 * (s1 + 0.35 * cos(a1 * 12.566)) + 0.16 * k2 * s2); c *= 1.0 - 0.1 * k1 * cos(a1 * 6.2832) - 0.1 * k2 * cos(a2 * 6.2832);
+      // Sheets of gravel lie bare between the dunes.
+      float bare = smoothstep(0.1, 0.42, pb + 0.5 * pc) * smoothstep(0.1, 0.04, sl) * smoothstep(1.8, 3.0, y) * (1.0 - green) * (1.0 - pan); if (bare > 0.0) { vec3 c2, T2; float r2; flat2(4.0, far, c2, T2, r2); c = mix(c, c2 * vec3(0.95, 0.9, 0.86), 0.7 * bare); T = mix(T, T2 * 0.7, bare); } rough = 0.95;
+    }
+    if (pan > 0.0) { vec3 c2, T2; float r2; flat2(2.0, far, c2, T2, r2); float g = dot(c2, vec3(0.33)), k = smoothstep(260.0, 60.0, dd), rim = k > 0.0 ? smoothstep(0.09, 0.015, cracks(p / 2.1 + 0.25 * vec2(dots(p / 1.3, 6.0), dots(p / 1.3, 7.0)))) * k : 0.0;
+      vec3 s = mix(vec3(0.7, 0.67, 0.63), vec3(0.83, 0.82, 0.81), smoothstep(-0.4, 0.3, pd + 0.6 * pc)) * (0.72 + 0.7 * g); s = mix(s, vec3(0.62, 0.5, 0.45) * (0.7 + 0.7 * g), 0.55 * smoothstep(0.1, 0.6, -pd - 0.4 * pc)); s *= 1.0 + 0.16 * rim; T = mix(T, T2 * 0.35 + vec3(0.0), pan); c = mix(c, s, pan); rough = mix(rough, 0.62, pan); }
+    if (green > 0.0) { vec3 c2, T2; float r2; flat2(3.0, far, c2, T2, r2); vec2 q = vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) / vec2(26.0, 17.0), e = min(fract(q), 1.0 - fract(q)) * vec2(26.0, 17.0); float id = fract(sin(dot(floor(q), vec2(12.7, 78.2))) * 4371.5), bank = smoothstep(1.1, 0.5, min(e.x, e.y)); vec3 crop = id < 0.35 ? vec3(0.62, 0.95, 0.42) : id < 0.6 ? vec3(0.8, 1.0, 0.5) : id < 0.8 ? vec3(1.1, 0.92, 0.62) : vec3(0.5, 0.78, 0.4);
+      c2 *= mix(crop, vec3(1.25, 1.05, 0.85), bank); c = mix(c, c2, green * smoothstep(-0.5, -0.2, pc + pb + 0.8 * green)); woods(green * smoothstep(0.0, 0.35, pc + 0.7 * pb + 0.25) * 0.85, vec3(1.0, 1.05, 0.8), c, T, rough, ao); }
+    if (rk > 0.0) {
+      // Beds of red, ochre and cream, one above the other over the whole country, with a dark skin where water has run down them.
+      vec3 c2, T2; float r2, h2; rock(c2, T2, r2, h2); float lum = dot(c2, vec3(0.3, 0.6, 0.1)), yy = y + 5.0 * dots(p / 420.0, 17.0) + 1.5 * pc, b1 = texture(uPatch, vec2(0.37 + p.x / 21000.0, yy / 118.0)).r, b2 = texture(uPatch, vec2(0.71, yy / 31.0)).r;
+      vec3 pal = mix(vec3(0.56, 0.25, 0.14), vec3(0.72, 0.4, 0.22), smoothstep(0.34, 0.5, b1)); pal = mix(pal, vec3(0.8, 0.62, 0.44), smoothstep(0.56, 0.62, b1)); pal = mix(pal, vec3(0.4, 0.18, 0.13), smoothstep(0.38, 0.34, b2) * 0.7); pal *= 0.86 + 0.3 * b2;
+      vec3 r = pal * (0.35 + 2.6 * lum); float steep = smoothstep(0.75, 1.3, sl), run = texture(uPatch, vec2((abs(G.x) > abs(G.z) ? vWp.z : vWp.x) / 64.0, y / 900.0)).r; r *= mix(1.0, mix(0.5, 1.06, smoothstep(0.36, 0.52, run)), steep * 0.8);
+      // Rubble at the foot, gravel and blown sand on whatever is flat.
+      float flatk = smoothstep(0.62, 0.4, sl + 0.12 * pc); if (flatk > 0.0) { vec3 c3, T3; float r3; flat2(4.0, far, c3, T3, r3); float l3 = dot(c3, vec3(0.3, 0.6, 0.1)); vec3 q = mix(pal, vec3(0.74, 0.46, 0.28), 0.6) * (0.4 + 2.2 * l3), sd = vec3(0.86, 0.6, 0.38) * (0.75 + 0.5 * l3); q = mix(q, sd, smoothstep(-0.1, 0.35, pb + 0.5 * pc) * smoothstep(0.3, 0.12, sl) * 0.85); r = mix(r, q, flatk); T2 = mix(T2, T3 * 0.8, flatk); r2 = mix(r2, 0.95, flatk);
+        // Thorn bushes, each a dark speck.
+        woods(smoothstep(0.1, 0.02, sl) * smoothstep(0.0, 0.4, pd + 0.4 * pc) * 0.42, vec3(1.3, 1.15, 0.9), r, T2, r2, ao); }
+      c = mix(c, r, rk); T = mix(T, T2, rk); rough = mix(rough, r2, rk); soft = 1.0 - rk * steep; }`,
+  far: [0x8a4f34, 0xc79a66, 0xc79a66, 0xc79a66, 9e3, 9e3], water: { fade: [0.36, 0.06, 0.042], deep: [0.0018, 0.0145, 0.036], shoal: [0.009, 0.092, 0.108], bed: [0.74, 0.63, 0.46], weed: [0.15, 0.12, 0.06], glow: [0.003, 0.046, 0.052], depth: 45, surf: [0.75, 0.9] },
+  air: [1.35, 0.4], plants: null, woods: null, grass: [2, '0.96, 0.9, 0.82', '1.0, 0.94, 0.84'], roof: 0xcbb48e, wall: 0xd8c39c, boulders: 0.5,
+  pods: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], whales: [], birds: [['yellowleg', 6, 'roam'], ['yellowleg', 4, 'port'], ['tern', 4, 'dive']], soarer: 'eagle', bands: [3, 6, 10, 20, 50], warm: true,
 };

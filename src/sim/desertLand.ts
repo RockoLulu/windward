@@ -1,3 +1,4 @@
+import { madeOf } from './dunes.ts';
 import { Grid, type Line, clamp, drain, erode, fbm, lerp, ridged, shoreDistance, smooth, toLine, vnoise } from './landform.ts';
 
 /** Half the side of the square that carries land; the same as LAND_HALF in shores.ts. */
@@ -12,7 +13,7 @@ export const OASIS = { x: -1350, z: -4120, water: 62, green: 250, floor: 520 };
 /** Middle and half axes of the salt flats. */
 export const SALT = { x: 4650, z: 2150, rx: 1500, rz: 880 };
 /** The gorge one can sail into, and dry ones that lead off it: wide enough to fly through. */
-export const GORGE: Line = [[1750, -330, 330, 14], [2350, -420, 150, 12], [2800, -640, 92, 10], [3250, -560, 78, 9], [3650, -820, 84, 9], [3980, -1230, 105, 9], [4120, -1560, 215, 9]];
+export const GORGE: Line = [[1750, -330, 330, 14], [2350, -420, 150, 12], [2800, -640, 98, 10], [3250, -560, 82, 9], [3650, -820, 84, 9], [3980, -1230, 105, 9], [4120, -1560, 215, 9]];
 const DRY: Line[] = [[[4120, -1560, 90], [4250, -2150, 52], [3950, -2700, 48], [4150, -3300, 60], [4900, -3900, 160]], [[3650, -820, 60], [4350, -560, 48], [5000, -780, 52], [5700, -520, 130]]];
 /** A spit that closes off the lagoon but for one pass. */
 export const SPIT: Line = [[2950, 2550, 20], [2420, 2960, 75], [2180, 3500, 90], [2330, 3950, 70]], SPIT2: Line = [[2620, 4360, 60], [3150, 4780, 95], [3850, 5080, 80], [4700, 5150, 60]];
@@ -58,11 +59,14 @@ export function desertLand(): Grid {
   // Shelf, reefs before the lagoon and the cays, and the lagoon itself.
   const reef = broad((x, z) => fbm(x, z, 330, 653, 2)), lagoon = broad((x, z) => smooth(40, -160, lineD(POOL, x, z)));
   g.each((x, z, i) => {
-    const h = g.h[i], a = -s[i]; if (h > 0) return h; if (gorge[i] < 30 && x > 2300) return -Math.min(10, 0.6 + a * 0.32);
+    const h = g.h[i], a = -s[i]; if (h > 0) return h; if (gorge[i] < 30 && x > 2300) return -Math.min(11, 0.6 + a * 0.45);
     const L = lagoon[i], R = 260 + 120 * reef[i], bank = smooth(-0.08, 0.2, reef[i]) * smooth(R + 60, R - 40, a) * smooth(90, 170, a) * smooth(-2200, -900, z) * smooth(300, 0, Math.min(a, 300) - 300);
     const slope = -0.35 - 0.03 * Math.min(a, 90) - 0.075 * Math.max(0, a - 90), shoal = lerp(slope, -1.1 - 1.2 * vnoise(x / 60, z / 60, 655), bank); return Math.max(-45, lerp(shoal, -0.35 - Math.min(2.3, a * 0.02) - 0.7 * vnoise(x / 170, z / 170, 657), L) - 1.6 * vnoise(x / 260, z / 260, 659) * smooth(150, 500, a) * (1 - L));
   });
-  g.flow = new Float32Array(M * M); for (let i = 0; i < M * M; i++) g.flow[i] = s[i] <= 0 ? sand[i] : clamp(sand[i] - smooth(0.3, 0.75, rock[i]), -1, 1); g.made = true; return g;
+  g.flow = new Float32Array(M * M); for (let i = 0; i < M * M; i++) g.flow[i] = s[i] <= 0 ? sand[i] : clamp(sand[i] - smooth(0.3, 0.75, rock[i]), -1, 1); g.made = true; return (last = g);
 }
+let last: Grid | null = null;
+/** 1 in tall dunes, 0 on flat ground, -1 on rock. */
+export const making = (x: number, z: number) => (last ? madeOf(last, x, z) : 0);
 /** 1 on the salt flats. The ground shader has the same sum without the noise at its rim. */
 export function salt(x: number, z: number) { const u = (x - SALT.x) / SALT.rx, v = (z - SALT.z) / SALT.rz; return smooth(1.12, 0.94, Math.sqrt(u * u + v * v) + 0.16 * fbm(x, z, 700, 661, 2)); }

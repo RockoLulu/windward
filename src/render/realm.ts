@@ -15,7 +15,7 @@ export const look = (o: [string, RGB, number][]): GroundLook => ({ layers: o.map
 
 /** How a region with a file of its own looks and what lives there: one column of every table that has an entry for each region. */
 export interface Look {
-  ground: GroundLook; /** GLSL for COVER in ground.ts; `cover` in the region's sim file says the same in words. */ cover: string;
+  ground: GroundLook; /** GLSL for COVER in ground.ts; `cover` in the region's sim file says the same in words. */ cover: string; /** What that needs beside the usual: functions, varyings of the land mesh. */ head?: string;
   /** Rough colours for the picture in the water, see FAR in land.ts. */ far: [number, number, number, number, number, number];
   water: Water; /** Reefs, weed and rock on the bed, 0..1 for a cell of the depth map. */ growth?: (m: DepthMap, i: number, j: number) => number;
   /** How clear the air is and how much the clouds dim, see AIR in sky.ts. */ air: [clear: number, cloud: number];
