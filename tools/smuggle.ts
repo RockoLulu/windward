@@ -19,7 +19,7 @@ export async function smuggle(p: Page, ok: Ok, see: (what: string) => Promise<vo
   const had = await purse(); await cove(p); ok('and paid for in the cove', await soon(p, `${at(0)}.at === 'home'`) && await soon(p, `app.profile.credits > ${had}`, 4000), `${(await purse()) - had} credits`);
   await beside(p, 1); await soon(p, `${at(1)}.at === 'aboard'`); const b = p.locator('.tool.throw'); await b.tap(); await p.waitForTimeout(300); if (await ev(p, `${at(1)}.at === 'aboard'`)) await b.tap(); ok('overboard by touch', await soon(p, `${at(1)}.fate === 'over'`, 4000));
   // Stopped with cargo on board: the patrol boat comes alongside, and that costs a little.
-  await beside(p, 2); await soon(p, `${at(2)}.at === 'aboard'`); const rich = await purse(); await ev(p, `(() => { const s = app.session, p = s.player, q = ${RUN}.patrols[0]; q.x = p.x + 40; q.z = p.z; q.heading = -1.57; q.mode = 'chase'; q.target = p.id; q.eyes.set(p.id, { k: 1, now: true, x: p.x, z: p.z, vx: 0, vz: 0, at: s.env.t, peace: -1 }); })()`);
+  await beside(p, 2); await soon(p, `${at(2)}.at === 'aboard'`); const rich = await purse(); await ev(p, `(() => { const s = app.session, p = s.player, q = ${RUN}.patrols[0]; q.x = p.x + 40; q.z = p.z; q.heading = -1.57; q.mode = 'chase'; q.target = p.id; q.held = s.env.t; q.eyes.set(p.id, { k: 1, now: true, x: p.x, z: p.z, vx: 0, vz: 0, at: s.env.t, peace: -1 }); })()`);
   await soon(p, `!!document.querySelector('.toast.call')`, 6000); await see('stopped'); ok('caught by the coastguard', await soon(p, `${at(2)}.fate === 'seized'`, 45000) && await soon(p, `app.profile.credits < ${rich}`, 4000), `${(await purse()) - rich} credits`); ok('and the mission is over', await soon(p, `!app.session.deals.on`, 8000));
 }
 
