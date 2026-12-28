@@ -6,7 +6,9 @@ import type { EngineSpec } from './planing.ts';
 import { jetskiOf, yachtOf } from './motorHulls.ts';
 import { veeOf, type VeeSpec } from './rib.ts';
 import { MOTORGLIDER, podOf } from './glider.ts';
-import { SEAPLANE, floatsOf } from './seaplane.ts';
+import { floatsOf } from './floatplane.ts';
+import { SEAPLANE } from './seaplane.ts';
+import { FLOAT } from './seaplaneShape.ts';
 import { YACHT80 } from './yacht.ts';
 
 /**
@@ -384,7 +386,7 @@ export class HullShape {
   }
 }
 
-const Vee = veeOf(HullShape), Chined = { yacht: yachtOf(HullShape), jetski: jetskiOf(HullShape), floats: floatsOf(HullShape), pod: podOf(HullShape) };
+const Vee = veeOf(HullShape), Chined = { yacht: yachtOf(HullShape), jetski: jetskiOf(HullShape), floats: floatsOf(HullShape, FLOAT), pod: podOf(HullShape) };
 const shapeOf = (h: HullSpec, tc: number): HullShape => new (h.vee ? Vee : h.chined ? Chined[h.chined] : HullShape)(h, tc);
 
 export interface Voxels { n: number; x: Float64Array; y: Float64Array; z: Float64Array; v: Float64Array; dx: number; dy: number; dz: number }

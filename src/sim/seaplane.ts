@@ -1,12 +1,10 @@
 import { txt } from '../ui/lang.ts';
 import type { BoatSim } from './boat.ts';
-import type { BoatSpec, HullShape as Shape, UpgradeId, UPGRADES } from './boats.ts';
-import { DEG, G, RHO_A, RHO_W, approach, clamp, lerp, smooth, wrap } from './math.ts';
-import { FLOAT, PLANE, floats } from './seaplaneShape.ts';
-import type { Env } from './weather.ts';
-import { WAVES, type WaveSample } from './waves.ts';
-import { Aircraft, CEILING, type Strip } from './wings.ts';
-import { terrainHeight } from './world.ts';
+import type { BoatSpec, UpgradeId, UPGRADES } from './boats.ts';
+import { Floatplane, design, type Knock } from './floatplane.ts';
+import { DEG, G, RHO_A, approach, clamp, lerp, smooth, wrap } from './math.ts';
+import { FLOAT, PLANE } from './seaplaneShape.ts';
+import { CEILING, type Strip } from './wings.ts';
 
 const PILOT = PLANE.seats[0], SIT = 0.28;
 /** A bush plane on two floats. `hull` is what lies in the water, `board` stands for the water rudders, `mast` for the fin, which is the highest thing on her. */
@@ -30,18 +28,6 @@ export const SEAPLANE_UPGRADES: Record<UpgradeId, Pick<(typeof UPGRADES)[Upgrade
   foils: { name: txt('Wing'), effect: txt('Less drag and a later stall'), levels: [txt('Stock wing'), txt('Sealed gaps'), txt('Drooped leading edge'), txt('Leading edge and wing fences')] },
   gear: { name: txt('Controls'), effect: txt('Flaps, rudders and stick answer faster'), levels: [txt('Worn cables'), txt('New cables and pulleys'), txt('Ball bearings throughout'), txt('Push rods and electric flaps')] },
 };
-/** The two floats as one shape, for mooring lines and whoever asks how deep she lies. */
-export const floatsOf = (Base: typeof Shape) => class extends Base {
-  private at(s: number) { return clamp(this.x(s), FLOAT.stern, FLOAT.bow); }
-  /** Ahead of the floats and behind them only the body is left. */ override half(s: number) { const x = this.x(s); return x > FLOAT.bow + 0.05 || x < FLOAT.stern - 0.05 ? 0.6 : FLOAT.z + FLOAT.halfAt(this.at(s)); }
-  override sheer(s: number) { return FLOAT.deck(this.at(s)); }
-  override keel(s: number) { return FLOAT.keel(this.at(s)); }
-  chine(s: number) { return FLOAT.halfAt(this.at(s)); }
-  chineY(s: number) { return FLOAT.chine(this.at(s)); }
-  override width(s: number, y: number) { const x = this.x(s); return x < FLOAT.stern || x > FLOAT.bow || y < this.keel(s) || y > this.sheer(s) ? -1 : this.half(s); }
-  override section(s: number, th: number): [number, number] { return [lerp(this.keel(s), this.sheer(s), (2 * th) / Math.PI), this.half(s) * Math.min(1, th)]; }
-  override displacement() { return 2 * floats(this.tc - FLOAT.draft).volume; }
-};
 
 // ---------------------------------------------------------------- wings
 
@@ -57,16 +43,10 @@ const BULK: [x: number, y: number, z: number, side: number, under: number, front
 
 // ---------------------------------------------------------------- floats
 
-const N = 12, DS = (FLOAT.bow - FLOAT.stern) / N, STEP = FLOAT.step;
-/** Places along the floats where the sea is looked at. */
-const SEE = [-4.3, -2.4, -0.5, 1.4, 3.2];
-const FX = Float64Array.from({ length: N }, (_, i) => FLOAT.stern + (i + 0.5) * DS), FK = FX.map((x) => FLOAT.keel(x)), FC = FX.map((x) => FLOAT.halfAt(x)), FT = FX.map((x) => FLOAT.rise(x)), FD = FX.map((x) => FLOAT.deck(x)), FS = FX.map((x) => (FLOAT.keel(x + 0.02, x >= STEP) - FLOAT.keel(x - 0.02, x >= STEP)) / 0.04);
-const LAG = 0.03;
-/** What else can touch the ground or the water: body axes from the centre of gravity, hollow volume, size as a brake, and whether it is meant to. */
-interface Knock { x: number; y: number; z: number; vol: number; area: number; soft: boolean }
-const at = (x: number, y: number, z: number, vol: number, area: number, soft = false): Knock => ({ x, y: y - CG, z, vol, area, soft });
+const STEP = FLOAT.step, at = (x: number, y: number, z: number, vol: number, area: number, soft = false): Knock => ({ x, y: y - CG, z, vol, area, soft });
 const POINTS: Knock[] = [at(3.2, 0.1, FLOAT.z, 0, 0, true), at(3.2, 0.1, -FLOAT.z, 0, 0, true), at(STEP, -FLOAT.draft, FLOAT.z, 0, 0, true), at(STEP, -FLOAT.draft, -FLOAT.z, 0, 0, true), at(-4.4, 0, FLOAT.z, 0, 0, true), at(-4.4, 0, -FLOAT.z, 0, 0, true),
   at(-0.2, 3.1, HALF, 0.12, 0.35), at(-0.2, 3.1, -HALF, 0.12, 0.35), at(-0.2, 3.02, 3.6, 0.34, 0.5), at(-0.2, 3.02, -3.6, 0.34, 0.5), at(2.9, 2.0, 0, 0.25, 0.9), at(1, 1.9, 0, 0.7, 0.8), at(-1, 1.9, 0, 0.7, 0.8), at(-3.6, 2.1, 0, 0.25, 0.4), at(-5.6, 2.5, 0, 0.1, 0.4), at(-5.6, 4.0, 0, 0.03, 0.2)];
+const LINES = design(FLOAT, [-4.3, -2.4, -0.5, 1.4, 3.2], 1.88, { cg: CG, pilot: PILOT, half: HALF, line: 6.9, wetted: 4, inertia: [4700, 8800, 5700, 2300], points: POINTS });
 
 /** Places that meet things: along both wings, the body, the floats and the fin. Body axes from the centre of gravity. */
 const FEEL: [number, number, number][] = [];
@@ -77,54 +57,21 @@ export const NOTCHES = [0, 0.5, 1];
 const FLAP = 50 * DEG;
 export { CEILING, TURN_BACK, type Mishap } from './wings.ts';
 
-/** Everything that makes her float, plane, fly and fall, in full attitude. She does not use the step of the other motor boats at all. */
-export class Plane extends Aircraft {
-  /** 0 up .. 1 fifty degrees. Water rudders 0 down .. 1 lifted. */
-  flaps = NOTCHES[1]; lifted = 0;
+/** Everything that makes her fly and fall, in full attitude; the floats are in floatplane.ts. */
+export class Plane extends Floatplane {
+  /** 0 up .. 1 fifty degrees. */
+  flaps = NOTCHES[1];
   readonly feel = FEEL;
-  /** How deep each float goes at the step, port and starboard, metres. */
-  readonly sunk: [number, number] = [0, 0];
-  /** Pull of the propeller, N, and the speed it adds to the air behind it. */
-  pull = 0; washed = 0;
   private readonly wing = wing(); private readonly tail = tail(); private readonly fin = fin();
-  private down = 0; private twist = 0; private trimmed = 0; private leaned = 0; private braced = 0; private lean = 0; private clock = 0; private fresh = true; /** Push of the bottom this moment, and over the twentieth of a second that breaks things, g. */ private now = 0; private blow = 0; /** Course kept on the water while nobody steers. */ private keep: number | null = null;
-  private readonly added = new Float64Array(4 * N); private readonly h = new Float64Array(10); private readonly hr = new Float64Array(10);
-  private readonly wave: WaveSample = { h: 0, sx: 0, sz: 0, vx: 0, vy: 0, vz: 0, dx: 0, dz: 0 }; private readonly amp = new Float64Array(WAVES);
-  constructor(b: BoatSim) { super(b, CG); b.c.flaps = this.flaps; }
+  private down = 0; private twist = 0; private trimmed = 0; private leaned = 0; private braced = 0; private lean = 0;
+  constructor(b: BoatSim) { super(b, LINES); b.c.flaps = this.flaps; }
   override get px() { return PLANE.prop.x; }
   override get py() { return PLANE.prop.y; }
   /** Stalling speed as she is now, straight and level without power, m/s. */
   get slowest() { return lerp(29.8, 24.4, 1 - (1 - this.flaps) ** 2) * Math.sqrt(this.b.mass / 2300) / Math.sqrt(this.b.mods.foilMax); }
-  override reset() { super.reset(); this.lifted = this.down = this.twist = this.trimmed = this.leaned = this.braced = this.lean = this.pull = this.washed = this.now = this.blow = 0; this.keep = null; this.fresh = true; this.added.fill(0); for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
-  protected drive() {}
+  override reset() { super.reset(); this.down = this.twist = this.trimmed = this.leaned = this.braced = this.lean = 0; for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
 
-  override whole(dt: number, env: Env) {
-    const b = this.b, { R } = b, k = b.mods;
-    this.FX = this.FY = this.FZ = this.TX = this.TY = this.TZ = 0;
-    const h = b.y - CG - Math.max(b.waterY, terrainHeight(b.x, b.z)); this.agl = h;
-    if (this.fresh || (this.clock++ & 1) === 0) env.air(b.x, Math.max(0.5, b.y - CG), b.z, this.air, b.wind, R[2], R[8], 0.5);
-    // --- through the air, body axes
-    const A = this.air, wx = b.vx - A.x, wy = b.vy - A.y, wz = b.vz - A.z, u = R[0] * wx + R[3] * wy + R[6] * wz, n = R[1] * wx + R[4] * wy + R[7] * wz, v = R[2] * wx + R[5] * wy + R[8] * wz, V = Math.sqrt(u * u + n * n + v * v);
-    this.airspeed = V; this.climbing = b.vy; this.alpha = V > 2 ? Math.atan2(-n, u) : 0; this.slip = V > 2 ? Math.asin(clamp(v / V, -1, 1)) : 0;
-    this.pilot(dt, V);
-    this.weigh();
-    this.engine(dt, u, V, k);
-    this.aero(dt, u, n, v, V, h, k);
-    this.water(dt, env, h);
-    this.touch(dt, h);
-    this.move(dt);
-    this.fresh = false;
-  }
-  private weigh() {
-    const b = this.b, { R, spec: s } = b, m = this.bare, p = s.crew.mass, put = (x: number, y: number, z: number, w: number) => this.add(x, y - CG, z, -G * R[3] * w, -G * R[4] * w, -G * R[5] * w);
-    put(-p * PILOT.x / s.hullMass, s.hullCg, 0, m); if (b.hands.length) for (const o of b.hands) put(o.x, o.y, o.z, p); else put(PILOT.x, s.crew.y, PILOT.z, p);
-  }
-  /** Without people. For every passenger some of the freight stays on the quay, half of what he weighs. */
-  private get bare() { const s = this.b.spec; return s.hullMass * this.b.mods.hullMass - Math.max(0, this.b.hands.length - 1) * s.crew.mass * 0.5; }
-  /** With everybody on board. */
-  override get mass() { return this.bare + Math.max(1, this.b.hands.length) * this.b.spec.crew.mass; }
-
-  private engine(dt: number, u: number, V: number, k: BoatSim['mods']) {
+  protected engine(dt: number, u: number, V: number, k: BoatSim['mods']) {
     const b = this.b, e = this.e, off = !!this.mishap || b.capsized || this.b.c.motor < -0.02, want = off ? 0 : clamp(b.c.motor, 0, 1);
     this.lever = approach(this.lever, want, dt * 0.9 * k.rate);
     const L = this.lever, full = e.rpm / 9.55, idle = e.idle / 9.55, thin = 1 - 0.6 * smooth(CEILING - 250, CEILING + 60, b.y), hp = 1 + (k.lift - 1) * 2, r = L * L * (3 - 2 * L) * 0.35 + L * 0.65, P = e.torque * full * hp * (off ? 0 : r) * thin;
@@ -142,7 +89,7 @@ export class Plane extends Aircraft {
     if (this.wet > 0.3 && b.c.motor < -0.02) this.add(-1, -CG, 0, -170 * -b.c.motor * clamp(1 + u / 0.9, 0, 1), 0, 0);
   }
 
-  private aero(dt: number, u: number, n: number, v: number, V: number, h: number, k: BoatSim['mods']) {
+  protected aero(dt: number, u: number, n: number, v: number, V: number, h: number, k: BoatSim['mods']) {
     const { wx, wy, wz } = this.b, air = this.air, best = k.foilMax, slick = 0.6 + k.foilDrag / 3, near = Math.max(1, h + W.y), g = ((16 * near) / PLANE.span) ** 2, free = g / (1 + g);
     const f = this.flaps * FLAP, bite = f * lerp(0.44, 0.385, this.flaps), droop = this.flaps * 20 * DEG, a = this.ailerons;
     let mean = 0, turn = 0, gone = 0, edge = -1;
@@ -167,84 +114,9 @@ export class Plane extends Aircraft {
     for (const [x, Y, z, side, under, front] of BULK) { const y = Y - CG, ux = u - wz * y + wy * z, uy = n + wz * x - wx * z, uz = v + wx * y - wy * x, q = 0.5 * RHO_A * Math.sqrt(ux * ux + uy * uy + uz * uz); this.add(x, y, z, -q * front * slick * ux, -q * under * 0.95 * uy, -q * side * 0.85 * uz); }
   }
 
-  // ---------------------------------------------------------------- water
-  private water(dt: number, env: Env, h: number) {
-    const b = this.b, { R, wx, wy, wz } = b, k = b.mods, W = env.waves;
-    this.slam *= 1 - dt * 5; this.front = FLOAT.stern;
-    if (h > 14) { if ((this.clock & 15) === 0) b.waterY = 0; b.sub = this.wet = this.plane = this.now = 0; this.sunk[0] = this.sunk[1] = 0; this.added.fill(0); this.fresh = true; return; }
-    const cutK = 3.2 / 1.6, att = env.map.shelterAt(b.x, b.z), wv = W.sample(b.x, b.z, att, cutK, this.wave), first = this.fresh;
-    b.shX = wv.dx; b.shZ = wv.dz; b.waterY = wv.h + (env.wash?.height(b.x, b.z) ?? 0);
-    if (first || (this.clock & 1) === 0) {
-      for (let i = 0; i < WAVES; i++) this.amp[i] = (W.amp[i] / (1 + (W.k[i] / cutK) ** 4)) * att;
-      const nr = Math.hypot(R[0], R[6]) || 1, fx = R[0] / nr, fz = R[6] / nr, side = R[4] < 0 ? -1 : 1;
-      for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { const lx = SEE[i] * nr, lz = (j ? 1 : -1) * FLOAT.z * side, x = b.x + fx * lx - fz * lz, z = b.z + fz * lx + fx * lz, id = i * 2 + j; let H = env.wash?.n ? env.wash.height(x, z) : 0; for (let q = 0; q < WAVES; q++) if (this.amp[q] > 1e-4) H += this.amp[q] * Math.cos(W.kx[q] * (x + wv.dx) + W.kz[q] * (z + wv.dz) + W.phase[q]); this.hr[id] = first ? 0 : clamp((H - this.h[id]) / (2 * dt), -8, 8); this.h[id] = H; }
-    }
-    // Speed through the water, which itself moves with the waves.
-    const ax = b.vx - 0.75 * wv.vx, az = b.vz - 0.75 * wv.vz, u = R[0] * ax + R[3] * b.vy + R[6] * az, n = R[1] * ax + R[4] * b.vy + R[7] * az, v = R[2] * ax + R[5] * b.vy + R[8] * az, au = Math.abs(u), m = b.mass, up = Math.max(0.25, Math.abs(R[4])), flat = smooth(0.35, 0.65, R[4]);
-    const nx = R[3] - (R[0] * wv.sx + R[6] * wv.sz), ny = R[4] - (R[1] * wv.sx + R[7] * wv.sz), nz = R[5] - (R[2] * wv.sx + R[8] * wv.sz);
-    // Past a few knots the water leaves the bottom at the step and runs on straight, so that the after part hangs clear of it.
-    // On glassy water no air gets under the floats, and she sticks to it.
-    const apart = smooth(3.5, 8, u) * flat, Cf = (0.075 / (Math.log10(Math.max(3e5, (au * 4) / 1.19e-6)) - 2) ** 2) * k.friction * (1.12 - 0.12 * smooth(0.02, 0.12, W.hs * att)), i0 = FX.findIndex((x) => x >= STEP); let vol = 0, hit = 0, push = 0;
-    for (let j = 0; j < 2; j++) {
-      const sd = j ? 1 : -1, zf = sd * FLOAT.z; let line = 1e9; this.sunk[j] = 0;
-      const sea = (x: number, a: Float64Array) => { const t = clamp((x - SEE[0]) / 1.88, 0, 3.999), i = t | 0; return lerp(a[i * 2 + j], a[i * 2 + 2 + j], t - i); };
-      { const X = STEP, Y = -FLOAT.draft - CG, yk = b.y + R[3] * X + R[4] * Y + R[5] * zf; this.sunk[j] = Math.max(0, sea(X, this.h) - yk); line = Math.min(sea(X, this.h), yk); }
-      for (let i = N - 1; i >= 0; i--) {
-        const X = FX[i], Y = FK[i] - CG, yk = b.y + R[3] * X + R[4] * Y + R[5] * zf, rate = sea(X, this.hr); let H = sea(X, this.h);
-        if (i < i0) { const back = STEP - X, trail = line + back * (R[3] * -0.0 + 0.035) + 0.012 * back * back; if (trail < H) H = lerp(H, trail, apart); }
-        const full = FD[i] - FK[i], d = clamp((H - yk) / up, 0, 1.2), id = (j * N + i) * 2, c = FC[i], t = FT[i];
-        // Floating: the V, then the straight sides, then a sealed box however she lies.
-        const deep = Math.min(d, full), box = clamp(0.5 + (H - (yk + R[4] * full * 0.5)) / (0.9 * (Math.abs(R[4]) * full + (1 - Math.abs(R[4])) * c)), 0, 1) * c * 2 * (full - c * t * 0.5), area = lerp(box, deep < c * t ? (deep * deep) / t : c * c * t + 2 * c * (deep - c * t), flat);
-        if (area <= 1e-5) { this.added[id] = this.added[id + 1] = 0; continue; }
-        const lost = 1 - 0.35 * this.plane, B = RHO_W * G * area * DS * lost, vyw = b.vy + R[3] * (wy * zf - wz * Y) + R[4] * (wz * X - wx * zf) + R[5] * (wx * Y - wy * X) - rate, damp = -RHO_W * DS * c * 1.7 * vyw * (0.9 + 0.7 * Math.abs(vyw)) * Math.min(1, area / (c * c));
-        const mid = Y + Math.min(d, full) * 0.6; vol += area * DS; this.add(X, mid, zf, nx * B + R[3] * damp, ny * B + R[4] * damp, nz * B + R[5] * damp);
-        const uy = n + wz * X - wx * zf - rate * R[4], uz = v + wx * Y - wy * X, ux = u - wz * Y + wy * zf;
-        if (flat > 0) for (let s = -1; s < 2; s += 2) {
-          // Throwing the water aside: half a V at a time, so that a bank or a slide loads one side more.
-          const ty = clamp(t + (R[5] / up) * s, 0.12, 2), w = Math.min(c, (d * 1.5) / ty), q = id + (s > 0 ? 1 : 0), len = Math.sqrt(1 + t * t + FS[i] * FS[i]), Vn = (ux * FS[i] - uy + uz * s * t) / len, M = 0.71 * RHO_W * w * w, ahead = i < N - 1 && i !== i0 - 1 ? this.added[q + 2] : 0, rise = (M - this.added[q]) / LAG; this.added[q] += rise * dt;
-          if (Vn > 0) { let p = Vn * (Math.max(0, M - ahead) * Math.max(0, ux) + Math.max(0, rise) * DS + RHO_W * DS * 0.7 * w * Vn) * flat; p /= 1 + p / (m * G * 0.9); this.add(X, Y + w * t * 0.5, zf + s * w * 0.55, (-p * FS[i]) / len, p / len, (-p * s * t) / len); push += p / len; hit += p / len; }
-          const wet = DS * w * Math.sqrt(1 + t * t); this.add(X, Y, zf, -0.5 * RHO_W * wet * Cf * ux * Math.abs(ux), 0, 0);
-        }
-        // Keel and chine hold her sideways; a float pushed under takes the water on its deck and is dragged down.
-        const dk = Math.min(d, 0.4); this.add(X, Y + dk * 0.5, zf, 0, 0, -RHO_W * DS * dk * (0.75 * Math.abs(uz) + 0.42 * au) * uz);
-        if (d >= full - 0.02 && flat > 0) { const over = clamp((d - full) / 0.15, 0, 1) * flat, face = 0.5 * RHO_W * 2 * c * full * 0.22 * ux * Math.abs(ux) * over * (X > 0.5 ? 1 : 0.25); this.add(X, Y + full * 0.5, zf, -face, -0.35 * Math.abs(face) * (X > 0.5 ? 1 : 0), 0); }
-        if (d > 0.03) this.front = Math.max(this.front, X);
-      }
-    }
-    const share = vol * RHO_W / m; this.wet = Math.min(1.5, share + push / (m * G) * 0.5); b.sub = Math.min(1.5, share); this.lift += (hit / (m * G) - this.lift) * Math.min(1, dt * 6); this.slam = Math.max(this.slam, hit / (m * G)); this.now = hit / (m * G);
-    this.plane += ((share < 0.02 && push < 1 ? 0 : smooth(0.35, 0.8, push / Math.max(1, (push + share * m * G)))) - this.plane) * Math.min(1, dt * 4);
-    if (share > 0.002) {
-      // Waves of her own making: the hump she has to climb before she planes.
-      const fn = au / Math.sqrt(G * 6.9), hump = 0.13 * smooth(0.3, 0.62, fn) * (1 - 0.75 * smooth(0.8, 1.5, fn)) * Math.min(1, share); this.add(-0.6, -0.2 - CG, 0, -Math.sign(u) * m * G * (hump + 0.004 * Math.min(1, au)), 0, 0);
-      const held = Math.min(1, share); this.TX -= wx * m * 1.5 * held; this.TZ -= wz * m * 2.2 * held; this.TY -= wy * m * (0.7 + 0.12 * au) * held;
-      // Water rudders.
-      const Q = FLOAT.rudder, on = 1 - this.lifted; if (on > 0.05) for (let j = -1; j < 2; j += 2) { const Y = Q.y - Q.deep * 0.7 - CG, zf = j * FLOAT.z, yr = b.y + R[3] * Q.x + R[4] * Y + R[5] * zf; if (this.h[j > 0 ? 1 : 0] - yr < 0) continue; const ux = u - wz * Y, uz = v + wx * Y - wy * Q.x, V2 = ux * ux + uz * uz; if (V2 < 1e-4) continue; const a = Math.atan2(uz, ux) + this.rudder * 30 * DEG * (ux < 0 ? 1 : 1), cl = clamp(3 * Math.sin(a) * Math.cos(a), -1.1, 1.1); this.add(Q.x, Y, zf, -0.5 * RHO_W * V2 * 0.11 * on * (0.02 + 0.5 * Math.sin(a) ** 2), 0, -0.5 * RHO_W * V2 * 0.11 * on * cl); }
-    }
-  }
-
-  // ---------------------------------------------------------------- land, and whatever is not a float in the water
-  private touch(dt: number, h: number) {
-    const b = this.b, { R, wx, wy, wz } = b, m = b.mass; b.aground = false; const roll = Math.max(0, HALF * Math.abs(R[5]) + 6 * Math.abs(R[3]));
-    if (h > 6 + roll) { b.sub = Math.min(b.sub, 1); return; }
-    for (const p of POINTS) {
-      const px = b.x + R[0] * p.x + R[1] * p.y + R[2] * p.z, py = b.y + R[3] * p.x + R[4] * p.y + R[5] * p.z, pz = b.z + R[6] * p.x + R[7] * p.y + R[8] * p.z;
-      const lx = wy * p.z - wz * p.y, ly = wz * p.x - wx * p.z, lz = wx * p.y - wy * p.x, vx = b.vx + R[0] * lx + R[1] * ly + R[2] * lz, vy = b.vy + R[3] * lx + R[4] * ly + R[5] * lz, vz = b.vz + R[6] * lx + R[7] * ly + R[8] * lz, fast = Math.hypot(vx, vy, vz);
-      const ground = terrainHeight(px, pz), pen = ground - py;
-      if (pen > 0) {
-        const e = 2, gx = (terrainHeight(px + e, pz) - terrainHeight(px - e, pz)) / (2 * e), gz = (terrainHeight(px, pz + e) - terrainHeight(px, pz - e)) / (2 * e), l = 1 / Math.sqrt(1 + gx * gx + gz * gz), into = (vx * gx - vy + vz * gz) * l;
-        if (ground > -0.5 && !this.mishap && (p.soft ? into > 3.4 : fast > 5)) this.crash(p.soft && l > 0.93 ? 'hard' : 'land');
-        const up = Math.max(0, Math.min(pen, 0.7) * m * 34 + Math.max(-1, into) * m * 3), rub = ((p.soft ? 0.42 : 0.7) * up) / Math.max(0.5, fast), Fx = -gx * l * up - vx * rub, Fy = l * up - vy * rub * 0.2, Fz = -gz * l * up - vz * rub;
-        this.world(p, Fx, Fy, Fz); b.aground = true; continue;
-      }
-      if (p.soft) continue; const under = b.waterY - py; if (under <= 0) continue;
-      if (!this.mishap && fast > 22) this.crash('water');
-      const q = Math.min(1, under / 0.4), D = Math.min(0.5 * RHO_W * p.area * 0.7 * fast * q + 90 * q, (0.12 * m) / dt / 8); this.world(p, -vx * D, RHO_W * G * p.vol * q * (1 - 0.3 * b.soak) - vy * D * 1.4, -vz * D);
-    }
-  }
-
   // ---------------------------------------------------------------- pilot
   /** Hands and feet. With simple steering the stick asks for a bank and a climb, and the pilot does the rest with the same rudders anybody has. */
-  private pilot(dt: number, V: number) {
+  protected pilot(dt: number, V: number) {
     const b = this.b, { c, wx, wy, wz } = b, k = b.mods, dead = !!this.mishap || b.capsized, water = b.sub > 0.02 || this.wet > 0.02;
     this.aloft = approach(this.aloft, water ? 0 : 1, dt * (water ? 2.5 : 1.2));
     // At speed the air pushes the flaps back up: nobody can lower them all the way.
@@ -285,19 +157,7 @@ export class Plane extends Aircraft {
     c.steer = clamp(e * 1.5, -0.6, 0.6); c.stick = clamp(want > 0 ? want / (V * 0.21) : want / (V * 0.28), -0.7, 0.8);
   }
 
-  private move(dt: number) {
-    const b = this.b, { R, wx, wz } = b, m = this.mass, s = m / 2300, w = Math.min(1, b.sub), Ix = 4700 * s * (1 + 0.15 * w), Iy = 8800 * s * (1 + 0.25 * w), Iz = 5700 * s * (1 + 0.35 * w);
-    // Capsized: others come and pull her over, as they do for every boat that is too big for her crew.
-    if (b.capsized) { b.down += dt; b.soak = Math.min(1, b.soak + dt / 20); const pull = smooth(8, 11, b.down) * (1 - smooth(0.75, 0.97, R[4])); if (pull > 0) this.TX -= (Math.sign(b.heel) * m * 34 * pull + wx * Ix * 0.9); this.TX -= wx * Ix * 0.4; this.TZ -= wz * Iz * 0.5; } else b.down = 0;
-    this.spin(dt, m, Ix, Iy, Iz);
-    this.blow += (this.now - this.blow) * Math.min(1, dt * 18); if (!this.mishap && this.blow > 5.5) this.crash('hard');
-    b.travel(dt);
-  }
-  /** Turned over in the water, and up again. */
-  override upset() { const b = this.b; if (!b.capsized && this.wet + b.sub > 0.02 && b.sog < 9 && b.R[4] < 0.1 && this.agl < 3) { b.capsized = true; b.c.motor = 0; b.events.push('capsize'); } else if (b.capsized && b.R[4] > 0.9) { b.capsized = false; b.soak = 0; b.c.motor = 0; b.events.push('righted'); } }
-
   protected get levers(): [number, number] { return [this.flaps, this.lifted]; }
   protected set levers(v) { [this.flaps, this.lifted] = v; }
-  override mirror(p: number[], o: number, k: number) { super.mirror(p, o, k); if (p.length < o + 14) return; this.washed = this.lever > 0.02 ? 14 * Math.sqrt(this.lever) : 0; const d = Math.max(0, FLOAT.draft - this.agl); this.sunk[0] = this.sunk[1] = this.wet > 0 ? d : 0; }
-  protected override reach() { return this.wet > 0.02 ? lerp(3.1, 0.2, this.plane) : FLOAT.stern; }
+  override mirror(p: number[], o: number, k: number) { super.mirror(p, o, k); if (p.length < o + 14) return; this.washed = this.lever > 0.02 ? 14 * Math.sqrt(this.lever) : 0; }
 }
