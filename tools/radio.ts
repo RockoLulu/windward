@@ -71,6 +71,8 @@ try {
   ok('pressed at the same moment, one wins', (await Promise.all([a, b].map((p) => ev<boolean>(p, 'app.radio.voice.talking')))).filter(Boolean).length === 1); await Promise.all([ev(a, 'app.radio.up()'), ev(b, 'app.radio.up()')]); await a.waitForTimeout(500);
 
   // Steering with one finger while the other holds the key.
+  // Nobody has steered so far: a dinghy may lie on her side by now, and then there is no tiller to hold.
+  await ev(b, '(() => { const p = app.session.player; if (p.capsized) p.place(p.x, p.z, p.wind.from + 1.2, 1.5); })()'); await b.locator('.tiller').waitFor({ timeout: 5000 });
   const cdp = await b.context().newCDPSession(b), pad = (await b.locator('.tiller').boundingBox())!, [px, py] = await box(b), P = (x: number, y: number, id: number) => ({ x, y, id }), send = (type: string, touchPoints: object[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never);
   const steer = P(pad.x + pad.width / 2, pad.y + 40, 1), right = P(pad.x + pad.width * 0.85, pad.y + 40, 1), key = P(px, py, 2);
   await send('touchStart', [steer]); await send('touchMove', [right]); await send('touchStart', [right, key]); await b.waitForTimeout(500);
