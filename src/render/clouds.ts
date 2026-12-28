@@ -41,7 +41,7 @@ export class SkyPanorama {
     const vol = noiseVolume(renderer, high ? 96 : 64); this.billows = vol.texture;
     this.u = { uA: { value: this.rts[0].texture }, uB: { value: this.rts[1].texture }, uMix: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { STEPS: high ? 110 : 60, LIGHT: high ? 6 : 4 }, uniforms: { ...shared, uVol: { value: vol.texture }, uFrame: { value: 0 } }, vertexShader: VERT, fragmentShader: /* glsl */ `
-      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm, uEyeKm, uSoar; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff; float gKeep = 1.0;
+      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm, uEyeKm, uSoar; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff; uniform vec4 uSand; float gKeep = 1.0;
       ${ATMO_GLSL}
       float shell(vec3 d, float h) { float b = RE * d.y; return -b + sqrt(b * b + 2.0 * RE * h + h * h); }
       float cloud(vec3 p, float h, bool fine) {
@@ -90,7 +90,10 @@ export class SkyPanorama {
           if (wt > 0.0) { float far = 1.0 - exp(-pow(reach / wt / (uVisKm * 1.8), 1.3)); L = mix(L, air * wt, far); }
           float edge = smoothstep(0.006, 0.05, d.y); L *= edge; T = mix(1.0, T, edge);
         }
-        gl_FragColor = vec4(air * T + L, T * (1.0 - ice * 0.6));
+        vec3 col = air * T + L; T *= 1.0 - ice * 0.6;
+        // Sand in the air: brown all round, brighter towards the sun and where it thins out overhead.
+        if (uSand.a > 0.0) { float n = textureLod(uVol, vec3(d.x * 0.7 + uCloudOff.x * 0.25, d.y * 1.6, d.z * 0.7 + uCloudOff.y * 0.25), 0.0).r, k = uSand.a * mix(1.0, 0.86, smoothstep(0.35, 1.0, y)); col = mix(col, uSand.rgb * (0.8 + 0.5 * y + 0.5 * (n - 0.5) + 2.6 * hg(mu, 0.55)), k); T *= 1.0 - k; }
+        gl_FragColor = vec4(col, T);
       }` });
     this.blend = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D uA, uB; uniform float uMix; void main(){ gl_FragColor = mix(texture2D(uA, vUv), texture2D(uB, vUv), uMix); }' });
     this.ring = new THREE.WebGLRenderTarget(256, 2, o); this.round = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uPano: { value: this.mix.texture }, uRing: { value: null } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; ${PANO_GLSL}

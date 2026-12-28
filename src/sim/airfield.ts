@@ -1,3 +1,4 @@
+import { archOver } from './arch.ts';
 import type { BoatSim } from './boat.ts';
 import type { Aircraft, Mishap } from './wings.ts';
 import { FLIES, airDraft } from './boats.ts';
@@ -7,7 +8,7 @@ import { ICE, iceAt } from './ice.ts';
 import { solidsNear } from './ports.ts';
 import { standing } from './standing.ts';
 import type { Ship } from './traffic.ts';
-import { HALF_X, HALF_Z, SEAMARKS, terrainHeight, type DepthMap } from './world.ts';
+import { HALF_X, HALF_Z, REGION, SEAMARKS, terrainHeight, type DepthMap } from './world.ts';
 
 let feel = new Float64Array(0);
 
@@ -20,6 +21,7 @@ function touching(b: BoatSim, bx: number, by: number, bz: number, boats: readonl
   for (let i = 0; i < n; i++) { const [x, y, z] = spots[i]; feel[i * 3] = bx + R[0] * x + R[1] * y + R[2] * z; feel[i * 3 + 1] = by + R[3] * x + R[4] * y + R[5] * z; feel[i * 3 + 2] = bz + R[6] * x + R[7] * y + R[8] * z; }
   if (standing.look && low) for (let i = 0; i < n; i++) { const q = standing.look(feel[i * 3], feel[i * 3 + 2]); if (q && feel[i * 3 + 1] < q.top - 0.3) return q.kind; }
   if (ICE && by < 80 && ICE.about(bx, bz)) for (let i = 0; i < n; i++) if (ICE.solid(feel[i * 3], feel[i * 3 + 1], feel[i * 3 + 2])) return 'ice';
+  if (by < 70) for (let i = 0; i < n; i++) { const q = archOver(REGION.id, feel[i * 3], feel[i * 3 + 2]); if (q && feel[i * 3 + 1] > q.under + 0.5 && feel[i * 3 + 1] < q.top - 0.5) return 'land'; }
   for (const q of CROSSINGS?.bridges ?? []) {
     if (by > 40 || Math.hypot(bx - q.x, bz - q.z) > Math.max(...q.reach) + 20) continue;
     for (let i = 0; i < n; i++) { const [u, v] = local(q, feel[i * 3], feel[i * 3 + 2]), y = feel[i * 3 + 1], a = Math.abs(u); if (Math.abs(v) > q.deck + 0.3 || u > q.reach[0] || u < -q.reach[1]) continue; if (a > q.clear && a < q.clear + 4.4 && y < q.low) return 'bridge'; if (a < q.clear && (q.gap || q.open > 0.2) ? !q.gap && a > q.clear * (1 - 0.35 * (1 - q.open)) - 1 && y < q.low + q.clear * q.open : y > q.low - 0.2 && y < q.low + 2.4) return 'bridge'; }

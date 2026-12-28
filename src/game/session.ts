@@ -22,7 +22,7 @@ import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
 import { plan, type Guide } from '../sim/route.ts';
 import { Traffic } from '../sim/traffic.ts';
 import { Watersports } from '../sim/watersports.ts';
-import { Env, type EnvConfig } from '../sim/weather.ts';
+import { Env, settled, type EnvConfig } from '../sim/weather.ts';
 import { OutboardSound } from './outboardSound.ts';
 import { TrafficSound } from './trafficSound.ts';
 import { AIRFIELDS, DepthMap, HARBOURS, HALF_X, HALF_Z, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, arena, berth, setRegion, terrainHeight } from '../sim/world.ts';
@@ -164,7 +164,7 @@ export class Session {
 
   /** `t`: seconds already sailed, when a boat is put back where she was. */
   constructor(cfg: SessionConfig, view: View, sound: Sound, profile: Profile, toast: Toast, t = 0) {
-    this.cfg = cfg; this.view = view; this.sound = sound; this.profile = profile; this.toast = toast;
+    settled(cfg.env); this.cfg = cfg; this.view = view; this.sound = sound; this.profile = profile; this.toast = toast;
     this.motors = new OutboardSound(sound); const region = cfg.env.region ?? 'sweden'; setRegion(region); openCrossings(region); setAfloat(this.afloat); openIce(cfg.env.seed, cfg.env.windFrom);
     if (map.region !== region) map = new DepthMap(mapWind = cfg.env.windFrom);
     else if (mapWind !== cfg.env.windFrom) map.computeShelter(mapWind = cfg.env.windFrom);

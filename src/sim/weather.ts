@@ -1,7 +1,9 @@
 import { txt } from '../ui/lang.ts';
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, vecBearing, wrap } from './math.ts';
-import { SKY, coverOf, fed, thermals, type Cumulus, type Thermal } from './cumuli.ts';
+import { DRY, SKY, coverOf, fed, thermals, type Cumulus, type Thermal } from './cumuli.ts';
 import { DepthMap, REGIONS, terrainHeight, type RegionId } from './world.ts';
+import type { Realm } from './realm.ts';
+import { REALMS } from './realms.ts';
 import type { Wash } from './wash.ts';
 import { WaveField } from './waves.ts';
 
@@ -15,14 +17,17 @@ export interface Weather {
   vis: number;
   storm: number;
   swell: number;
+  /** Sand in the air, 0..1. */
+  sand?: number;
 }
-export type WeatherId = 'light' | 'fair' | 'fresh' | 'squall' | 'gale';
-export const WEATHER: Record<WeatherId, Weather & { name: string }> = {
+export type WeatherId = 'light' | 'fair' | 'fresh' | 'squall' | 'gale' | 'sandstorm';
+export const WEATHER: Record<WeatherId, Weather & { name: string; /** Only where a region asks for it. */ rare?: true }> = {
   light: { name: txt('Light airs'), wind: 3.6, gust: 0.22, cloud: 0.2, rain: 0, vis: 14000, storm: 0, swell: 0.15 },
   fair: { name: txt('Fair breeze'), wind: 6.4, gust: 0.24, cloud: 0.4, rain: 0, vis: 16000, storm: 0, swell: 0.25 },
   fresh: { name: txt('Fresh breeze'), wind: 9.6, gust: 0.27, cloud: 0.62, rain: 0, vis: 12000, storm: 0, swell: 0.45 },
   squall: { name: txt('Rain squalls'), wind: 11, gust: 0.42, cloud: 0.92, rain: 0.75, vis: 3800, storm: 0.35, swell: 0.6 },
   gale: { name: txt('Gale'), wind: 17.5, gust: 0.34, cloud: 1, rain: 1, vis: 2600, storm: 1, swell: 1.3 },
+  sandstorm: { name: txt('Sandstorm'), wind: 14, gust: 0.4, cloud: 0.55, rain: 0, vis: 480, storm: 0, swell: 0.4, sand: 1, rare: true },
 };
 
 export interface EnvConfig {
@@ -45,8 +50,15 @@ const AHEAD = [[0, 0.55], [130, 0.3], [280, 0.15]] as const;
 /** Anything whose rig takes wind from others. */
 export interface Shadower { id: string; x: number; z: number; h: number; wx: number; wz: number; power: number }
 
-const DYN: WeatherId[] = ['fair', 'fresh', 'light', 'fair', 'squall', 'fair', 'fresh', 'gale', 'fresh', 'light'];
+const COMMON: WeatherId[] = ['fair', 'fresh', 'light', 'fair', 'squall', 'fair', 'fresh', 'gale', 'fresh', 'light'];
 const DYN_LEN = 280;
+/** Sand comes from inland, whatever wind blew before. */
+export const SAND_FROM = 28 * DEG;
+/** Is there such weather in a region? */
+export const offered = (r: RegionId, w: WeatherId) => !WEATHER[w].rare || !!realm(r)?.weathers?.includes(w);
+/** What a sailing begins with, put right where a choice does not fit the region. */
+export function settled(c: EnvConfig): EnvConfig { if (c.weather === 'dynamic' || !WEATHER[c.weather].rare) return c; if (!offered(c.region ?? 'sweden', c.weather)) c.weather = 'fair'; else if (c.weather === 'sandstorm') c.windFrom = SAND_FROM; return c; }
+const realm = (r: RegionId) => (REALMS as Partial<Record<RegionId, Realm>>)[r];
 
 /** Wind, waves, sky: a pure function of (config, t), so networked players share the same sea. */
 export class Env {
@@ -73,7 +85,7 @@ export class Env {
     this.gusts = new NoiseTile(cfg.seed);
     this.waves = new WaveField(cfg.seed, cfg.windFrom);
     const r = mulberry(cfg.seed + 99);
-    this.ph = [r() * TAU, r() * TAU, r() * TAU, r() * DYN.length];
+    this.ph = [r() * TAU, r() * TAU, r() * TAU, r() * COMMON.length];
     this.dir0 = bearingVec(cfg.windFrom);
     this.now = { ...WEATHER.fair };
     this.hour = cfg.hour;
@@ -82,14 +94,18 @@ export class Env {
   }
 
   weatherAt(t: number): Weather {
-    if (this.cfg.weather !== 'dynamic') return WEATHER[this.cfg.weather];
+    const w = this.forecast(t), breeze = realm(this.map.region)?.breeze; if (!breeze) return w; const calm = (1 - smooth(9.7, 13, w.wind)) * (1 - (w.sand ?? 0));
+    return { ...w, wind: w.wind * lerp(1, breeze((this.cfg.hour + t * this.cfg.dayRate) % 24), calm) };
+  }
+  private forecast(t: number): Weather {
+    if (this.cfg.weather !== 'dynamic') return WEATHER[this.cfg.weather]; const DYN = realm(this.map.region)?.cycle ?? COMMON;
     const s = t / DYN_LEN + Math.floor(this.ph[3]);
     // Always begin a session in fair weather.
     const at = (i: number) => (i <= Math.floor(this.ph[3]) ? WEATHER.fair : WEATHER[DYN[i % DYN.length]]);
     const i = Math.floor(s), f = smooth(0.45, 1, s - i);
     const a = at(i), b = at(i + 1);
     const o = {} as Weather;
-    for (const k of ['wind', 'gust', 'cloud', 'rain', 'vis', 'storm', 'swell'] as const) o[k] = lerp(a[k], b[k], f);
+    for (const k of ['wind', 'gust', 'cloud', 'rain', 'vis', 'storm', 'swell'] as const) o[k] = lerp(a[k], b[k], f); if (a.sand || b.sand) { o.sand = lerp(a.sand ?? 0, b.sand ?? 0, f); o.vis = a.vis * (b.vis / a.vis) ** f; }
     return o;
   }
 
@@ -100,7 +116,7 @@ export class Env {
     // Oscillating shifts are what make windward legs tactical.
     const osc = 5.5 * Math.sin((t / 210) * TAU + this.ph[0]) + 3.5 * Math.sin((t / 83) * TAU + this.ph[1]);
     const slow = this.cfg.weather === 'dynamic' ? 16 * Math.sin((t / 1900) * TAU + this.ph[2]) - 16 * Math.sin(this.ph[2]) : 0;
-    this.meanFrom = this.cfg.windFrom + (osc + slow) * DEG;
+    this.meanFrom = this.cfg.windFrom + (osc + slow) * DEG; if (this.now.sand) this.meanFrom += wrap(SAND_FROM - this.meanFrom) * smooth(0, 0.5, this.now.sand);
     this.driftX = -this.dir0[0] * 6.5 * t;
     this.driftZ = -this.dir0[1] * 6.5 * t;
     this.waves.update(t, this.now.wind, this.meanFrom, this.now.swell);
@@ -153,8 +169,12 @@ export class Env {
   private readonly warm: Thermal = { up: 0, inside: 0 }; private heat = 0; private heated = -1; private readonly dry = (x: number, z: number) => smooth(-1.5, 1.5, this.map.heightAt(x, z));
   /** Rising and sinking air under and between the clouds: by day, over land, in fair weather. */
   thermal(x: number, h: number, z: number, above = h): Thermal {
-    if (this.heated !== this.t) { this.heated = this.t; const n = this.now; this.heat = smooth(0.12, 0.6, this.sun().y) * (1 - smooth(0.04, 0.25, n.rain)) * (1 - smooth(12, 17, n.wind)); }
-    return thermals(x, h, above, z, this.driftX * SKY, this.driftZ * SKY, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, coverOf(this.now.cloud), this.heat, this.dry, this.warm, this.t);
+    this.heating(); const dry = realm(this.map.region)?.dry, cover = coverOf(this.now.cloud), o = thermals(x, h, above, z, this.driftX * SKY, this.driftZ * SKY, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, dry ? Math.max(DRY, cover) : cover, this.heat, this.dry, this.warm, this.t); if (dry) o.up *= dry; return o;
+  }
+  /** How strongly the sun warms the ground, 0..1. */
+  heating() {
+    if (this.heated !== this.t) { this.heated = this.t; const n = this.now; this.heat = smooth(0.12, 0.6, this.sun().y) * (1 - smooth(0.04, 0.25, n.rain)) * (1 - smooth(12, 17, n.wind)) * (1 - (n.sand ?? 0)); }
+    return this.heat;
   }
   /** How well a cloud is fed by the land it came over. */
   feeds(c: Cumulus) { return fed(c, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, this.dry); }

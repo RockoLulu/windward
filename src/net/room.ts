@@ -1,6 +1,6 @@
 import { Peer, type DataConnection, type MediaConnection } from 'peerjs';
 import { BOATS, BOAT_IDS, FLIES, type BoatId, type Upgrades } from '../sim/boats.ts';
-import type { EnvConfig } from '../sim/weather.ts';
+import { offered, type EnvConfig } from '../sim/weather.ts';
 import { t } from '../ui/lang.ts';
 import { REGION_IDS, type RegionId } from '../sim/world.ts';
 import { REALMS, type RealmId } from '../sim/realms.ts';
@@ -60,13 +60,16 @@ export const cleanStates = (l: BoatState[]) => l.slice(0, MAX_PLAYERS).filter(ok
 /** Where everybody can sail together: the region itself, or the one named in its place while somebody's version does not have it. */
 export const common = (id: RegionId, l: { lands?: number }[]): RegionId => (l.every((m) => REGION_IDS.indexOf(id) < (m.lands ?? 6)) ? id : REALMS[id as RealmId].stead);
 
+/** And in what: a weather that only the region itself has stays behind with it. */
+const usual = <T extends EnvConfig['weather'] | undefined>(id: RegionId, w: T) => (w && w !== 'dynamic' && !offered(id, w) ? 'fair' : w) as T;
+
 /** Where the racing seaplane reports her heat, below zero, and others their flaps. */
 const HEAT = 30, FASTEST = 109;
 const slowed = (l: number[]) => { const p = l.slice(), v = Math.hypot(p[7], p[9]); p[HEAT] = 0; if (v > FASTEST) { p[7] *= FASTEST / v; p[9] *= FASTEST / v; } return p; };
 /** What a version hears that does not know a boat: another in her place, the RIB for an aircraft, the seaplane for any other where they fly already. Reports begin alike. */
 export function earlier(m: Msg, to: { fly?: number; soar?: number; swift?: number; lands?: number } = {}): Msg {
   const boat = <T extends { boat: BoatId | null }>(q: T): T => (q.boat && !knows(to, q.boat) ? { ...q, boat: to.fly ? 'seaplane' : 'rib' } : q);
-  if (m.k === 'members') return { ...m, list: m.list.map(boat), rules: { ...m.rules, region: common(m.rules.region, [to]), ...(m.rules.boat && !knows(to, m.rules.boat) ? { boat: null } : {}) } };
+  if (m.k === 'members') return { ...m, list: m.list.map(boat), rules: { ...m.rules, region: common(m.rules.region, [to]), weather: usual(common(m.rules.region, [to]), m.rules.weather), ...(m.rules.boat && !knows(to, m.rules.boat) ? { boat: null } : {}) } };
   if (m.k === 'start') return { ...m, info: { ...m.info, entries: m.info.entries.map(boat) } };
   // The seaplane they draw reports three numbers less, and they count.
   // And they believe nobody who is faster than theirs: what is left is where she is, and that is right.
@@ -75,7 +78,7 @@ export function earlier(m: Msg, to: { fly?: number; soar?: number; swift?: numbe
 }
 /** Who sails what: aircraft do not race, and somebody whose version does not know them keeps their own boat, whatever the class. */
 export function assign(info: StartInfo, all: { lands?: number }[] = info.entries): StartInfo {
-  const sea = info.env?.region ?? 'sweden', i = common(sea, all) === sea ? info : { ...info, env: { ...info.env, region: common(sea, all) } };
+  const sea = info.env?.region ?? 'sweden', i = common(sea, all) === sea ? info : { ...info, env: { ...info.env, region: common(sea, all), weather: usual(common(sea, all), info.env.weather) } };
   if (i.mode === 'race') return { ...i, boat: i.boat && FLIES(i.boat) ? null : i.boat, entries: i.entries.map((m) => (FLIES(m.boat) ? { ...m, boat: 'laser' } : m)) };
   return i.boat && i.entries.some((m) => !knows(m, i.boat!)) ? { ...i, boat: null, entries: i.entries.map((m) => (knows(m, i.boat!) ? { ...m, boat: i.boat! } : m)) } : i;
 }
