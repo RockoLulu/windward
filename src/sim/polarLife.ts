@@ -45,7 +45,7 @@ export const bears = () => { settle(); return rounds; };
 
 /** Where a bear is: it ambles for a while, stops, looks about, goes on. */
 export function bearAt(r: Round, t: number, out: Stand): Stand {
-  const T = 95 + 9 * r.seed, q = t / T + hash2(r.seed, 1, 947) * 9, k = Math.floor(q), f = q - k, go = 0.62, STEP = 74, u = clamp(f / go, 0, 1), s = (k + (u - 0.055 * Math.sin(u * TAU) * 0)) * STEP, at = (d: number): [number, number] => { const e = (((d / 9) % r.n) + r.n) % r.n, i = Math.floor(e), g = e - i, j = (i + 1) % r.n; return [r.x[i] + (r.x[j] - r.x[i]) * g, r.z[i] + (r.z[j] - r.z[i]) * g]; };
+  const T = 95 + 9 * r.seed, q = t / T + hash2(r.seed, 1, 947) * 9, k = Math.floor(q), f = q - k, go = 0.62, STEP = 74, u = clamp(f / go, 0, 1), s = (k + u) * STEP, at = (d: number): [number, number] => { const e = (((d / 9) % r.n) + r.n) % r.n, i = Math.floor(e), g = e - i, j = (i + 1) % r.n; return [r.x[i] + (r.x[j] - r.x[i]) * g, r.z[i] + (r.z[j] - r.z[i]) * g]; };
   const [x, z] = at(s), [a, b] = at(s + 5), [c, d] = at(s - 5); out.x = x; out.z = z; out.h = Math.atan2(a - c, d - b); out.walked = s; out.moving = smooth(0, 0.02, f) * smooth(go, go - 0.02, f); return out;
 }
 /** One of a colony. Penguins stand about; some are on their way down to the water or back, in single file. */
@@ -54,7 +54,7 @@ export function member(c: Colony, i: number, t: number, out: Stand): Stand {
   if (!goes) { const turn = Math.floor(t / 23 + u * 40), k = smooth(0, 0.05, (t / 23 + u * 40) % 1), h = (n: number) => hash2(i, n, 957) * TAU; let e = h(turn) - h(turn - 1); e = Math.atan2(Math.sin(e), Math.cos(e)); out.x = c.x + Math.cos(a) * d; out.z = c.z + Math.sin(a) * d; out.h = c.kind === 'walrus' ? c.h + (hash2(i, 5, 959) - 0.5) * 2.2 + (u > 0.55 ? Math.PI : 0) : h(turn - 1) + e * k; return out; }
   // Down one track and up the other; half a minute at the edge before they dare.
   const L = c.way + c.r * 0.7, lap = (2 * L) / 0.55 + 70, q = (((t + u * 7919) % lap) + lap) % lap, down = L / 0.55, s = q < down ? q * 0.55 : q < down + 70 ? L : L - (q - down - 70) * 0.55, side = (q < down + 35 ? 1.6 : -1.6) + 0.5 * Math.sin(s * 0.3 + u * 30) + (q >= down && q < down + 70 ? (hash2(i, 7, 961) - 0.5) * 7 : 0), e = s - c.r * 0.7;
-  out.x = c.x + sx * e - sz * side; out.z = c.z + sz * e + sx * side; out.h = c.h + (q < down + 35 ? 0 : Math.PI) + 0.25 * Math.sin(s * 0.4 + u * 9); out.moving = q < down || q > down + 70 ? 1 : 0; out.walked = s; return out;
+  out.x = c.x + sx * e - sz * side; out.z = c.z + sz * e + sx * side; out.h = c.h + (q < down + 35 ? 0 : Math.PI) + 0.25 * Math.sin(s * 0.4 + u * 9); out.moving = q < down || q > down + 70 ? 1 : 0; out.walked = q * 0.55; return out;
 }
 /** What sits on a piece of drift ice, by its number: 0 nothing, 1 seals, 2 walrus or penguins, 3 a bear. */
 export function guests(key: number, r: number): 0 | 1 | 2 | 3 { const u = hash2(key & 0xffff, key >> 16, 963), cold = REGION.id === 'arctic'; if (r > 17 && u > 0.94 && cold) return 3; return r > 7 ? (u < 0.1 ? 1 : u < (cold ? 0.15 : 0.24) ? 2 : 0) : r > 3.2 && u < 0.05 ? 1 : 0; }
