@@ -32,7 +32,7 @@ export const desert: Realm = {
     if (x > 2250 && z > 2450 && z < 4850 && h > -4) { const f = smooth(-0.02, 0.16, vnoise(x / 290, z / 290, 677)) * smooth(330, 200, s) * smooth(110, 190, c); if (f > 0) h = Math.max(h, lerp(h, -0.27 + 0.09 * vnoise(x / 70, z / 70, 678), f)); }
     return k > 0 ? Math.max(h, lerp(Math.min(h, -12), -Math.min(1.5 + 0.8 * vnoise(x / 55, z / 55, 675), 0.5 + 0.03 * s), k)) : h;
   },
-  strips: [strip('Ashara', ASHARA.x, ASHARA.z, 75, 6.5, 0.002, -1), strip('White Pan', 4350, 2250, 100, 1.5, 0, 1)], course: course(-1500, -300, 88),
+  strips: [strip('Ashara', ASHARA.x, ASHARA.z, 75, 6.5, 0.002, -1), strip('White Pan', 4040, 2220, 100, 1.5, 0, 1)], course: course(-1500, -300, 88),
   traffic: {
     lanes: {
       bay: [[-13500, -900], [-6200, -1100], [-3500, -1080], [-1200, -1000], [500, -1050], [950, -1080], [1150, -700], [500, 300], [-1500, 1200], [-3300, 950], [-5600, 1100], [-13500, 3500]],
