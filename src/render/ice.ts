@@ -56,7 +56,7 @@ export const ICE_GLSL = /* glsl */ `uniform sampler2D uPatch; uniform float uDay
     float lay = pt(vec2(0.31 + u / 9000.0, (y + 0.05 * w) / 21.0 + seed)); c *= 1.0 - (0.1 + 0.14 * shelf) * smoothstep(0.53, 0.6, lay);
     float c1 = pt(vec2((u + 0.6 * w) / 71.0, y / 1300.0 + 0.6)), c2 = pt(vec2((u + 0.3 * w) / 23.0, y / 420.0 + 0.1)), cr = smoothstep(0.03, 0.0, abs(c1 - 0.47)) * mix(0.9, 0.4, shelf) + 0.55 * smoothstep(0.035, 0.0, abs(c2 - 0.46)) * (1.0 - 0.5 * far) * mix(1.0, 0.5, shelf) + 0.3 * smoothstep(0.03, 0.0, abs(n1 - 0.47)) * (1.0 - shelf); c = mix(c, vec3(0.05, 0.2, 0.31), min(0.85, cr) * smoothstep(-0.05, 0.12, up));
     // Swell has polished the foot.
-    float foot = smoothstep(2.6, 0.7, y + 1.4 * (n2 - 0.5)); c = mix(c, vec3(0.26, 0.55, 0.64), foot * 0.75); rough = mix(mix(0.62, 0.42, blue), 0.16, foot); c *= mix(1.0, 0.86, shelf);
+    float foot = smoothstep(2.6, 0.7, y + 1.4 * (n2 - 0.5)); c = mix(c, vec3(0.26, 0.55, 0.64), foot * 0.75); rough = mix(mix(0.62, 0.42, blue), 0.16, foot); c *= mix(vec3(0.76, 0.85, 0.91), vec3(0.88, 0.9, 0.92), shelf);
     vec3 al = ax > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); T = -al * (e1 * 3.6 * mix(1.0, 0.5, shelf) + e2 * 2.6) - vec3(0.0, 1.0, 0.0) * ey * 0.8 * (1.0 - far);
   }
   void snowTop(vec2 p, out vec3 c, out vec3 T, out float rough) {
@@ -120,7 +120,7 @@ function wall(f: Front, high: boolean): THREE.BufferGeometry {
     const back = (a: number) => Math.max(terrainHeight(...onWall(f, q, a)), H * (0.4 + 0.6 * end) * smooth(-60, -20, a)), rag = (k: number, a: number) => (f.shelf ? 0.4 : 5.5 * smooth(-60, -12, a)) * (hash2(Math.floor(q / (f.shelf ? 60 : 9) + k * 0.37), k, S) - 0.55);
     const rows: [number, number][] = [[FACE + 0.5, -9], [FACE, -0.4], [FACE - 1.2, 1.6], [FACE - jut * 0.6, H * 0.3], [FACE - jut * 0.85 + 0.9 * vnoise(q / 6, 9, S), H * 0.62], [FACE - jut - lean, tall], [FACE - jut - lean - 3.5, tall + (f.shelf ? 0.2 : -1.5 + 2 * vnoise(q / 4, 4, S))], [-6 - 3 * tower(q, 4), back(-6) + rag(1, -6)], [-22, back(-22) + rag(2, -22)], [-42, back(-42) + rag(3, -42)], [-74, terrainHeight(...onWall(f, q, -74)) - 2.5]];
     for (const [a, y] of rows) { const [x, z] = onWall(f, q, a); pos.push(x, y, z); loc.push(q, a + edge(f, q) * 0.6, y / H); }
-    if (i < n) for (let r = 0; r < R - 1; r++) { const a = i * R + r, b = a + R; if ((i + r) & 1) idx.push(a, b, a + 1, b, b + 1, a + 1); else idx.push(a, b + 1, a + 1, a, b, b + 1); }
+    if (i < n) for (let r = 0; r < R - 1; r++) { const a = i * R + r, b = a + R; if ((i + r) & 1) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, a + 1, b + 1, a, b + 1, b); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(loc, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
