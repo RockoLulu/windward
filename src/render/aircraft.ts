@@ -18,7 +18,7 @@ export function fuselage(STA: readonly (readonly [number, number, number, number
   const angle = (s: Sect, y: number) => { const c = (s.b + s.t) / 2, h = (s.t - s.b) / 2, u = clamp((c - y) / h, -1, 1); return Math.acos(sgn(u) * Math.abs(u) ** (s.p / 2)); };
   const ring = (s: Sect, a: number): [y: number, z: number] => { const c = Math.cos(a); return [(s.b + s.t) / 2 - ((s.t - s.b) / 2) * sgn(c) * Math.abs(c) ** (2 / s.p), s.w * Math.abs(Math.sin(a)) ** (2 / s.p)]; };
   return {
-    sect, ring,
+    sect, ring, angle,
     /** Half width of the body at a height. */
     wide: (x: number, y: number) => { const s = sect(x); return ring(s, angle(s, y))[1]; },
     /** Height of its upper side (or lower, `s` = -1) at a distance from the middle. */

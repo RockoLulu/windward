@@ -18,10 +18,25 @@ export const BODY = fuselage([ // x, bottom, top, half width, squareness
 const { sect, side, over, wide } = BODY, top = (x: number) => sect(x).t, bot = (x: number) => sect(x).b;
 /** Edge of the canopy: level beside the pilots, up over the wing behind them, closing in an arc at both ends. */
 export function sill(x: number) {
-  const base = 0.955 - 0.03 * smooth(1.2, 2, x) + 0.215 * smooth(0.62, 0.12, x), q = Math.max(0, (x - 1.7) / (C.x1 - 1.7), (0.02 - x) / (0.02 - C.x0)); return q > 0 ? over(x, wide(x, base) * Math.sqrt(Math.max(0, 1 - q * q))) : base;
+  const base = 0.955 - 0.03 * smooth(1.2, 2, x) - 0.06 * smooth(1.7, 2.3, x) + 0.215 * smooth(0.62, 0.12, x), q = Math.max(0, (x - 1.7) / (C.x1 - 1.7), (0.02 - x) / (0.02 - C.x0)); return q > 0 ? over(x, wide(x, base) * Math.sqrt(Math.max(0, 1 - q * q))) : base;
 }
 /** Half width of the engine hatch, which narrows with the body. */
 const hatch = (x: number) => Math.min(H.half, sect(x).w * 0.7), BAY = { x0: G.wheel.x - 0.24, x1: G.wheel.x + 0.25, half: 0.115 };
+
+/** Pieces along the body from a to b, shorter and shorter where the canopy's edge turns in. */
+const pieces = (a: number, b: number, n: number): [number, number, number][] => {
+  const m = hi() ? 9 : 6, S = (i: number) => Math.sin((i / m) * Math.PI / 2), front = Array.from({ length: m + 1 }, (_, i) => 1.7 + (C.x1 - 1.7) * S(i)), back = Array.from({ length: m + 1 }, (_, i) => 0.02 + (C.x0 - 0.02) * S(m - i)), at = [...back, ...front].filter((x) => x > a + 1e-4 && x < b - 1e-4), o: [number, number, number][] = [];
+  [a, ...at].forEach((x, i) => { const y = at[i] ?? b; o.push([x, y, y - x > 0.15 ? Math.max(1, Math.round((y - x) * n)) : 1]); }); return o;
+};
+/** A band along the edge of the canopy from x = a to b, `d0` to `d1` metres outside it on the skin, lifted by `out`. */
+function rim(k: Kit, f: Fin, g: number, a: number, b: number, d0: number, d1: number, out: number) {
+  const xs = pieces(a, b, hi() ? 14 : 8).flatMap(([p, q, m]) => Array.from({ length: m }, (_, i) => lerp(p, q, i / m))).concat(b), P = (x: number, w: number): P3 => { const [y, z] = BODY.ring(sect(x), Math.min(Math.PI, w)); return [x, y, z]; }, add = (p: P3, q: P3, s: number): P3 => [p[0] + q[0] * s, p[1] + q[1] * s, p[2] + q[2] * s], dot = (p: P3, q: P3) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], unit = (p: P3) => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l] as P3; };
+  const w = xs.map((x) => BODY.angle(sect(x), sill(x))), E = xs.map((x, i) => P(x, w[i])), rows = xs.map((x, i) => {
+    // At either end the edge crosses the middle of the body squarely.
+    const flip = ([x, y, z]: P3): P3 => [x, y, -z], n = xs.length - 1, t = unit(sub(i < n ? E[i + 1] : b === C.x1 ? flip(E[n - 1]) : E[n], i ? E[i - 1] : a === C.x0 ? flip(E[1]) : E[0])), h = 0.004, A = Math.min(w[i], Math.PI - h), tx = sub(P(x + h, A), P(x - h, A)).map((v) => v / (2 * h)) as P3, ta = sub(P(x, A + h), P(x, A - h)).map((v) => v / (2 * h)) as P3; let N = unit(cross(tx, ta)); if (N[1] * (E[i][1] - 0.7) + N[2] * E[i][2] < 0) N = [-N[0], -N[1], -N[2]];
+    let D = cross(N, t); if (dot(D, sub(E[i], [x > 0.8 ? 1.4 : 0.3, 2, 0])) < 0) D = [-D[0], -D[1], -D[2]]; const xx = dot(tx, tx), aa = dot(ta, ta), xa = dot(tx, ta), u = dot(D, tx), v = dot(D, ta), q = xx * aa - xa * xa || 1, dx = (u * aa - v * xa) / q, da = (v * xx - u * xa) / q; return { N, at: (d: number) => add(P(x + dx * d, w[i] + da * d), N, out) }; });
+  const m = xs.length - 1, q = patch((u, v) => { const [x, y, z] = rows[Math.round(u * m)].at(lerp(d0, d1, g > 0 ? v : 1 - v)); return [x, y, g * z]; }, m, 1, 0); k.put(polish(q, m, 1, (u) => { const n = rows[Math.round(u * m)].N; return [n[0], n[1], g * n[2]]; }), f);
+}
 
 export function body(k: Kit, fine: Kit, glass: Kit) {
   const n = hi() ? 14 : 8, skin = (g: number, x0: number, x1: number, lo: (x: number) => number, up: (x: number) => number, nx: number, ny = n, f = GEL) => side(k, f, g, x0, x1, lo, up, nx, ny, 0, 0, true), seam = (g: number, x0: number, x1: number, y: (x: number) => number, nx = 12, w = 0.0035) => side(fine, GAP, g, x0, x1, (x) => y(x) - w, (x) => y(x) + w, nx, 1, 0.0016, 0);
@@ -29,10 +44,10 @@ export function body(k: Kit, fine: Kit, glass: Kit) {
   const rib = (g: number, x: number, lo: number, up: number, w = 0.0035, f = GAP, to = fine, out = 0.0016) => side(to, f, g, x - w, x + w, () => lo, () => up, 1, 10, out, 0);
   for (const g of [-1, 1]) {
     skin(g, -5.4, H.x0, bot, top, hi() ? 14 : 8); skin(g, H.x0, H.x1, bot, (x) => over(x, hatch(x)), hi() ? 12 : 7); skin(g, H.x1, C.x0, bot, top, 2);
-    skin(g, C.x0, BAY.x0, bot, sill, hi() ? 8 : 5); skin(g, BAY.x0, BAY.x1, (x) => over(x, BAY.half, -1), sill, 4); skin(g, BAY.x1, C.x1, bot, sill, hi() ? 26 : 14);
+    for (const [a, b, m] of pieces(C.x0, BAY.x0, 10)) skin(g, a, b, bot, sill, m); skin(g, BAY.x0, BAY.x1, (x) => over(x, BAY.half, -1), sill, 4); for (const [a, b, m] of pieces(BAY.x1, C.x1, hi() ? 12 : 7)) skin(g, a, b, bot, sill, m);
     skin(g, C.x1, 2.5, bot, top, hi() ? 8 : 5); side(k, OWN, g, 2.5, 2.75, bot, top, hi() ? 9 : 5, n, 0, 0, true);
     // Canopy in two parts with a bow between them; its frame is white outside.
-    for (const [a, b] of [[C.x0, 0.79], [0.83, C.x1]]) { side(glass, GLAZE, g, a, b, sill, top, hi() ? 22 : 12, hi() ? 10 : 6, -0.002, 0, true); side(k, GEL, g, a, b, (x) => sill(x) - 0.002, (x) => Math.min(top(x), sill(x) + 0.03), hi() ? 26 : 14, 2, 0.003, 0, true); seam(g, a, b, (x) => sill(x) - 0.004, 26, 0.003); side(k, INK, g, a, b, (x) => Math.min(top(x) - 0.001, sill(x) + 0.03), (x) => Math.min(top(x), sill(x) + 0.037), hi() ? 26 : 14, 1, 0.0025, 0); }
+    for (const [a0, b0] of [[C.x0, 0.79], [0.83, C.x1]]) { for (const [a, b, m] of pieces(a0, b0, hi() ? 14 : 8)) side(glass, GLAZE, g, a, b, sill, top, m, hi() ? 10 : 6, -0.002, 0, true); rim(k, GEL, g, a0, b0, 0.002, -0.028, 0.003); rim(k, INK, g, a0, b0, -0.028, -0.035, 0.0025); rim(fine, GAP, g, a0, b0, 0.0045, 0.0085, 0.0016); }
     side(k, GEL, g, 0.79, 0.83, sill, top, 1, n, 0.003, 0, true); rib(g, 0.81, sill(0.81), top(0.81), 0.002, GAP, fine, 0.0045);
     // Little window to talk through and to let air in, on the port side.
     if (g < 0) { for (const y of [1.0, 1.12]) side(fine, GAP, g, 1.42, 1.66, () => y - 0.002, () => y + 0.002, 4, 1, 0.002, 0); for (const x of [1.42, 1.54, 1.66]) rib(g, x, 1.0, 1.12, 0.002, GAP, fine, 0.002); fine.ball(0.011, INK, M(1.52, 1.06, g * (wide(1.52, 1.06) + 0.004))); }
@@ -43,6 +58,8 @@ export function body(k: Kit, fine: Kit, glass: Kit) {
     // Cover strips where patches of unlike mesh meet.
     for (const [x, u] of [[H.x0, over(H.x0, hatch(H.x0))], [H.x1, over(H.x1, H.half)], [C.x0, top(C.x0)], [BAY.x0, sill(BAY.x0)], [BAY.x1, sill(BAY.x1)], [C.x1, top(C.x1)]]) side(k, GEL, g, x - 0.007, x + 0.007, bot, () => u, 1, n * 2, 0.0016, 0, true);
   }
+  // Bulkhead in front of the pilot's feet.
+  for (const g of [-1, 1]) k.put(patch((u, v) => { const [y, z] = BODY.ring(sect(2.38), Math.PI * (g > 0 ? u : 1 - u)), s = sect(2.38), c = (s.b + s.t) / 2; return [2.38, lerp(c, y, v * 0.985), g * z * v * 0.985]; }, 12, 1), HOLE);
   // Dark rooms behind the openings: engine bay and wheel box.
   k.put(patch((u, v) => { const x = lerp(H.x0 + 0.005, H.x1 - 0.005, u), a = lerp(-Math.PI / 2, Math.PI / 2, v), h = hatch(x) + 0.012, y0 = Math.max(bot(x) + 0.05, 0.62), y1 = over(x, hatch(x)) - 0.004; return [x, y1 - (y1 - y0) * Math.cos(a) ** 0.4, h * Math.sin(a)]; }, 10, 10, 0.6), HOLE); for (const x of [H.x0 + 0.005, H.x1 - 0.005]) k.put(patch((u, v) => [x, lerp(Math.max(bot(x) + 0.05, 0.62), over(x, hatch(x)) - 0.004, v), lerp(-1, 1, u) * hatch(x)], 1, 1), HOLE);
   k.put(patch((u, v) => { const x = lerp(BAY.x0, BAY.x1, u), a = lerp(-Math.PI / 2, Math.PI / 2, v), y0 = over(x, BAY.half, -1) + 0.003; return [x, y0 + (0.76 - 0.2 * smooth(0.3, 0.45, x) - y0) * Math.cos(a) ** 0.3, (BAY.half + 0.01) * Math.sin(a)]; }, 4, 10, 0.6), HOLE); for (const x of [BAY.x0, BAY.x1]) k.put(patch((u, v) => [x, lerp(bot(x) + 0.02, x > 0.3 ? 0.56 : 0.76, v), lerp(-1, 1, u) * BAY.half], 1, 1), HOLE);

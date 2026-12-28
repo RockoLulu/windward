@@ -19,7 +19,7 @@ export class AirCam {
   chase(b: BoatSim, g: Gaze, wy: number, dt: number, snap: boolean, portrait: number, e: THREE.Vector3, l: THREE.Vector3): number {
     const E = b.engine as Aircraft, wide = WHEELS(b.spec.id), v = Math.hypot(b.vx, b.vz), air = E.aloft, way = b.heading + wrap(Math.atan2(b.vx, -b.vz) - b.heading) * smooth(16, 26, v) * air, k = (r: number) => (snap ? 1 : 1 - Math.exp(-dt * r));
     this.az += wrap(way - this.az) * k(lerp(1.5, 2.4, air)); this.climb += (clamp(Math.atan2(b.vy, Math.max(20, v)), -0.6, 0.5) * air - this.climb) * k(1.3); this.lean += (Math.atan2(-b.R[5], Math.max(0.2, b.R[4])) * 0.24 * air - this.lean) * k(1.8);
-    const a = this.az - g.yaw, fx = Math.sin(a), fz = -Math.cos(a), r = (wide ? 18 : 16 + 2.5 * smooth(30, 60, v) * air) * g.zoom * lerp(1, portrait, 1.25), p = clamp(0.17 + g.tilt - this.climb * 0.8, air > 0.5 ? -1.2 : 0.02, 1.35), c = Math.cos(p), y = lerp(wy * 0.6 + 1.5, b.y + 0.6, Math.max(air, smooth(0.6, 2, b.y - b.cg0y - wy)));
+    const a = this.az - g.yaw, fx = Math.sin(a), fz = -Math.cos(a), r = (wide ? (portrait > 1 ? 20.5 : 18) : 16 + 2.5 * smooth(30, 60, v) * air) * g.zoom * lerp(1, portrait, 1.25), p = clamp(0.17 + g.tilt - this.climb * 0.8, air > 0.5 ? -1.2 : 0.02, 1.35), c = Math.cos(p), y = lerp(wy * 0.6 + 1.5, b.y + 0.6, Math.max(air, smooth(0.6, 2, b.y - b.cg0y - wy)));
     e.set(b.x - fx * r * c, y + 0.6 + r * Math.sin(p), b.z - fz * r * c);
     // Aim ahead of her and a little over her, so that the way she goes has the larger part of the picture.
     const ahead = 9 * c; l.set(b.x + fx * ahead, y + 1.1 * portrait - ahead * Math.tan(clamp(p - 0.1, -1.2, 1.2)) * 0.55, b.z + fz * ahead);
