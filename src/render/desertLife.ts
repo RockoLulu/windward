@@ -32,24 +32,32 @@ function walker(high: boolean): THREE.BufferGeometry {
   for (const q of [-1, 1]) { g.loft([[0, 1.4, 0.07, 0.07], [0.02, 1.1, 0.055, 0.055], [0.1, 0.92, 0.05, 0.05], [0.16, 0.88, 0.03, 0.03]], 6, 7, (s) => (s > 0.86 ? skin : robe(s, 0)), { z: [q * 0.2, q * 0.25, q * 0.24, q * 0.23], pin: () => [q > 0 ? 5 : 6, 0, 1.4, 0] }); g.loft([[0, 0.7, 0.07, 0.07], [0, 0.06, 0.045, 0.045], [0.06, 0.02, 0.09, 0.045], [0.08, 0, 0.08, 0.04]], 6, 7, (s) => (s > 0.8 ? hex(0x5a4028) : skin), { z: [q * 0.08, q * 0.08, q * 0.08, q * 0.08], pin: () => [q > 0 ? 7 : 8, 0, 0.85, 0.42] }); }
   g.loft([[0.2, 0.02, 0.012, 0.012], [0.22, 1.35, 0.014, 0.014]], 2, 5, () => hex(0x6a4a2c), { z: [0.26, 0.24] }); return g.build();
 }
+const STRIDE = /* glsl */ `attribute vec4 aW; attribute vec3 aI; varying float vTone; vec2 rot(vec2 v, float a) { float c = cos(a), q = sin(a); return vec2(c * v.x - q * v.y, q * v.x + c * v.y); }
+      void stride(inout vec3 p, inout vec3 n) { float man = step(4.5, aW.x), f = aI.x * mix(2.75, 4.2, man); if (aW.x > 0.5) { float o = man > 0.5 ? (aW.x == 5.0 || aW.x == 8.0 ? 0.0 : 3.1416) : (aW.x > 2.5 ? 3.1416 : 0.0) + (mod(aW.x, 2.0) < 0.5 ? 0.55 : 0.0), a = sin(f + o) * mix(0.4, 0.42, man) * aI.y, w = smoothstep(0.12, -0.12, p.y - aW.z), k = max(0.0, cos(f + o)) * 0.75 * aI.y * smoothstep(0.08, -0.08, p.y - aW.w) * step(0.1, aW.w);
+          vec2 q = p.xy - vec2(aW.y, aW.w); q = rot(q, -k); n.xy = rot(n.xy, -k); q += vec2(0.0, aW.w - aW.z); q = mix(q, rot(q, a), w); n.xy = rot(n.xy, a * w); p.xy = q + aW.yz; }
+        else if (man < 0.5) { p.y += (0.025 * sin(f * 2.0) - 0.03 * smoothstep(1.2, 2.2, p.x) * sin(f * 2.0 + 0.8)) * aI.y; p.z += 0.03 * sin(f) * aI.y * smoothstep(0.9, 1.8, p.y); } }
+`;
 /** Legs swing from the hip and fold at the knee. A camel moves both legs of one side together. aI: metres walked, how much it moves, tone. */
 function walking(atm: Atmosphere) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   m.onBeforeCompile = (s) => {
-    s.vertexShader = `attribute vec4 aW; attribute vec3 aI; varying float vTone; vec2 rot(vec2 v, float a) { float c = cos(a), q = sin(a); return vec2(c * v.x - q * v.y, q * v.x + c * v.y); }
-      void stride(inout vec3 p, inout vec3 n) { float man = step(4.5, aW.x), f = aI.x * mix(2.75, 4.2, man); if (aW.x > 0.5) { float o = man > 0.5 ? (aW.x == 5.0 || aW.x == 8.0 ? 0.0 : 3.1416) : (aW.x > 2.5 ? 3.1416 : 0.0) + (mod(aW.x, 2.0) < 0.5 ? 0.55 : 0.0), a = sin(f + o) * mix(0.4, 0.42, man) * aI.y, w = smoothstep(0.12, -0.12, p.y - aW.z), k = max(0.0, cos(f + o)) * 0.75 * aI.y * smoothstep(0.08, -0.08, p.y - aW.w) * step(0.1, aW.w);
-          vec2 q = p.xy - vec2(aW.y, aW.w); q = rot(q, -k); n.xy = rot(n.xy, -k); q += vec2(0.0, aW.w - aW.z); q = mix(q, rot(q, a), w); n.xy = rot(n.xy, a * w); p.xy = q + aW.yz; }
-        else if (man < 0.5) { p.y += (0.025 * sin(f * 2.0) - 0.03 * smoothstep(1.2, 2.2, p.x) * sin(f * 2.0 + 0.8)) * aI.y; p.z += 0.03 * sin(f) * aI.y * smoothstep(0.9, 1.8, p.y); } }
-` + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, bp = position; stride(bp, objectNormal); vTone = aI.z;').replace('#include <begin_vertex>', 'vec3 transformed = bp;');
+    s.vertexShader = STRIDE + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, bp = position; stride(bp, objectNormal); vTone = aI.z;').replace('#include <begin_vertex>', 'vec3 transformed = bp;');
     s.fragmentShader = 'varying float vTone;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTone;');
   };
+  // Sand throws the sun back up at their bellies.
+  const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.uniforms.uSunCol = atm.u.uSunCol; s.uniforms.uSunDir = atm.u.uSunDir; s.fragmentShader = 'uniform vec3 uSunCol, uSunDir;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * vec3(0.5, 0.33, 0.19) * max(0.0, uSunDir.y) * (0.6 - 0.4 * inverseTransformDirection(vNormal, viewMatrix).y) * 0.55;'); };
   m.customProgramCacheKey = () => 'walking'; return hazed(m, atm);
 }
+/** Their shadows: the same shapes laid down on the ground along the sun. */
+function shade(atm: Atmosphere) {
+  return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform vec3 uSunDir; ${STRIDE} varying float vD; void main() { vec3 p = position, n = normal; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); gl_Position = projectionMatrix * q; }`,
+    fragmentShader: `uniform float uCover; uniform vec3 uSunDir; uniform vec4 uSand; uniform float uFogDensity; varying float vD; void main() { gl_FragColor = vec4(0.05, 0.035, 0.03, 0.5 * smoothstep(0.03, 0.14, uSunDir.y) * (1.0 - smoothstep(0.5, 0.95, uCover)) * (1.0 - uSand.a) * exp(-vD * uFogDensity)); }` });
+}
 class Herd {
-  readonly mesh: THREE.InstancedMesh; private readonly a: THREE.InstancedBufferAttribute; n = 0;
-  constructor(g: THREE.BufferGeometry, m: THREE.Material, max: number) { this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', this.a); this.mesh = new THREE.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.count = 0; }
+  readonly mesh: THREE.InstancedMesh; readonly shade: THREE.InstancedMesh; private readonly a: THREE.InstancedBufferAttribute; n = 0;
+  constructor(g: THREE.BufferGeometry, m: THREE.Material, dark: THREE.Material, max: number) { this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', this.a); this.mesh = new THREE.InstancedMesh(g, m, max); this.shade = new THREE.InstancedMesh(g, dark, max); this.shade.instanceMatrix = this.mesh.instanceMatrix; for (const q of [this.mesh, this.shade]) { q.frustumCulled = false; q.count = 0; } this.shade.renderOrder = 3; }
   add(x: number, y: number, z: number, h: number, pitch: number, scale: number, walked: number, moving: number, tone: number) { const i = this.n++; if (i >= this.mesh.instanceMatrix.count) { this.n--; return; } pose(this.mesh.instanceMatrix.array as Float32Array, i, x, y, z, h, pitch, 0, scale); this.a.setXYZ(i, walked, moving, tone); }
-  flush() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.n = 0; this.mesh.instanceMatrix.needsUpdate = this.a.needsUpdate = true; }
+  flush() { this.mesh.count = this.shade.count = this.n; this.mesh.visible = this.shade.visible = this.n > 0; this.n = 0; this.mesh.instanceMatrix.needsUpdate = this.a.needsUpdate = true; }
 }
 const O: Step = { x: 0, z: 0, h: 0, walked: 0, moving: 0 };
 /** Caravans on their way, camels at rest, and the flamingos of the lagoon. */
@@ -57,10 +65,10 @@ export class DesertLife {
   readonly root = new THREE.Group(); private readonly trails: Trail[]; private readonly camels: Herd; private readonly loads: Herd; private readonly people: Herd; private readonly mats: THREE.Material[]; private readonly still: { x: number; z: number; h: number; k: number }[] = []; private readonly far: number;
   private readonly flocks: Flamingos;
   constructor(atm: Atmosphere, high: boolean) {
-    const m = walking(atm); this.mats = [m]; this.trails = trails(); this.far = high ? 1700 : 1100; const n = this.trails.reduce((a, q) => a + q.camels, 0);
+    const m = walking(atm), k = shade(atm); this.mats = [m, k]; this.trails = trails(); this.far = high ? 1700 : 1100; const n = this.trails.reduce((a, q) => a + q.camels, 0);
     // Some stand about by the oasis and behind the town.
     for (const [x, z, r] of [[OASIS.x + 210, OASIS.z + 190, 60], [HARBOURS[0].x - 190, HARBOURS[0].z - 330, 50]]) for (let i = 0; i < 7; i++) { const a = i * 2.4 + 1, d = r * Math.sqrt((i + 0.5) / 7), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (terrainHeight(X, Z) > 1.2) this.still.push({ x: X, z: Z, h: hash2(i, Math.round(x), 5) * 6.28, k: 0.8 + 0.25 * hash2(i, 3, 9) }); }
-    this.camels = new Herd(camel(high), m, n + this.still.length); this.loads = new Herd(load(high), m, n); this.people = new Herd(walker(high), m, this.trails.reduce((a, q) => a + q.walkers, 0)); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh); }
+    this.camels = new Herd(camel(high), m, k, n + this.still.length); this.loads = new Herd(load(high), m, k, n); this.people = new Herd(walker(high), m, k, this.trails.reduce((a, q) => a + q.walkers, 0)); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); }
     this.flocks = new Flamingos(atm, high); this.root.add(this.flocks.root); this.mats.push(this.flocks.mat);
   }
   private put(h: Herd, x: number, z: number, head: number, scale: number, walked: number, moving: number, tone: number) { const sx = Math.sin(head), sz = -Math.cos(head), a = terrainHeight(x + sx, z + sz), b = terrainHeight(x - sx, z - sz); h.add(x, (a + b) / 2 - 0.03, z, head, Math.atan2(a - b, 2) * 0.9, scale, walked, moving, tone); }

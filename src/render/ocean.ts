@@ -304,7 +304,7 @@ export class Ocean {
   setMap(map: DepthMap) {
     const N = map.nx, n = N * map.nz, d = new Float32Array(n * 4); this.u.uMapK.value.set(1 / (N * map.texel), 1 / (map.nz * map.texel));
     for (let i = 0; i < n; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); d[i * 4 + 3] = map.region === 'schlei' ? silt(((i % N) + 0.5) * map.texel - HALF_X, (((i / N) | 0) + 0.5) * map.texel - HALF_Z) : 0; }
-    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf, map.region === 'schlei' ? 1 : 0);
+    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf, map.region === 'schlei' || map.region === 'desert' ? 1 : 0);
     // Half floats filter linearly on every WebGL2 device.
     const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
     const t = new THREE.DataTexture(h, N, map.nz, THREE.RGBAFormat, THREE.HalfFloatType);

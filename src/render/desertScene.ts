@@ -13,18 +13,18 @@ import type { Atmosphere } from './sky.ts';
 
 /** The rock arch as one tube over the water: `sim/arch.ts` says the same to whoever flies through. */
 function arch(high: boolean): THREE.BufferGeometry {
-  const n = high ? 110 : 56, m = high ? 40 : 22, pos: number[] = [], idx: number[] = [];
+  const n = high ? 210 : 90, m = high ? 72 : 34, pos: number[] = [], idx: number[] = [];
   for (let i = 0; i <= n; i++) {
     // From below the water on one side to below it on the other; under the waterline both feet go straight down.
     const a = -0.32 + (i / n) * (Math.PI + 0.64), s = Math.sin(a), c = a < 0 ? 1 : a > Math.PI ? -1 : Math.cos(a), [xi, yi, xo, yo] = [ARCH.in * c, ARCH.high * s, ARCH.out * c, ARCH.top * s], ca = (xi + xo) / 2, cy = (yi + yo) / 2, ex = (xo - xi) / 2, ey = (yo - yi) / 2;
     for (let j = 0; j <= m; j++) {
       const q = (j / m) * Math.PI * 2, co = Math.cos(q), si = Math.sin(q), sq = (v: number) => Math.sign(v) * Math.abs(v) ** 0.62, u = ca + ex * sq(co), y = cy + ey * sq(co), v = ARCH.w * (0.8 + 0.6 * (u / ARCH.out) ** 2) * sq(si), x = ARCH.x + ARCH.ux * u - ARCH.uz * v, z = ARCH.z + ARCH.uz * u + ARCH.ux * v;
       // Beds stand out and fall back with height; the under side is worn smoother.
-      const out = clamp(co, 0, 1), side = Math.abs(si), bed = vnoise(y * 0.42, 3.7, 41) * 1.1 + Math.abs(vnoise(y * 1.3, 9.1, 43)) * 0.7, w = side * (bed + 1.6 * vnoise((x + z) * 0.09, y * 0.07, 44)) + out * (2.2 * vnoise(x * 0.06, z * 0.06, 45) + 0.9 * vnoise(x * 0.21, z * 0.21, 46)) - (1 - out) * (1 - side) * 0.5 * Math.abs(vnoise(u * 0.13, v * 0.2, 47));
-      const L = Math.hypot(ex, ey) || 1, nx = (ex / L) * co, ny = (ey / L) * co; pos.push(x + (ARCH.ux * nx - ARCH.uz * si) * w, y + ny * w, z + (ARCH.uz * nx + ARCH.ux * si) * w);
+      const out = clamp(co, 0, 1), side = Math.abs(si), bed = vnoise(y * 0.42, 3.7, 41) * 1.1 + Math.abs(vnoise(y * 1.3, 9.1, 43)) * 0.7, w0 = side * (bed + 1.6 * vnoise((x + z) * 0.09, y * 0.07, 44)) + out * (2.2 * vnoise(x * 0.06, z * 0.06, 45) + 0.9 * vnoise(x * 0.21, z * 0.21, 46)) - (1 - out) * (1 - side) * 0.5 * Math.abs(vnoise(u * 0.13, v * 0.2, 47));
+      const w = w0 + 0.35 * vnoise(x * 0.5 + z * 0.3, y * 0.55, 48) + 0.2 * Math.abs(vnoise(y * 2.6, u * 0.05, 49)) * side; const L = Math.hypot(ex, ey) || 1, nx = (ex / L) * co, ny = (ey / L) * co; pos.push(x + (ARCH.ux * nx - ARCH.uz * si) * w, y + ny * w, z + (ARCH.uz * nx + ARCH.ux * si) * w);
     }
   }
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aMix', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeVertexNormals();
   // The seam round the tube shares its normals.
   const N = g.attributes.normal; for (let i = 0; i <= n; i++) { const a = i * (m + 1), b = a + m, v = new THREE.Vector3(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize(); N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z); }
@@ -37,9 +37,9 @@ function wreck(m: THREE.Material): THREE.Mesh {
   const mesh = build('coaster', 1, 1).b.mesh(m)!, c = mesh.geometry.attributes.aCol, p = mesh.geometry.attributes.position, up = terrainHeight(WRECK.x + Math.sin(WRECK.h) * 25, WRECK.z - Math.cos(WRECK.h) * 25);
   for (let i = 0; i < c.count; i++) {
     // Forty summers without paint. Most of it is rust, darker below.
-    const x = p.getX(i), y = p.getY(i), k = clamp(0.72 + 0.35 * vnoise(x * 0.12, y * 0.3, 51), 0.45, 0.95), s = 0.75 + 0.35 * vnoise(x * 0.5, y * 0.6 + p.getZ(i) * 0.3, 52); c.setXYZW(i, clamp(c.getX(i) * (1 - k) * 0.8 + 62 * k * s, 0, 255), clamp(c.getY(i) * (1 - k) * 0.75 + 25 * k * s, 0, 255), clamp(c.getZ(i) * (1 - k) * 0.7 + 12 * k * s, 0, 255), c.getW(i) > 3.5 && c.getW(i) < 5.5 ? STEEL : c.getW(i));
+    const x = p.getX(i), y = p.getY(i), k = clamp(0.86 + 0.28 * vnoise(x * 0.12, y * 0.3, 51), 0.62, 1), s = 0.75 + 0.35 * vnoise(x * 0.5, y * 0.6 + p.getZ(i) * 0.3, 52); c.setXYZW(i, clamp(c.getX(i) * (1 - k) * 0.8 + 62 * k * s, 0, 255), clamp(c.getY(i) * (1 - k) * 0.75 + 25 * k * s, 0, 255), clamp(c.getZ(i) * (1 - k) * 0.7 + 12 * k * s, 0, 255), c.getW(i) > 3.5 && c.getW(i) < 5.5 ? STEEL : c.getW(i));
   }
-  mesh.rotation.order = 'YZX'; mesh.position.set(WRECK.x, Math.max(-1.6, up - 5.4), WRECK.z); mesh.rotation.set(0.24, Math.PI / 2 - WRECK.h, 0.035); mesh.updateMatrixWorld(true); return mesh;
+  mesh.rotation.order = 'YZX'; mesh.position.set(WRECK.x, Math.max(-2.6, up - 6.6), WRECK.z); mesh.rotation.set(0.24, Math.PI / 2 - WRECK.h, 0.045); mesh.updateMatrixWorld(true); return mesh;
 }
 
 const DUST = /* glsl */ `uniform vec3 uSunCol, uSunDir, uSkyLight; ${FOG_GLSL}
@@ -65,7 +65,7 @@ class Whirls {
           float r = b.x * (0.16 + 0.95 * y * y + 0.5 * exp(-y * 24.0)) * (0.55 + 0.6 * aR.y) * (1.0 + 0.9 * foot), w = 6.2832 * aR.z * 7.0 - uTime * (2.6 / (0.35 + 1.5 * y)) * 0.55 - y * 9.0; vec3 p = a.xyz + vec3(r * cos(w), y * tall, r * sin(w));
           p.xz += uLean * tall * 0.32 * y * y + vec2(sin(y * 5.0 + b.z + uTime * 0.21), cos(y * 4.3 + b.z * 1.7 + uTime * 0.17)) * b.x * 0.9 * y;
           float s = b.x * (0.3 + 1.0 * y) * (0.7 + 0.8 * aR.y) + 0.8; vec4 q = viewMatrix * vec4(p, 1.0); vD = length(q.xyz); vV = normalize(p - cameraPosition); vQ = position.xy; vS = aR.x * 17.0 + aR.y * 5.0;
-          vA = b.y * smoothstep(0.0, 0.04, up) * smoothstep(1.0, 0.45, up) * mix(0.34, 0.1, smoothstep(0.0, 0.75, y)) * smoothstep(2.0, 14.0, vD); q.xy += position.xy * s; gl_Position = b.y > 0.0 ? projectionMatrix * q : vec4(2.0); }`,
+          vA = b.y * smoothstep(0.0, 0.04, up) * smoothstep(1.0, 0.45, up) * mix(0.24, 0.07, smoothstep(0.0, 0.75, y)) * smoothstep(2.0, 14.0, vD); q.xy += position.xy * s; gl_Position = b.y > 0.0 ? projectionMatrix * q : vec4(2.0); }`,
       fragmentShader: `${DUST} varying vec2 vQ; varying float vA, vS, vD; varying vec3 vV; void main() { float d = 1.0 - dot(vQ, vQ); if (d <= 0.0) discard; float k = n(vQ * 1.7 + vS) * 0.65 + n(vQ * 4.3 + vS * 2.0) * 0.35, a = vA * smoothstep(0.0, 0.7, d) * smoothstep(0.2, 0.75, k) * 1.5; vec3 c = dust(vV, 1.0) * (0.8 + 0.4 * k); float f = fogAmount(vD); gl_FragColor = vec4(c, a * (1.0 - f)); ${OUT} }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 26;
   }
@@ -83,9 +83,9 @@ class Drift {
     this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
       vertexShader: `attribute vec4 aR; uniform vec3 uOff; uniform vec2 uGo; uniform float uK; uniform vec2 uGround; varying vec2 vQ; varying float vA, vS, vD; varying vec3 vV;
         void main() { vec3 B = vec3(90.0, 26.0, 90.0), p = vec3(aR.x, aR.y * aR.y, aR.z) * B + uOff; p = mod(p - cameraPosition + B * 0.5, B) - B * 0.5 + cameraPosition; float veil = step(aR.w, 0.45); if (veil < 0.5) p.y = uGround.x + 0.2 + 1.2 * aR.y;
-          vec4 q = viewMatrix * vec4(p, 1.0); vec3 go = mat3(viewMatrix) * vec3(uGo.x, 0.0, uGo.y); vD = length(q.xyz); vec2 e = normalize(go.xy + 1e-4); float s = mix(1.6, 2.4, aR.x), L = s * mix(1.0, mix(4.5, 3.0, veil), clamp(length(go.xy), 0.0, 1.0)); vQ = position.xy; vS = aR.x * 31.0 + aR.w * 7.0; vV = normalize(p - cameraPosition);
-          q.xy += e * position.x * L + vec2(-e.y, e.x) * position.y * s * mix(0.35, 0.9, veil); vA = uK * mix(uGround.y * 0.5, 0.42, veil) * smoothstep(3.0, 9.0, vD) * smoothstep(46.0, 28.0, vD) * (veil > 0.5 ? smoothstep(0.4, 0.8, uK) : 1.0); gl_Position = vA > 0.003 ? projectionMatrix * q : vec4(2.0); }`,
-      fragmentShader: `${DUST} uniform vec4 uSand; varying vec2 vQ; varying float vA, vS, vD; varying vec3 vV; void main() { float d = 1.0 - dot(vQ, vQ); if (d <= 0.0) discard; float k = n(vec2(vQ.x * 1.6, vQ.y * 5.0) + vS); vec3 c = mix(dust(vV, 1.0), uSand.rgb * (0.85 + 0.6 * k), uSand.a); gl_FragColor = vec4(c, vA * smoothstep(0.0, 0.8, d) * smoothstep(0.25, 0.8, k)); ${OUT} }` }));
+          vec4 q = viewMatrix * vec4(p, 1.0); vec3 go = mat3(viewMatrix) * vec3(uGo.x, 0.0, uGo.y); vD = length(q.xyz); vec2 e = normalize(go.xy + 1e-4); float s = mix(mix(1.6, 2.4, aR.x), mix(4.0, 8.0, aR.y), veil), L = s * mix(1.0, 3.6, clamp(length(go.xy), 0.0, 1.0)); vQ = position.xy; vS = aR.x * 31.0 + aR.w * 7.0; vV = normalize(p - cameraPosition);
+          q.xy += e * position.x * L + vec2(-e.y, e.x) * position.y * s * mix(0.35, 0.9, veil); vA = uK * mix(uGround.y * 0.5, 0.2, veil) * smoothstep(4.0, mix(9.0, 24.0, veil), vD) * smoothstep(46.0, 28.0, vD) * (veil > 0.5 ? smoothstep(0.4, 0.8, uK) : 1.0); gl_Position = vA > 0.003 ? projectionMatrix * q : vec4(2.0); }`,
+      fragmentShader: `${DUST} uniform vec4 uSand; varying vec2 vQ; varying float vA, vS, vD; varying vec3 vV; void main() { float d = 1.0 - dot(vQ, vQ); if (d <= 0.0) discard; float k = 0.6 * n(vec2(vQ.x * 1.3, vQ.y * 3.0) + vS) + 0.4 * n(vec2(vQ.x * 3.1, vQ.y * 8.0) + vS * 1.7); vec3 c = mix(dust(vV, 1.0), uSand.rgb * (0.85 + 0.6 * k), uSand.a); gl_FragColor = vec4(c, vA * d * d * smoothstep(0.15, 0.85, k)); ${OUT} }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 27;
   }
   update(env: Env, t: number, cam: THREE.Vector3) {

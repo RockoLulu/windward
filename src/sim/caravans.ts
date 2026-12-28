@@ -26,8 +26,10 @@ function trail(p: [number, number][], camels: number, walkers: number, seed: num
   const x: number[] = [], z: number[] = []; let left = 0; for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], dx = p[i][0] - ax, dz = p[i][1] - az, l = Math.hypot(dx, dz) || 1; for (; left < l; left += STEP) { x.push(ax + (dx * left) / l); z.push(az + (dz * left) / l); } left -= l; }
   return { x: Float32Array.from(x), z: Float32Array.from(z), n: x.length, camels, walkers, seed };
 }
+let made: Trail[] | null = null;
+/** Worked out once: the land does not change. */
 export function trails(): Trail[] {
-  return [trail(route(900, -2830, OASIS.x + 330, OASIS.z + 60, false), 8, 2, 1), trail(route(-3150, -2830, ASHARA.x + 160, ASHARA.z + 420, false), 6, 2, 2), trail(route(-3050, -2680, 850, -2700, true), 7, 2, 3)].filter((t): t is Trail => !!t);
+  return (made ??= [trail(route(900, -2830, OASIS.x + 330, OASIS.z + 60, false), 8, 2, 1), trail(route(-3150, -2830, ASHARA.x + 160, ASHARA.z + 420, false), 6, 2, 2), trail(route(-3050, -2680, 850, -2700, true), 7, 2, 3)].filter((t): t is Trail => !!t));
 }
 export interface Step { x: number; z: number; h: number; /** Metres walked, for the legs. */ walked: number; moving: number }
 /** Member `i` of the train at a time: there, a rest, back, a rest. The same for everybody. */

@@ -156,8 +156,8 @@ export class Atmosphere {
       u.uAmbLow.value.copy(clear).multiplyScalar(0.5).add(down.clone().multiplyScalar(0.12)).lerp(grey, cov);
       this.skyMean.copy(clear).add(down.multiplyScalar(0.16 * w.cloud)).lerp(grey, cov); u.uSkyLight.value.copy(this.skyMean); this.rim.setRGB(rim[0], rim[1], rim[2]).add(n).lerp(grey, cov * 0.9);
       // Behind a wall of sand the sun is a pale disc or nothing at all, and all light is brown.
-      const l0 = (clear.r * 0.3 + clear.g * 0.6 + clear.b * 0.1) * 0.55 + (down.r * 0.3 + down.g * 0.6 + down.b * 0.1) * 1.6; u.uSand.value.set(l0 * 1.24, l0 * 0.76, l0 * 0.37, smooth(0, 0.8, sand));
-      if (sand > 0) { const k = smooth(0, 0.8, sand), D = C(l0 * 1.24, l0 * 0.76, l0 * 0.37); this.rim.lerp(D, k); this.skyMean.lerp(D, k); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, k); u.uAmbLow.value.lerp(D, k); u.uSunCol.value.multiply(C(1 - 0.93 * k, 1 - 0.965 * k, 1 - 0.99 * k)); }
+      const l0 = (clear.r * 0.3 + clear.g * 0.6 + clear.b * 0.1) * 0.55 + (down.r * 0.3 + down.g * 0.6 + down.b * 0.1) * 1.6; u.uSand.value.set(l0 * 1.02, l0 * 0.57, l0 * 0.25, smooth(0, 0.8, sand));
+      if (sand > 0) { const k = smooth(0, 0.8, sand), D = C(l0 * 1.02, l0 * 0.57, l0 * 0.25); this.rim.lerp(D, k); this.skyMean.lerp(D, k); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, k); u.uAmbLow.value.lerp(D, k); u.uSunCol.value.multiply(C(1 - 0.93 * k, 1 - 0.965 * k, 1 - 0.99 * k)); }
     }
     u.uCloudOff.value.set(this.flown.x - env.driftX * 0.0013, this.flown.y - env.driftZ * 0.0013);
     this.cover = w.cloud; const murk = u.uMurk.value = smooth(820, 1080, this.high + 60 * Math.sin(this.flown.x * 5.1 + env.t * 0.06) + 40 * Math.sin(this.flown.y * 8.3)) * smooth(0.78, 0.92, w.cloud); u.uFogDensity.value = lerp((1.5 / w.vis) * this.thin, 0.006, murk * murk); u.uFogCol.value.copy(this.rim);
