@@ -17,6 +17,7 @@ import { describe } from '../sim/route.ts';
 import type { Split } from '../sim/trainer.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
 import { AIRFIELDS } from '../sim/world.ts';
+import { jobPage } from './jobs.ts';
 import { h, icon, put } from './dom.ts';
 import { clockTime, company } from './strangers.ts';
 import { commonHour } from '../net/openwater.ts';
@@ -289,6 +290,7 @@ export class Menus {
     const s = this.app.session, net = !!s.cfg.room;
     this.show('pause', net ? t('Menu') : t('Paused'), () => this.app.resume(), [h('div.rows', null,
       h('button.row', { type: 'button', onclick: () => this.app.resume() }, h('b', null, t('Keep sailing'))),
+      s.deals && this.jobRow(() => this.pause()),
       s.race && !net ? h('button.row', { type: 'button', onclick: () => this.app.again() }, h('b', null, t('Restart race'))) : null,
       h('button.row', { type: 'button', 'aria-pressed': String(this.app.profile.settings.keepAwake), onclick: () => { const S = this.app.profile.settings; S.keepAwake = !S.keepAwake; this.app.save(); this.app.applySettings(); this.pause(); } }, h('b', null, this.app.profile.settings.keepAwake ? t('Keep screen on: on') : t('Keep screen on: off')), h('span', null, this.app.profile.settings.keepAwake ? awakeText(this.app.awake.state) : awakeText('off'))),
       h('button.row', { type: 'button', onclick: () => this.help(() => this.pause()) }, h('b', null, t('How to sail'))),
@@ -297,10 +299,16 @@ export class Menus {
       h('button.row', { type: 'button', onclick: () => this.app.quit() }, h('b', null, net ? (this.app.room?.host ? t('Back to the lobby') : t('Leave the room')) : s.race ? t('Retire from the race') : t('Back to shore'))))]);
   }
 
+  private jobRow(back: () => void) { const d = this.app.session.deals!; return h('button.row', { type: 'button', onclick: () => this.job(back) }, h('b', null, t('Missions')), h('span', null, d.on ? d.next.text : t('Packages from the air, and nobody needs to know'))); }
+  private job(back: () => void) {
+    const s = this.app.session, S = this.app.profile.settings, q = jobPage(s, { aim: S.aim, setAim: (v) => { S.aim = v; this.app.save(); }, begin: () => { this.app.resume(); s.deals!.start(); }, stop: () => { this.app.resume(); s.deals!.end(); }, toggle: (a, b, v, f) => this.toggle(a, b, v, f) });
+    this.show('job', t('Missions'), back, q.body, [q.foot && this.go(q.foot.label, q.foot.go)]);
+  }
+
   harbour(name: string) {
     this.app.berthed(); const near = (v: number) => { const d = Math.abs(v - this.app.hour) % 24; return Math.min(d, 24 - d); }, now = HOURS.reduce((a, b) => (near(b[0]) < near(a[0]) ? b : a))[0];
     this.show('harbour', name, () => this.app.resume(), [h('p.blurb', null, this.app.session.meet ? t('Change boats or fit new gear here.') : t('Change boats or fit new gear here, or wait for another time of day.')), h('div.rows', null,
-      h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, t('Boats and upgrades')), h('span', null, t('Sailing the {boat}', { boat: t(BOATS[this.app.profile.boat].name) })))),
+      h('button.row', { type: 'button', onclick: () => this.boats(() => this.harbour(name)) }, h('b', null, t('Boats and upgrades')), h('span', null, t('Sailing the {boat}', { boat: t(BOATS[this.app.profile.boat].name) }))), this.app.session.deals && this.jobRow(() => this.harbour(name))),
       this.app.session.meet ? h('p.note', null, t('The time of day is the same for everyone among other players.')) : this.pick(t('Time of day'), hours(), now, (v) => { this.app.berthed(v); this.harbour(name); })],
       [this.go(t('Cast off'), () => this.app.castOff()), this.go(t('Back on board'), () => this.app.resume(), 'plain')]);
   }
@@ -380,9 +388,10 @@ export class Menus {
       h('p', null, t('Switch on the Trainer when you set up a race to see the fastest way this boat could sail from here to the finish. It knows every shift and gust still to come, and what land does to the wind. Follow the yellow line. Under the big arrow you read where to tack or gybe and why; below the clock stand your speed and your angle to the wind next to the best ones, and the seconds lost against a perfect run. After the finish you see where the time went. Other boats are not part of the reckoning: give way when you have to. You can also sail with no opponents at all.')),
       h('p', null, t('Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.')),
       h('p', null, t('In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.')),
+      h('p', null, t('For a mission, open the menu while exploring and tap Missions. The arrow points to what comes next. In a plane, throw the packages from low down: from 60 metres they land within a hundred metres ahead, from higher up the wind carries them off. On the water, stop beside a package to lift it out, and at the cove to hand it over. The eye fills up while the coastguard gets suspicious; when it flashes blue, they are after you.')),
       h('p', null, t('Exploring on a keelboat, you can leave the helm: tap On board and choose a place, or Walk about. Your crew holds the course. Push the stick the way you want to go, drag to look around, and stop at a free place to take it.')),
       h('p', null, t('With friends, choose Sail together in the lobby, then Own boat or a place on somebody else’s. One steers, one has the sheets, and with three the headsail gets its own hand; on the biggest boats two can steer. Ask for a place that is taken and its holder hands it over with one tap: you change places. Whatever nobody holds, the skipper works, or the crew. If the skipper leaves the room, the boat passes to somebody on board.')),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? t('tiller or wheel left / right') : t('steer')), dt('W / S', t('ease / pull in sheet; motor boats: more / less throttle')), dt(t('Arrows'), t('aircraft: stick, down lifts the nose')), dt('F', t('seaplane: flaps; motor glider: airbrakes')), dt('N / J', t('motor glider: engine / wheel')), dt('Q / E', t('aircraft with the real rudder: pedals')), dt('R / F', t('board up / down')), dt('Q / E', t('weight in / out')), dt('G', t('gennaker or spinnaker')), dt('X', t('flatten sails')), dt('V', t('reef')), dt('T', t('auto trim')), dt('H', t('hold course')), dt('N', t('engine or paddle ahead; motor boats: neutral')), dt('J', t('astern')), dt('K', t('moor / cast off')), dt(t('Space'), t('right the boat')), dt('C', t('camera')), dt('M', t('chart, with the way round the race course')), dt('L', t('racing: guide on the water')), dt('B', t('hold to talk on the radio')), dt('P', t('places on board, then a number')), dt('L', t('exploring: leave your place and walk')), dt(t('Arrows'), t('walk, when not at the helm')), dt('Y / U', t('hand over your place / keep it')), dt(t('Drag'), t('look around'))) : h('p', null, t('Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.'))]);
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? t('tiller or wheel left / right') : t('steer')), dt('W / S', t('ease / pull in sheet; motor boats: more / less throttle')), dt(t('Arrows'), t('aircraft: stick, down lifts the nose')), dt('F', t('seaplane: flaps; motor glider: airbrakes')), dt('N / J', t('motor glider: engine / wheel')), dt('Q / E', t('aircraft with the real rudder: pedals')), dt('R / F', t('board up / down')), dt('Q / E', t('weight in / out')), dt('G', t('gennaker or spinnaker')), dt('O / I', t('missions: throw a package / lights')), dt('X', t('flatten sails')), dt('V', t('reef')), dt('T', t('auto trim')), dt('H', t('hold course')), dt('N', t('engine or paddle ahead; motor boats: neutral')), dt('J', t('astern')), dt('K', t('moor / cast off')), dt(t('Space'), t('right the boat')), dt('C', t('camera')), dt('M', t('chart, with the way round the race course')), dt('L', t('racing: guide on the water')), dt('B', t('hold to talk on the radio')), dt('P', t('places on board, then a number')), dt('L', t('exploring: leave your place and walk')), dt(t('Arrows'), t('walk, when not at the helm')), dt('Y / U', t('hand over your place / keep it')), dt(t('Drag'), t('look around'))) : h('p', null, t('Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.'))]);
   }
 
   /** Who is about, real players and computer boats kept apart. */

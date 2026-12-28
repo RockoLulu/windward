@@ -6,7 +6,7 @@ import type { Env } from './weather.ts';
 import { ahead, lane, open, type Point } from './waterway.ts';
 
 /** Somebody on the water or above it, as far as others can tell. */
-export interface Craft extends Mover { id: string; heading: number; sog: number; y: number; /** How much of her shows above the water, m. */ tall: number; up: boolean; draft: number; /** Sails without lights. */ dark: boolean; /** Capsized. */ over?: boolean }
+export interface Craft extends Mover { id: string; heading: number; sog: number; y: number; /** How much of her shows above the water, m. */ tall: number; up: boolean; draft: number; /** Sails without lights. */ dark: boolean; /** Capsized. */ over?: boolean; /** An aircraft, wherever she is just now; and where she takes freight on board, when she has room for it. */ flies?: boolean; loads?: 'water' | 'grass' }
 /** A package as the watch sees it. */
 export interface Flotsam { id: number; x: number; y: number; z: number; falling: boolean; /** Smoke by day or lamp by night still burning. */ lit: boolean }
 export type Mode = 'round' | 'look' | 'chase' | 'search' | 'seize';

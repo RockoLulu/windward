@@ -11,7 +11,7 @@ import { DepthMap, HARBOURS, berth, setRegion, terrainHeight, type RegionId } fr
 setRegion('sweden'); const map = new DepthMap(3.6), sea = { heightAt: () => -40 } as unknown as DepthMap;
 const env = (hour = 14, seed = 4) => new Env({ seed, weather: 'fair', windFrom: 3.6, hour, dayRate: 0 }, map), thrown = (o: Partial<Drop> = {}): Drop => ({ t: 0, x: 0, y: 80, z: 0, vx: 0, vy: 0, vz: -40, wx: 6, wz: 0, ...o });
 const craft = (o: Partial<Craft> = {}): Craft => ({ id: 'me', x: 0, y: 0, z: 0, vx: 0, vz: 0, heading: 0, sog: 0, spec: { hull: { loa: 4.2, beam: 1.4 } }, tall: 3, up: false, draft: 0.9, dark: false, ...o });
-const setting = (e: Env, c: Craft[], o: Partial<Setting> = {}): Setting => ({ n: 1, seed: 7, env: e, craft: c, carriers: [], wheels: false, ships: () => [], buoys: [], busy: () => false, ...o });
+const setting = (e: Env, c: Craft[], o: Partial<Setting> = {}): Setting => ({ n: 1, seed: 7, env: e, craft: c, ships: () => [], buoys: [], busy: () => false, ...o });
 const off = () => { const q = berth(HARBOURS[0], 0, 1); return { x: q.x, z: q.z }; };
 /** Lets time pass; `at` moves people about by hand. */
 const pass = (r: Run, e: Env, l: Craft[], s: number, at: (t: number) => void = () => {}) => { for (let i = 0; i < s * 20 && !r.over; i++) { e.setTime(e.t + 0.05); at(e.t); r.update(0.05, l); } };
@@ -72,14 +72,14 @@ describe('a run', () => {
     } setRegion('sweden');
   }, 60_000);
   it('alone in a boat: a plane comes over, three packages near the mark, all of them brought home', () => {
-    const e = env(), c = craft(off()), r = Run.plan(setting(e, [c]))!; r.patrols = []; expect(r.quay).toBeNull(); expect(r.parcels.every((p) => p.by === COURIER)).toBe(true);
+    const e = env(), c = craft(off()), r = Run.plan(setting(e, [c]))!; r.patrols = []; expect(r.parcels.every((p) => p.by === COURIER)).toBe(true);
     c.x = r.mark.x + 300; c.z = r.mark.z; pass(r, e, [c], 1); expect(r.courier).not.toBeNull(); expect(courierAt(r.courier!, e.t, map).y).toBeGreaterThan(80);
     pass(r, e, [c], 100); for (const p of r.parcels) { expect(p.at).toBe('free'); const s = r.where(p)!; expect(s.state).toBe('float'); expect(Math.hypot(s.x - r.mark.x, s.z - r.mark.z)).toBeLessThan(140); }
     for (const p of r.parcels) { const s = { ...r.where(p)! }; c.x = s.x + reachOf(c) - 1; c.z = s.z; c.sog = 5; pass(r, e, [c], 4); expect(p.at, 'too fast').toBe('free'); c.sog = 1; pass(r, e, [c], 4); expect(p.at).toBe('aboard'); } expect(r.load('me')).toBeGreaterThan(60); expect(r.pot).toBe(0);
     c.x = r.cove.x + 20; c.z = r.cove.z; pass(r, e, [c], 10); expect(r.over).toBe(true); expect(r.parcels.every((p) => p.at === 'home')).toBe(true); expect(r.pot).toBeGreaterThanOrEqual(270);
   });
   it('alone in a plane: loads at the quay, drops, and somebody else fetches', () => {
-    const e = env(), h = HARBOURS[1], c = craft({ x: h.x, z: h.z, spec: { hull: { loa: 11, beam: 13 } } }), r = Run.plan(setting(e, [c], { carriers: ['me'] }))!, m = craft({ id: 'runner', x: 9999, z: 9999 }); r.patrols = []; expect(r.parcels[0].at).toBe('quay'); c.sog = 5; pass(r, e, [c, m], 10); expect(r.held('me')).toBe(0); c.sog = 0; pass(r, e, [c, m], 10); expect(r.held('me')).toBe(3);
+    const e = env(), h = HARBOURS[1], c = craft({ x: h.x, z: h.z, flies: true, loads: 'water', spec: { hull: { loa: 11, beam: 13 } } }), r = Run.plan(setting(e, [c]))!, m = craft({ id: 'runner', x: 9999, z: 9999 }); r.patrols = []; expect(r.parcels[0].at).toBe('quay'); c.sog = 5; pass(r, e, [c, m], 10); expect(r.held('me')).toBe(0); c.sog = 0; pass(r, e, [c, m], 10); expect(r.held('me')).toBe(3);
     Object.assign(c, { up: true, x: r.mark.x, z: r.mark.z + 70, y: 100, vz: -40, sog: 40 }); const d = (): Drop => ({ ...thrown(), t: e.t, x: c.x, z: c.z, y: 100 }); expect(r.drop('me', { ...d(), x: c.x + 900 }), 'from somewhere else').toBe(false); expect(r.drop('nobody', d())).toBe(false); for (let i = 0; i < 3; i++) expect(r.drop('me', d())).toBe(true); expect(r.drop('me', d()), 'nothing left').toBe(false);
     pass(r, e, [c, m], 30); for (const p of r.parcels) { expect(p.off).toBeLessThan(180); const s = { ...r.where(p)! }; m.x = s.x; m.z = s.z; pass(r, e, [c, m], 3); } expect(r.held('runner')).toBe(3); m.x = r.cove.x; m.z = r.cove.z; pass(r, e, [c, m], 10); expect(r.over).toBe(true); expect(r.pot).toBeGreaterThan(300);
   });

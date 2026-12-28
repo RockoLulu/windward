@@ -17,10 +17,8 @@ export interface Parcel { id: number; kind: number; at: At; /** Boat or aircraft
 /** A plane of the computer: over the mark at `t`, on heading `h`. */
 export interface Courier { t: number; x: number; z: number; h: number }
 export interface Call { n: number; word: Word; patrol: number; who: string }
-/** Where aircraft load: a harbour or an airfield, by its place in the list. */
-export interface Quay { field: boolean; i: number }
 /** Everything there is to know about a run, as it travels. */
-export interface Log { n: number; t0: number; quay: Quay | null; mark: Point; cove: Point; parcels: Parcel[]; courier: Courier | null; patrols: number[][]; eyes: Record<string, number>; calls: Call[]; pot: number; fines: Record<string, number>; dark: string[]; over: boolean }
+export interface Log { n: number; t0: number; mark: Point; cove: Point; parcels: Parcel[]; courier: Courier | null; patrols: number[][]; eyes: Record<string, number>; calls: Call[]; pot: number; fines: Record<string, number>; dark: string[]; over: boolean }
 export const COURIER = 'courier', RUNNER = 'runner';
 /** Seconds: to load one package, to lift one out of the water, to hand one over; until smoke and lamp are out, and until the last of them has sunk. */
 export const LOAD = 3, LIFT = 1.4, HAND = 2, SMOKE = 720, LAMP = 1800, SINK = 1800;
@@ -31,7 +29,9 @@ export const CRUISE = 47, PASS = 66;
 const FINE = [40, 30];
 
 export const reachOf = (c: { spec: { hull: { loa: number } } }) => c.spec.hull.loa * 0.55 + 4;
-export const quayAt = (q: Quay): Point & { name: string } => { const h = q.field ? AIRFIELDS[q.i] : HARBOURS[q.i]; return { x: h?.x ?? 0, z: h?.z ?? 0, name: h?.name ?? '' }; };
+/** Where an aircraft of this kind takes freight on board: the nearest harbour or airfield. */
+export const quayFor = (c: Pick<Craft, 'x' | 'z' | 'loads'>) => { const l: { name: string; x: number; z: number }[] = c.loads === 'grass' ? AIRFIELDS : HARBOURS; let b = l[0]; for (const q of l) if (Math.hypot(q.x - c.x, q.z - c.z) < Math.hypot(b.x - c.x, b.z - c.z)) b = q; return b; };
+export const atQuay = (c: Craft) => { const q = quayFor(c); return !c.up && !!q && Math.hypot(q.x - c.x, q.z - c.z) < (c.loads === 'grass' ? 420 : 200); };
 /** Height of the computer's plane along its line: low, but over the hills. */
 export function courierAt(c: Courier, t: number, map: DepthMap) {
   const s = (t - c.t) * CRUISE, sx = Math.sin(c.h), sz = -Math.cos(c.h); let y = 0, w = 0; for (let d = -900; d <= 900; d += 150) { let top = 0; for (const e of [-250, 0, 250]) top = Math.max(top, map.heightAt(c.x + sx * (s + d + e), c.z + sz * (s + d + e))); const k = 1 - Math.abs(d) / 1050; y += k * top; w += k; }
@@ -76,19 +76,18 @@ export function beats(map: DepthMap, rnd: () => number, mid: Point, n: number, m
   return out;
 }
 
-export interface Setting { n: number; seed: number; env: Env; /** Boats and aircraft of the players. */ craft: Craft[]; /** Who of them can carry packages through the air. */ carriers: string[]; /** Aircraft of the glider's kind load on grass. */ wheels: boolean; ships: () => Mover[]; buoys: Seamark[]; busy(x: number, z: number): boolean }
+export interface Setting { n: number; seed: number; env: Env; /** Boats and aircraft of the players. */ craft: Craft[]; ships: () => Mover[]; buoys: Seamark[]; busy(x: number, z: number): boolean }
 
 /** A run in progress. The device that owns it calls `update`; all others lay the log they are sent over their own with `adopt`. */
 export class Run {
-  readonly env: Env; readonly n: number; t0: number; quay: Quay | null = null; mark: Point = { x: 0, z: 0 }; cove: Point = { x: 0, z: 0 }; parcels: Parcel[] = []; courier: Courier | null = null; patrols: Patrol[] = []; eyes: Record<string, number> = {}; calls: Call[] = []; pot = 0; fines: Record<string, number> = {}; dark: string[] = []; over = false;
+  readonly env: Env; readonly n: number; t0: number; mark: Point = { x: 0, z: 0 }; cove: Point = { x: 0, z: 0 }; parcels: Parcel[] = []; courier: Courier | null = null; patrols: Patrol[] = []; eyes: Record<string, number> = {}; calls: Call[] = []; pot = 0; fines: Record<string, number> = {}; dark: string[] = []; over = false;
   light: Light; private craft: Craft[] = []; private readonly o: Setting | null; private readonly rnd: () => number; private readonly threw = new Map<string, number>(); private readonly work = new Map<string, number>(); private said = 0; private reports: number[][] = []; private heard = 0; private dawn = -9; private readonly spot: Spot = { x: 0, y: 0, z: 0, chute: 0, state: 'fall' };
   private constructor(env: Env, n: number, o: Setting | null) { this.env = env; this.n = n; this.o = o; this.t0 = env.t; this.rnd = mulberry(o?.seed ?? 1); this.light = view(env); }
 
   /** Lays out a new run, or null where no place for one is found. */
   static plan(o: Setting): Run | null {
-    const r = new Run(o.env, o.n, o), { rnd } = r, map = o.env.map, boats = o.craft.filter((c) => !o.carriers.includes(c.id) && !c.up), air = o.craft.find((c) => o.carriers.includes(c.id)); if (!o.craft.length) return null;
-    if (air) { const l = o.wheels ? AIRFIELDS : HARBOURS; let i = 0; l.forEach((h, k) => { if (Math.hypot(h.x - air.x, h.z - air.z) < Math.hypot(l[i].x - air.x, l[i].z - air.z)) i = k; }); r.quay = { field: o.wheels, i }; }
-    const at = boats.length ? { x: boats[0].x, z: boats[0].z } : quayAt(r.quay ?? { field: false, i: 0 }), draft = boats.length ? Math.max(...boats.map((b) => b.draft)) : 0.6;
+    const r = new Run(o.env, o.n, o), { rnd } = r, map = o.env.map, boats = o.craft.filter((c) => !c.loads && !c.flies), air = o.craft.find((c) => c.loads); if (!o.craft.length) return null;
+    const at = boats.length ? { x: boats[0].x, z: boats[0].z } : quayFor(air ?? o.craft[0]), draft = boats.length ? Math.max(...boats.map((b) => b.draft)) : 0.6;
     const s = boats.length ? sites(map, rnd, at, 480, 1050, draft, o.busy) : sites(map, rnd, at, 1700, 3200, 0, o.busy); if (!s) return null; r.mark = s.mark; r.cove = s.cove;
     r.parcels = Array.from({ length: 3 }, (_, i): Parcel => ({ id: i, kind: Math.floor(rnd() * CARGO.length), at: air ? 'quay' : 'aboard', by: air ? '' : COURIER, drop: null, off: null, high: 0, fate: '' }));
     const mid = { x: (s.mark.x + s.cove.x) / 2, z: (s.mark.z + s.cove.z) / 2 };
@@ -146,10 +145,10 @@ export class Run {
   private wind(p: Point) { const w = this.env.wind(p.x, p.z, this.air); return { wx: w.x, wz: w.z }; }
   /** Loading, lifting out of the water and handing over go by themselves once a boat lies still in the right place. */
   private handle(dt: number, t: number, craft: Craft[]) {
-    const busy = (id: string, need: number) => { const k = (this.work.get(id) ?? 0) + dt; this.work.set(id, k >= need ? 0 : k); return k >= need; }, q = this.quay && quayAt(this.quay);
+    const busy = (id: string, need: number) => { const k = (this.work.get(id) ?? 0) + dt; this.work.set(id, k >= need ? 0 : k); return k >= need; };
     for (const c of craft) {
       if (c.up || c.id === COURIER) { this.work.delete(c.id); continue; } let on = false;
-      if (this.o!.carriers.includes(c.id)) { const p = this.parcels.find((s) => s.at === 'quay'); if (p && q && c.sog < 1 && Math.hypot(q.x - c.x, q.z - c.z) < (this.quay!.field ? 420 : 200)) { on = true; if (busy(c.id, LOAD)) { p.at = 'aboard'; p.by = c.id; } } }
+      if (c.flies || c.loads) { const p = c.loads && this.parcels.find((s) => s.at === 'quay'); if (p && c.sog < 1 && atQuay(c)) { on = true; if (busy(c.id, LOAD)) { p.at = 'aboard'; p.by = c.id; } } }
       else {
         if (c.over) { for (const p of this.parcels) if (p.at === 'aboard' && p.by === c.id) { this.free(p, { t: t - 1, x: c.x + (p.id - 1) * 1.6, y: 0, z: c.z + 1.2, vx: 0, vy: 0, vz: 0, ...this.wind(c) }); } this.work.delete(c.id); continue; }
         if (this.held(c.id) && c.sog < SLOW && Math.hypot(this.cove.x - c.x, this.cove.z - c.z) < COVE + c.spec.hull.loa / 2) { on = true; if (busy(c.id, HAND)) { const p = this.parcels.find((s) => s.at === 'aboard' && s.by === c.id)!; p.at = 'home'; this.pot += worth(CARGO[p.kind], p.off, p.high, t - this.t0); } }
@@ -159,14 +158,14 @@ export class Run {
     }
   }
   /** Somebody has gone. What was on board drifts where the boat last was. */
-  gone(id: string) { const c = this.craft.find((q) => q.id === id); for (const p of this.parcels) if (p.at === 'aboard' && p.by === id) { if (this.o?.carriers.includes(id) || !c) { this.lose(p, 'sunk'); continue; } this.free(p, { t: this.env.t - 1, x: c.x, y: 0, z: c.z, vx: 0, vy: 0, vz: 0, ...this.wind(c) }); } }
+  gone(id: string) { const c = this.craft.find((q) => q.id === id); for (const p of this.parcels) if (p.at === 'aboard' && p.by === id) { if (!c || c.flies) { this.lose(p, 'sunk'); continue; } this.free(p, { t: this.env.t - 1, x: c.x, y: 0, z: c.z, vx: 0, vy: 0, vz: 0, ...this.wind(c) }); } }
 
-  log(): Log { return { n: this.n, t0: this.t0, quay: this.quay, mark: this.mark, cove: this.cove, parcels: this.parcels, courier: this.courier, patrols: this.patrols.map((p) => p.report()), eyes: this.eyes, calls: this.calls, pot: this.pot, fines: this.fines, dark: this.dark, over: this.over }; }
+  log(): Log { return { n: this.n, t0: this.t0, mark: this.mark, cove: this.cove, parcels: this.parcels, courier: this.courier, patrols: this.patrols.map((p) => p.report()), eyes: this.eyes, calls: this.calls, pot: this.pot, fines: this.fines, dark: this.dark, over: this.over }; }
   static from(env: Env, l: Log, at: number) { const r = new Run(env, l.n, null); r.patrols = l.patrols.map((p, i) => { const q = new Patrol(i, [{ x: p[0], z: p[1] }]); q.heading = p[2]; return q; }); r.adopt(l, at); return r; }
   /** Takes over the newer log; drop records that have not changed stay the same objects, because their path hangs on them. */
   adopt(l: Log, at: number) {
     for (const p of l.parcels) { const was = this.parcels.find((q) => q.id === p.id); if (was?.drop && p.drop && Math.abs(was.drop.t - p.drop.t) < 1e-3) p.drop = was.drop; }
-    const { t0, quay, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over } = l; Object.assign(this, { t0, quay, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over }); this.reports = l.patrols; this.heard = at;
+    const { t0, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over } = l; Object.assign(this, { t0, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over }); this.reports = l.patrols; this.heard = at;
   }
 }
 /** Open sea, to aim over. */
