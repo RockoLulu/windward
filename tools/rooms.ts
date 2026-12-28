@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { chromium, type Page } from 'playwright-core';
 import { PeerServer } from 'peer';
 import { createServer } from 'vite';
+import { together } from './smuggle.ts';
 
 const PORT = Number(process.env.PORT ?? 5194), PEER = PORT + 4000, SHOTS = process.env.SHOTS;
 Object.assign(process.env, { VITE_PEER_HOST: 'localhost', VITE_PEER_PORT: String(PEER), VITE_PEER_PATH: '/', VITE_PEER_SECURE: 'false' });
@@ -133,6 +134,12 @@ const close = async (...l: Page[]) => { for (const p of l) await p.context().clo
   await full(h); ok('they take off', await soon(g, 'app.session.player.engine.airborne && app.session.player.engine.agl > 60', 90000)); await shot(g, 'glide-aboard'); const c = await g.context().newCDPSession(g), r = (await g.locator('.hud .tiller').boundingBox())!, at = (x: number) => [{ x: r.x + r.width / 2 + x * r.width * 0.36, y: r.y + r.height / 2, id: 5 }];
   await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) }); await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(0.8) }); ok('the friend in the rear seat banks her', await soon(h, 'app.session.player.heel > 0.25', 9000)); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); ok('and lets go', await soon(h, 'Math.abs(app.session.player.heel) < 0.1', 9000));
   await tool(g, /^Stop engine$/); ok('and stops the engine for both', await soon(h, '!app.session.player.engine.runs && app.session.player.c.engine === 3', 5000)); await shot(h, 'glide-pilot'); await close(h, g);
+}
+{ // A mission in two halves: the host throws from the seaplane, the friend fishes in a Laser.
+  const { p: h, code } = await host(), g = await guest(code), both = [h, g]; await soon(h, two); await soon(g, two); const press = (p: Page, name: string | RegExp) => p.getByRole('button', { name }).last().click(), mine = (p: Page, name: string) => p.locator('fieldset', { hasText: 'Your boat' }).getByRole('button', { name, exact: true }).click();
+  await press(h, 'Sail together'); await press(h, 'Any boat'); await soon(g, 'app.room.rules.mode === "cruise" && app.room.rules.boat === null'); await mine(h, 'Seaplane'); await mine(g, 'Laser'); await press(g, 'I am ready').catch(() => {}); await soon(h, 'app.room.members.some((m) => m.boat === "laser")'); await h.locator('.panel .primary', { hasText: /^Start/ }).click();
+  ok('one flies, one sails', (await Promise.all(both.map((p) => soon(p, 'app.sailing && app.session.t > 1.5 && app.session.boats.some((b) => b.spec.id === "seaplane") && app.session.boats.some((b) => b.spec.id === "laser")', 25000)))).every(Boolean));
+  await together(h, g, ok, (p, n) => shot(p, `mission-${n}`)); await close(h, g);
 }
 ok('no page errors', !errors.length, [...new Set(errors)].slice(0, 3).join(' | '));
 await browser.close(); await vite.close(); process.exit(failed ? 1 : 0);
