@@ -74,14 +74,19 @@ export class Racer extends Floatplane {
   /** Reckoned, not published: 100 knots at 2,907 kg. */
   get slowest() { return (100 / KN) * Math.sqrt(this.b.mass / 2907) / Math.sqrt(1 + (this.b.mods.foilMax - 1) * 0.3); }
   /** Room she needs to turn round before the edge, with the bank the pilot takes for it. Straight at it that is more than a kilometre, along it almost nothing: only so is the world wide enough for her. */
-  override get margin() { return this.room(1.2); }
-  override get brink() { return this.room(5); }
+  override get margin() { return this.room(2.3); }
+  override get brink() { return this.room(6); }
   protected override get steepest() { return 1.33; }
   private steep(V: number) { return Math.min(lerp(28, 75, smooth(this.slowest * 1.15, this.slowest * 2.2, V)) * DEG, Math.acos(1 / Math.max(1.13, 0.74 * (V / this.slowest) ** 2))); }
+  /** The way round that needs less room: 1 to starboard. */
+  private side = 1;
   private room(late: number) {
-    const b = this.b, V = Math.max(40, Math.hypot(b.vx, b.vz)), r = Math.min(1250, (V * V) / (G * Math.tan(this.steep(V)))), need = (p: number, v: number) => { const out = clamp((v * Math.sign(p)) / V, 0, 1); return 90 + r * (1 - Math.sqrt(1 - out * out)) + late * V * out; }, x = Math.abs(b.x) - HALF_X, z = Math.abs(b.z) - HALF_Z;
-    return Math.max(x + need(b.x, b.vx), z + need(b.z, b.vz)) - Math.max(x, z);
+    const b = this.b, V = Math.max(40, Math.hypot(b.vx, b.vz)), r = Math.min(1450, (1.12 * V * V) / (G * Math.tan(this.steep(V)))), x = Math.abs(b.x) - HALF_X, z = Math.abs(b.z) - HALF_Z, sx = Math.sign(b.x) || 1, sz = Math.sign(b.z) || 1, ox = (b.vx * sx) / V, oz = (b.vz * sz) / V;
+    // Out over an edge she goes for as long as she still points at it: how far depends on the way round. Going in there is nothing to fear.
+    const cost = (s: number) => Math.max(x + r * (1 - (s * b.vz * sx) / V) + late * V * Math.max(0, ox), z + r * (1 + (s * b.vx * sz) / V) + late * V * Math.max(0, oz)), port = cost(-1), star = cost(1);
+    if (!this.astray) this.side = star <= port ? 1 : -1; return ox <= 0 && oz <= 0 ? 0 : 90 + Math.min(port, star) - Math.max(x, z);
   }
+  protected override stray(still: boolean) { const h = super.stray(still); return this.astray && Math.abs(h) > 1 ? this.side * Math.PI : h; }
   override reset() { super.reset(); this.down = this.lean = this.trimmed = this.leaned = this.braced = this.grey = 0; this.coolant = WATER.start; for (const l of [this.wing, this.tail, this.fin]) for (const s of l) s.sep = 0; }
 
   /** Twelve cylinders behind twelve, each half with a propeller of its own: they turn against each other, and nothing pulls her to one side. */
