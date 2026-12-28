@@ -5,7 +5,7 @@ import { hazed, type Atmosphere } from './sky.ts';
 import { quality } from './assets.ts';
 
 const fine = (high: number, low: number) => quality.high ? high : low;
-export type BirdKind = 'herring' | 'yellowleg' | 'blackhead' | 'tern' | 'royaltern' | 'cormorant' | 'drake' | 'duck' | 'swan' | 'eagle' | 'puffin' | 'pelican' | 'frigate' | 'shearwater' | 'flyingfish' | 'flamingo' | 'feeding' | 'vulture';
+export type BirdKind = 'herring' | 'yellowleg' | 'blackhead' | 'tern' | 'royaltern' | 'cormorant' | 'drake' | 'duck' | 'swan' | 'eagle' | 'puffin' | 'pelican' | 'frigate' | 'shearwater' | 'flyingfish' | 'flamingo' | 'feeding' | 'vulture' | 'petrel' | 'fulmar' | 'albatross' | 'skua';
 type Paint = (s: number, c: number, x: number, y: number) => RGB;
 type WingPaint = (t: number, c: number, top: boolean) => RGB;
 interface Plan {
@@ -174,6 +174,10 @@ const PLANS: Record<BirdKind, () => Plan> = {
       tail: [-0.25, 0.004, 0.14, 0.022, 0.06, 0.3], tailPaint: F(K),
     };
   },
+  petrel: () => ({ ...scaled(PLANS.shearwater(), 0.82), paint: F(WHITE), billPaint: F(BLACK), wingPaint: F(WHITE), tailPaint: F(WHITE) }),
+  fulmar: () => { const G = hex(0xa3abb0), D = hex(0x6d757b); return { ...scaled(PLANS.shearwater(), 1.02), paint: (s, c, x) => blend(WHITE, G, x > 0.09 ? 0 : smooth(-0.05, 0.35, c)), wingPaint: (t, c, top) => top ? blend(G, D, smooth(0.6, 0.85, t) + (c > 0.8 ? 0.4 : 0)) : c > 0.85 || t > 0.92 ? D : WHITE, tailPaint: F(G) }; },
+  albatross: () => { const D = hex(0x2a2827); return { ...scaled(PLANS.shearwater(), 1.9), paint: (_s, c, x) => c > 0.1 && x < 0.08 && x > -0.2 ? D : WHITE, billPaint: F(hex(0xd8a04a)), root: [0.09, 0.034, 0.065], wrist: 0.52, thick: 0.02, camber: 0.016, wing: [[0, 0.09, -0.13], [0.24, 0.12, -0.12], [0.52, 0.15, -0.07], [0.78, 0.11, -0.07], [1.0, 0.03, -0.09], [1.12, -0.05, -0.13], [1.18, -0.12, -0.15]], wingPaint: (t, c, top) => top || c > 0.78 || c < 0.12 || t > 0.93 ? D : WHITE, tailPaint: F(D) }; },
+  skua: () => { const B = hex(0x5a4a3c), L = hex(0x8d7a62), D = hex(0x322a24); return { ...scaled(gull(D, 0x1d1a18), 0.95), paint: (s, c) => blend(L, B, smooth(-0.6, 0.2, c) + 0.3 * vnoise(s * 30, c * 9, 5)), billPaint: F(BLACK), wingPaint: (t, c, top) => t > 0.6 && t < 0.78 && c < 0.6 ? hex(0xd8d2c4) : top ? blend(B, D, t) : D, tailPaint: F(D), sit: undefined }; },
   shearwater: () => {
     const B = hex(0x6a5d50), D = hex(0x453c34);
     return {

@@ -65,6 +65,11 @@ export const arctic: Realm = {
     floes: (x, z) => 0.85 * smooth(-1750, -2700, x) * smooth(1500, 500, z) * smooth(-5600, -4900, x) + 0.4 * near(x, z, 1900) + 0.35 * smooth(-1500, -2600, z) * smooth(1000, 300, Math.abs(x)),
     growlers: (x, z) => 0.6 * near(x, z, 1700) + 0.12 * smooth(-1750, -2700, x) * smooth(1500, 500, z), bergs: (x, z) => 0.75 * near(x, z, 2300),
     aground: [[3180, -1820, 46, 21, 31, 20, 0], [3650, -560, 33, 15, 24, 75, 0], [2050, -1760, 27, 13, 20, 130, 0], [2480, 2560, 26, 12, 21, 40, 0], [2830, 3560, 34, 16, 25, 100, 0], [-3900, -2150, 30, 11, 22, 10, 0]] },
+  // Few ships: one with travellers who want to see the ice, the one that brings everything to the settlement, small boats in summer. They keep a lead open.
+  traffic: { lanes: {
+    sound: [[-13500, 1500], [-6400, 1750], [-5000, 1680], [-3700, 1450, 110], [-2900, 1180, 100], [-1850, 560, 110], [-600, 250], [900, -350], [1300, -800], [700, -1200], [-300, -800], [-900, 100], [-1850, 560, 110], [-2900, 1180, 100], [-3700, 1450, 110], [-5000, 1680], [-6400, 1750], [-13500, 1500]],
+    outer: [[-13500, -1200], [-7800, -900], [-6500, 700], [-6700, 3200], [-8600, 6200], [-13500, 9500]],
+  }, ships: [['yacht', 0.5, ['sound']], ['coaster', 0.5, ['outer', 'sound']], ['island', 1, ['sound']], ['work', 2.5, ['sound']], ['feeder', 0.5, ['outer']]] },
   // Walls from the glaciers' time go straight down; off the low coast the bottom slopes away slowly.
   bed: (x, z, s, h) => { const w = 14 + 40 * smooth(-0.2, 0.6, vnoise(x / 420, z / 420, 861)) * smooth(1500, -2500, x); return moat(ARCTIC_FRONTS, x, z, h, Math.max(h, -(0.35 + 0.1 * Math.min(s, w) + 1.1 * Math.max(0, s - w)), -58 - 12 * vnoise(x / 520, z / 520, 863))); },
   strips: [strip('Kolnes', -2650, 2600, 70, 26.1, 0.0012, 1), strip('Nordsletta', -2300, -1850, 90, 6.4, 0.0035, -1)], course: course(-300, 100, 95), tight: true, cold: true, dark: -13, weathers: ['whiteout'], cycle: ['fair', 'light', 'fresh', 'fair', 'squall', 'light', 'fair', 'fresh', 'light', 'gale', 'fair', 'whiteout'],

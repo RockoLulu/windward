@@ -4,6 +4,7 @@ import { brink, edge, onWall, type Front } from '../sim/glacier.ts';
 import { TAU, clamp, hash2, lerp, smooth, vnoise } from '../sim/math.ts';
 import type { Env } from '../sim/weather.ts';
 import { terrainHeight } from '../sim/world.ts';
+import { guests } from '../sim/polarLife.ts';
 import { falling } from './coldAir.ts';
 import { patchTexture } from './patches.ts';
 import { hazed, type Atmosphere } from './sky.ts';
@@ -135,11 +136,13 @@ function wallMaterial(atm: Atmosphere, f: Front): THREE.MeshStandardMaterial {
 /** Within this the pieces rock on the waves one by one; further off they only drift. */
 const NEAR = 260;
 /** All the ice there is to see. */
+/** A floe that carries somebody. */
+export interface Raft { who: 1 | 2 | 3; key: number; x: number; y: number; z: number; r: number; c: number; s: number }
 export class IceModels {
   readonly root = new THREE.Group(); /** What is close enough to be mirrored. */ readonly close = new THREE.Group(); nearest = 1e9;
   private readonly eye = { value: new THREE.Vector3() }; private readonly flat: Pieces; private readonly flatFar: Pieces; private readonly rough: Pieces; private readonly roughFar: Pieces; private readonly table: Pieces; private readonly walls: THREE.Mesh[] = []; private readonly high: boolean;
   private ice: Ice | null = null; private readonly list: Floe[] = []; private readonly mid: Floe[] = []; private midAt = [0, 0, -9]; private work: Generator<void> | null = null; private readonly at = new THREE.Vector3(1e9, 0, 0); private made = -1e9; private readonly brash: number[] = []; private brashAt = [1e9, 0, 0, 0, -9];
-  private readonly w = { h: 0, x: 0, z: 0 };
+  private readonly w = { h: 0, x: 0, z: 0 }; /** Floes close by with an animal on them. */ readonly aboard: Raft[] = [];
   constructor(atm: Atmosphere, high: boolean, fronts: Front[]) {
     this.high = high; const E = this.eye;
     this.flat = new Pieces(FLAT, high ? 1400 : 620, atm, true, E, 'flat', high); this.flatFar = new Pieces(FLAT_FAR, high ? 6000 : 2200, atm, true, E, 'flat', false); this.rough = new Pieces(bergModel(high ? 56 : 32, high ? 16 : 9), high ? 160 : 90, atm, false, E, 'rough', high); this.roughFar = new Pieces(bergModel(16, 4), high ? 1800 : 700, atm, false, E, 'rough', false); this.table = new Pieces(tableModel(high ? 220 : 110, true), 12, atm, false, E, 'rough', high);
@@ -166,8 +169,8 @@ export class IceModels {
     if (!this.work && (t - this.made > 25 || t < this.made || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 220 + this.at.y || Math.abs(cam.y - this.at.y) > 90)) { const first = this.made < -1e8; this.at.copy(cam); this.made = t; this.work = this.gather(I); if (first) while (!this.work.next().done); }
     if (this.work?.next().done) this.work = null; for (const p of [this.flatFar, this.roughFar]) { p.shift.x = I.dx - this.base[0]; p.shift.y = I.dz - this.base[1]; }
     // Close ones: those next to the boat as they are this very moment, the rest looked up now and then.
-    const { flat, rough, list } = this; flat.clear(); rough.clear(); this.nearest = 1e9; const show = (f: Floe, x: number, z: number) => {
-      const d = Math.hypot(f.x + x - cam.x, f.z + z - cam.z); if (d >= NEAR || f.kind === TABLE) return; if (d - f.r < this.nearest) this.nearest = d - f.r; const g = f.key < 0 ? 0 : 1, w = this.ride(env, f.x + x, f.z + z, f.r * 0.8, g * env.map.shelterAt(f.x + x, f.z + z)); (f.kind === FLOE ? flat : rough).piece(f, x, z, w.h, w.x * 0.8, w.z * 0.8); };
+    const { flat, rough, list } = this; flat.clear(); rough.clear(); this.aboard.length = 0; this.nearest = 1e9; const show = (f: Floe, x: number, z: number) => {
+      const d = Math.hypot(f.x + x - cam.x, f.z + z - cam.z); if (d >= NEAR || f.kind === TABLE) return; if (d - f.r < this.nearest) this.nearest = d - f.r; const g = f.key < 0 ? 0 : 1, w = this.ride(env, f.x + x, f.z + z, f.r * 0.8, g * env.map.shelterAt(f.x + x, f.z + z)); (f.kind === FLOE ? flat : rough).piece(f, x, z, w.h, w.x * 0.8, w.z * 0.8); const g2 = f.kind === FLOE ? guests(f.key, f.r) : 0; if (g2) this.aboard.push({ who: g2, key: f.key, x: f.x + x, z: f.z + z, y: w.h + f.top, r: Math.min(f.a, f.b), c: f.c, s: f.s }); };
     if (cam.y < 260) {
       if (t - this.midAt[2] > 0.6 || t < this.midAt[2]) { I.near(cam.x, cam.z, NEAR, this.mid); this.midAt = [I.dx, I.dz, t]; }
       const c = 60, x = I.dx - this.midAt[0], z = I.dz - this.midAt[1]; for (const f of I.near(cam.x, cam.z, c, list)) if (Math.hypot(f.x - cam.x, f.z - cam.z) < c) show(f, 0, 0); for (const f of this.mid) { const a = f.key < 0 ? 0 : 1; if (Math.hypot(f.x + x * a - cam.x, f.z + z * a - cam.z) >= c) show(f, x * a, z * a); }

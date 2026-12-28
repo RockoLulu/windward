@@ -6,7 +6,7 @@ import type { BirdKind } from './birds.ts';
 import type { Habit } from './birdlife.ts';
 import type { Plants } from './flora.ts';
 import type { Water } from './ocean.ts';
-import type { WhaleKind } from './sealife.ts';
+import type { WhaleKind } from './whales.ts';
 import type { SwimmerKind } from './swimmers.ts';
 import type { Recipe } from './woods.ts';
 import type { Country, Site } from './villages.ts';
@@ -30,7 +30,7 @@ export interface Look {
   /** Stars beyond the usual, 0..1. */ stars?: number; /** Polar lights: how strong, and 1 where they stand in the south. */ aurora?: [strength: number, south: number]; /** Turtles in the shallows. */ turtles?: true; rays?: true;
   /** What only this region has: a group of its own among the land. */ scene?: (s: Stage) => Scene;
   /** Foliage sheet and what of it grows here, null where nothing grows. */ plants: Plants | null; woods: Recipe | null;
-  /** Layer that is the surface of the airfields, and its colour cut short and long. */ grass: [layer: number, short: string, long: string]; roof: number; wall: number;
+  /** Layer that is the surface of the airfields, and its colour cut short and long; where it is not grass, the colour of the marks as well. */ grass: [layer: number, short: string, long: string, marks?: string]; roof: number; wall: number;
   /** Boulders along the shore. */ boulders: number;
   pods: [SwimmerKind, number, number, boolean][]; whales: WhaleKind[]; seals?: true; birds: [BirdKind, number, Habit][]; /** Bird that shows thermals. */ soarer: BirdKind;
   /** Chart: three depth contours with a blue of their own, one that is a mere line, metres between height contours. */ bands: [number, number, number, number, number];

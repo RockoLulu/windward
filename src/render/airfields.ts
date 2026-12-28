@@ -15,7 +15,7 @@ import type { Tops } from './tops.ts';
 const TEE = { value: new Float32Array([1, 1, 1]) };
 export const fieldUniforms = (l: readonly Airstrip[]) => ({ ...stripUniforms(l), uTee: TEE });
 /** Layer of the ground pictures that is grass, and its colour cut short. */
-const GRASS: Record<RegionId, [layer: number, short: string, long: string]> = { sweden: [3, '1.16, 1.16, 0.84', '0.92, 0.9, 0.66'], norway: [4, '1.2, 1.12, 0.86', '1.0, 0.92, 0.66'], denmark: [3, '1.18, 1.14, 0.8', '0.96, 0.96, 0.62'], schlei: [3, '1.14, 1.14, 0.8', '0.86, 0.95, 0.62'], caribbean: [3, '1.05, 1.02, 0.8', '0.84, 0.82, 0.62'], mediterranean: [3, '1.1, 1.16, 0.86', '0.96, 0.96, 0.8'], ...seen('grass') };
+const GRASS: Record<RegionId, [layer: number, short: string, long: string, marks?: string]> = { sweden: [3, '1.16, 1.16, 0.84', '0.92, 0.9, 0.66'], norway: [4, '1.2, 1.12, 0.86', '1.0, 0.92, 0.66'], denmark: [3, '1.18, 1.14, 0.8', '0.96, 0.96, 0.62'], schlei: [3, '1.14, 1.14, 0.8', '0.86, 0.95, 0.62'], caribbean: [3, '1.05, 1.02, 0.8', '0.84, 0.82, 0.62'], mediterranean: [3, '1.1, 1.16, 0.86', '0.96, 0.96, 0.8'], ...seen('grass') };
 /** Paints the airfields over whatever the ground would be: rough grass, shorter where it is mown, chalk on it. Between fields it ends at a furrow, elsewhere it runs out. Comes after the uniforms of STRIP_GLSL and the function `ground`. */
 export const FIELD_GLSL = (r: RegionId) => /* glsl */ `uniform vec4 uStrips[3]; uniform vec2 uStripL[3]; uniform float uTee[3];
   float cv(float d, float w) { return clamp(0.5 - d / w, 0.0, 1.0); }
@@ -27,18 +27,18 @@ export const FIELD_GLSL = (r: RegionId) => /* glsl */ `uniform vec4 uStrips[3]; 
       vec2 f = uStrips[i].zw, s = vec2(-f.y, f.x) * uStripL[i].y; float a = dot(d, f), w = dot(d, s), wa = abs(dot(dx, f)) + abs(dot(dy, f)) + 1e-3, ww = abs(dot(dx, s)) + abs(dot(dy, s)) + 1e-3, n1 = texture(uPatch, vWp.xz / 197.0).r - 0.5, n2 = texture(uPatch, vWp.zx / 61.0 + 0.3).r - 0.5, n3 = texture(uPatch, vWp.xz / 23.0 + 0.6).r - 0.5;
       float on = ${r === 'schlei' || r === 'denmark' ? 'smoothstep(26.0, 22.0, length(max(vec2(abs(a) - 385.0, abs(w - 17.0) - 42.0), 0.0)) + 14.0 * n1 + 5.0 * n3)' : 'smoothstep(44.0, 14.0, length(max(vec2(abs(a) - 385.0, abs(w - 17.0) - 42.0), 0.0)) + 46.0 * n1 + 26.0 * n2)'} * smoothstep(1.6, 3.2, vWp.y); if (on <= 0.0) continue; all = max(all, on);
       float wob = 1.3 * n2 + 0.5 * n3, mow = max(cv(max(abs(w) - 19.5, abs(a) - 354.0) + wob, ww + 0.35), cv(max(abs(w - 31.0) - 17.0, abs(a + 60.0) - 165.0) + wob * 1.6, ww + 0.5));
-      vec3 g, G2; vec4 n; ground(vWp.xz, ${GRASS[r][0].toFixed(1)}, SIZE[${GRASS[r][0]}], far, g, n); g = mix(g, vec3(dot(g, vec3(0.3, 0.6, 0.1))) * vec3(1.0, 1.06, 0.6), 0.35);
+      vec3 g, G2; vec4 n; ground(vWp.xz, ${GRASS[r][0].toFixed(1)}, SIZE[${GRASS[r][0]}], far, g, n); ${GRASS[r][3] ? '' : 'g = mix(g, vec3(dot(g, vec3(0.3, 0.6, 0.1))) * vec3(1.0, 1.06, 0.6), 0.35);'}
       // Long grass, seeding in tufts; the mower's bands lie one with the light, one against it.
       vec3 tall = g * vec3(${GRASS[r][2]}) * (0.95 + 0.2 * n2 + 0.7 * n3), cut = g * vec3(${GRASS[r][1]}) * (1.08 + 0.3 * n1 + 0.2 * n3); float bnd = abs(w) < 19.5 ? w : a, bw = abs(w) < 19.5 ? ww : wa;
-      cut *= 1.0 + 0.11 * clamp(sin(bnd * 0.8055) * 3.9 / max(1.0, bw * 2.0), -1.0, 1.0) * smoothstep(5.0, 2.0, bw);
+      cut *= 1.0 + ${GRASS[r][3] ? '0.03' : '0.11'} * clamp(sin(bnd * 0.8055) * 3.9 / max(1.0, bw * 2.0), -1.0, 1.0) * smoothstep(5.0, 2.0, bw);
       // Wheels have worn the places where everybody touches down, and the way to the hangar.
-      float worn = smoothstep(0.62, 1.05, exp(-w * w / 22.0) * smoothstep(330.0, 290.0, abs(a)) * smoothstep(120.0, 220.0, abs(a)) + exp(-pow(a + 170.0 + 3.0 * n1, 2.0) / 9.0) * step(0.0, w) * smoothstep(46.0, 30.0, w) * 0.9 + n2 * 0.9 + n3 * 0.5); cut = mix(cut, g * vec3(1.45, 1.15, 0.85), worn * 0.6);
+      float worn = smoothstep(0.62, 1.05, exp(-w * w / 22.0) * smoothstep(330.0, 290.0, abs(a)) * smoothstep(120.0, 220.0, abs(a)) + exp(-pow(a + 170.0 + 3.0 * n1, 2.0) / 9.0) * step(0.0, w) * smoothstep(46.0, 30.0, w) * 0.9 + n2 * 0.9 + n3 * 0.5); cut = mix(cut, g * vec3(${GRASS[r][3] ? '0.9' : '1.45, 1.15, 0.85'}), worn * 0.6);
       g = mix(tall, cut, mow);
       // Chalk: a board every fifty metres, corners, the landing circle and its T.
       float e = abs(w) - 18.4, m50 = mod(a + 25.0, 50.0) - 25.0, ends = abs(a) - 350.0, fat = 0.5 + 0.22 * min(3.0, max(wa, ww)), chalk = step(abs(a), 352.0) * bar(m50, 1.7 + fat, wa) * bar(e, fat, ww);
       chalk = max(chalk, bar(ends, fat, wa) * bar(abs(w) - 13.5, 5.4, ww)); chalk = max(chalk, bar(e, fat, ww) * bar(ends + 4.5, 5.0, wa));
       vec2 q = vec2(a - ${CIRCLE[0].toFixed(1)}, w - ${CIRCLE[1].toFixed(1)}); float l = length(q), wl = (abs(q.x) * wa + abs(q.y) * ww) / max(l, 1.0); chalk = max(chalk, bar(l - 11.5, 0.1 + fat, max(wl, 1e-3))); q.x *= uTee[i]; chalk = max(chalk, max(bar(q.x + 0.5, 4.5, wa) * bar(q.y, 0.2 + fat, ww), bar(q.x - 4.6, 0.2 + fat, wa) * bar(q.y, 3.6, ww)));
-      g = mix(g, vec3(0.8, 0.8, 0.76) * (0.9 + 0.3 * n3), chalk * 0.93);
+      g = mix(g, vec3(${GRASS[r][3] ?? '0.8, 0.8, 0.76'}) * (0.9 + 0.3 * n3), chalk * 0.93);
       c = mix(c, g, on); T = mix(T, vec3(n.x, 0.0, -n.y) * mix(1.1, 0.55, mow) * (1.0 - 0.7 * chalk), on); rough = mix(rough, 0.95, on);
     } return all; }`;
 

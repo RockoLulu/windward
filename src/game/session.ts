@@ -17,6 +17,7 @@ import { steerTo } from '../sim/pilot.ts';
 import { Outing, Roads, crewNames, jog } from '../sim/voyage.ts';
 import { Race, collide, layCourse, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
 import { FLOE, GROWLER, ICE, openIce, type Ice } from '../sim/ice.ts';
+import { colonies } from '../sim/polarLife.ts';
 import { reserved, solidsNear } from '../sim/ports.ts';
 import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
 import { plan, type Guide } from '../sim/route.ts';
@@ -340,7 +341,7 @@ export class Session {
   /** Ice stops whoever runs into it: a nudge at a walking pace, trouble at speed. */
   private floes(I: Ice) {
     I.setTime(this.env.t); I.settle(DT * 2); this.still -= DT * 2;
-    if (this.still <= 0) { const q = this.player, k = I.thick(q.x, q.z); this.still = 0.35 + Math.random() * (k > 0.05 ? 0.9 : 0.6); if (k > 0.05) this.sound.floes(clamp(k * 1.3, 0.15, 1)); I.drift.fronts.forEach((f, i) => { const c = I.calved(i); if (c.age < 1.6 && this.fallen[i] !== c.q) { this.fallen[i] = c.q; const d = Math.hypot(f.x - q.x, f.z - q.z); if (d < 7000) this.sound.calving(d, c.size); } }); }
+    if (this.still <= 0) { const q = this.player, k = I.thick(q.x, q.z); this.still = 0.35 + Math.random() * (k > 0.05 ? 0.9 : 0.6); if (k > 0.05) this.sound.floes(clamp(k * 1.3, 0.15, 1)); for (const c of colonies()) if (Math.hypot(c.x - q.x, c.z - q.z) < 420 && Math.random() < (c.kind === 'walrus' ? 0.2 : 0.35)) this.sound.animal(c.kind === 'walrus' ? 'walrus' : 'penguin', c.x + (Math.random() - 0.5) * 2 * c.r, c.z + (Math.random() - 0.5) * 2 * c.r); I.drift.fronts.forEach((f, i) => { const c = I.calved(i); if (c.age < 1.6 && this.fallen[i] !== c.q) { this.fallen[i] = c.q; const d = Math.hypot(f.x - q.x, f.z - q.z); if (d < 7000) this.sound.calving(d, c.size); } }); }
     this.crunch -= DT * 2; const p = this.player;
     for (const b of this.boats) {
       if (this.remote.has(b.id) || b !== p && this.cfg.info || flying(b) || b.capsized && b !== p) continue; const k = I.meet(b, DT * 2); if (!k || k.v < 0.25) continue; const air = FLIES(b.spec.id) && !WHEELS(b.spec.id) ? (b.engine as Aircraft) : null; if (air && k.v > 7 && !air.mishap) { air.crash('ice'); continue; }

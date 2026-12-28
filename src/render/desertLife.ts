@@ -38,22 +38,22 @@ const STRIDE = /* glsl */ `attribute vec4 aW; attribute vec3 aI; varying float v
         else if (man < 0.5) { p.y += (0.025 * sin(f * 2.0) - 0.03 * smoothstep(1.2, 2.2, p.x) * sin(f * 2.0 + 0.8)) * aI.y; p.z += 0.03 * sin(f) * aI.y * smoothstep(0.9, 1.8, p.y); } }
 `;
 /** Legs swing from the hip and fold at the knee. A camel moves both legs of one side together. aI: metres walked, how much it moves, tone. */
-function walking(atm: Atmosphere) {
+export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)') {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = STRIDE + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, bp = position; stride(bp, objectNormal); vTone = aI.z;').replace('#include <begin_vertex>', 'vec3 transformed = bp;');
     s.fragmentShader = 'varying float vTone;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTone;');
   };
   // Sand throws the sun back up at their bellies.
-  const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.uniforms.uSunCol = atm.u.uSunCol; s.uniforms.uSunDir = atm.u.uSunDir; s.fragmentShader = 'uniform vec3 uSunCol, uSunDir;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * vec3(0.5, 0.33, 0.19) * max(0.0, uSunDir.y) * (0.6 - 0.4 * inverseTransformDirection(vNormal, viewMatrix).y) * 0.55;'); };
-  m.customProgramCacheKey = () => 'walking'; return hazed(m, atm);
+  const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.uniforms.uSunCol = atm.u.uSunCol; s.uniforms.uSunDir = atm.u.uSunDir; s.fragmentShader = 'uniform vec3 uSunCol, uSunDir;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uSunCol * ${bounce} * max(0.0, uSunDir.y) * (0.6 - 0.4 * inverseTransformDirection(vNormal, viewMatrix).y) * 0.55;`); };
+  m.customProgramCacheKey = () => `walking${bounce}`; return hazed(m, atm);
 }
 /** Their shadows: the same shapes laid down on the ground along the sun. */
-function shade(atm: Atmosphere) {
+export function shade(atm: Atmosphere) {
   return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform vec3 uSunDir; ${STRIDE} varying float vD; void main() { vec3 p = position, n = normal; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); gl_Position = projectionMatrix * q; }`,
     fragmentShader: `uniform float uCover; uniform vec3 uSunDir; uniform vec4 uSand; uniform float uFogDensity; varying float vD; void main() { gl_FragColor = vec4(0.05, 0.035, 0.03, 0.5 * smoothstep(0.03, 0.14, uSunDir.y) * (1.0 - smoothstep(0.5, 0.95, uCover)) * (1.0 - uSand.a) * exp(-vD * uFogDensity)); }` });
 }
-class Herd {
+export class Herd {
   readonly mesh: THREE.InstancedMesh; readonly shade: THREE.InstancedMesh; private readonly a: THREE.InstancedBufferAttribute; n = 0;
   constructor(g: THREE.BufferGeometry, m: THREE.Material, dark: THREE.Material, max: number) { this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', this.a); this.mesh = new THREE.InstancedMesh(g, m, max); this.shade = new THREE.InstancedMesh(g, dark, max); this.shade.instanceMatrix = this.mesh.instanceMatrix; for (const q of [this.mesh, this.shade]) { q.frustumCulled = false; q.count = 0; } this.shade.renderOrder = 3; }
   add(x: number, y: number, z: number, h: number, pitch: number, scale: number, walked: number, moving: number, tone: number) { const i = this.n++; if (i >= this.mesh.instanceMatrix.count) { this.n--; return; } pose(this.mesh.instanceMatrix.array as Float32Array, i, x, y, z, h, pitch, 0, scale); this.a.setXYZ(i, walked, moving, tone); }

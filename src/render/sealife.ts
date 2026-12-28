@@ -5,6 +5,7 @@ import { pose } from './animalShapes.ts';
 import { rnd, type Habitat } from './habitat.ts';
 import type { Atmosphere } from './sky.ts';
 import { School, type SwimmerKind } from './swimmers.ts';
+import { HUMP, MINKE, type WhaleKind } from './whales.ts';
 import { seen } from './realms.ts';
 
 /** Playful pods ride the bow, shy ones only pass by. */
@@ -13,9 +14,6 @@ const PODS: Record<RegionId, [SwimmerKind, number, number, boolean][]> = {
   caribbean: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], mediterranean: [['striped', 5, 8, true], ['common', 5, 8, true]],
   ...seen('pods'),
 };
-export interface WhaleKind { kind: SwimmerKind; odds: number; depth: number; v: number; /** Blowhole from the nose; height and width of the blow, forward lean. */ hole: number; blow: [number, number, number]; fluke: boolean; breach: number; breaths: [number, number]; gap: number }
-const HUMP: WhaleKind = { kind: 'humpback', odds: 1, depth: 15, v: 2.1, hole: 0.17, blow: [3.4, 1.5, 0], fluke: true, breach: 0.5, breaths: [3, 5], gap: 9 };
-const MINKE: WhaleKind = { kind: 'minke', odds: 1, depth: 13, v: 2.9, hole: 0.15, blow: [1.5, 0.4, 0], fluke: false, breach: 0.12, breaths: [3, 5], gap: 7 };
 const WHALES: Record<RegionId, WhaleKind[]> = {
   sweden: [], schlei: [], denmark: [{ ...MINKE, odds: 0.45 }],
   norway: [{ ...HUMP, odds: 0.45 }, { ...MINKE, odds: 0.25 }, { kind: 'orca', odds: 0.3, depth: 14, v: 3, hole: 0.1, blow: [1.6, 0.5, 0], fluke: false, breach: 0, breaths: [0, 0], gap: 0 }],
@@ -59,7 +57,7 @@ export class Sealife {
     const R = REGION.id;
     if (this.region !== R) {
       this.region = R; for (const s of this.schools.values()) s.dispose(); this.schools.clear(); this.ledges = [];
-      for (const p of PODS[R]) this.school(p[0], 9); for (const w of WHALES[R]) this.school(w.kind, w.kind === 'orca' ? 9 : 1); if (R === 'norway') this.school('orcaCow', 9); if (TURTLES[R]) this.turtle.s = this.school('turtle', 1); if (RAYS[R]) this.school('ray', 1);
+      for (const p of PODS[R]) this.school(p[0], 9); for (const w of WHALES[R]) this.school(w.kind, w.kind === 'orca' ? 9 : 1); if (WHALES[R].some((w) => w.kind === 'orca')) this.school('orcaCow', 9); if (TURTLES[R]) this.turtle.s = this.school('turtle', 1); if (RAYS[R]) this.school('ray', 1);
       if (SEALS[R]) { const s = this.school('seal', this.seals.length); for (const q of this.seals) q.s.s = s; ISLANDS.forEach((i, rock) => { if (i.r > 90) return; for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, ux = Math.sin(a), uz = -Math.cos(a); for (let d = i.r * i.asp * 1.5; d > 2; d -= 1) { const x = i.x + ux * d, z = i.z + uz * d, y = terrainHeight(x, z); if (y > 0.32) { if (y < 0.8 && terrainHeight(x + ux * 6, z + uz * 6) < -0.4) this.ledges.push({ x, z, y, h: a, rock }); break; } } } }); }
     }
     this.mode = 'off'; this.act = 'off'; this.podAt = rnd(45, 105); this.whaleAt = rnd(80, 230); this.turtle.on = false; this.turtleAt = rnd(25, 80); this.sealAt = 1; this.rock.id = -1; for (const q of this.seals) q.mode = 'off';

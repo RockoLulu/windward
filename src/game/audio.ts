@@ -10,7 +10,7 @@ import { clockStuck, type ClockMark } from './audioClock.ts';
 
 /** Ears: where the listener is and which way they look (bearing). */
 export interface Ear { x: number; z: number; az: number }
-export type Call = 'gull' | 'tern' | 'eider' | 'eagle' | 'pelican' | 'shearwater' | 'splash' | 'blow' | 'breach';
+export type Call = 'gull' | 'tern' | 'eider' | 'eagle' | 'pelican' | 'shearwater' | 'splash' | 'blow' | 'breach' | 'penguin' | 'walrus';
 type Loop = { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode };
 
 const VOL = 1.6;
@@ -179,6 +179,9 @@ export class Sound {
     else if (kind === 'eagle') { let t = late; for (let i = 0, n = Math.floor(r(5, 10)); i < n; i++) { const k = 1 + 0.03 * i; this.cry(to, t, 0.15, [1250 * v * k, 1700 * v * k, 1620 * v * k, 1150 * v * k], 0.17, 2400, 25); t += 0.24 - i * 0.006; } }
     else if (kind === 'pelican') this.cry(to, late, 0.22, [150 * v, 190 * v, 170 * v, 130 * v], 0.2, 520, 45);
     else if (kind === 'shearwater') { let t = late; for (let i = 0; i < 3; i++) { this.cry(to, t, 0.55, [460 * v, 780 * v, 700 * v, 430 * v], 0.12, 1300, 28); t += 0.75; } }
+    // A colony is many throats at once, braying in and out; a walrus grunts and bellows, and whistles through its nose.
+    else if (kind === 'penguin') { for (let j = 0, m = Math.floor(r(2, 5)); j < m; j++) { let t = late + r(0, 1.4); const p = r(0.85, 1.2); for (let i = 0, n = Math.floor(r(3, 8)); i < n; i++) { this.cry(to, t, 0.16, [390 * p, 560 * p, 600 * p, 430 * p], 0.06, 1500, 55); this.cry(to, t + 0.18, 0.12, [620 * p, 700 * p, 660 * p, 560 * p], 0.035, 2100, 70); t += 0.36; } } }
+    else if (kind === 'walrus') { let t = late; for (let i = 0, n = Math.floor(r(1, 4)); i < n; i++) { const q = r(0.35, 1.1); this.cry(to, t, q, [62 * v, 96 * v, 84 * v, 55 * v], 0.42, 330, 24); this.puff(to, t, q, 260, 0.35); t += q + r(0.15, 0.6); } }
     else if (kind === 'blow') { this.puff(to, late, 0.9 + 0.5 * size, 900, 0.9); this.puff(to, late + 1.3 + 0.5 * size, 0.7, 420, 0.28); }
     else { const big = kind === 'breach' ? 1 : clamp(size, 0.15, 1) * 0.5; this.puff(to, late, 0.5 + 1.8 * big, 1700, 0.9 * big + 0.1); if (big > 0.6) this.puff(to, late, 0.7, 170, 1.4 * big); }
     setTimeout(() => to.disconnect(), 9000);
