@@ -304,8 +304,10 @@ export class Menus {
   }
 
   private jobRow(back: () => void) { const d = this.app.session.deals!; return h('button.row', { type: 'button', onclick: () => this.job(back) }, h('b', null, t('Missions')), h('span', null, d.on ? d.next.text : t('Packages from the air, and nobody needs to know'))); }
+  /** The page about missions once more: the host of the room has changed something. */
+  rejob: () => void = () => {};
   private job(back: () => void) {
-    const s = this.app.session, S = this.app.profile.settings, q = jobPage(s, { aim: S.aim, setAim: (v) => { S.aim = v; this.app.save(); }, begin: () => { this.app.resume(); s.deals!.start(); }, stop: () => { this.app.resume(); s.deals!.end(); }, toggle: (a, b, v, f) => this.toggle(a, b, v, f) });
+    this.rejob = () => this.job(back); const s = this.app.session, S = this.app.profile.settings, q = jobPage(s, { guard: S.guard, setGuard: (v) => { S.guard = v; this.app.save(); const R = this.app.room; if (R) R.setRules({ guard: v }); this.job(back); }, pick: (l, a, v, f, off) => this.pick(l, a, v, f, off), aim: S.aim, setAim: (v) => { S.aim = v; this.app.save(); }, begin: () => { this.app.resume(); s.deals!.start(); }, stop: () => { this.app.resume(); s.deals!.end(); }, toggle: (a, b, v, f) => this.toggle(a, b, v, f) });
     this.show('job', t('Missions'), back, q.body, [q.foot && this.go(q.foot.label, q.foot.go)]);
   }
 

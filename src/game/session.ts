@@ -1,3 +1,4 @@
+import { USUAL } from '../sim/coastguard.ts';
 import { low, t as tr } from '../ui/lang.ts';
 import { Skipper, AI_NAMES, SKILLS, type Skill } from '../sim/ai.ts';
 import { BoatSim } from '../sim/boat.ts';
@@ -227,7 +228,7 @@ export class Session {
       // Among strangers whoever was there first stays; only somebody who has just appeared in a berth looks for another.
       stays: (b, ago) => (this.meet ? ago < 20 : b.id < myId), local: (b) => !this.remote.has(b.id) && (b === this.player || !net), knock: (v) => { sound.thump(clamp(0.3 + v * 0.18, 0.4, 1)); view.jolt(clamp(v * 0.14, 0.15, 0.8)); } }); if (cfg.berth !== undefined) { this.dock.update(0); this.dock.easy(cfg.berth, true); } }
     if (FLIES(this.player.spec.id) && cfg.mode === 'cruise') this.flight = new (WHEELS(this.player.spec.id) ? Soaring : cfg.boat === 'racer' ? Dash : Flight)({ player: this.player, boats: this.boats, env: this.env, ships: this.traffic?.ships ?? [], craft: this.afloat, toast, cut: () => view.cut(), mine: () => !this.company || this.company.owner, found: (id) => profile.found.includes(id), helm: this });
-    if (cfg.mode === 'cruise') this.deals = new Smuggling({ player: this.player, boats: this.boats, env: this.env, sound, room: cfg.room, buoys: this.buoys, toast, ships: () => this.afloat, busy: (x, z) => !!this.traffic?.lane(x, z, 90),
+    if (cfg.mode === 'cruise') this.deals = new Smuggling({ level: () => (cfg.room ? cfg.room.rules.guard ?? USUAL : profile.settings.guard), player: this.player, boats: this.boats, env: this.env, sound, room: cfg.room, buoys: this.buoys, toast, ships: () => this.afloat, busy: (x, z) => !!this.traffic?.lane(x, z, 90),
       aside: (id) => this.cruisers.some((c) => c.b.id === id) || !!this.meet && this.remote.has(id), name: (id) => this.names.get(id) ?? tr('Somebody'), mine: () => !this.company || this.company.owner, enter: (b, up, color, name) => this.enter(b, up, color, name, 0), leave: (id) => { this.drop(id); this.names.delete(id); },
       reward: (n, why) => this.onReward(Math.max(n, -profile.credits), why), berth: () => { const b = this.dock?.tie?.berth; return b ? { x: b.nx, z: b.nz } : null; }, burst: (x, y, z, n) => view.spray.burst(x, y, z, n, 2) });
     if (this.flight) { const me = this, room = cfg.room; this.trial = new Trial({ player: this.player, region, profile, up: cfg.upgrades, get waypoint() { return me.waypoint; }, set waypoint(q) { me.waypoint = q; }, boast: (q) => room?.boast({ id: my, ...q }), toast, save: () => this.onBest(), mine: () => !this.company || this.company.owner, speed: (v) => `${show(st.units, 'speed', v)} ${unit(st.units, 'speed')}` }); } view.setTrial(this.trial);

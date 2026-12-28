@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
 import { noUpgrades, type BoatId } from '../src/sim/boats.ts';
-import { CUTTER, Patrol, hidden, range, view, type Craft, type Watch } from '../src/sim/coastguard.ts';
+import { CUTTER, LEVELS, Patrol, USUAL, hidden, range, view, type Craft, type Watch } from '../src/sim/coastguard.ts';
 import { LINE, touchdown, whereabouts, worth, type Drop } from '../src/sim/parcels.ts';
 import { CARGO, COURIER, Run, courierAt, reachOf, type Setting } from '../src/sim/run.ts';
 import { lane, open } from '../src/sim/waterway.ts';
@@ -52,9 +52,9 @@ describe('what the coastguard can see', () => {
 
 describe('a chase', () => {
   const flat = Object.assign(Object.create(map) as DepthMap, { heightAt: (x: number) => (x > 300 ? -0.8 : -20), depth: map.depth });
-  const hunt = (c: Craft, held: number, move: (t: number, c: Craft) => void, secs = 120) => {
+  const hunt = (c: Craft, held: number, move: (t: number, c: Craft) => void, secs = 120, level = USUAL) => {
     const e = Object.assign(Object.create(env()) as Env, { map: flat }), p = new Patrol(0, [{ x: 0, z: 0 }, { x: 0, z: -900 }]), said: string[] = []; let got = false; p.eyes.set('me', { k: 1, now: true, x: c.x, z: c.z, vx: 0, vz: 0, at: 0, peace: -1 }); if (!held) { p.mode = 'chase'; p.target = 'me'; } let deepest = -99;
-    const w: Watch = { t: 0, env: e, light: view(env()), craft: [c], flotsam: [], held: () => held, threw: () => 999, buoys: [], others: [], say: (q) => said.push(q), seize: () => {}, caught: () => { got = true; } };
+    const w: Watch = { t: 0, env: e, level: LEVELS[level], light: view(env()), craft: [c], flotsam: [], held: () => held, threw: () => 999, buoys: [], others: [], say: (q) => said.push(q), seize: () => {}, caught: () => { got = true; } };
     for (let i = 0; i < secs * 60 && said.length < (held ? 2 : 1); i++) { w.t = i / 60; move(w.t, c); p.update(w, 1 / 60); deepest = Math.max(deepest, flat.heightAt(p.x, p.z)); } return { p, said, got, deepest, t: w.t };
   };
   it('ends alongside a boat that lies still, without touching her', () => { let near = 1e9; const c = craft({ x: 80, z: -120 }), r = hunt(c, 2, () => {}); expect(r.said).toEqual(['halt', 'caught']); expect(r.got).toBe(true); near = Math.hypot(r.p.x - c.x, r.p.z - c.z); expect(near).toBeGreaterThan(3); expect(near).toBeLessThan(12); expect(r.t).toBeLessThan(60); });
@@ -62,6 +62,30 @@ describe('a chase', () => {
   it('ends at the edge of the shallows, and she stays afloat', () => { const r = hunt(craft({ x: 340, z: -120, sog: 2.5, vx: 0, vz: -2.5 }), 2, (_, c) => { c.x = 340; }, 200); expect(r.said).toEqual(['halt', 'shoal']); expect(r.got).toBe(false); expect(r.deepest).toBeLessThan(-CUTTER.needs + 0.2); });
   it('cannot catch an aircraft', () => { const r = hunt(craft({ up: true, y: 60, x: 200, sog: 45, vz: -45 }), 2, (t, c) => { c.z = -45 * t; }); expect(r.said).toEqual(['low', 'lost']); });
   it('takes longer with a boat that keeps turning', () => { const go = (w: number) => hunt(craft({ x: -200, z: 0 }), 2, (t, c) => { const h = w * Math.sin(t * 0.5); c.heading = h; c.sog = 2.5; c.vx = 2.5 * Math.sin(h); c.vz = -2.5 * Math.cos(h); c.x += c.vx / 60; c.z += c.vz / 60; }, 300).t; expect(go(1.3)).toBeGreaterThan(go(0) + 8); });
+});
+
+describe('three levels', () => {
+  const wide = Object.assign(Object.create(map) as DepthMap, { heightAt: () => -20, depth: map.depth }), day = env();
+  /** Several patrol boats after one boat that moves by hand. The first has her in sight. */
+  const party = (level: number, at: [number, number][], c: Craft, secs: number, move: (t: number, c: Craft) => void, o: { map?: DepthMap; each?: (l: Patrol[], t: number) => void } = {}) => {
+    const e = Object.assign(Object.create(day) as Env, { map: o.map ?? wide }), l = at.map(([x, z], i) => new Patrol(i, [{ x, z }, { x: x + 400, z }])), said: string[] = []; l[0].eyes.set('me', { k: 1, now: true, x: c.x, z: c.z, vx: c.vx, vz: c.vz, at: 0, peace: -1, fast: c.sog }); let got = false, end = secs;
+    const w: Watch = { t: 0, env: e, level: LEVELS[level], light: view(day), craft: [c], flotsam: [], held: () => 2, threw: () => 999, buoys: [], others: l, say: (q) => said.push(q), seize: () => {}, caught: () => { got = true; } };
+    for (let i = 0; i < secs * 30; i++) { w.t = i / 30; move(w.t, c); for (const p of l) p.update(w, 1 / 30); o.each?.(l, w.t); if (said.length > 1) { end = w.t; break; } } return { l, said, got, end };
+  };
+  const go = (v: number, swing: number) => (t: number, c: Craft) => { c.heading = swing * Math.sin(t * 0.9); c.sog = v; c.vx = v * Math.sin(c.heading); c.vz = -v * Math.cos(c.heading); c.x += c.vx / 30; c.z += c.vz / 30; };
+  it('grow keener, and pay more', () => { for (const k of ['see', 'mind', 'top', 'bold', 'search', 'wait', 'tire', 'team', 'fine', 'pay'] as const) expect(LEVELS[0][k] <= LEVELS[1][k] && LEVELS[1][k] <= LEVELS[2][k] && LEVELS[0][k] < LEVELS[2][k], k).toBe(true); for (const i of [0, 1]) { expect(LEVELS[0].boats[i]).toBeLessThan(LEVELS[1].boats[i]); expect(LEVELS[1].boats[i]).toBeLessThan(LEVELS[2].boats[i]); expect(LEVELS[2].boats[i]).toBeLessThanOrEqual(4); } expect(LEVELS[USUAL].pay).toBe(1); });
+  it('sleepy: let a slow boat go in open water when she turns sharply, but not when she waits', () => { const c = () => craft({ x: 0, z: -110 }); const a = party(0, [[0, 0]], c(), 200, go(3, 0.9)); expect(a.said).toEqual(['halt', 'tired']); expect(party(0, [[0, 0]], c(), 200, () => {}).got).toBe(true); });
+  it('keener ones get hold of a boat that sails straight on, and sooner', () => { const c = () => craft({ x: 0, z: -110 }), t = [1, 2].map((n) => { const a = party(n, [[0, 0]], c(), 200, go(3, 0)); expect(a.got).toBe(true); return a.end; }); expect(t[1]).toBeLessThan(t[0]); });
+  it('call each other: never, for whoever is too fast for one, always', () => { const calls = (n: number, v: number) => { let on = false; party(n, [[0, 0], [900, -300]], craft({ x: 0, z: -110, sog: v, vz: -v }), 12, go(v, 0), { each: (l) => { on ||= l[1].helps; } }); return on; }; expect([0, 1, 2].map((n) => calls(n, 3))).toEqual([false, false, true]); expect([0, 1, 2].map((n) => calls(n, 16))).toEqual([false, true, true]); });
+  it('the second one stands between her and the shallows', () => {
+    const shoal = Object.assign(Object.create(map) as DepthMap, { heightAt: (x: number) => (x > 260 ? -1.2 : -20), depth: map.depth }), c = craft({ x: 0, z: 0 }); let near = 1e9; const a = party(2, [[-110, 0], [230, -420]], c, 60, (t, q) => { q.heading = Math.PI / 2; q.sog = q.vx = 3; q.x = 3 * t; }, { map: shoal, each: (l, t) => { if (t > 25 && l[1].helps) near = Math.min(near, Math.abs(l[1].x - 245) + Math.abs(l[1].z)); } }); expect(near).toBeLessThan(90); expect(a.got).toBe(true); for (const p of a.l) expect(p.x).toBeLessThan(262);
+  });
+  it('know no more than one of them has seen', () => { // Behind a wall of land from the third second on.
+    const c = craft({ x: 0, z: -110, sog: 3, vz: -3 }); let hid = false, off = 0; const isle = Object.assign(Object.create(map) as DepthMap, { heightAt: () => (hid ? 20 : -20), depth: map.depth }); party(2, [[0, 0], [700, 0]], c, 30, (t, q) => { hid = t > 3 && t < 3.2; if (t > 3) { q.x = 4000; q.z = 4000; } }, { map: isle, each: (l, t) => { if (t > 4) for (const p of l) off = Math.max(off, Math.hypot(p.eyes.get('me')!.x, p.eyes.get('me')!.z + 110)); } }); expect(off).toBeLessThan(20);
+  });
+  it('count in number, fine and pay of a run', () => {
+    const at = [0, 1, 2].map((level) => { const e = env(), c = craft(off()), r = Run.plan(setting(e, [c], { level }))!, n = r.patrols.length; expect(r.level).toBe(level); expect(n).toBeLessThanOrEqual(LEVELS[level].boats[0]); r.patrols = []; for (const p of r.parcels) p.by = 'me'; c.x = r.cove.x; c.z = r.cove.z; pass(r, e, [c], 10); const q = Run.plan(setting(e, [c], { level }))!, P = q.patrols[0]; for (const p of q.parcels) p.by = 'me'; q.patrols = [P]; P.x = c.x = q.mark.x; c.z = q.mark.z; P.z = c.z + 40; pass(q, e, [c], 90); return [n, r.pot, q.fines.me]; }); for (const i of [0, 1, 2]) { expect(at[0][i]).toBeLessThan(at[1][i]); expect(at[1][i]).toBeLessThan(at[2][i]); } expect(Run.plan(setting(env(), [craft(off())]))!.level).toBe(USUAL);
+  });
 });
 
 describe('a run', () => {

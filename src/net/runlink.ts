@@ -1,5 +1,6 @@
 import type { Drop } from '../sim/parcels.ts';
 import { ATS, CARGO, FATES, WORDS, type Call, type Courier, type Log, type Parcel } from '../sim/run.ts';
+import { levelOf } from '../sim/coastguard.ts';
 import { HALF_X, HALF_Z } from '../sim/world.ts';
 
 /** What a player wants done. The number tells a repeated wish from a new one. */
@@ -32,5 +33,5 @@ export function cleanNews(v: unknown): News | null {
   const calls: Call[] = []; if (Array.isArray(l.calls)) for (const q of l.calls.slice(-6)) { const w = obj(q), m = num(w?.n, 1, 1e6), b = num(w?.patrol, 0, 9); if (w && m !== null && b !== null && WORDS.includes(w.word as Call['word'])) calls.push({ n: m, word: w.word as Call['word'], patrol: b, who: name(w.who) }); }
   const map = (v: unknown, top: number) => { const r: Record<string, number> = {}; for (const [k, q] of Object.entries(obj(v) ?? {}).slice(0, 12)) { const n = num(q, 0, top); if (n !== null) r[k.slice(0, 64)] = n; } return r; };
   const r = Array.isArray(o.r) && o.r.length <= 40 && o.r.every((k) => Number.isFinite(k)) ? (o.r as number[]) : undefined;
-  return { log: { n, t0, mark, cove, parcels, patrols, courier, eyes: map(l.eyes, 1), calls, pot, fines: map(l.fines, 2000), dark: Array.isArray(l.dark) ? l.dark.slice(0, 8).map(name) : [], over: l.over === true }, done, ...(r ? { r } : {}) };
+  return { log: { n, t0, mark, cove, parcels, patrols, courier, eyes: map(l.eyes, 1), calls, pot, fines: map(l.fines, 2000), dark: Array.isArray(l.dark) ? l.dark.slice(0, 8).map(name) : [], over: l.over === true, level: levelOf(l.level) }, done, ...(r ? { r } : {}) };
 }
