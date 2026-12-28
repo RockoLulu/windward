@@ -16,6 +16,8 @@ export interface ShipSpec {
   /** How many looks there are. */
   looks: number;
 }
+/** Metres from an anchor to the middle of the ship that lies to it. */
+export const swing = (loa: number) => loa * 0.5 + 45;
 export const SHIPS: Record<ShipKind, ShipSpec> = {
   feeder: { loa: 148, beam: 23, draft: 8, air: 27, kn: 15, wash: 0.3, horn: [98, 124], looks: 3 },
   coaster: { loa: 88, beam: 13, draft: 5.2, air: 12, kn: 11, wash: 0.2, horn: [131, 165], looks: 3 },

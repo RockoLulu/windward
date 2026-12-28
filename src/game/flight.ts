@@ -62,10 +62,12 @@ export abstract class Flying<T extends Aircraft = Aircraft> {
   protected get land() { return ahead(this.s.player, 9) < 9; }
   /** Bank from which she is told to level the wings, degrees. */
   protected get steep() { return 62; }
+  /** Seconds until she has run so many metres from here. */
+  protected when(a: number) { return clamp(Math.sqrt(a / 1.1), 0, 30) * (1 - Math.min(0.7, this.s.player.stw / 40)); }
   /** Somebody lies in the way of the take-off, or will soon. */
   protected get blocked() {
-    const { s } = this, b = s.player, fx = Math.sin(b.heading), fz = -Math.cos(b.heading), hits = (x: number, z: number, vx: number, vz: number, w: number) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz, t = clamp(Math.sqrt(Math.max(0, a) / 1.1), 0, 30) * (1 - Math.min(0.7, b.stw / 40)), X = dx + vx * t, Z = dz + vz * t; return a > 6 && a < this.way && Math.abs(X * fz - Z * fx) < 9 + w; };
-    return s.boats.some((o) => o !== b && !flying(o) && hits(o.x, o.z, o.vx, o.vz, o.spec.hull.beam)) || s.ships.some((o) => o.here && hits(o.x, o.z, o.hx * o.v, o.hz * o.v, o.spec.loa / 3)) || s.craft.some((o) => hits(o.x, o.z, 0, 0, 4));
+    const { s } = this, b = s.player, fx = Math.sin(b.heading), fz = -Math.cos(b.heading), hits = (x: number, z: number, vx: number, vz: number, w: number) => { const dx = x - b.x, dz = z - b.z, a = dx * fx + dz * fz, t = this.when(Math.max(0, a)), X = dx + vx * t, Z = dz + vz * t; return a > 6 && a < this.way && Math.abs(X * fz - Z * fx) < 9 + w; };
+    return s.boats.some((o) => o !== b && !flying(o) && hits(o.x, o.z, o.vx, o.vz, o.spec.hull.beam)) || s.ships.some((o) => o.here && hits(o.x, o.z, o.hx * o.v, o.hz * o.v, (Math.abs(o.hx * fz - o.hz * fx) * o.spec.loa + o.spec.beam) / 2)) || s.craft.some((o) => hits(o.x, o.z, 0, 0, 4));
   }
   /** What goes for everything with wings, most urgent first; `way` says how to get out of a stall, near one and in it. */
   protected warn(way: [near: string, gone: string]): string {

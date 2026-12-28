@@ -6,8 +6,7 @@ import { WAVES } from '../sim/waves.ts';
 import { SkyPanorama } from './clouds.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import { AURORA_GLSL, Aurora } from './aurora.ts';
-import type { Look } from './realm.ts';
-import { LOOKS } from './realms.ts';
+import { LOOKS, type Look } from './realm.ts';
 
 type RGB = [number, number, number];
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
@@ -37,7 +36,6 @@ function air(d: THREE.Vector3, sun: THREE.Vector3, haze: number): RGB {
 }
 
 /** How far the air of a region carries the eye, and how much of the fair-weather cloud it gets. Thick weather is the same everywhere. */
-// Asked for when needed: the files of the regions themselves build on this one.
 const STARS = (r: RegionId) => (LOOKS as Partial<Record<RegionId, Look>>)[r]?.stars ?? 0, clarity = (r: RegionId) => (LOOKS as Partial<Record<RegionId, Look>>)[r]?.air ?? AIR[r]!;
 const AIR: Partial<Record<RegionId, [clear: number, cloud: number]>> = { sweden: [1, 1], norway: [1.7, 1.05], denmark: [1.15, 1.1], schlei: [1.1, 1.1], caribbean: [1.5, 0.95], mediterranean: [1.45, 0.4] };
 
