@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BoatSim } from '../src/sim/boat.ts';
 import { tales } from '../src/sim/aero.ts';
-import { BOATS, BOAT_IDS, SAILING, noUpgrades, type BoatId } from '../src/sim/boats.ts';
+import { BOATS, BOAT_IDS, SAILING, WHEELS, noUpgrades, type BoatId } from '../src/sim/boats.ts';
+import { GLIDER } from '../src/sim/gliderShape.ts';
 import { DEG, KN, wrap } from '../src/sim/math.ts';
 import { steerTo } from '../src/sim/pilot.ts';
-import { DepthMap, terrainHeight } from '../src/sim/world.ts';
+import { AIRFIELDS, DepthMap, terrainHeight } from '../src/sim/world.ts';
 import { Env, type EnvConfig } from '../src/sim/weather.ts';
 import { buildCourse } from '../src/sim/race.ts';
 
@@ -35,12 +36,17 @@ function boat(id: BoatId, twa: number, v = 2) {
 }
 
 describe('hydrostatics', () => {
-  it.each(BOAT_IDS.filter((id) => id !== 'moth'))('%s floats upright on its lines', (id) => {
+  it.each(BOAT_IDS.filter((id) => id !== 'moth' && !WHEELS(id)))('%s floats upright on its lines', (id) => {
     const env = steady(0.5), b = boat(id, 90, 0);
     b.c.autoHike = false; b.c.sheet = 1; b.c.autoTrim = false;
     sail(b, env, 25, null);
     expect(Math.abs(b.heel)).toBeLessThan(4 * DEG);
     expect(Math.abs(b.y - b.cg0y)).toBeLessThan(0.12 * b.spec.hull.fBow + 0.05);
+  });
+  // Nobody holds her wing: she stands on one wheel and leans until a tip lies in the grass, and no further.
+  it('glider stands on her wheel with one wing tip on the grass', () => {
+    const s = AIRFIELDS[0], env = steady(0.5), b = new BoatSim('g', 'glider'), W = GLIDER.wing, half = GLIDER.span / 2; b.place(s.x, s.z, s.h, 0); b.c.motor = 0; for (let i = 0; i < 25 / DT; i++) b.step(DT, env); const at = (x: number, y: number, z: number) => b.y + b.R[3] * x + b.R[4] * (y - b.cg0y) + b.R[5] * z - terrainHeight(b.x + b.R[0] * x + b.R[2] * z, b.z + b.R[6] * x + b.R[8] * z), tips = [-1, 1].map((q) => at(-0.35, W.y + half * W.dihedral, q * half)).sort((p, q) => p - q);
+    expect(Math.abs(at(GLIDER.wheel.x, 0, 0))).toBeLessThan(0.06); expect(tips[0]).toBeGreaterThan(-0.1); expect(tips[0]).toBeLessThan(0.3); expect(Math.abs(b.heel)).toBeLessThan(Math.asin((W.y + half * W.dihedral) / half)); expect(b.sog).toBeLessThan(0.1);
   });
   it('a Moth stays upright at rest only because its sailor balances it', () => {
     const settle = (autoHike: boolean) => {
