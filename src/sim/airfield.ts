@@ -39,7 +39,8 @@ export interface Runway { x: number; z: number; h: number; /** Metres of free wa
 export const RUN = 900, /** and for the racing seaplane: 1,125 m in a calm, and a little more. */ LONG_RUN = 1400; const WIDE = 14, /** Nobody climbs out in a perfectly straight line, least of all with the wind from the side. */ OUT = [0, -0.11, 0.11, -0.22, 0.22];
 /** The nearest water with room to take off, into the wind if there is a choice: deep enough, clear of jetties, buoys and bridges, and with a way out over the land behind it. */
 export function runway(map: DepthMap, x0: number, z0: number, from: number, wind: number, far = 4200, RUN = 900): Runway | null {
-  const wet = (x: number, z: number) => Math.abs(x) < HALF_X - 300 && Math.abs(z) < HALF_Z - 300 && map.heightAt(x, z) < -1.1, bridges = CROSSINGS?.bridges ?? []; let best: Runway | null = null, cost = 1e9;
+  // Long floats in a trough need more water under them, and a mile of run wanders further from its line.
+  const long = RUN >= LONG_RUN, deep = long ? -1.8 : -1.1, apart = long ? 11 : 5, wet = (x: number, z: number) => Math.abs(x) < HALF_X - 300 && Math.abs(z) < HALF_Z - 300 && map.heightAt(x, z) < deep, bridges = CROSSINGS?.bridges ?? []; let best: Runway | null = null, cost = 1e9;
   const clear = (x: number, z: number, r: number) => { for (let a = 0; a < TAU; a += TAU / 8) if (!wet(x + Math.cos(a) * r, z + Math.sin(a) * r)) return false; return wet(x, z) && terrainHeight(x, z) < -1.2 && !solidsNear(x, z, r).length; };
   for (let r = 0; r <= far; r += r < 600 ? 60 : 140) {
     if (r > cost) break; const n = r ? Math.ceil((TAU * r) / (r < 600 ? 70 : 150)) : 1;
@@ -47,7 +48,7 @@ export function runway(map: DepthMap, x0: number, z0: number, from: number, wind
       const a = (i / n) * TAU, x = x0 + Math.sin(a) * r, z = z0 - Math.cos(a) * r; if (r > cost || !clear(x, z, 22)) continue;
       for (let k = 0; k < 24; k++) {
         const h = from + (k & 1 ? -1 : 1) * Math.ceil(k / 2) * 15 * DEG, off = 420 * (1 - Math.cos(h - from)) * smooth(0.5, 7, wind), c = r + off; if (c >= cost) continue; const fx = Math.sin(h), fz = -Math.cos(h); let run = 0;
-        for (let d = 25; d <= RUN * 1.6; d += 25) { const X = x + fx * d, Z = z + fz * d; if (!wet(X, Z) || !wet(X - fz * WIDE, Z + fx * WIDE) || !wet(X + fz * WIDE, Z - fx * WIDE) || solidsNear(X, Z, 16).length || bridges.some((q) => { const [u, v] = local(q, X, Z); return Math.abs(v) < 40 && u < q.reach[0] && u > -q.reach[1]; }) || d < RUN && SEAMARKS.some((m) => Math.abs((m.x - x) * fz - (m.z - z) * fx) < 5 && Math.abs((m.x - x) * fx + (m.z - z) * fz - d) < 13)) break; run = d; }
+        for (let d = 25; d <= RUN * 1.6; d += 25) { const X = x + fx * d, Z = z + fz * d; if (!wet(X, Z) || !wet(X - fz * WIDE, Z + fx * WIDE) || !wet(X + fz * WIDE, Z - fx * WIDE) || solidsNear(X, Z, 16).length || bridges.some((q) => { const [u, v] = local(q, X, Z); return Math.abs(v) < 40 && u < q.reach[0] && u > -q.reach[1]; }) || d < RUN && SEAMARKS.some((m) => Math.abs((m.x - x) * fz - (m.z - z) * fx) < apart && Math.abs((m.x - x) * fx + (m.z - z) * fz - d) < 13)) break; run = d; }
         // Behind the water she climbs at one in fourteen, with room for the trees.
         if (run < RUN) continue; const rim = (d: number) => Math.max(Math.abs(x + fx * d) - HALF_X, Math.abs(z + fz * d) - HALF_Z) > -650; let out = !rim(RUN + 300), tight = rim(RUN + 1300) ? 700 : 0; for (let d = RUN * 0.6; d < run + 1200 && out; d += 50) for (const s of OUT) { const e = s * (d - 300), up = map.heightAt(x + fx * d - fz * e, z + fz * d + fx * e); if (up > 0 && up + 22 > (d - 420) * 0.066) { if (!s) out = false; else tight = Math.max(tight, Math.abs(s) < 0.2 ? 900 : 500); } } if (!out || c + tight >= cost) continue; cost = c + tight; best = { x, z, h: wrap(h), run };
       }
@@ -55,6 +56,8 @@ export function runway(map: DepthMap, x0: number, z0: number, from: number, wind
   }
   return best;
 }
+/** Is a place clear of the water she takes off over, with `room` metres to either side? */
+export const beside = (r: Runway, len: number, x: number, z: number, room: number) => { const fx = Math.sin(r.h), fz = -Math.cos(r.h), a = (x - r.x) * fx + (z - r.z) * fz; return a < -room || a > len + room || Math.abs((x - r.x) * fz - (z - r.z) * fx) > room; };
 /** How hard the ground comes up at a plane: seconds until she meets it on her way, up to `reach`. */
 export function ahead(b: BoatSim, reach = 12): number { for (let t = 1; t <= reach; t += 0.5) { const h = terrainHeight(b.x + b.vx * t, b.z + b.vz * t); if (h > 0.5 && h + 6 > b.y + b.vy * Math.min(t, 6)) return t; } return Infinity; }
 /** The same for whoever is so fast that a turn takes her elsewhere: looked for along the curve she flies. */
