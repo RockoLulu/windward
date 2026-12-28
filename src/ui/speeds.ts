@@ -7,10 +7,10 @@ import { h } from './dom.ts';
 import { lang, t } from './lang.ts';
 import { show, unit } from './units.ts';
 
-let picked: BoatId | null = null;
+let picked: BoatId | null = null, flown: BoatId | null = null;
 /** Everything on the page of the speed course: the switch, the rules, the best of this device and of the friends in the room. */
 export function speedPage(s: Session, p: Profile, again: () => void, resume: () => void): (Node | null)[] {
-  const U = p.settings.units, u = unit(U, 'speed'), v = (n: number) => show(U, 'speed', n), T = s.trial, all = BOAT_IDS.filter(FLIES), mine = s.player.spec.id, id = picked ??= FLIES(mine) ? mine : 'racer';
+  const U = p.settings.units, u = unit(U, 'speed'), v = (n: number) => show(U, 'speed', n), T = s.trial, all = BOAT_IDS.filter(FLIES), mine = s.player.spec.id; if (mine !== flown) { flown = mine; picked = null; } const id = picked ??= FLIES(mine) ? mine : 'racer';
   const day = (n: number) => (n ? new Date(n).toLocaleDateString(lang(), { day: 'numeric', month: 'short', year: 'numeric' }) : ''), row = (cls: string, n: string, speed: number, what: string, sub: string) => h(`li${cls}` as 'li', null, h('i', null, n), h('b', null, `${v(speed)} ${u}`), h('span', null, what, h('small', null, sub)));
   const l = p.speeds[id] ?? [], rows = l.map((q, i) => ({ v: q.v, e: (n: number) => row('', String(n), q.v, `${day(q.t)}${q.t ? ', ' : ''}${t(REGIONS[q.r].name)}`, `${v(q.a)} / ${v(q.b)}${q.up ? ` · ${t('with upgrades')}` : ''}`), i }));
   const list: Node[] = []; let n = 1, told = id !== 'racer'; for (const r of rows) { if (!told && RECORD > r.v) { told = true; list.push(record()); } list.push(r.e(n++)); } if (!told) list.push(record());
