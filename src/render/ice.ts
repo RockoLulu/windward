@@ -16,8 +16,13 @@ const around = SHAPES.map((P) => { const L = P.map((p, i) => { const q = P[(i + 
 interface Model { n: number; rings: number; at: (form: number, i: number, ring: number, p: [number, number]) => [number, number, number, number] }
 
 /** Flat ice: a wet foot, a broken edge, snow on top with a low rim where pieces have rubbed. */
-const floeModel = (n: number, R: [k: number, y: number, v: number][]): Model => ({ n, rings: R.length, at: (f, i, r, p) => { const [k, y, v] = R[r], j = v > 0 && k > 0.5 ? 0.035 * (hash2(i, f, 41 + r) - 0.6) : 0, t = v > 1 ? 0.35 * (hash2(i * 3 + r, f, 47) - 0.45) * smooth(1, 0.8, k) : 0; return [p[0] * (k + j), y + t, p[1] * (k + j), v]; } });
-const FLAT = floeModel(28, [[0.9, -0.7, 0], [1.03, -0.16, 0], [1.0, 0.05, 0], [0.985, 0.55, 0.5], [0.965, 0.95, 1], [0.93, 1.05, 2], [0.72, 0.95, 2], [0.42, 1.0, 2], [0, 1.0, 2]]), FLAT_FAR = floeModel(12, [[1.0, -0.2, 0], [0.98, 0.95, 1], [0, 1, 2]]);
+const floeModel = (n: number, R: [k: number, y: number, v: number][]): Model => {
+  // Corners ground round, the edge bitten by its neighbours: never further out than the outline that is solid.
+  const W = Math.round(n / 20), lines = SHAPES.map((_, f) => { const o = around[f](n); return o.map((_p, i) => { let x = 0, z = 0; for (let j = -W; j <= W; j++) { const q = o[(i + j + n) % n]; x += q[0]; z += q[1]; } x /= 2 * W + 1; z /= 2 * W + 1; const a = Math.atan2(z, x), e = (n > 20 ? 0.98 : 1) + (n > 20 ? 0.022 * vnoise(Math.cos(a) * 5, Math.sin(a) * 5, f + 31) + 0.014 * vnoise(Math.cos(a) * 14, Math.sin(a) * 14, f + 33) : 0); return [x * e, z * e]; }); });
+  return { n, rings: R.length, at: (f, i, r) => {
+    const [k, y, v] = R[r], p = lines[f][i], j = v > 0 && k > 0.5 ? 0.02 * (hash2(i, f, 41 + r) - 0.6) : 0, x = p[0] * (k + j), z = p[1] * (k + j), rim = k > 0.88 && k < 0.95 ? 0.75 * Math.max(0, vnoise(p[0] * 7, p[1] * 7, f + 47)) * hash2(i, f, 49) : 0;
+    return [x, y + rim + (v > 1 ? 0.22 * vnoise(x * 2.6, z * 2.6, f + 51) * smooth(1, 0.8, k) : 0), z, v]; } }; };
+const FLAT_RINGS: [number, number, number][] = [[0.9, -0.7, 0], [1.03, -0.16, 0], [1.0, 0.05, 0], [0.985, 0.55, 0.5], [0.965, 0.95, 1], [0.925, 1.08, 2], [0.84, 0.97, 2], [0.62, 0.98, 2], [0.34, 1.0, 2], [0, 1.0, 2]], FLAT = floeModel(60, FLAT_RINGS), FLAT_LOW = floeModel(32, FLAT_RINGS), FLAT_FAR = floeModel(12, [[1.0, -0.2, 0], [0.98, 0.95, 1], [0, 1, 2]]);
 /** Peaks of an iceberg, each cut by a few planes, over a sloping back. */
 function crag(f: number): (x: number, z: number) => number {
   const r = (i: number) => hash2(i, f, 61), peaks = Array.from({ length: 2 + (f % 3) }, (_, j) => { const a = r(j) * TAU, d = j ? 0.25 + 0.3 * r(j + 9) : 0.12 * r(19), h = j ? 0.45 + 0.4 * r(j + 14) : 1; return { x: Math.cos(a) * d, z: Math.sin(a) * d, h, planes: Array.from({ length: 6 }, (_q, k) => { const b = ((k + 0.7 * r(j * 7 + k + 20)) / 6) * TAU, s = 0.35 + 2.1 * r(j * 7 + k + 50) ** 1.6; return [Math.cos(b) * s, Math.sin(b) * s]; }) }; }), t = r(80) * TAU, tilt = [Math.cos(t) * 0.16, Math.sin(t) * 0.16];
@@ -55,8 +60,8 @@ export const ICE_GLSL = /* glsl */ `uniform sampler2D uPatch; uniform float uDay
     vec3 al = ax > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); T = -al * (e1 * 3.6 * mix(1.0, 0.5, shelf) + e2 * 2.6) - vec3(0.0, 1.0, 0.0) * ey * 0.8 * (1.0 - far);
   }
   void snowTop(vec2 p, out vec3 c, out vec3 T, out float rough) {
-    float far = smoothstep(60.0, 500.0, length(vViewPosition)), a = pt(p / 83.0), b = pt(vec2(p.x / 21.0 + 0.3, p.y / 34.0)), k = 0.05, bx = pt(vec2(p.x / 21.0 + 0.3 + k * 0.5, p.y / 34.0)) - b, bz = pt(vec2(p.x / 21.0 + 0.3, p.y / 34.0 + k * 0.5)) - b, d = pt(p / 3.1);
-    c = vec3(0.845, 0.875, 0.91) * (0.93 + 0.1 * a + 0.07 * (d - 0.5) * (1.0 - far)); T = vec3(-bx, 0.0, -bz) * 1.5 * (1.0 - 0.6 * far); rough = 0.8; }`;
+    float far = smoothstep(60.0, 500.0, length(vViewPosition)), a = pt(p / 83.0), b = pt(vec2(p.x / 21.0 + 0.3, p.y / 34.0)), k = 0.05, q = smoothstep(0.3, 0.7, 0.65 * a + 0.35 * b), bx = pt(vec2(p.x / 21.0 + 0.3 + k * 0.5, p.y / 34.0)) - b, bz = pt(vec2(p.x / 21.0 + 0.3, p.y / 34.0 + k * 0.5)) - b, d = pt(p / 3.1);
+    c = mix(vec3(0.63, 0.71, 0.78), vec3(0.82, 0.845, 0.87), q) * (1.0 + 0.16 * (b - 0.5) + 0.1 * (d - 0.5) * (1.0 - far)); T = vec3(-bx, 0.0, -bz) * 2.8 * (1.0 - 0.6 * far); rough = 0.8; }`;
 const FRAG = (flat: boolean) => /* glsl */ `{ vec3 N = normalize(vN), c, T; float rough, v = vI.x, seed = vI.z; vec2 p = vO.xz + seed * 91.0;
   ${flat ? `snowTop(p, c, T, rough); float snow = smoothstep(1.0, 1.35, v); vec3 S = normalize(cross(dFdx(vO), dFdy(vO))); if (dot(S, N) < 0.0) S = -S;
   // Old floes carry pools of melt; grey where the snow has blown off.
@@ -145,7 +150,7 @@ export class IceModels {
   private readonly w = { h: 0, x: 0, z: 0 }; /** Floes close by with an animal on them. */ readonly aboard: Raft[] = [];
   constructor(atm: Atmosphere, high: boolean, fronts: Front[]) {
     this.high = high; const E = this.eye;
-    this.flat = new Pieces(FLAT, high ? 1400 : 620, atm, true, E, 'flat', high); this.flatFar = new Pieces(FLAT_FAR, high ? 6000 : 2200, atm, true, E, 'flat', false); this.rough = new Pieces(bergModel(high ? 56 : 32, high ? 16 : 9), high ? 160 : 90, atm, false, E, 'rough', high); this.roughFar = new Pieces(bergModel(16, 4), high ? 1800 : 700, atm, false, E, 'rough', false); this.table = new Pieces(tableModel(high ? 220 : 110, true), 12, atm, false, E, 'rough', high);
+    this.flat = new Pieces(high ? FLAT : FLAT_LOW, high ? 1400 : 620, atm, true, E, 'flat', high); this.flatFar = new Pieces(FLAT_FAR, high ? 6000 : 2200, atm, true, E, 'flat', false); this.rough = new Pieces(bergModel(high ? 56 : 32, high ? 16 : 9), high ? 160 : 90, atm, false, E, 'rough', high); this.roughFar = new Pieces(bergModel(16, 4), high ? 1800 : 700, atm, false, E, 'rough', false); this.table = new Pieces(tableModel(high ? 220 : 110, true), 12, atm, false, E, 'rough', high);
     this.flat.shift.w = this.rough.shift.w = this.table.shift.w = 1e9; this.root.add(this.flatFar.mesh, this.roughFar.mesh); this.close.add(this.flat.mesh, this.rough.mesh, this.table.mesh); this.root.add(this.close);
     for (const f of fronts) { const m = new THREE.Mesh(wall(f, high), wallMaterial(atm, f)); m.receiveShadow = high; this.walls.push(m); this.root.add(m); }
   }
