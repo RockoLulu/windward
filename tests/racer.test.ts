@@ -13,8 +13,8 @@ import { LIMITS, WATER, type Racer } from '../src/sim/racer.ts';
 import { RACER } from '../src/sim/racerShape.ts';
 import { ports, suits } from '../src/sim/ports.ts';
 import { fairwayGap } from '../src/sim/seafloor.ts';
-import { SHIPS, TRAFFIC } from '../src/sim/ships.ts';
 import { standing } from '../src/sim/standing.ts';
+import { Traffic } from '../src/sim/traffic.ts';
 import { Env } from '../src/sim/weather.ts';
 import { DepthMap, HALF_X, HALF_Z, HARBOURS, REGION_IDS, setRegion } from '../src/sim/world.ts';
 
@@ -64,7 +64,7 @@ describe('among others', () => {
   it('does not start across a fairway where there is other water, nor towards a yacht at anchor', () => {
     for (const [region, from] of [['sweden', 'Hemön Marina'], ['sweden', 'Långö Hamn'], ['norway', 'Langøyvåg'], ['mediterranean', 'Porto Pinedda'], ['schlei', 'Missunde']] as const) for (const wind of [190, 230, 270]) {
       setRegion(region); const r = moor(new Env({ seed: 3, region, weather: 'fair', windFrom: wind * DEG, hour: 12, dayRate: 0 }, new DepthMap(0)), HARBOURS.find((q) => q.name === from)!, 0, LONG_RUN); let gap = 1e9; for (let d = 0; d <= LONG_RUN; d += 20) gap = Math.min(gap, fairwayGap(region, r.x + Math.sin(r.h) * d, r.z - Math.cos(r.h) * d));
-      expect(gap, `${from} ${wind}`).toBeGreaterThan(20); for (const [kind, x, z] of TRAFFIC[region]?.anchored ?? []) expect(beside(r, LONG_RUN, x, z, SHIPS[kind].loa / 2), `${from} ${wind} ${kind}`).toBe(true);
+      expect(gap, `${from} ${wind}`).toBeGreaterThan(20); const T = new Traffic(3); T.update(0, wind * DEG, 0, 0, []); for (const q of T.ships) if (q.anchor) expect(beside(r, LONG_RUN, q.x, q.z, q.spec.loa / 2), `${from} ${wind} ${q.id}`).toBe(true);
     }
   }, 60_000);
   it('lies at buoys only: her wing is too low for what stands on a pontoon', () => { const b = make().b, l = ports().flatMap((p) => p.berths); expect(l.some((q) => suits(q, b.spec, b.draft))).toBe(true); expect(l.filter((q) => suits(q, b.spec, b.draft)).every((q) => q.kind === 'buoy')).toBe(true); });
