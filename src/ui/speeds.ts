@@ -22,7 +22,7 @@ export function speedPage(s: Session, p: Profile, again: () => void, resume: () 
     T?.tight ? h('p.note', null, t('Too tight for her here: between these mountains she cannot turn round low at speed. For a record, fly in another region.')) : null,
     h('ul.rules', null, ...[t('Fly through the gate, no higher than the pylons: 75 m.'), t('Be that low for half a minute before the gate already, and do not come down more than 30 m on the way: a dive does not count.'), t('Fly out through the far gate, turn as you like, and come back within ten minutes without touching the water.')].map((x) => h('li', null, x))),
     h('h2', null, t('Best speeds')), h('div.seg', null, ...all.map((b) => h('button', { type: 'button', 'aria-pressed': String(b === id), onclick: () => { picked = b; again(); } }, t(BOATS[b].name)))),
-    list.length ? h('ol.speeds', null, ...list) : h('p.note', null, t('Nobody has flown it in this aircraft yet.')),
-    room ? h('h2', null, t('In this room')) : null, room ? room.length ? h('ol.speeds', null, ...room.map((q, i) => row('', String(i + 1), q.v, q.name, `${t(BOATS[q.boat].name)} · ${v(q.a)} / ${v(q.b)}${q.up ? ` · ${t('with upgrades')}` : ''}`))) : h('p.note', null, t('Nobody has finished both ways yet.')) : null,
+    list.length ? h('ol.bests', null, ...list) : h('p.note', null, t('Nobody has flown it in this aircraft yet.')),
+    room ? h('h2', null, t('In this room')) : null, room ? room.length ? h('ol.bests', null, ...room.map((q, i) => row('', String(i + 1), q.v, q.name, `${t(BOATS[q.boat].name)} · ${v(q.a)} / ${v(q.b)}${q.up ? ` · ${t('with upgrades')}` : ''}`))) : h('p.note', null, t('Nobody has finished both ways yet.')) : null,
   ];
 }
