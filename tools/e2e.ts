@@ -3,6 +3,7 @@ import { chromium, type Page } from 'playwright-core';
 import { PeerServer } from 'peer';
 import { createServer } from 'vite';
 import { circuit, glide } from './flight.ts';
+import { smuggle } from './smuggle.ts';
 
 const PEER = 9123;
 Object.assign(process.env, { VITE_PEER_HOST: 'localhost', VITE_PEER_PORT: String(PEER), VITE_PEER_PATH: '/', VITE_PEER_SECURE: 'false' });
@@ -242,6 +243,7 @@ try {
     await w.waitForTimeout(800); if (process.env.SHOTS) await w.screenshot({ path: `${process.env.SHOTS}/e2e-${boat.replace(/\W/g, '')}.png` }); await ev(w, 'app.quit()');
   }
   await w.context().close();
+  const j = await open('', true); await ev(j, "app.profile.settings.openWater = false, app.startCruise({ weather: 'fair', hour: 14, from: 'Hemön Marina' })"); await smuggle(j, ok, async (n) => { if (process.env.SHOTS) await j.screenshot({ path: `${process.env.SHOTS}/e2e-mission-${n}.png` }); }); await j.context().close();
   const host = await open(); await click(host, /^Race friends/); await host.getByLabel('Your name').fill('Ann'); await click(host, 'Create room'); await host.waitForSelector('.menu.lobby');
   const link = await host.getByLabel('Invite link').inputValue(); ok('invite link', /\?join=[A-Z0-9]{5}$/.test(link), link);
   const guest = await open(new URL(link).search, true); await guest.getByLabel('Your name').fill('Bo'); await click(guest, 'Join'); await guest.waitForSelector('.menu.lobby', { timeout: 20000 });

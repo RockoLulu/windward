@@ -84,7 +84,7 @@ export abstract class Floatplane extends Aircraft {
     put(-p * PILOT.x / s.hullMass, s.hullCg, 0, m); if (b.hands.length) for (const o of b.hands) put(o.x, o.y, o.z, p); else put(PILOT.x, s.crew.y, PILOT.z, p);
   }
   /** Without people. For every passenger some of the freight stays on the quay, half of what he weighs. */
-  protected get bare() { const s = this.b.spec; return s.hullMass * this.b.mods.hullMass - Math.max(0, this.b.hands.length - 1) * s.crew.mass * 0.5; }
+  protected get bare() { const s = this.b.spec; return s.hullMass * this.b.mods.hullMass - Math.max(0, this.b.hands.length - 1) * s.crew.mass * 0.5 + this.b.cargo; }
   /** With everybody on board. */
   override get mass() { return this.bare + Math.max(1, this.b.hands.length) * this.b.spec.crew.mass; }
 

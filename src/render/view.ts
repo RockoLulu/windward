@@ -12,6 +12,8 @@ import { CupModel } from './cup.ts';
 import { MothModel } from './moth.ts';
 import { JetskiModel } from './jetski.ts';
 import { dusk } from './motorKit.ts';
+import type { Smuggling } from '../game/smuggling.ts';
+import { Contraband } from './smugglers.ts';
 import { RibModel } from './rib.ts';
 import { SeaplaneModel } from './seaplane.ts';
 import { Cumuli } from './cumulus.ts';
@@ -118,6 +120,9 @@ export class View {
     this.fleet?.dispose(); this.beach?.dispose(); this.fleet = t && new Fleet(t, this.atm, this.high); this.beach = w && new Beach(w, this.atm, this.high); setWash(t && t.wash);
     if (this.fleet) this.scene.add(this.fleet.root); if (this.beach) this.scene.add(this.beach.root);
   }
+  /** The mission of the session; its things are made when one begins. */
+  setDeals(d: Smuggling | null) { this.goods?.dispose(); this.goods = null; this.deals = d; }
+  private deals: Smuggling | null = null; private goods: Contraband | null = null;
   setTrial(t: Trial | null) { this.trial = t; }
   setDock(d: Dock | null) { this.dock = d; this.docks.clear(); this.docks.root.visible = !!d; }
   addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.id === 'seaplane' ? new SeaplaneModel(b, l) : b.spec.id === 'racer' ? new RacerModel(b, l) : WHEELS(b.spec.id) ? new GliderModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
@@ -152,6 +157,7 @@ export class View {
     if (this.fleet) { this.fleet.update(env, t, dt, this.camera.position, this.atm.day, this.atm.glow, this.spray); setWash(this.fleet.traffic.wash); }
     this.pylons.update(this.trial, (x, z) => env.waves.height(x, z, 1));
     if (this.dock) this.docks.update(this.dock, boats, player, env, t, this.camera.position);
+    if (this.deals?.run && !this.goods) { this.goods = new Contraband(this.deals, this.atm, this.high); this.scene.add(this.goods.root); } this.goods?.update(env, boats, player, t, dt, this.camera.position, this.atm.day, this.atm.glow, this.spray, this.wake);
     this.beach?.update(env, t, dt, this.camera.position, this.spray, this.wake);
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
@@ -165,6 +171,7 @@ export class View {
     if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
     if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     if (this.beach && this.high && this.beach.nearest < 120) near.add(this.beach.root);
+    if (this.goods && this.goods.nearest < (this.high ? 160 : 60)) near.add(this.goods.root);
     this.ocean.reflect(this.renderer, this.scene, this.camera, plane && plane.agl > 14 ? 0 : player.waterY, near);
     const own = this.inside ? this.models.get(player.id)?.root : null, all = () => (own ? this.apart(own) : this.renderer.render(this.scene, this.camera)); if (this.post) this.post.render(this.renderer, all); else all();
   }

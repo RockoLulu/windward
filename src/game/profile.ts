@@ -26,6 +26,8 @@ export interface Settings {
   keepAwake: boolean;
   /** Be seen by strangers who explore the same waters, and see them. Null until asked. */
   openWater: boolean | null;
+  /** Missions: a cross where a package thrown now would come down. */
+  aim: boolean;
   /** Language of the texts; null follows the browser. */
   lang: Lang | null;
 }
@@ -46,7 +48,7 @@ export const freshProfile = (name = '', color = COLORS[1]): Profile => ({
   id: newId(), name, color, credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
   found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0, speeds: {},
-  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, upIsUp: false, vario: true, quality: 'auto', sound: true, loud: false, radio: true, radioVolume: 2, keepAwake: true, openWater: null, lang: null },
+  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, upIsUp: false, vario: true, quality: 'auto', sound: true, loud: false, radio: true, radioVolume: 2, keepAwake: true, openWater: null, aim: false, lang: null },
 });
 
 /** Anything stored becomes a complete, valid profile; unknown or broken parts fall back to defaults. */

@@ -77,6 +77,16 @@ function harbours(g: CanvasRenderingContext2D, w: number, hh: number, s: Session
   }
 }
 
+/** What a mission adds: the mark, the cove, packages adrift, and the patrol boats that can be seen from here. */
+function jobs(g: CanvasRenderingContext2D, s: Session, f: Frame, big: boolean, X: (x: number) => number, Y: (z: number) => number) {
+  const d = s.deals!, r = d.run!, R = big ? 1 : 0.8, say = (n: string, x: number, y: number) => { if (!big) return; g.font = '600 12px "Barlow Condensed", sans-serif'; g.strokeStyle = 'rgba(247,246,236,.85)'; g.lineWidth = 3; g.fillStyle = '#7a1f12'; g.strokeText(n, x, y); g.fillText(n, x, y); }; if (r.over) return; g.save(); g.strokeStyle = '#b3321c'; g.lineWidth = 2;
+  { const x = X(r.mark.x), y = Y(r.mark.z), l = 6 * R; g.beginPath(); g.moveTo(x - l, y - l); g.lineTo(x + l, y + l); g.moveTo(x + l, y - l); g.lineTo(x - l, y + l); g.stroke(); say(t('Mark'), x, y - 11); }
+  { const x = X(r.cove.x), y = Y(r.cove.z); g.strokeStyle = '#b3321c'; g.lineWidth = 2; g.fillStyle = 'rgba(255,214,120,.9)'; g.beginPath(); g.arc(x, y, 6 * R, 0, TAU); g.fill(); g.stroke(); say(t('Cove'), x, y - 11); }
+  g.fillStyle = '#e07a1c'; g.strokeStyle = INK; g.lineWidth = 1; for (const p of r.parcels) if (p.at === 'free') { const q = r.where(p); if (!q) continue; g.beginPath(); g.rect(X(q.x) - 3.5 * R, Y(q.z) - 3.5 * R, 7 * R, 7 * R); g.fill(); g.stroke(); }
+  for (const p of r.patrols) if (d.sees(p)) { g.save(); g.translate(X(p.x), Y(p.z)); g.rotate(p.heading); g.fillStyle = p.blue ? '#1556e0' : '#6b7681'; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(0, -8 * R); g.lineTo(4.5 * R, 6 * R); g.lineTo(-4.5 * R, 6 * R); g.closePath(); g.fill(); g.stroke(); g.restore(); if (f.k > 0.05) say(t('Coastguard'), X(p.x), Y(p.z) - 12); }
+  g.restore();
+}
+/** Draw the chart into `g` (CSS px units) centred on frame. North is always up. */
 /** The 3 km speed course: faint for whoever flies, with its pylons once it is switched on. */
 function speedCourse(g: CanvasRenderingContext2D, s: Session, big: boolean, X: (x: number) => number, Y: (z: number) => number) {
   const T = s.trial; if (!T || !big && !T.on) return; const a = gate(T.strip, -1), b = gate(T.strip, 1); g.save(); g.strokeStyle = g.fillStyle = T.on ? '#b5121b' : 'rgba(181,18,27,.55)'; g.lineWidth = T.on ? big ? 2.4 : 1.6 : 1.2; g.setLineDash([9, 5]); g.beginPath(); g.moveTo(X(a.x), Y(a.z)); g.lineTo(X(b.x), Y(b.z)); g.stroke(); g.setLineDash([]);
@@ -133,6 +143,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     g.fillStyle = '#e39a12'; g.strokeStyle = INK; g.lineWidth = 1;
     if (f.k > 0.02) for (const t of TREASURES) if (!found.includes(t.id)) { g.beginPath(); g.rect(X(t.x) - 3 * R, Y(t.z) - 3 * R, 6 * R, 6 * R); g.fill(); g.stroke(); }
     speedCourse(g, s, big, X, Y);
+    if (s.deals?.run) jobs(g, s, f, big, X, Y);
     if (s.waypoint) { g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s.player.x), Y(s.player.z)); g.lineTo(X(s.waypoint.x), Y(s.waypoint.z)); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(X(s.waypoint.x), Y(s.waypoint.z), 5, 0, TAU); g.stroke(); }
   } else {
     const c = s.race.course, t = s.me && s.me.finish === null ? s.race.target(s.me) : null;

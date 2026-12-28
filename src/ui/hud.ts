@@ -16,6 +16,7 @@ import { LIMITS, WATER, type Racer } from '../sim/racer.ts';
 import { DEG, TAU, clamp, smooth, vecBearing, wrap } from '../sim/math.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
+import { Runbar } from './runbar.ts';
 import { h, icon, put } from './dom.ts';
 import { L, low, t, txt } from './lang.ts';
 import { Trialbox } from './trialbox.ts';
@@ -46,7 +47,7 @@ export class Hud {
   /** What a hard turn takes from the pilot's sight. */ private readonly faint = h('div.faint', { hidden: true }); private dim = 0;
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
   /** Everything the game tells or offers in passing: small, under the instruments, clear of the boat. */
-  readonly notices = h('div.notices', null, this.toasts); private readonly dock: Dockbar;
+  readonly notices = h('div.notices', null, this.toasts); private readonly dock: Dockbar; private readonly job: Runbar; private readonly cross = h('div.cross', { hidden: true });
   private readonly pad = h('div.tiller'); private readonly padLabel = h('span'); private readonly stick = h('i.stick'); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
   /** Sheet position against the best one, high on the screen where the thumb does not cover it. */
   private readonly trim = h('div.trim'); private readonly trimWord = h('b'); private readonly best = h('i.best'); private readonly now = h('i.now');
@@ -87,7 +88,8 @@ export class Hud {
       b('flaps', txt('Flaps'), 'flaps', () => this.flaps()), b('skegs', txt('Rudders'), 'skegs', () => { c().skegs = !c().skegs; }),
       b('power', txt('Engine out'), 'power', () => this.power()), b('wheel', txt('Wheel'), 'wheel', () => { c().skegs = !c().skegs; }),
       b('guide', txt('Guide'), 'guide', () => { const S = this.profile.settings; S.guide = !S.guide; this.act.save(); }),
-      b('fast', txt('Speed up'), 'fast', () => { if (this.s!.meet) { this.toast(t('Time cannot be sped up among other players: you all share one clock')); return; } this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }), this.people.button);
+      b('fast', txt('Speed up'), 'fast', () => { if (this.s!.meet) { this.toast(t('Time cannot be sped up among other players: you all share one clock')); return; } this.s!.speed = this.s!.speed === 1 ? 2 : this.s!.speed === 2 ? 3 : 1; }),
+      b('lamps', txt('Lights'), 'lamps', () => this.job.light()), this.people.button);
     this.pad.append(h('i.track'), this.stick, this.ghost, this.knob, this.padLabel);
     this.race.append(this.clock, this.leg, this.pace, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
@@ -99,12 +101,12 @@ export class Hud {
         h('div.corner', null, this.mini, h('div.sys', null,
           h('button.tool', { type: 'button', 'aria-label': L('Change camera'), title: L('Camera (C)'), onclick: () => this.camera() }, icon('camera')),
           h('button.tool', { type: 'button', 'aria-label': L('Menu'), title: L('Menu (Esc)'), onclick: () => this.act.menu() }, icon('menu'))))),
-      this.pin, this.nav, this.trim, this.notices, this.coach, this.righting.root,
+      this.pin, this.cross, this.nav, this.trim, this.notices, this.coach, this.righting.root,
       this.people.root, h('div.left', null, this.buttons, this.pad, this.people.stick),
-      h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root), this.feet);
+      h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root), b('cargo', txt('Throw'), 'cargo', () => this.job.press()), this.feet);
     this.mini.addEventListener('click', () => this.act.chart());
     this.bindPad(); this.bindFeet(); this.bindKeys();
-    this.dock = new Dockbar(act.ashore); this.notices.prepend(this.dock.root); this.root.hidden = true;
+    this.dock = new Dockbar(act.ashore); this.job = new Runbar(this.btn.cargo, this.btn.lamps); this.notices.prepend(this.job.root, this.dock.root); this.root.hidden = true;
   }
 
   attach(s: Session | null) {
@@ -118,7 +120,7 @@ export class Hud {
     if (s.tutor) this.btn.guide.hidden = true; this.pace.hidden = !s.tutor; this.root.classList.toggle('coached', !!s.tutor); this.order.hidden = !!s.race && s.race.racers.length < 2;
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); this.pad.classList.toggle('bar', helm === 'handlebar'); this.pad.classList.toggle('yoke', helm === 'stick');
     this.people.attach(s); this.labels();
-    this.dock.attach(s); this.righting.attach(s); this.refresh();
+    this.dock.attach(s); this.job.attach(s); this.righting.attach(s); this.refresh();
   }
   /** The words that depend on the boat; run again when the language changes. */
   private labels() {
@@ -131,10 +133,10 @@ export class Hud {
     this.pad.setAttribute('aria-label', helm === 'tiller' ? t('Tiller: push it left to turn right, and right to turn left') : helm === 'handlebar' ? t('Handlebar: drag left or right to steer') : helm === 'stick' ? t('Stick: sideways banks and steers, up and down lowers and lifts the nose') : helm === 'wheel' ? t('Wheel: drag left or right to steer') : t('Drag left or right to steer'));
   }
   /** The language changed: everything that was written once is written again. */
-  relang() { this.labels(); this.people.relang(); this.righting.relang(); this.dock.relang(); for (const q of [this.sheet, this.board, this.hike, this.throttle]) q.relang(); this.post = ''; this.refresh(); this.slow = 0; }
+  relang() { this.labels(); this.people.relang(); this.righting.relang(); this.dock.relang(); this.job.relang(); for (const q of [this.sheet, this.board, this.hike, this.throttle]) q.relang(); this.post = ''; this.refresh(); this.slow = 0; }
   toast(text: string, kind = 'info') {
     for (const o of [...this.toasts.children]) if (o.textContent === text) o.remove();
-    const e = h(`div.toast.${kind}`, null, text); this.toasts.append(e);
+    const e = h(`div.toast.${kind === 'radio' ? 'call' : kind}`, null, text); this.toasts.append(e);
     while (this.toasts.children.length > 2) this.toasts.firstChild!.remove();
     const ms = Math.min(4200, 1800 + text.length * 45); setTimeout(() => e.classList.add('gone'), ms); setTimeout(() => e.remove(), ms + 500);
   }
@@ -214,7 +216,7 @@ export class Hud {
       else if (k === 'x' && s.may('flat') && !s.player.spec.square) c.flat = c.flat > 0.5 ? 0 : 1;
       else if (k === 'v' && s.player.spec.reefs && s.may('reef')) this.reef();
       else if (k === 'c') this.camera(); else if (k === 'h' && s.may('steer')) this.toggleHold(); else if (k === 'm') this.act.chart(); else if (k === 'l' && s.race && !s.tutor) this.btn.guide.click();
-      else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === ' ') this.righting.press();
+      else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === 'o') this.job.press(); else if (k === 'i') this.job.light(); else if (k === ' ') this.righting.press();
       this.refresh();
     });
     addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys.delete(k); if (k === ' ') this.righting.release(); });
@@ -227,7 +229,7 @@ export class Hud {
     const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
     const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}${this.glider ? `${c.engine}${+c.skegs}` : ''}`; if (sig !== this.post) { this.post = sig; if (this.glider) this.labels(); this.refresh(); if (this.pad.hidden) this.letGo(true); }
     const line = lineOf(s), trims = p.engine ? s.may('motor') && !s.dock?.tie : s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
-    this.dock.update(); this.righting.update(dt); this.root.classList.toggle('swim', this.righting.open); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
+    this.dock.update(); this.job.update(); this.righting.update(dt); this.root.classList.toggle('swim', this.righting.open); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
     if (this.padId === null) { // Keys ramp like a hand on the tiller.
       if (key) this.padSteer = clamp(this.padSteer + key * dt * (Math.sign(key) !== Math.sign(this.padSteer) ? 5 : 2.2), -1, 1);
@@ -321,7 +323,8 @@ export class Hud {
   /** Runs after the frame is drawn, so pins sit exactly on their spot in the picture. */
   guide() {
     const now = performance.now(); this.flags.update(this.s, (now - this.stamp) / 1000, (x, y, z) => this.onScreen(x, y, z), this.walls); this.stamp = now;
-    const s = this.s, w = s?.waypoint, g = s?.guide ?? null, full = !!g && (s!.tutor ? !!s!.tutor.lesson : this.profile.settings.guide); this.nav.hidden = !w && !full; if (!w) this.pin.hidden = true;
+    const s = this.s, w = s?.target, g = s?.guide ?? null, full = !!g && (s!.tutor ? !!s!.tutor.lesson : this.profile.settings.guide); this.nav.hidden = !w && !full; if (!w) this.pin.hidden = true;
+    const aim = this.profile.settings.aim ? this.job.mark() : null; this.stick3d(this.cross, aim && this.onScreen(aim.x, 0.5, aim.z));
     if (!g) for (const m of this.marks) m.e.hidden = true;
     if (!s) return; if (g) { this.course(s, g, full); return; } if (!w) return;
     const p = s.player, d = Math.hypot(w.x - p.x, w.z - p.z), brg = this.point(w);
@@ -375,7 +378,7 @@ export class Hud {
     // Ball of the turn indicator: out to the side she slips to.
     const slip = clamp(E.airborne ? E.slip * 4 : 0, -1, 1) * R * 0.22; g.fillStyle = 'rgba(251,248,238,.9)'; g.beginPath(); g.ellipse(0, R * 0.68, R * 0.34, R * 0.1, 0, 0, TAU); g.fill(); g.fillStyle = INK; g.beginPath(); g.arc(slip, R * 0.68, R * 0.08, 0, TAU); g.fill();
     const rim = (a: number, col: string) => { g.save(); g.rotate(a); g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -R * 0.68); g.lineTo(-R * 0.12, -R); g.lineTo(0, -R * 0.9); g.lineTo(R * 0.12, -R); g.closePath(); g.fill(); g.stroke(); g.restore(); };
-    if (p.tws > 0.4) rim(p.twa, MAGENTA); if (s.waypoint) { const a = vecBearing(s.waypoint.x - p.x, s.waypoint.z - p.z) - p.heading; g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(Math.sin(a) * R * 0.9, -Math.cos(a) * R * 0.9, 4, 0, TAU); g.fill(); g.stroke(); }
+    if (p.tws > 0.4) rim(p.twa, MAGENTA); const go = s.target; if (go) { const a = vecBearing(go.x - p.x, go.z - p.z) - p.heading; g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(Math.sin(a) * R * 0.9, -Math.cos(a) * R * 0.9, 4, 0, TAU); g.fill(); g.stroke(); }
     // The variometer round the left side: up from the middle for lift, down for sink, five metres a second to the end.
     const G = this.glider; if (G) { const a = Math.PI, v = E.airborne ? clamp(G.vario / 5, -1, 1) * 1.15 : 0; for (const [col, wide] of [['rgba(251,248,238,.85)', 8], [v > 0 ? '#1f9d55' : '#c8202c', 5]] as const) { g.strokeStyle = col; g.lineWidth = wide; g.lineCap = 'butt'; g.beginPath(); if (wide > 6) g.arc(0, 0, R - 5, a - 1.15, a + 1.15); else g.arc(0, 0, R - 5, Math.min(a, a + v), Math.max(a, a + v)); g.stroke(); } g.fillStyle = INK; g.fillRect(-R, -1, 10, 2); }
     // Her cooling water round the same side, from the bottom up: the red part is where it boils.
@@ -409,7 +412,7 @@ export class Hud {
     }
     const arrow = (a: number, col: string, len: number, wide: number) => { g.save(); g.rotate(a); g.fillStyle = col; g.beginPath(); g.moveTo(0, -R + len); g.lineTo(-wide, -R); g.lineTo(0, -R + len * 0.25); g.lineTo(wide, -R); g.fill(); g.restore(); };
     arrow(p.awa, '#1f5fbf', R * 0.3, R * 0.1); arrow(tw, MAGENTA, R * 0.4, R * 0.13);
-    const t = s.race && s.me && s.me.finish === null ? s.race.target(s.me) : s.waypoint;
+    const t = s.race && s.me && s.me.finish === null ? s.race.target(s.me) : s.target;
     if (t) { const a = vecBearing(t.x - p.x, t.z - p.z) - p.heading; g.fillStyle = '#f08a1c'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); g.arc(Math.sin(a) * R * 0.9, -Math.cos(a) * R * 0.9, 4, 0, TAU); g.fill(); g.stroke(); }
     g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
   }
