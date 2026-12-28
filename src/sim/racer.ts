@@ -154,7 +154,8 @@ export class Racer extends Floatplane {
   /** Autopilot, for hands that are needed elsewhere: course, and in the air the height as well. Called again and again for as long as it is on. */
   override hold(heading: number) {
     const b = this.b, c = b.c, e = wrap(heading - b.heading); this.auto = 4; if (this.aloft < 0.5) { this.level = null; c.stick = 0; c.steer = Math.abs(e) < 0.04 && b.sog > 6 ? 0 : clamp(e * 2.2 + b.wy * 1.4, -1, 1); return; }
-    this.level ??= this.agl < 40 ? b.y + 80 : b.y; const V = Math.max(50, this.airspeed), way = clamp((this.level - b.y) * 0.3, -10, 12) / V, s = way / (17 * DEG); c.steer = clamp(e * 1.6, -0.7, 0.7); c.stick = Math.sign(s) * Math.min(0.8, Math.abs(s) ** (1 / 1.3));
+    // After the take-off he climbs clear; at speed low over the sea is where she was meant to stay.
+    this.level ??= this.agl > 40 ? b.y : this.airspeed < this.slowest * 1.7 ? b.y + 80 : b.y + Math.max(0, 15 - this.agl); const V = Math.max(50, this.airspeed), way = clamp((this.level - b.y) * 0.3, -10, 12) / V, s = way / (17 * DEG); c.steer = clamp(e * 1.6, -0.7, 0.7); c.stick = Math.sign(s) * Math.min(0.8, Math.abs(s) ** (1 / 1.3));
   }
 
   /** Others see how hot she is, where others have their flaps: below zero, so that such a report is known for hers. */

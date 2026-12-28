@@ -1,7 +1,7 @@
 import type { BoatSim } from './boat.ts';
 import { clamp, lerp, mulberry, smooth } from './math.ts';
 import { WATERWAYS } from './seafloor.ts';
-import { SHIPS, TRAFFIC, type Plan, type ShipKind, type ShipSpec, type Way } from './ships.ts';
+import { SHIPS, TRAFFIC, swing, type Plan, type ShipKind, type ShipSpec, type Way } from './ships.ts';
 import { HARBOURS, REGION, terrainHeight, type Harbour } from './world.ts';
 import { WASHES, Wash } from './wash.ts';
 import type { Env } from './weather.ts';
@@ -38,7 +38,7 @@ export class Ship implements Spot {
   }
   /** Fill `o` with place, heading and speed; false when it is nowhere to be seen. */
   at(t: number, o: Spot, windFrom = 0): boolean {
-    if (this.anchor) { const r = this.spec.loa * 0.5 + 45; o.hx = Math.sin(windFrom); o.hz = -Math.cos(windFrom); o.x = this.anchor.x - o.hx * r; o.z = this.anchor.z - o.hz * r; o.v = 0; return true; }
+    if (this.anchor) { const r = swing(this.spec.loa); o.hx = Math.sin(windFrom); o.hz = -Math.cos(windFrom); o.x = this.anchor.x - o.hx * r; o.z = this.anchor.z - o.hz * r; o.v = 0; return true; }
     const l = this.leg(t); if (!l) return false; const d = Math.min((((t - l.start) % CYCLE) + CYCLE) % CYCLE, l.dur) / TICK, i = Math.min(d | 0, l.s.length - 2), f = d - i, L = this.spec.loa * 0.25;
     // Between two ticks the speed changes evenly.
     const s0 = l.s[i], s1 = l.s[i + 1], a = i ? (s1 - l.s[i - 1]) / 2 : s1 - s0, b = i < l.s.length - 2 ? (l.s[i + 2] - s0) / 2 : s1 - s0, g = f * f * (3 - 2 * f), s = s0 + (s1 - s0) * g + a * f * (1 - f) * (1 - f) - b * f * f * (1 - f);
