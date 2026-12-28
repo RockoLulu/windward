@@ -405,6 +405,7 @@ export const de: Record<string, string> = {
   "Nothing lost": "Nichts verloren",
   "upwind: tack": "am Wind: wenden",
   "{n} min": "{n} min",
+  "{n} s": "{n} s",
   "Turn a circle": "Kreis drehen",
   "Tack now": "Jetzt wenden",
   "Gybe now": "Jetzt halsen",

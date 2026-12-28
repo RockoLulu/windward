@@ -4,10 +4,10 @@ import { RACER as P, SKATE as F } from '../sim/racerShape.ts';
 import { fuselage, made, polish, sub, cross, type Moving } from './aircraft.ts';
 import { quality } from './assets.ts';
 import { V } from './boatParts.ts';
-import { ACCENT, Kit, M, RIBS, SHEET, fin, patch, skin, slab, type Fin, type P3 } from './motorKit.ts';
+import { ACCENT, DOPE, Kit, M, RIBS, SHEET, fin, patch, skin, slab, type Fin, type P3 } from './motorKit.ts';
 
 /** Outside of the racing seaplane of 1934: a body no wider than the engine, wings that are one large cooler, two long floats, and wires to hold it together. */
-export const RED = fin(0x5a0706, 0.24), METAL = fin(0xb4b8ba, 0.3, 0.75, SHEET), PLAIN = fin(0xb4b8ba, 0.3, 0.75), BRASS = fin(0xa4875a, 0.38, 0.7, RIBS), OWN = fin(0xffffff, 0.25, 0, ACCENT), DARK = fin(0x15171a, 0.7), SEAM = fin(0x3c0705, 0.5), WIRE = fin(0x9a9fa3, 0.35, 0.85), SOOT = fin(0x4a3a30, 0.5, 0.7), STEEL = fin(0xc3c8cb, 0.2, 0.95), LEATHER = fin(0x5b3421, 0.7);
+export const RED = fin(0x5a0706, 0.24, 0, DOPE), METAL = fin(0xb4b8ba, 0.3, 0.75, SHEET), PLAIN = fin(0xb4b8ba, 0.3, 0.75), BRASS = fin(0xa4875a, 0.38, 0.7, RIBS), OWN = fin(0xffffff, 0.25, 0, ACCENT), DARK = fin(0x15171a, 0.7), SEAM = fin(0x3c0705, 0.5), WIRE = fin(0x9a9fa3, 0.35, 0.85), SOOT = fin(0x4a3a30, 0.5, 0.7), STEEL = fin(0xc3c8cb, 0.2, 0.95), LEATHER = fin(0x5b3421, 0.7);
 const hi = () => quality.high, C = P.cockpit;
 
 // ------------------------------------------------------------ body

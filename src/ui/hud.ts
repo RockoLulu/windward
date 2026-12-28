@@ -325,9 +325,9 @@ export class Hud {
     if (!g) for (const m of this.marks) m.e.hidden = true;
     if (!s) return; if (g) { this.course(s, g, full); return; } if (!w) return;
     const p = s.player, d = Math.hypot(w.x - p.x, w.z - p.z), brg = this.point(w);
-    const speed = p.sog * Math.cos(wrap(p.course - brg)), min = d / Math.max(0.1, speed) / 60, upwind = Math.abs(wrap(p.wind.from - brg)) < (p.spec.upTwa - 4) * DEG;
+    const speed = p.sog * Math.cos(wrap(p.course - brg)), sec = d / Math.max(0.1, speed), min = sec / 60, upwind = Math.abs(wrap(p.wind.from - brg)) < (p.spec.upTwa - 4) * DEG;
     this.navArrow.style.visibility = ''; put(this.navDist, this.far(d));
-    put(this.navHow, upwind ? t('upwind: tack') : speed > 0.4 && min < 100 ? t('{n} min', { n: Math.max(1, Math.round(min)) }) : show(this.units, 'heading', brg));
+    put(this.navHow, upwind ? t('upwind: tack') : speed > 0.4 && min < 100 ? sec < 59.5 ? t('{n} s', { n: Math.max(1, Math.round(sec)) }) : t('{n} min', { n: Math.max(1, Math.round(min)) }) : show(this.units, 'heading', brg));
     this.stick3d(this.pin, this.onScreen(w.x, 1.5, w.z));
   }
   /** Pin on the next mark; with the race guide on also the big arrow, what to do next, and a pin on the mark after. */
