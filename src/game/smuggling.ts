@@ -14,12 +14,14 @@ import type { Seamark } from '../sim/seamarks.ts';
 import type { Plane } from '../sim/seaplane.ts';
 import type { Env, WindSample } from '../sim/weather.ts';
 import type { Sound } from './audio.ts';
+import { PatrolSound } from './patrolSound.ts';
 import { flying } from './flight.ts';
 
 /** What the game lends to the smugglers. */
 export interface Den {
   player: BoatSim; boats: BoatSim[]; env: Env; sound: Sound; room?: Room; ships: () => Mover[]; buoys: Seamark[]; busy(x: number, z: number): boolean;
   /** Computer yachts and strangers: they take no part. */ aside(id: string): boolean; name(id: string): string; mine(): boolean;
+  /** Way from the player's berth to the quay, when she is moored. */ berth?(): { x: number; z: number } | null;
   enter(b: BoatSim, up: Upgrades, color: string, name: string): void; leave(id: string): void; toast(s: string, k?: 'info' | 'good' | 'bad' | 'radio'): void; reward(n: number, why: string): void; burst(x: number, y: number, z: number, n: number): void;
 }
 /** Which aircraft have room for freight, and where they take it on board. A racer has room for her pilot. */
@@ -32,8 +34,9 @@ export class Smuggling {
   run: Run | null = null; readonly den: Den; courier: BoatSim | null = null; runner: BoatSim | null = null; private fetcher: Fetcher | null = null; private pose: { s: number[]; t: number } | null = null;
   /** Lamps out. */ dark = false; private serial = 0; private paid = 0; private fined = 0; private heard = 0; private over = 0; private told = false; private readonly done: Record<string, number> = {}; private readonly wishes: { q: Ask; at: number }[] = []; private n = 0; private tell = 0; private quiet = 0; private state = '';
   private readonly wind: WindSample = { x: 0, z: 0, speed: 0, from: 0 }; private readonly crafts = new Map<string, Craft>();
+  private readonly noise: PatrolSound;
   constructor(den: Den) {
-    this.den = den; const R = den.room; if (!R) return; R.onRun = (q) => this.news(q);
+    this.den = den; this.noise = new PatrolSound(den.sound); const R = den.room; if (!R) return; R.onRun = (q) => this.news(q);
     R.onAsk = (from, q) => { if (!R.host || (this.done[from] ?? 0) >= q.n) return; this.done[from] = q.n; this.quiet = 3; this.carry(shipOf(R.ships, from)?.id ?? from, q); };
   }
   get host() { return !this.den.room || this.den.room.host; }
@@ -120,7 +123,7 @@ export class Smuggling {
   }
   /** Once a frame: the post. */
   frame(dt: number) {
-    const R = this.den.room; if (!R) return; // One after the other: a wish that overtook another would pass for the later one.
+    this.noise.update(this.run?.over === false ? this.run.patrols : [], this.me); const R = this.den.room; if (!R) return; // One after the other: a wish that overtook another would pass for the later one.
     if (!R.host) { const w = this.wishes[0]; if (w && (w.at -= dt) <= 0) { w.at = AGAIN; R.ask(w.q); } return; }
     if ((this.tell -= dt) > 0 || !this.run && (this.quiet -= TELL) < 0) return; this.tell = TELL; const id = this.runner; R.tellRun({ log: this.run?.log() ?? null, done: this.done, ...(id && this.fetcher ? { r: id.pack() } : {}) });
   }
@@ -146,9 +149,8 @@ export class Smuggling {
       halt: mine ? tr('Boat ahead, this is the coastguard. Heave to, we are coming alongside.') : tr('{who}, this is the coastguard. Heave to, we are coming alongside.', { who }), low: mine ? tr('Aircraft over us, you are flying rather low. Lost something?') : tr('There is an aircraft flying rather low. We are having a look.'),
       caught: mine ? tr('Well, well. That will stay with us. There is a small fine, and a good evening to you.') : tr('We have stopped {who} and taken the cargo.', { who }), clean: mine ? tr('Nothing on board? Then sorry to trouble you. Have a pleasant trip.') : tr('Nothing found on board of {who}.', { who }),
       lost: tr('We have lost sight of them. Back to our round.'), shoal: tr('Too shallow for us there. Let them go.'), found: tr('Something is drifting there. We are having a look.'), seized: tr('One package fished out. It smells of cheese.') };
-    this.den.toast(tr('Coastguard: {text}', { text: S[c.word] }), 'radio'); this.onCall?.(c.word);
+    this.den.toast(tr('Coastguard: {text}', { text: S[c.word] }), 'radio'); this.noise.call(S[c.word].split(' ').length);
   }
-  onCall: ((w: Word) => void) | null = null;
 
   // ------------------------------------------------------------ what to do next
   /** Where this player should go now, and what for. */
@@ -168,5 +170,5 @@ export class Smuggling {
   sees(q: Patrol) { const r = this.run!, p = this.den.player, d = Math.hypot(q.x - p.x, q.z - p.z), up = flying(p), far = (q.blue ? 1800 : 300 + 1100 * r.light.day) * (0.35 + 0.65 * r.light.clear) * (up ? 1.5 : 1); return d < far && !hidden(r.env, q.x, q.z, p.x, p.z, up ? p.y : 3); }
   /** The nearest patrol boat after this player, for the horn and the lights. */
   get hunter() { const r = this.run; return r?.patrols.find((p) => p.blue && (p.target === this.me || Math.hypot(p.x - this.den.player.x, p.z - this.den.player.z) < 300)) ?? null; }
-  dispose() { this.clear(); const R = this.den.room; if (R) { R.onRun = () => {}; R.onAsk = () => {}; } }
+  dispose() { this.clear(); this.noise.dispose(); const R = this.den.room; if (R) { R.onRun = () => {}; R.onAsk = () => {}; } }
 }

@@ -223,8 +223,8 @@ export class Session {
     if (FLIES(this.player.spec.id) && cfg.mode === 'cruise') this.flight = new (WHEELS(this.player.spec.id) ? Soaring : Flight)({ player: this.player, boats: this.boats, env: this.env, ships: this.traffic?.ships ?? [], craft: this.afloat, toast, cut: () => view.cut(), mine: () => !this.company || this.company.owner, found: (id) => profile.found.includes(id), helm: this });
     if (cfg.mode === 'cruise') this.deals = new Smuggling({ player: this.player, boats: this.boats, env: this.env, sound, room: cfg.room, buoys: this.buoys, toast, ships: () => this.afloat, busy: (x, z) => !!this.traffic?.lane(x, z, 90),
       aside: (id) => this.cruisers.some((c) => c.b.id === id) || !!this.meet && this.remote.has(id), name: (id) => this.names.get(id) ?? tr('Somebody'), mine: () => !this.company || this.company.owner, enter: (b, up, color, name) => this.enter(b, up, color, name, 0), leave: (id) => { this.drop(id); this.names.delete(id); },
-      reward: (n, why) => this.onReward(Math.max(n, -profile.credits), why), burst: (x, y, z, n) => view.spray.burst(x, y, z, n, 2) });
-    view.setDock(this.dock); view.cut(); if (cfg.open) this.meet = new Meet(this, cfg.open);
+      reward: (n, why) => this.onReward(Math.max(n, -profile.credits), why), berth: () => { const b = this.dock?.tie?.berth; return b ? { x: b.nx, z: b.nz } : null; }, burst: (x, y, z, n) => view.spray.burst(x, y, z, n, 2) });
+    view.setDeals(this.deals); view.setDock(this.dock); view.cut(); if (cfg.open) this.meet = new Meet(this, cfg.open);
   }
   /** Yachts on passage up and down the channel, some way off to either side of the player. */
   private locals(rnd: () => number, n: number, names: string[], paint: string[]) {
@@ -488,6 +488,6 @@ export class Session {
   get place() { return this.race && this.me ? this.race.ranking().indexOf(this.me) + 1 : 0; }
   /** Races with the trainer are practice: they pay nothing. */
   reward() { if (!this.race || !this.me || this.tutor) return 0; const n = this.race.racers.length, p = this.place; const k = this.cfg.info ? 1.5 : { club: 0.7, national: 1, olympic: 1.7 }[this.cfg.skill ?? 'national']; return Math.round(((n - p + 1) * 90 + (p === 1 ? 160 : 0)) * k * this.race.cfg.laps / 10) * 10; }
-  dispose() { this.deals?.dispose(); this.motors.dispose(); this.tutor?.dispose(); this.meet?.dispose(); if (this.cfg.room) this.cfg.room.onStates = this.cfg.room.onShips = this.cfg.room.onCrew = () => {}; this.view.setCourse(null); this.view.setTraffic(null, null); this.view.setDock(null); this.heard.dispose(); }
+  dispose() { this.deals?.dispose(); this.motors.dispose(); this.tutor?.dispose(); this.meet?.dispose(); if (this.cfg.room) this.cfg.room.onStates = this.cfg.room.onShips = this.cfg.room.onCrew = () => {}; this.view.setCourse(null); this.view.setTraffic(null, null); this.view.setDock(null); this.view.setDeals(null); this.heard.dispose(); }
 }
 export { SKILLS };
