@@ -106,7 +106,7 @@ interface Grove { r: number; mix: [Kind, number, number][] }
 const GROVES = {
   sprucewood: { r: 11, mix: [['spruce', 5, 17], ['spruce', 4, 12], ['birch', 1, 10]] }, birchwood: { r: 11, mix: [['birch', 6, 10], ['birch', 3, 7], ['spruce', 1, 13]] }, pinewood: { r: 11, mix: [['pine', 5, 13], ['spruce', 2, 12], ['birch', 1, 9]] },
   beechwood: { r: 13, mix: [['beech', 4, 20], ['beech', 3, 15], ['thorn', 2, 6]] }, dunes: { r: 3.6, mix: [['marram', 13, 1.05]] }, roses: { r: 3.4, mix: [['rose', 5, 1.4], ['marram', 5, 1]] }, reeds: { r: 4, mix: [['reed', 13, 2.3]] },
-  jungle: { r: 13, mix: [['broadleaf', 5, 17], ['broadleaf', 3, 12], ['palm', 2, 14], ['under', 4, 4]] }, canopy: { r: 13, mix: [['broadleaf', 6, 19], ['flame', 1, 12], ['broadleaf', 3, 12], ['under', 3, 4]] }, scrub: { r: 6, mix: [['seagrape', 3, 3], ['under', 3, 2.2], ['bougain', 1, 1.8]] },
+  jungle: { r: 13, mix: [['broadleaf', 5, 17], ['broadleaf', 3, 12], ['palm', 2, 14], ['under', 4, 4]] }, canopy: { r: 13, mix: [['broadleaf', 6, 19], ['flame', 1, 12], ['broadleaf', 3, 12], ['under', 3, 4]] }, thicket: { r: 6, mix: [['under', 6, 1.5], ['broadleaf', 1, 3.6]] }, scrub: { r: 6, mix: [['seagrape', 3, 3], ['under', 3, 2.2], ['bougain', 1, 1.8]] },
   maquis: { r: 6.5, mix: [['macchia', 7, 2.9], ['macchia', 6, 1.7]] }, garrigue: { r: 6.5, mix: [['macchia', 9, 1.4], ['agave', 1, 1]] }, pineta: { r: 12, mix: [['stonepine', 5, 11], ['macchia', 6, 2]] },
 } satisfies Record<string, Grove>;
 export type Plant = Kind | keyof typeof GROVES;

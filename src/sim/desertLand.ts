@@ -9,6 +9,8 @@ const lineD = (l: Line, x: number, z: number) => toLine(l, x, z, out).d;
 const curve = (p: [number, number][], t: number) => { if (t <= p[0][0]) return p[0][1]; for (let i = 1; i < p.length; i++) if (t <= p[i][0]) return lerp(p[i - 1][1], p[i][1], smooth(p[i - 1][0], p[i][0], t)); return p[p.length - 1][1]; };
 
 /** Hollow between the dunes with a spring in it: middle, water, green, and the level ground around. */
+/** Middle of the airfield. */
+export const ASHARA = { x: -1700, z: -4640 };
 export const OASIS = { x: -1350, z: -4120, water: 62, green: 250, floor: 520 };
 /** Middle and half axes of the salt flats. */
 export const SALT = { x: 4650, z: 2150, rx: 1500, rz: 880 };

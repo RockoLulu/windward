@@ -1,8 +1,28 @@
 import { DOTS_GLSL, DRIFT, DUNES_GLSL } from '../sim/dunes.ts';
 import { OASIS, SALT } from '../sim/desertLand.ts';
+import { making, salt } from '../sim/desertLand.ts';
+import { hash2, smooth, vnoise } from '../sim/math.ts';
+import { terrainHeight } from '../sim/world.ts';
+import { settle, wild } from './desertHouses.ts';
 import { look, type Look } from './realm.ts';
+import type { Recipe } from './woods.ts';
 
 const v2 = (a: readonly number[]) => `vec2(${a.map((v) => v.toFixed(3)).join(', ')})`;
+/** Hardly anything grows: palms where there is water, mangroves in the lagoon, thorn in the dry valleys. */
+const woods: Recipe = {
+  step: 17, far: 34, rule: ({ x, z, h, s, rnd, n, put, k }) => {
+    const m = making(x, z), o = Math.hypot(x - OASIS.x, z - OASIS.z);
+    if (o < OASIS.green) { if (o > 70 && h > 0.7 && rnd() < 0.95 - 0.5 * smooth(150, OASIS.green, o)) for (let i = 0; i < 2; i++) put('palm', x + rnd() * 14, z + rnd() * 14, 9 + rnd() * 7); if (rnd() < 0.5) put('under', x + rnd() * 9, z + rnd() * 9, 1.2 + rnd() * 1.6); return; }
+    if (salt(x, z) > 0.2 || s > 0.5) return; const wet = smooth(9, 2.2, h) * smooth(0.05, 0.4, vnoise(x * 0.0045, z * 0.0045, 88));
+    if (wet > 0.3 && h > 1.5 && rnd() < 0.06 * wet) { put('palm', x, z, 6 + rnd() * 6); return; }
+    if (rnd() < (m < -0.4 ? 0.2 : 0.12) * (1 + n) * smooth(30, 8, h) + 0.25 * wet) put(rnd() < 0.8 ? 'under' : 'thicket', x, z, (rnd() < 0.8 ? 0.7 + rnd() * 1.1 : 0.6 + rnd() * 0.4) * (k > 1.5 ? 1.3 : 1)); else if (m < -0.3 && h < 40 && s < 0.12 && rnd() < 0.05) put('broadleaf', x, z, 4 + rnd() * 3);
+  },
+  coast: ({ x, z, ux, uz, back, rnd, put, k }) => {
+    // Mangroves stand with their feet in the quiet water of the lagoon.
+    if (x > 1400 && z > 2300 && back < 6 && vnoise(x * 0.004, z * 0.004, 95) > -0.12) { for (let i = 0; i < 5 * k; i++) { const a = rnd() * 30 - 14, b = (rnd() - 0.5) * 38, px = x - ux * a - uz * b, pz = z - uz * a + ux * b, h = terrainHeight(px, pz); if (h > -0.38 && h < 0.9) put('seagrape', px, pz, 2.4 + rnd() * 2.6, { sink: 0.3 }); } return; }
+    if (hash2(Math.floor(x / 160), Math.floor(z / 160), 97) < 0.14 && back < 9) for (let i = 0; i < 2; i++) { const a = 16 + rnd() * 26, b = (rnd() - 0.5) * 40, px = x - ux * a - uz * b, pz = z - uz * a + ux * b, h = terrainHeight(px, pz); if (h > 1 && h < 7 && making(px, pz) > -0.4) put('palm', px, pz, 6 + rnd() * 6, { turn: Math.atan2(uz, ux) + rnd() - 0.5 }); }
+  },
+};
 export const desert: Look = {
   ground: look([['strata', [1.12, 0.72, 0.5], 34], ['face', [1.1, 0.74, 0.54], 15], ['sand', [1.24, 1.0, 0.72], 3.4], ['dry', [1.0, 0.92, 0.62], 5], ['stones', [1.12, 0.84, 0.64], 6], ['canopy', [0.66, 0.74, 0.5], 60]]),
   /** What the vertices know of the land under the sand; the crests themselves are worked out for every pixel. */
@@ -39,6 +59,6 @@ export const desert: Look = {
         woods(smoothstep(0.1, 0.02, sl) * smoothstep(0.0, 0.4, pd + 0.4 * pc) * 0.42, vec3(1.3, 1.15, 0.9), r, T2, r2, ao); }
       c = mix(c, r, rk); T = mix(T, T2, rk); rough = mix(rough, r2, rk); soft = 1.0 - rk * steep; }`,
   far: [0x8a4f34, 0xc79a66, 0xc79a66, 0xc79a66, 9e3, 9e3], water: { fade: [0.36, 0.06, 0.042], deep: [0.0018, 0.0145, 0.036], shoal: [0.009, 0.092, 0.108], bed: [0.74, 0.63, 0.46], weed: [0.15, 0.12, 0.06], glow: [0.003, 0.046, 0.052], depth: 45, surf: [0.75, 0.9] },
-  air: [1.35, 0.4], plants: null, woods: null, grass: [2, '0.96, 0.9, 0.82', '1.0, 0.94, 0.84'], roof: 0xcbb48e, wall: 0xd8c39c, boulders: 0.5,
+  air: [1.35, 0.4], plants: { sheet: 'foliage-caribbean', rows: 3, hue: { palm: [1.12, 1.0, 0.92], under: [1.5, 1.12, 1.15], broadleaf: [1.35, 1.1, 1.0], seagrape: [0.82, 0.86, 0.8] }, list: ['palm', 'broadleaf', 'seagrape', 'under', 'thicket'] }, woods, settle, wild, grass: [2, '0.96, 0.9, 0.82', '1.0, 0.94, 0.84'], roof: 0xcbb48e, wall: 0xd8c39c, boulders: 0.5,
   pods: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], whales: [], birds: [['yellowleg', 6, 'roam'], ['yellowleg', 4, 'port'], ['tern', 4, 'dive']], soarer: 'eagle', bands: [3, 6, 10, 20, 50], warm: true,
 };

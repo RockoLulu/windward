@@ -6,6 +6,7 @@ import type { Water } from './ocean.ts';
 import type { WhaleKind } from './sealife.ts';
 import type { SwimmerKind } from './swimmers.ts';
 import type { Recipe } from './woods.ts';
+import type { Country, Site } from './villages.ts';
 
 export type RGB = [number, number, number];
 /** Slots: 0 bare rock, 1 broken rock, 2 beach, 3 turf, 4 soil or woodland floor, 5 canopy, 6 snow or whatever else lies on top. */
@@ -24,5 +25,6 @@ export interface Look {
   /** Boulders along the shore. */ boulders: number;
   pods: [SwimmerKind, number, number, boolean][]; whales: WhaleKind[]; seals?: true; birds: [BirdKind, number, Habit][]; /** Bird that shows thermals. */ soarer: BirdKind;
   /** Chart: three depth contours with a blue of their own, one that is a mere line, metres between height contours. */ bands: [number, number, number, number, number];
+  /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void; wild?: (c: Country) => void;
   /** Crews in summer clothes. */ warm?: true;
 }

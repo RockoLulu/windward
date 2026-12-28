@@ -1,5 +1,5 @@
 import { txt } from '../ui/lang.ts';
-import { OASIS, desertLand, making, salt } from './desertLand.ts';
+import { ASHARA, OASIS, desertLand, making, salt } from './desertLand.ts';
 import { fbm, lerp, smooth, vnoise } from './landform.ts';
 import { course, isle, land, strip, type Realm } from './realm.ts';
 
@@ -30,7 +30,7 @@ export const desert: Realm = {
     const q = 0.9 * big + 0.4 * vnoise(x / 240, z / 240, 673) + 0.5 * smooth(480, 40, c) - 0.3 - 1.6 * (1 - open) - 0.9 * smooth(1700, 900, z), k = smooth(-0.1, 0.12, q);
     return k > 0 ? Math.max(h, lerp(Math.min(h, -12), -Math.min(1.5 + 0.8 * vnoise(x / 55, z / 55, 675), 0.5 + 0.03 * s), k)) : h;
   },
-  strips: [strip('Ashara', -1700, -4640, 75, 6.5, 0.002, -1), strip('White Pan', 4350, 2250, 100, 1.5, 0, 1)], course: course(-1500, -300, 88),
+  strips: [strip('Ashara', ASHARA.x, ASHARA.z, 75, 6.5, 0.002, -1), strip('White Pan', 4350, 2250, 100, 1.5, 0, 1)], course: course(-1500, -300, 88),
   traffic: {
     lanes: {
       coast: [[-13500, -900], [-6200, -1300], [-3500, -1250], [-1200, -900], [500, -900], 'Tamesh'],
