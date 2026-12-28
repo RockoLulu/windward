@@ -77,7 +77,8 @@ export class Smuggling {
     } return out;
   }
   private begin(by: string) {
-    const d = this.den, l = this.craft(), seed = Math.floor(d.env.t * 997 + d.env.cfg.seed) % 1e6, near = l.sort((a, b) => +(b.id === by) - +(a.id === by)), r = Run.plan({ n: ++this.serial, seed, env: d.env, craft: near, ships: d.ships, buoys: d.buoys, busy: d.busy });
+    const d = this.den, l = this.craft(); if (l.length && l.every((c) => c.flies && !c.loads)) { if (by === this.me) d.toast(tr('She has no room for packages. Take the seaplane, the motor glider or a boat.'), 'bad'); return; }
+    const seed = Math.floor(d.env.t * 997 + d.env.cfg.seed) % 1e6, near = l.sort((a, b) => +(b.id === by) - +(a.id === by)), r = Run.plan({ n: ++this.serial, seed, env: d.env, craft: near, ships: d.ships, buoys: d.buoys, busy: d.busy });
     if (!r) { if (by === this.me) d.toast(tr('Too narrow here for a mission. Try it from somewhere else.'), 'bad'); return; } this.adopted(r); this.quiet = 3;
     if (l.every((c) => c.flies)) { const b = this.friend(), rnd = mulberry(seed), a = rnd() * 6.28; d.env.wind(r.mark.x, r.mark.z, b.wind); b.place(r.mark.x + Math.sin(a) * 40, r.mark.z + Math.cos(a) * 40, a, 0); this.fetcher = new Fetcher(b); }
   }
@@ -85,7 +86,7 @@ export class Smuggling {
   /** A new run on this device, begun here or heard of. */
   private adopted(r: Run, late = false) {
     this.clear(); this.run = r; this.paid = late ? r.pot : 0; this.fined = late ? r.fines[this.me] ?? 0 : 0; this.heard = late ? r.calls.at(-1)?.n ?? 0 : 0; this.dark = false; this.over = 0; this.told = false; this.state = ''; this.den.sound.good();
-    this.den.toast(this.carries ? tr('A job: take on three packages and throw them at the mark') : r.parcels.some((p) => p.by === COURIER) ? tr('A job: a plane throws three packages at the mark. Fetch them and take them to the cove.') : tr('A job: three packages come down at the mark. Fetch them and take them to the cove.'));
+    this.den.toast(this.carries ? tr('A job: take on three packages and throw them at the mark') : FLIES(this.den.player.spec.id) ? tr('A job: draw off the coastguard while the others fetch three packages') : r.parcels.some((p) => p.by === COURIER) ? tr('A job: a plane throws three packages at the mark. Fetch them and take them to the cove.') : tr('A job: three packages come down at the mark. Fetch them and take them to the cove.'));
   }
   private clear() { this.fetcher = null; this.pose = null; for (const b of [this.courier, this.runner]) if (b) { b.stowed(0); this.den.leave(b.id); } this.courier = this.runner = null; this.den.player.stowed(0); this.run = null; this.crafts.clear(); }
 

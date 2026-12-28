@@ -3,9 +3,10 @@ import type { BoatSim } from '../sim/boat.ts';
 import type { Motor } from '../sim/planing.ts';
 import { FLIES, WHEELS } from '../sim/boats.ts';
 import type { Aircraft } from '../sim/wings.ts';
-import type { Plane } from '../sim/seaplane.ts';
+import type { Floatplane } from '../sim/floatplane.ts';
 import { GLIDER } from '../sim/gliderShape.ts';
-import { FLOAT, PLANE } from '../sim/seaplaneShape.ts';
+import { PLANE } from '../sim/seaplaneShape.ts';
+import { RACER } from '../sim/racerShape.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { piercings } from './foilers.ts';
 
@@ -55,7 +56,7 @@ export class Wake {
 
   /** Also for the riders off a beach, who have a hull but are no boat of the garage: ask the hull, not the id. */
   track(b: BoatSim, dt: number) {
-    if (b.spec.hull.chined === 'floats') { this.floats(b, b.engine as Plane, dt); return; }
+    { const c = b.spec.hull.chined; if (c === 'floats' || c === 'skates') { this.floats(b, b.engine as Floatplane, dt); return; } }
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     if (b.spec.square) { this.ship(b, v, dt); return; }
@@ -131,8 +132,8 @@ export class Wake {
     this.acc.set(b.id, a);
   }
   /** Two floats: a white lane each while they plough, two thin ones from the steps when they plane, and water ruffled by the wash of the propeller. */
-  private floats(b: BoatSim, E: Plane, dt: number) {
-    if (E.agl > 6 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
+  private floats(b: BoatSim, E: Floatplane, dt: number) {
+    const FLOAT = E.D.float; if (E.agl > 6 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     const at = (x: number, z: number): [number, number] => [b.x + b.shX + b.R[0] * x + b.R[2] * z, b.z + b.shZ + b.R[6] * x + b.R[8] * z], rnd = Math.random, gust = smooth(3, 16, E.washed) * (1 - smooth(1, 6, E.agl)), key = `${b.id}p`;
     let g = (this.acc.get(key) ?? 0) + gust * 14 * dt; while (g > 1) { g--; const out = E.washed * (0.12 + 0.1 * rnd()), z = (rnd() - 0.5) * 2.2; this.emit(...at(1.2 - 3.5 * rnd(), z), b.vx * 0.3 - b.R[0] * out + b.R[2] * z * 0.5, b.vz * 0.3 - b.R[6] * out + b.R[8] * z * 0.5, 0.7 + 0.5 * rnd(), 0.05 + 0.09 * gust * rnd(), 1.6 + 1.2 * rnd(), 0.8); } this.acc.set(key, g);
     const v = Math.hypot(b.vx, b.vz); if (v < 0.35 || E.airborne) return; const dx = b.vx / v, dz = b.vz / v, ang = Math.atan2(dz, dx), step = Math.max(0.45, v * 0.075), p = E.plane, hump = smooth(2, 6, v) * (1 - 0.7 * p), e = Math.max(hump, 0.7 * p), front = clamp(E.front, FLOAT.step + 0.3, 2.8); let a = (this.acc.get(b.id) ?? 0) + v * dt;
@@ -177,7 +178,8 @@ export class Wake {
       const p = [[x0, y0, z0], [x1, y1, z1]].map(([x, h, z]) => { const y = h - b.cg0y, k = Math.max(0, b.y + R[3] * x + R[4] * y + R[5] * z - (E.agl > 14 ? 0 : b.waterY)) / sun.y; return [b.x + b.shX + R[0] * x + R[1] * y + R[2] * z - sun.x * k, b.z + b.shZ + R[6] * x + R[7] * y + R[8] * z - sun.z * k]; });
       const dx = p[1][0] - p[0][0], dz = p[1][1] - p[0][1], blur = E.agl * 0.012; this.shades.push({ x: (p[0][0] + p[1][0]) / 2, z: (p[0][1] + p[1][1]) / 2, l: Math.hypot(dx, dz) / 2 + blur, w: w + blur, ang: Math.atan2(dz, dx), a: light * smooth(0.06, 0.2, sun.y) * (1 - smooth(20, 120, E.agl)) }); };
     if (WHEELS(b.spec.id)) { const g = GLIDER, y = g.wing.y, t = g.tailplane; cast(2.6, 0.7, 0, -5.4, 0.9, 0, 0.3); for (const s of [-1, 1]) cast(-0.23, y, 0, -0.35, y + 9 * g.wing.dihedral, s * 9, 0.48); cast(t.le - 0.25, t.y, -t.half, t.le - 0.25, t.y, t.half, 0.25); return; }
-    const x = W.le - W.chord / 2, h = PLANE.span / 2; cast(PLANE.nose, 1.9, 0, PLANE.tail, 2.4, 0, 0.62); cast(x, W.y, -h, x, W.y, h, W.chord * 0.62); cast(T.le - T.chord / 2, T.y, -T.half, T.le - T.chord / 2, T.y, T.half, T.chord * 0.6);
+    const FLOAT = (E as Floatplane).D.float; if (b.spec.id === 'racer') { const P = RACER, t = P.tailplane; cast(P.nose, 1.55, 0, P.tail, 1.7, 0, 0.36); cast(-0.12, P.wing.y, -4.6, -0.12, P.wing.y, 4.6, 0.8); cast(t.le - 0.5, t.y, -t.half, t.le - 0.5, t.y, t.half, 0.45); }
+    else { const x = W.le - W.chord / 2, h = PLANE.span / 2; cast(PLANE.nose, 1.9, 0, PLANE.tail, 2.4, 0, 0.62); cast(x, W.y, -h, x, W.y, h, W.chord * 0.62); cast(T.le - T.chord / 2, T.y, -T.half, T.le - T.chord / 2, T.y, T.half, T.chord * 0.6); }
     if (E.agl > 3) for (const s of [-1, 1]) cast(FLOAT.bow, 0, s * FLOAT.z, FLOAT.stern, 0, s * FLOAT.z, FLOAT.half);
   }
   /** Track of a motor vessel without a hull model. */

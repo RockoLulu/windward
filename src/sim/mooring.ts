@@ -2,6 +2,7 @@ import type { BoatSim } from './boat.ts';
 import type { BoatSpec } from './boats.ts';
 import { DEG, clamp, wrap } from './math.ts';
 import { FLOAT } from './seaplaneShape.ts';
+import { SKATE } from './racerShape.ts';
 import { ANCHORED, berthOf, between, solidsNear, type Berth, type Solid } from './ports.ts';
 
 /** Fastest way onto the fenders without a knock, and to pass a line ashore, m/s. */
@@ -17,6 +18,7 @@ export function outline(b: BoatSim): Float64Array {
   let o = outlines.get(b.spec.id); if (o) return o; const s = b.spec, sh = b.d.shape, L = s.hull.loa, n = clamp(Math.round(L / 1.1), 7, 22), p: number[] = [L * 0.5, 0];
   for (let i = 0; i <= n; i++) { const f = 0.97 * (1 - i / n), z = sh.half(f); p.push((f - 0.5) * L, z, (f - 0.5) * L, -z); }
   if (s.hull.chined === 'floats') { p.length = 0; for (const x of FEET) for (const z of [1, -1]) for (const o of [1, -1]) p.push(x, z * (FLOAT.z + o * FLOAT.halfAt(x))); }
+  /* The propellers reach down to a hand above the water: no edge passes under her nose. */ if (s.hull.chined === 'skates') { p.length = 0; p.push(L * 0.48, 0.4, L * 0.48, -0.4, -L * 0.5, 0); for (const x of [3.4, 2.3, 1, -0.5, -2.1, -3.7]) for (const z of [1, -1]) for (const o of [1, -1]) p.push(x, z * (SKATE.z + o * SKATE.halfAt(x))); }
   if (s.wingBeam) for (const x of [-0.36, -0.14, 0.1]) for (const q of [1, -1]) p.push(x * L, (q * s.wingBeam) / 2);
   const a = s.flight?.arm; if (a) for (const q of [1, -1]) p.push(a.x, q * (a.z + a.length * Math.sin(a.up * DEG)));
   outlines.set(s.id, (o = new Float64Array(p))); return o;

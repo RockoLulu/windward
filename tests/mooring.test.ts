@@ -16,7 +16,7 @@ const off = (b: BoatSim, q: Berth, out: number, turn = 0) => { const o = halfOf(
 
 describe('lines and fenders', () => {
   setRegion('denmark'); const map = new DepthMap(2);
-  it.each(BOAT_IDS.filter((id) => id !== 'ac75' && id !== 'barque'))('hold a %s at the pontoon in calm, storm and wash', (id) => {
+  it.each(BOAT_IDS.filter((id) => id !== 'ac75' && id !== 'barque' && id !== 'racer'))('hold a %s at the pontoon in calm, storm and wash', (id) => {
     for (const [weather, from] of [['light', 2], ['gale', 0.4], ['gale', 3.5], ['gale', 5]] as const) {
       map.computeShelter(from); const env = sea(weather, from, map), b = boat(id), q = ports()[1].berths.find((o) => o.kind === 'quay' && suits(o, b.spec, b.draft))!, w = env.wash = new Wash(); off(b, q, 1.6, 0.2); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, q.id)!; b.stow = true; let was = 0, slip = 0, jerk = 0, fast = 0, least = 9, most = 0, turn = 0, heel = 0; const x0 = t.x, z0 = t.z;
       for (let i = 0; i < 120 * 60; i++) {
@@ -30,9 +30,9 @@ describe('lines and fenders', () => {
       for (const l of t.lines) expect(cleats(q).some((c) => c[0] === l.qx && c[1] === l.qz)).toBe(true); const lead = (l: (typeof t.lines)[number]) => { const e = ends(b, l); return (l.qx - e[0]) * Math.sin(b.heading) - (l.qz - e[1]) * Math.cos(b.heading); }; expect(lead(t.lines[0])).toBeGreaterThan(0); expect(lead(t.lines[1])).toBeLessThan(0);
     }
   }, 60_000);
-  it('hold the big boats to a buoy and to an anchor, head to wind', () => {
+  it('hold the big boats and the racing seaplane to a buoy and to an anchor, head to wind', () => {
     map.computeShelter(2); const env = sea('gale', 2, map);
-    for (const [id, anchor] of [['ac75', false], ['swan60', true], ['barque', true]] as const) {
+    for (const [id, anchor] of [['ac75', false], ['racer', false], ['swan60', true], ['barque', true]] as const) {
       const b = boat(id), q = ports()[1].berths.find((o) => o.kind === 'buoy')!, h = HARBOURS[1]; if (anchor) b.place(h.x + Math.sin(h.dir) * 400, h.z - Math.cos(h.dir) * 400, 2.6); else b.place(q.x + 12, q.z, 1.6); env.wind(b.x, b.z, b.wind); const t = Tie.at(b, anchor ? ANCHORED : q.id)!; b.stow = true; let far = 0, was = 0, jerk = 0;
       for (let i = 0; i < 120 * 150; i++) { step(b, env, i, t); if (i < 120 * 60) continue; far = Math.max(far, Math.hypot(b.x - t.x, b.z - t.z)); const v = Math.hypot(b.vx, b.vz); if (i > 120 * 60) jerk = Math.max(jerk, Math.abs(v - was) / DT); was = v; }
       expect(jerk, id).toBeLessThan(6);

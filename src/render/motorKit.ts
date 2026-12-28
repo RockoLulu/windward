@@ -10,7 +10,7 @@ import { GLIDER } from '../sim/gliderShape.ts';
 /** Building blocks of the motor yacht and the jetski: everything opaque ends up in one mesh with one material that knows what each face is made of. */
 
 /** What a face is made of, beyond colour, roughness and metalness. 1 to 5 are rope, as in hardware.ts. `uv` counts metres. */
-export const TEAK = 10, SEWN = 11, ACCENT = 12, HULL = 13, LAMP = 14, GRIP = 15, PANE = 16, SCREEN = 17, WOODEN = 18, GRAPHIC = 19, LIVERY = 20, SHEET = 21, DIAL = 22;
+export const TEAK = 10, SEWN = 11, ACCENT = 12, HULL = 13, LAMP = 14, GRIP = 15, PANE = 16, SCREEN = 17, WOODEN = 18, GRAPHIC = 19, LIVERY = 20, SHEET = 21, DIAL = 22, RIBS = 23, DOPE = 24;
 export interface Fin extends Finish { k?: number; /** Share of the light that gets there at all, for what stands in a cabin. */ a?: number }
 export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 export const fin = (c: number, r: number, m = 0, k = 0, a = 1): Fin => ({ c, r, m, k, a });
@@ -78,6 +78,9 @@ export function motorMaterial(accent: string, hull: string, flex?: Flex): Paint 
           c *= 1.0 - 0.32 * max(smoothstep(0.003 + w2.x, 0.002, g.x), 0.6 * smoothstep(0.003 + w2.y, 0.002, g.y)) * smoothstep(0.03, 0.006, max(w2.x, w2.y));
           if (n > 0.0) { vec2 r1 = vec2(g.x - 0.016, (fract(q.y / 0.034) - 0.5) * 0.034), r2 = vec2((fract(q.x / 0.034) - 0.5) * 0.034, g.y - 0.016); float d = min(length(r1), length(r2)); c *= 1.0 - 0.22 * n * smoothstep(0.0045, 0.003, d); gR += 0.12 * n * smoothstep(0.0045, 0.003, d); }
           gR += 0.05 * v1(q * 3.0); }
+        else if (k == ${RIBS}) { // Cooler lying flush in the skin: narrow channels side by side along the flow, joined by a header here and there; the brass is stained by the heat.
+          float a = vOb.z * 0.8 + vOb.y * 0.6, q = a / 0.011, n = smoothstep(0.6, 0.15, fwidth(q)), r = abs(fract(q) - 0.5) * 2.0; c *= mix(0.86, 0.66 + 0.44 * smoothstep(0.1, 0.75, r), n); float t = v1(vec2(vOb.x * 2.1, a * 5.0)) * 0.6 + v1(vec2(vOb.x * 0.7, a * 19.0)) * 0.4; c *= mix(vec3(0.86, 0.74, 0.62), vec3(1.1, 1.06, 0.96), t); gR += 0.12 * t; }
+        else if (k == ${DOPE}) {} // Old paint, see below.
         else if (k == ${DIAL}) { // Round instruments; vM.x carries the number of the dial, two apart.
           int di = int(floor(vM.x / 2.0)); vec2 p = vec2(vM.x - float(di) * 2.0, vM.y) * 2.0 - 1.0; float r = length(p), a = atan(p.x, p.y), w = fwidth(p.x) * 1.2; vec3 s = vec3(0.012); vec3 white = vec3(0.86, 0.87, 0.82);
           #define NEEDLE(t, len, wd) { vec2 u = vec2(sin(t), cos(t)); float al = dot(p, u), ac = abs(dot(p, vec2(u.y, -u.x))); s = mix(s, white, smoothstep(wd + w, wd - w, ac + max(0.0, al - len * 0.8) * 0.14) * step(-0.16, al) * step(al, len)); }
@@ -102,6 +105,8 @@ export function motorMaterial(accent: string, hull: string, flex?: Flex): Paint 
         diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.04, 1.0);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;')
       .replace('#include <aomap_fragment>', /* glsl */ `{ float ao = clamp(vFin.w, 0.0, 1.0); reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= clamp(ao * 1.35 - 0.12 + 0.2 * ao * ao, 0.0, 1.0); reflectedLight.directDiffuse *= mix(1.0, ao, 0.25);
+        // Brushed and weathered paint keeps a sheen at a flat angle, but does not turn into a mirror of the sky.
+        if (int(vFin.z + 0.5) == ${DOPE}) reflectedLight.indirectSpecular *= mix(1.0, 0.2, smoothstep(0.75, 0.2, abs(dot(normal, normalize(vViewPosition)))));
         // Lit from within: what stands under a roof catches the lamps there.
         reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.68, 0.4) * uNight * uGlow * 0.55 * smoothstep(0.62, 0.3, ao) * step(3.0, dot(step(uRoom[0], vOb) * step(vOb, uRoom[1]), vec3(1.0))); }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;');

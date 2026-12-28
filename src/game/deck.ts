@@ -4,6 +4,7 @@ import { clamp, smooth } from '../sim/math.ts';
 import { SKI, YACHT } from '../sim/motorHulls.ts';
 import { GLIDER } from '../sim/gliderShape.ts';
 import { PLANE } from '../sim/seaplaneShape.ts';
+import { RACER } from '../sim/racerShape.ts';
 import { COCKPIT } from '../sim/rib.ts';
 import { BREAK, BarqueShape, WHEEL } from '../render/barqueHull.ts';
 import { hands } from '../render/barqueCrew.ts';
@@ -32,7 +33,7 @@ const BODY = 0.2;
 const decks = new Map<BoatId, Deck>();
 
 export function deckOf(s: BoatSpec): Deck {
-  const old = decks.get(s.id); if (old) return old; if (s.square || s.engine) { const d = s.square ? ship(s) : s.id === 'yacht80' ? yacht() : s.id === 'jetski' ? ski() : s.id === 'seaplane' ? cabin() : s.id === 'glider' ? tandem() : rib(); decks.set(s.id, d); return d; }
+  const old = decks.get(s.id); if (old) return old; if (s.square || s.engine) { const d = s.square ? ship(s) : s.id === 'yacht80' ? yacht() : s.id === 'jetski' ? ski() : s.id === 'seaplane' ? cabin() : s.id === 'glider' ? tandem() : s.id === 'racer' ? single() : rib(); decks.set(s.id, d); return d; }
   const sh = derive(s.id).shape, L = s.hull.loa, S = (x: number) => clamp(x / L + 0.5, 0, 1), top = deckAt(sh, zonesOf(s.id)), blocks: Box[] = [], cup = s.id === 'ac75';
   // Mast and the lines around its foot; wheels; hood; grinder.
   const mr = mastRadius(s) + 0.06; blocks.push([s.mast.x - mr, s.mast.x + mr, -mr, mr]);
@@ -93,9 +94,11 @@ function yacht(): Deck {
 }
 /** The jetski: a saddle and two footwells. People change places, nobody walks. */
 const ski = (): Deck => ({ step: 0.56, dinghy: true, floor: (_, z) => (Math.abs(z) < SKI.half ? SKI.saddle : SKI.floor), free: (x, z) => x > SKI.well.x0 && x < SKI.well.x1 && Math.abs(z) < SKI.well.z1 });
-/** The seaplane: six seats, and nobody gets up in the air. */
+/** One seat, and a hole just wide enough for it. */
+const single = (): Deck => ({ step: 0.56, dinghy: true, floor: () => RACER.seats[0].y, free: (x, z) => Math.abs(x - RACER.seats[0].x) < 0.1 && Math.abs(z) < 0.1 });
 /** Two seats under one canopy, and nowhere to go. */
 const tandem = (): Deck => ({ step: 0.56, dinghy: true, floor: () => GLIDER.seats[0].y, free: (x, z) => x > GLIDER.seats[1].x - 0.4 && x < GLIDER.seats[0].x + 0.4 && Math.abs(z) < 0.2 });
+/** The seaplane: six seats, and nobody gets up in the air. */
 const cabin = (): Deck => ({ step: 0.56, dinghy: true, floor: () => PLANE.seats[0].y, free: (x, z) => x > PLANE.cabin.x0 && x < PLANE.cabin.x1 && Math.abs(z) < PLANE.cabin.half - 0.1 });
 /** The tall ship: a waist between two raised decks, with ladders on either side, and a great deal in the way. */
 function ship(s: BoatSpec): Deck {

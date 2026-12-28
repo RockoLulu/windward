@@ -43,6 +43,12 @@ function pair(hostBoat: BoatId, guestBoat: BoatId, lag: number, loss: number) {
   const mirror = (from: BoatSim, to: BoatSim) => { to.x = from.x; to.y = from.y; to.z = from.z; to.vx = from.vx; to.vy = from.vy; to.vz = from.vz; to.sog = from.sog; if (from.engine && 'aloft' in from.engine) { const E = from.engine as Plane, F = to.engine as Plane; F.aloft = E.aloft; F.wet = E.wet; F.agl = E.agl; } };
   const run = (secs: number, act?: () => void) => { for (let i = 0; i < secs * 60; i++) { t += DT; a.e.t += DT; b.e.t += DT; act?.(); mirror(b.player, other[0]); mirror(a.player, other[1]); a.tick(); b.tick(); for (let k = wire.length; k--;) if (wire[k].at <= t) wire.splice(k, 1)[0].go(); } }; return { a, b, run };
 }
+describe('in the racing seaplane', () => {
+  it('has no job for her alone, because she carries nothing', () => {
+    const g = table('me', 'racer'); g.s.start(); expect(g.s.on).toBe(false); expect(g.boats.length).toBe(1); expect(g.says.length).toBe(1);
+  });
+});
+
 describe('together', () => {
   for (const [who, lag, loss] of [['guest', 0.05, 0], ['guest', 0.5, 0.3], ['host', 0.5, 0.3]] as const) it(`${who} flies, the other collects: both see the same and both are paid (${lag} s, ${loss * 100} % lost)`, () => {
     const { a, b, run } = pair(who === 'host' ? 'seaplane' : 'laser', who === 'host' ? 'laser' : 'seaplane', lag, loss), fly = who === 'host' ? a : b, sail = who === 'host' ? b : a; b.s.start(); run(4); expect(a.s.on && b.s.on).toBe(true); expect(b.s.run!.mark).toEqual(a.s.run!.mark); expect(a.boats.length).toBe(2);

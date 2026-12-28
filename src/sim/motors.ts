@@ -7,6 +7,8 @@ import { GLIDER_UPGRADES, Glider } from './glider.ts';
 import { GLIDER } from './gliderShape.ts';
 import { Plane, SEAPLANE_UPGRADES } from './seaplane.ts';
 import { PLANE } from './seaplaneShape.ts';
+import { RACER_UPGRADES, Racer } from './racer.ts';
+import { RACER } from './racerShape.ts';
 import { Twin, YACHT_UPGRADES } from './yacht.ts';
 
 /** What the garage and the engine room need to know about each kind of drive. */
@@ -22,6 +24,7 @@ export const KINDS: Record<EngineSpec['drive'], Kind> = {
   shafts: { make: Twin, upgrades: YACHT_UPGRADES, top: [34, 35, 37, 38], planes: 17, hp: [3800, 4070, 4330, 4560] },
   air: { make: Plane, upgrades: SEAPLANE_UPGRADES, top: [122, 126, 129, 131], planes: 28, hp: [450, 480, 510, 540], air: { cruise: 112, off: 60, stall: 49, span: PLANE.span } },
   soar: { make: Glider, upgrades: GLIDER_UPGRADES, top: [88, 90, 92, 94], planes: 45, hp: [65, 69, 73, 78], air: { cruise: 55, off: 45, stall: 38, span: GLIDER.span, glide: 45, sink: 0.6 } },
+  race: { make: Racer, upgrades: RACER_UPGRADES, top: [383, 392, 401, 409], planes: 40, hp: [3100, 3300, 3500, 3700], air: { cruise: 347, off: 115, stall: 100, span: RACER.span } },
   jet: { make: Jet, upgrades: JETSKI_UPGRADES, top: [53, 56, 58, 60], planes: 14, hp: [230, 246, 262, 276] },
 };
 export const kindOf = (s: BoatSpec) => KINDS[s.engine!.drive];

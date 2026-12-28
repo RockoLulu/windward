@@ -96,8 +96,8 @@ const close = async (...l: Page[]) => { for (const p of l) await p.context().clo
 }
 { // Two friends fly side by side, each with a thumb on the stick; then one of them sits down beside the other.
   const { p: h, code } = await host(), g = await guest(code, '', [844, 390]), both = [h, g]; await soon(h, two); await soon(g, two); const press = (p: Page, name: string | RegExp) => p.getByRole('button', { name }).last().click();
-  const race = h.getByRole('button', { name: 'Seaplane' }); ok('no seaplane in a room set to race', !(await race.count())); await press(h, 'Sail together'); await soon(g, 'app.room.rules.mode === "cruise"');
-  await press(h, 'Seaplane'); ok('the host chooses the seaplane for all', await soon(g, 'app.room.rules.boat === "seaplane"')); await press(g, 'I am ready').catch(() => {});
+  const race = h.getByRole('button', { name: /Seaplane/ }); ok('no seaplane in a room set to race', !(await race.count())); await press(h, 'Sail together'); await soon(g, 'app.room.rules.mode === "cruise"');
+  await press(h, /^Seaplane/); ok('the host chooses the seaplane for all', await soon(g, 'app.room.rules.boat === "seaplane"')); await press(g, 'I am ready').catch(() => {});
   const go = async () => { await h.locator('.panel .primary', { hasText: /^Start/ }).click(); return (await Promise.all(both.map((p) => soon(p, 'app.sailing && app.session.t > 1.5 && !!app.session.flight', 25000)))).every(Boolean); }; ok('both sit in their planes', await go() && (await Promise.all(both.map((p) => ev(p, 'app.session.boats.length === 2')))).every(Boolean));
   /** Where both planes are in every picture, by the clock of the room. */
   const log = (p: Page) => ev(p, '(() => { const s = app.session, f = s.frame.bind(s); app.log = []; s.frame = (dt) => { f(dt); app.log.push([s.env.t, ...["x", "y", "z", "heading", "heel", "stw"].flatMap((k) => s.boats.slice().sort((a, b) => a.id < b.id ? -1 : 1).map((b) => b[k]))]); if (app.log.length > 900) app.log.shift(); }; })()');

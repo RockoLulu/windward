@@ -1,5 +1,6 @@
 import { REGIONS, REGION_IDS, type RegionId } from '../sim/world.ts';
 import { cleanUnits, noUnits, type Units } from '../ui/units.ts';
+import { cleanSpeeds, type Speeds } from './speeds.ts';
 import { t, type Lang } from '../ui/lang.ts';
 import { BOAT_IDS, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 
@@ -35,6 +36,8 @@ export interface Profile {
   upgrades: Record<BoatId, Upgrades>;
   found: number[]; visited: string[];
   races: number; wins: number;
+  /** Best on the 3 km speed course, by aircraft. */
+  speeds: Speeds;
   settings: Settings;
 }
 const OLD = 'windward.profile.v1', KEY = 'windward.profiles.v2', MAX_PROFILES = 8;
@@ -44,7 +47,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 export const freshProfile = (name = '', color = COLORS[1]): Profile => ({
   id: newId(), name, color, credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
-  found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0,
+  found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0, speeds: {},
   settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, upIsUp: false, vario: true, quality: 'auto', sound: true, loud: false, radio: true, radioVolume: 2, keepAwake: true, openWater: null, aim: false, lang: null },
 });
 
@@ -59,7 +62,7 @@ export function cleanProfile(raw: unknown): Profile {
   p.id = typeof r.id === 'string' && r.id ? r.id.slice(0, 24) : newId(); p.name = typeof p.name === 'string' ? p.name.slice(0, 16) : '';
   if (!COLORS.includes(p.color) && !/^#[0-9a-f]{6}$/i.test(String(p.color))) p.color = COLORS[1];
   for (const k of ['credits', 'races', 'wins'] as const) if (!Number.isFinite(p[k]) || p[k] < 0) p[k] = k === 'credits' ? 400 : 0;
-  if (!Array.isArray(p.found)) p.found = []; if (!Array.isArray(p.visited)) p.visited = freshProfile().visited;
+  p.speeds = cleanSpeeds(p.speeds); if (!Array.isArray(p.found)) p.found = []; if (!Array.isArray(p.visited)) p.visited = freshProfile().visited;
   return p;
 }
 

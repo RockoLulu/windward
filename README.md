@@ -1,6 +1,6 @@
 # Windward
 
-A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. Or leave the sails ashore and drive the coach's RIB, an 80-foot motor yacht or a jetski: exploring, racing against the computer, or racing your friends. Or take off in a seaplane or a motor glider and see the same waters from the air. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
+A sailing game for the browser, built with three.js. Sail a Laser, Moth, 49er, J/70, Dragon, Comfortina 39, Swan 60, AC75 or a three-masted tall ship in match races, fleet races, races against friends, or on a cruise. Or leave the sails ashore and drive the coach's RIB, an 80-foot motor yacht or a jetski: exploring, racing against the computer, or racing your friends. Or take off in a seaplane, a motor glider or the fastest seaplane ever built and see the same waters from the air. There are six waters: the Swedish skärgård, Norwegian fjords, the Danish coast, the Caribbean, the Mediterranean and the Schlei, a real inlet of the Baltic at its true size.
 
 **[Play it](https://rockolulu.github.io/windward/)** on a phone or a computer.
 
@@ -20,6 +20,7 @@ Open the printed `Network` address on a phone on the same Wi-Fi. In Safari, *Sha
 | Throttle of a motor boat | right lever, up is ahead | W / S, N for neutral |
 | Fly: bank, nose up or down | the pad is a stick: sideways, down / up | ← →, ↓ / ↑ |
 | Seaplane: flaps, rudder pedals, water rudders | button; pedals and rudders with *Real rudder* | F, Q / E, J |
+| Racing seaplane: rudder pedals, water rudders | pedals and rudders with *Real rudder* | Q / E, J |
 | Motor glider: engine, wheel, airbrakes | buttons; the lever works the airbrakes while the engine is off | N, J, F |
 | Board or keel | left slider | F down, R up |
 | Crew weight | turn off Auto hike | Q in, E out |
@@ -61,6 +62,15 @@ The **Seaplane** is a bush plane on two floats: 14.6 m of wing, 2.3 tonnes, a ra
 - **Landing**: into the wind, full flaps, little throttle, then hold her a metre above the water until she settles. Touching down across the wind or nose first can turn her over.
 
 Trees, houses, masts and bridges are solid. After a crash the game says what happened and puts her back on open water near by; after a landing on a field a button does that. On the water she swings into the wind like a weathercock, and the water rudders under the floats steer her at a walk. She lies at guest pontoons and low quays, where the wing passes over the edge, or at a buoy. She flies up to 1,500 m, and turns round by herself at the edge of the map. By default pulling the pad down raises the nose, as on a real stick; *Settings* has it the other way round.
+
+The **Racing Seaplane 1934** is the Italian record machine: 9.5 m of span, 2.9 tonnes, 3,100 hp from twenty-four cylinders and two propellers that turn against each other. She reaches 383 knots, 709 km/h, close above the sea. One seat; friends fly beside you.
+
+- **Taking off**: she has no flaps and wants smooth water. Full throttle, keep her straight, and at about 105 knots ease the stick back. That takes 35 to 40 seconds and 1.1 km in a calm. In more than about 15 knots of wind the sea gets too rough for her.
+- **Engine**: the skin of wings, floats and struts is the radiator and needs wind. Full throttle for long on the water boils it, and power drops.
+- **Flying**: at full speed a turn at 75 degrees of bank takes a circle of almost two kilometres and presses with more than 4 g. Pull harder and your sight goes grey. She turns back from the edge of the map earlier than the others, by the room she needs. Beyond 455 knots, in a dive, she breaks.
+- **Landing**: throttle back early, 130 knots on the way in, and let her touch at about 115. She runs on for up to a kilometre. She lies at a buoy only, because her wing is too low for what stands on a pontoon; five of the ten harbours on the Schlei have none.
+
+The **3 km speed course** is there for every aircraft, in every region: *Menu* or the chart, then *3 km speed course*. Two pairs of pylons stand 3 km apart, and each way counts once: the mean of both is the result, so that the wind cancels. Fly no higher than the pylons, 75 m, over the course and for half a minute before it, and do not come down more than 30 m on the way in, or it was a dive. The game says why a pass did not count. The best five of each aircraft are kept in your profile, with a note when anything was upgraded, and for the racing seaplane with the record of 23 October 1934 among them. In a room you see everybody's best of the session. In Norway the mountains leave the racing seaplane no room to turn low.
 
 The **Motor Glider** is a two-seater with 18 m of slender wing, 650 kg with both seats taken, and a 65 hp engine that folds away into the body. She starts from grass airfields, at least two in every region, marked green on the chart. All of them are made up, also those on the Schlei.
 
@@ -145,6 +155,7 @@ Each boat is simulated on one device, her skipper's, which reports her position,
 - **Foils**: the Moth steers its height with a wand and flaps, the AC75 with its foil arms. Lift depends on speed, angle and depth, and is lost when a foil comes too near the surface.
 - **Motor boats and planing hulls**: they ride on strips of a deep V that push water down as they meet it, which gives the hump, the planing angle, the bank in a turn and the slam. Engines follow their torque curve against the propeller, which slips and races when it sucks air. The yacht has two shafts with rudders in their wash, the jetski a pump that needs water in its intake.
 - **Seaplane**: wing, tail and fin are cut into sections with lift, drag and stall from the air each of them meets, so a dropped wing, adverse yaw, slipping and the cushion over the water come by themselves. The propeller loses thrust with speed, blows over the tail and turns the plane against itself. The floats are planing hulls with a step. The wind grows with height, and there is rough air in the lee of hills.
+- **Racing seaplane**: size, weight, power and top speed are the published ones. Nothing was published about her stall, take-off and landing: 100, 119 and 115 knots are reckoned from wing and weight, and the heat of the engine is reckoned as well.
 - **Motor glider**: the same wing sections with a glider's figures, one main wheel, a tail wheel and wing tips that can touch the ground. The rising air is worked out from the place, the time and the seed of the weather alone, so that everybody in a room finds the same lift under the same clouds.
 - **Packages**: a throw is one record of place, speed, wind and time, and everything after it follows from that and the clock, so that every device in a room sees the same fall and the same drift. One device, the host, decides who lifts what and steers the patrol boats (`src/sim/run.ts`, `coastguard.ts`, `src/net/runlink.ts`).
 - **Crew**: movable weight, trapezes on the 49er. After a capsize they swim round to the board (the foil on the Moth), lean out until the sail lifts and drains, and climb in over the side; left alone a dinghy slowly turns upside down.

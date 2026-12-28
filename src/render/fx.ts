@@ -1,6 +1,5 @@
 import { FLOATS } from '../sim/boats.ts';
-import type { Plane } from '../sim/seaplane.ts';
-import { FLOAT } from '../sim/seaplaneShape.ts';
+import type { Floatplane } from '../sim/floatplane.ts';
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Jet } from '../sim/jetski.ts';
@@ -74,8 +73,8 @@ export class Spray {
   }
   private readonly dry = new Map<string, { wet: number; mishap: string }>();
   /** Floats: a sheet from under each chine, high while they plough and flat once they plane, a burst when they touch down, and drops that run off them for a while in the air. */
-  private floats(b: BoatSim, E: Plane, dt: number) {
-    const R = b.R, v = Math.hypot(b.vx, b.vz); let was = this.dry.get(b.id); if (!was) this.dry.set(b.id, was = { wet: 0, mishap: E.mishap });
+  private floats(b: BoatSim, E: Floatplane, dt: number) {
+    const FLOAT = E.D.float, R = b.R, v = Math.hypot(b.vx, b.vz); let was = this.dry.get(b.id); if (!was) this.dry.set(b.id, was = { wet: 0, mishap: E.mishap });
     if (E.mishap !== was.mishap) { was.mishap = E.mishap; if (E.mishap && E.agl < 6 && E.mishap !== 'land' && E.mishap !== 'house' && E.mishap !== 'tree') for (const x of [-3, 0, 3]) this.burst(b.x + R[0] * x, Math.max(b.waterY, b.y - 1), b.z + R[6] * x, 90, 8); }
     if (E.airborne) {
       if ((was.wet -= dt) <= 0) return; const n = Math.floor(was.wet ** 2 * 7 * dt * this.rate + Math.random());
@@ -96,7 +95,7 @@ export class Spray {
     const mist = Math.floor(smooth(1500, 2200, E.rpm) * (1 - smooth(4, 11, v)) * 110 * dt * this.rate + Math.random()); for (let i = 0; i < mist; i++) { const lx = 2.6 - Math.random() * 1.6, lz = (Math.random() - 0.5) * 2; this.emit(b.x + R[0] * lx + R[2] * lz, b.waterY + 0.1, b.z + R[6] * lx + R[8] * lz, b.vx - R[0] * (5 + 6 * Math.random()), 0.6 + 1.6 * Math.random(), b.vz - R[6] * (5 + 6 * Math.random()), 0.08 + 0.3 * Math.random() ** 2, 0.4 + 0.5 * Math.random()); }
   }
   boat(b: BoatSim, dt: number) {
-    if (FLOATS(b.spec.id)) { this.floats(b, b.engine as Plane, dt); return; }
+    if (FLOATS(b.spec.id)) { this.floats(b, b.engine as Floatplane, dt); return; }
     if (b.engine) { if (b.spec.id === 'yacht80') this.yacht(b, b.engine as Twin, dt); else if (b.spec.id === 'jetski') this.jetski(b, b.engine as Jet, dt); else this.planing(b, b.engine, dt); return; }
     if (b.spec.square) { this.ship(b, dt); return; }
     if (b.spec.flight) { this.foils(b, dt); if (b.foiling > 0.85) return; }
