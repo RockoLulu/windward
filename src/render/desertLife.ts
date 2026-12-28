@@ -45,13 +45,13 @@ function walking(atm: Atmosphere) {
     s.fragmentShader = 'varying float vTone;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTone;');
   };
   // Sand throws the sun back up at their bellies.
-  const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.uniforms.uSunCol = atm.u.uSunCol; s.uniforms.uSunDir = atm.u.uSunDir; s.fragmentShader = 'uniform vec3 uSunCol, uSunDir;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * vec3(0.5, 0.33, 0.19) * max(0.0, uSunDir.y) * (0.6 - 0.4 * inverseTransformDirection(vNormal, viewMatrix).y) * 0.55;'); };
+  const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.uniforms.uSunCol = atm.u.uSunCol; s.uniforms.uSunDir = atm.u.uSunDir; s.fragmentShader = 'uniform vec3 uSunCol, uSunDir;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * vec3(0.5, 0.33, 0.19) * max(0.0, uSunDir.y) * (0.6 - 0.4 * inverseTransformDirection(vNormal, viewMatrix).y) * 0.55 * (uShadeK.y > 0.0 ? landSun() * uShadeK.y : 1.0);'); };
   m.customProgramCacheKey = () => 'walking'; return hazed(m, atm);
 }
 /** Their shadows: the same shapes laid down on the ground along the sun. */
 function shade(atm: Atmosphere) {
-  return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform vec3 uSunDir; ${STRIDE} varying float vD; void main() { vec3 p = position, n = normal; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); gl_Position = projectionMatrix * q; }`,
-    fragmentShader: `uniform float uCover; uniform vec3 uSunDir; uniform vec4 uSand; uniform float uFogDensity; varying float vD; void main() { gl_FragColor = vec4(0.05, 0.035, 0.03, 0.5 * smoothstep(0.03, 0.14, uSunDir.y) * (1.0 - smoothstep(0.5, 0.95, uCover)) * (1.0 - uSand.a) * exp(-vD * uFogDensity)); }` });
+  return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform vec3 uSunDir; ${STRIDE} uniform sampler2D uShade; uniform vec3 uShadeK; varying float vD, vLit; void main() { vec3 p = position, n = normal; vLit = uShadeK.y > 0.0 ? textureLod(uShade, instanceMatrix[3].xz * uShadeK.xz + 0.5, 0.0).r : 1.0; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); gl_Position = projectionMatrix * q; }`,
+    fragmentShader: `uniform float uCover; uniform vec3 uSunDir; uniform vec4 uSand; uniform float uFogDensity; varying float vD, vLit; void main() { gl_FragColor = vec4(0.05, 0.035, 0.03, 0.5 * vLit * smoothstep(0.03, 0.14, uSunDir.y) * (1.0 - smoothstep(0.5, 0.95, uCover)) * (1.0 - uSand.a) * exp(-vD * uFogDensity)); }` });
 }
 class Herd {
   readonly mesh: THREE.InstancedMesh; readonly shade: THREE.InstancedMesh; private readonly a: THREE.InstancedBufferAttribute; n = 0;

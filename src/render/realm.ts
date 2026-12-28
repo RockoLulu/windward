@@ -1,3 +1,4 @@
+import type { RealmId } from '../sim/realms.ts';
 import type * as THREE from 'three';
 import type { Env } from '../sim/weather.ts';
 import type { Atmosphere } from './sky.ts';
@@ -37,3 +38,5 @@ export interface Look {
   /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void; wild?: (c: Country) => void;
   /** Crews in summer clothes, and with sun hats aboard keelboats and motor boats. */ warm?: true; hats?: true;
 }
+/** Filled by realms.ts, and empty here so that the files the regions build on (the sky, houses, ships) can ask without importing them. */
+export const LOOKS = {} as Record<RealmId, Look>;
