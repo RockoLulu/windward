@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Motor } from '../sim/planing.ts';
-import { FLIES, FLOATS, WHEELS } from '../sim/boats.ts';
+import { FLIES, WHEELS } from '../sim/boats.ts';
 import type { Aircraft } from '../sim/wings.ts';
 import type { Plane } from '../sim/seaplane.ts';
 import { GLIDER } from '../sim/gliderShape.ts';
@@ -53,8 +53,9 @@ export class Wake {
     q.x = x; q.z = z; q.vx = vx; q.vz = vz; q.r = r; q.a = a; q.age = 0; q.life = life; q.grow = grow; q.len = len; q.ang = ang;
   }
 
+  /** Also for the riders off a beach, who have a hull but are no boat of the garage: ask the hull, not the id. */
   track(b: BoatSim, dt: number) {
-    if (FLOATS(b.spec.id)) { this.floats(b, b.engine as Plane, dt); return; }
+    if (b.spec.hull.chined === 'floats') { this.floats(b, b.engine as Plane, dt); return; }
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     if (b.spec.square) { this.ship(b, v, dt); return; }
