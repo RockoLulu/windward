@@ -54,7 +54,7 @@ describe('trainer', () => {
   it('measures a boat that has no table', () => {
     const g = measure('dragon', noUpgrades(), [5, 7], 6, 2); let r = g.next(); while (!r.done) r = g.next(); const P = r.value, T = polar('dragon');
     for (const a of [50, 90, 150]) expect(speedAt(P, a * DEG, 6) / speedAt(T, a * DEG, 6), `${a}°`).toBeGreaterThan(0.75);
-  }, 20000);
+  });
 
   it('leads a boat round the course and tells where the time went', () => {
     const { cfg, c, env, P, router } = setup('laser', 'wl', false, 77), air = env(), b = new BoatSim('x', 'laser'), race = new Race(cfg, c), me = newRacer('x', 'X', b, true, false), T = new Trainer(race, me), dt = 1 / 120;
