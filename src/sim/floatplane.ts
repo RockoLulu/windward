@@ -33,6 +33,7 @@ export interface Design {
   /** Half the span; length of the waterline, and of what is wet at speed; moments of inertia about the axes along, up and across, and the mass that goes with them. */
   half: number; line: number; wetted: number; inertia: [number, number, number, number];
   points: Knock[];
+  /** Push of the water that breaks her, g. */ strong?: number;
   /** Places along the floats where the sea is looked at, `gap` apart, and the slices the floats are cut into. */
   SEE: number[]; gap: number; DS: number; i0: number; FX: Float64Array; FK: Float64Array; FC: Float64Array; FT: Float64Array; FD: Float64Array; FS: Float64Array;
 }
@@ -167,7 +168,7 @@ export abstract class Floatplane extends Aircraft {
     // Capsized: others come and pull her over, as they do for every boat that is too big for her crew.
     if (b.capsized) { b.down += dt; b.soak = Math.min(1, b.soak + dt / 20); const pull = smooth(8, 11, b.down) * (1 - smooth(0.75, 0.97, R[4])); if (pull > 0) this.TX -= (Math.sign(b.heel) * m * 34 * pull + wx * Ix * 0.9); this.TX -= wx * Ix * 0.4; this.TZ -= wz * Iz * 0.5; } else b.down = 0;
     this.spin(dt, m, Ix, Iy, Iz);
-    this.blow += (this.now - this.blow) * Math.min(1, dt * 18); if (!this.mishap && this.blow > 5.5) this.crash('hard');
+    this.blow += (this.now - this.blow) * Math.min(1, dt * 18); if (!this.mishap && this.blow > (this.D.strong ?? 5.5)) this.crash('hard');
     b.travel(dt);
   }
   /** Turned over in the water, and up again. */

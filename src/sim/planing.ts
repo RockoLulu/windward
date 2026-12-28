@@ -9,7 +9,7 @@ import { G, RHO_A, RHO_W, clamp, lerp, smooth } from './math.ts';
  */
 export interface EngineSpec {
   /** Leg on the transom, two shafts with rudders behind them, a pump that throws a jet, or a propeller in the air. */
-  drive: 'outboard' | 'shafts' | 'jet' | 'air' | 'soar';
+  drive: 'outboard' | 'shafts' | 'jet' | 'air' | 'soar' | 'race';
   /** Centre of gravity along the hull; the engine keeps it well aft. */
   cg: number;
   /** Propeller or nozzle diameter, metres, and turns of the engine for one of the propeller. */
