@@ -1,3 +1,4 @@
+import { FLOATS } from '../sim/boats.ts';
 import { t as tr, txt } from '../ui/lang.ts';
 import type { BoatSim } from '../sim/boat.ts';
 import { ahead, runway, struck, type Runway } from '../sim/airfield.ts';
@@ -50,7 +51,7 @@ export abstract class Flying<T extends Aircraft = Aircraft> {
   /** Now and then: barrels seen from above, and the edge of the world. */
   look() {
     const { s, plane: E } = this, b = s.player; if (E.astray && !this.warned) s.toast(tr('Edge of the chart: she is turned back')); this.warned = E.astray;
-    if (!E.airborne || E.agl > 90) return;
+    if (!E.airborne || E.agl > 90 || !FLOATS(b.spec.id)) return;
     for (const q of TREASURES) if (!s.found(q.id) && !this.spied.has(q.id) && Math.hypot(q.x - b.x, q.z - b.z) < 220) { this.spied.add(q.id); s.toast(tr('A barrel is floating down there: land and taxi up to it')); }
   }
 

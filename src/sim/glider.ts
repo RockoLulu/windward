@@ -183,7 +183,7 @@ export class Glider extends Aircraft {
       const c = Math.cos(turned), s = Math.sin(turned), ax = R[0] * c + R[2] * s, az = R[6] * c + R[8] * s, q = Math.hypot(ax, az) || 1, fx = ax / q, fz = az / q, along = vx * fx + vz * fz, across = -vx * fz + vz * fx, rough = ground > 0 && !this.ready ? 1.4 : 1;
       const Fa = -N * (p.roll * rough + brake) * clamp(along / 0.25, -1, 1), Fs = -N * p.side * clamp(across / 0.6, -1, 1); this.world(p, nx * N + fx * Fa - fz * Fs, l * N, nz * N + fz * Fa + fx * Fs); return N;
     }
-    if (!p.vol) return 0; this.afloat = true; const fast = Math.hypot(vx, vy, vz), q = Math.min(1, under / 0.3); if (!this.mishap && (fast > 31 || vy < -3.2)) this.crash('water');
+    if (!p.vol) return 0; this.afloat = true; const fast = Math.hypot(vx, vy, vz), q = Math.min(1, under / 0.3); if (!this.mishap && (b.sog > 31 || b.vy < -3.2)) this.crash('water');
     const D = Math.min(0.5 * RHO_W * p.area * 0.35 * fast * q + 160 * q, (0.1 * m) / dt / 8), up = RHO_W * G * p.vol * q; this.world(p, -vx * D, up - vy * D * 1.5, -vz * D); this.TX -= wx * 500 * q; this.TY -= wy * 700 * q; this.TZ -= wz * 500 * q; return up;
   }
 
@@ -211,7 +211,7 @@ export class Glider extends Aircraft {
       const airE = this.trimmed + err * 1.25 * soft, airR = clamp(this.braced + this.slip * 2.6 + wantRoll * 0.75 * Math.min(1, soft) + (wy + lift * Math.sin(heel)) * 0.7, -1, 1);
       // On the grass the same thumb steers with the feet, the ailerons keep the wings level and the stick is held back until she flies.
       const go = this.runs && this.lever > 0.05 || b.sog > 1.5; if (!go || this.aloft > 0.5) this.keep = null; else { this.keep ??= b.heading; this.keep = b.heading + clamp(wrap(this.keep + a * lerp(0.7, 0.16, smooth(3, 18, V)) * dt - b.heading), -0.3, 0.3); } const off = this.keep === null ? 0 : wrap(this.keep - b.heading);
-      const wetR = clamp(this.keep === null ? a : off * 5 + wy * 2.6, -1, 1), wetA = clamp((-heel * 5 - wx * 1.5) * Math.min(2.6, soft), -1, 1), goal = (4.6 + 2 * smooth(vs * 1.02, vs * 1.12, V)) * DEG, wetE = V < 9 ? 0.85 : clamp((Math.max(goal, given > 0 ? goal + given * 3 * DEG : 0) + given * (given < 0 ? 4 : 0) * DEG - b.pitch) * 4 - wz * 1.2 + 0.35, -1, 1), f = this.aloft;
+      const wetR = clamp(this.keep === null ? a : off * 5 + wy * 2.6, -1, 1), wetA = clamp((-heel * 5 - wx * 1.5) * Math.min(2.6, soft), -1, 1), goal = (4.6 + 2 * smooth(vs * 1.02, vs * 1.12, V)) * DEG, hand = V < 9 ? 0.85 : clamp((Math.max(goal, given > 0 ? goal + given * 3 * DEG : 0) + given * (given < 0 ? 4 : 0) * DEG - b.pitch) * 4 - wz * 1.2 + 0.35, -1, 1), /* rolling out, the wheel brake takes the weight off the tail wheel that steers: stick back */ wetE = given < 0 || this.lever > 0.05 ? hand : lerp(hand, Math.max(hand, 0.95), 1 - smooth(vs * 0.82, vs * 0.95, V)), f = this.aloft;
       if (f < 0.05) { this.leaned = this.braced = 0; this.trimmed = clamp(this.elevator * 0.5, -0.3, 0.4); }
       e = lerp(wetE, airE, f); a = lerp(wetA, airA, f); r = lerp(wetR, airR, f);
     } else {
