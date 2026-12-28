@@ -22,6 +22,8 @@ export class Trial {
   switch(on: boolean) { this.on = on; this.keeper.forget(); this.shown = null; if (on) { const b = this.s.player, [p, q] = [gate(this.strip, -1), gate(this.strip, 1)]; this.lead(Math.hypot(p.x - b.x, p.z - b.z) < Math.hypot(q.x - b.x, q.z - b.z) ? p : q); } else if (this.mark && this.s.waypoint === this.mark) this.s.waypoint = null; }
   /** Is there too little room here for what the player flies? */
   get tight() { return TIGHT.includes(this.s.region) && this.s.player.spec.id === 'racer'; }
+  /** Is this point a gate, and not the player's own? */
+  leads(p: { x: number; z: number }) { return p === this.mark; }
   /** Points the way to a gate, unless the player has marked something else meanwhile. */
   private lead(p: { x: number; z: number }) { if (!this.s.waypoint || this.s.waypoint === this.mark) this.s.waypoint = p; this.mark = p; }
   /** Has she flown into a pylon? */
