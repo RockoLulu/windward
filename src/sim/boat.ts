@@ -34,11 +34,13 @@ export interface Controls {
   head: number | 'auto' | null;
   /** Aircraft: stick fore and aft, + pulls the nose up; pedals, + to starboard; flaps 0..1; water rudders down; and whether the pilot turns `steer` and `stick` into bank and climb or the player has the bare controls. */
   stick: number; pedals: number; flaps: number; skegs: boolean; assist: boolean;
+  /** Motor glider: `flaps` are her airbrakes and `skegs` her wheel; engine folded in 0, out 1, running 2, out after a run 3. */
+  engine: number;
 }
 /** Somebody on board who is not part of the crew that moves as one: where their weight is, in body axes. */
 export interface Hand { x: number; y: number; z: number }
 export const newControls = (): Controls => ({
-  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, heave: 0, motor: 0, autoTrim: false, autoHike: true, head: null, stick: 0, pedals: 0, flaps: 0, skegs: true, assist: true,
+  steer: 0, sheet: 0.4, board: 0, hike: 0, kite: false, reef: 0, flat: 0, righting: false, heave: 0, motor: 0, autoTrim: false, autoHike: true, head: null, stick: 0, pedals: 0, flaps: 0, skegs: true, assist: true, engine: 0,
 });
 
 export interface SailState {

@@ -1,5 +1,6 @@
 import { txt } from '../ui/lang.ts';
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, vecBearing, wrap } from './math.ts';
+import { SKY, coverOf, fed, thermals, type Cumulus, type Thermal } from './cumuli.ts';
 import { DepthMap, REGIONS, terrainHeight, type RegionId } from './world.ts';
 import type { Wash } from './wash.ts';
 import { WaveField } from './waves.ts';
@@ -39,6 +40,8 @@ export interface EnvConfig {
 /** Moving air at a height: east, up, south, and how much faster it rises at the starboard wing tip than in the middle. m/s. */
 export interface Air { x: number; y: number; z: number; roll: number }
 export interface WindSample { x: number; z: number; speed: number; from: number }
+/** How far downwind a slope is felt that lifts the air, metres, and how much of it. */
+const AHEAD = [[0, 0.55], [130, 0.3], [280, 0.15]] as const;
 /** Anything whose rig takes wind from others. */
 export interface Shadower { id: string; x: number; z: number; h: number; wx: number; wz: number; power: number }
 
@@ -134,8 +137,8 @@ export class Env {
    * Wind for whoever flies: stronger with height, its shadow behind hills only as deep as the hills, lifted where it runs up a slope,
    * rough in the lee, over rough water and under squalls. `ex`, `ez` point along the starboard wing. `out` is in m/s, `w` the level part of it.
    */
-  air(x: number, h: number, z: number, out: Air, w: WindSample, ex = 0, ez = 0): Air {
-    const now = this.now, g = this.gustAt(x, z) * 1.5, turn = this.map.windTurn(x, z, this.meanFrom), low = Math.exp(-h / 120), from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG + turn * low;
+  air(x: number, h: number, z: number, out: Air, w: WindSample, ex = 0, ez = 0, soar = 0): Air {
+    if (soar === 1) return this.lifting(x, h, z, out, w, ex, ez); const now = this.now, g = this.gustAt(x, z) * 1.5, turn = this.map.windTurn(x, z, this.meanFrom), low = Math.exp(-h / 120), from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG + turn * low;
     const sx = Math.sin(from), sz = -Math.cos(from); let hill = 0; if (h < 600) for (const d of [60, 180, 420]) hill = Math.max(hill, terrainHeight(x + sx * d, z + sz * d));
     const under = h < 600 ? 1 - smooth(0.7 * hill, 1.5 * hill + 25, h) : 0, shade = under > 0 ? this.map.windShadow(x, z, from) * under : 0, tall = Math.pow(clamp(h, 1, 400) / 10, 0.12);
     const v = now.wind * tall * Math.max(0.25, 1 + now.gust * g * (0.45 + 0.55 * Math.exp(-h / 250))) * (1 - shade);
@@ -143,8 +146,31 @@ export class Env {
     const rough = v * (0.035 + 0.05 * Math.exp(-h / 90)) + now.wind * (0.32 * shade + 0.1 * now.rain * now.gust * 2 * (1 - smooth(500, 1300, h))), X = x + sx * now.wind * this.t, Z = z + sz * now.wind * this.t, n = (dx: number, k: number, s: number) => this.gusts.sample((X + ex * dx) / k + s, (Z + ez * dx) / k + h / k + s * 0.7), up = (dx: number) => (n(dx, 900, 0.13) + 0.6 * n(dx, 310, 0.57)) * rough;
     // Air has to follow the ground: up the weather side of a hill, down the lee side.
     let rise = 0; if (h < 500 && hill + terrainHeight(x, z) > 2) { const e = 45, q = Math.exp(-Math.max(0, h - Math.max(0, terrainHeight(x, z))) / 90), a = Math.max(0, terrainHeight(x - sx * e, z - sz * e)), b = Math.max(0, terrainHeight(x + sx * e, z + sz * e)); rise = clamp((a - b) / (2 * e), -0.5, 0.5) * now.wind * tall * q * 0.7; }
-    const s = up(6), p = up(-6), side = n(0, 640, 0.31) * rough, along = n(0, 780, 0.83) * rough; out.y = clamp((s + p) / 2 + rise, -9, 9) * smooth(0, 14, h); out.roll = ((s - p) / 2) * smooth(0, 14, h);
+    const s = up(6), p = up(-6), side = n(0, 640, 0.31) * rough, along = n(0, 780, 0.83) * rough; out.y = clamp((s + p) / 2 + rise, -9, 9) * smooth(0, 14, h); out.roll = ((s - p) / 2) * smooth(0, 14, h); if (soar) out.y += this.thermal(x, h, z).up * soar;
     out.x = -sx * (v + along) - sz * side; out.z = -sz * (v + along) + sx * side; w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
+  }
+
+  private readonly warm: Thermal = { up: 0, inside: 0 }; private heat = 0; private heated = -1; private readonly dry = (x: number, z: number) => smooth(-1.5, 1.5, this.map.heightAt(x, z));
+  /** Rising and sinking air under and between the clouds: by day, over land, in fair weather. */
+  thermal(x: number, h: number, z: number, above = h): Thermal {
+    if (this.heated !== this.t) { this.heated = this.t; const n = this.now; this.heat = smooth(0.12, 0.6, this.sun().y) * (1 - smooth(0.04, 0.25, n.rain)) * (1 - smooth(12, 17, n.wind)); }
+    return thermals(x, h, above, z, this.driftX * SKY, this.driftZ * SKY, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, coverOf(this.now.cloud), this.heat, this.dry, this.warm, this.t);
+  }
+  /** How well a cloud is fed by the land it came over. */
+  feeds(c: Cumulus) { return fed(c, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, this.dry); }
+  /**
+   * The same air for a glider, who lives on it: heights count from the ground below, a slope lifts as far up as it is tall and out in front of it,
+   * and the air under a cloud travels with the cloud.
+   */
+  private lifting(x: number, h: number, z: number, out: Air, w: WindSample, ex: number, ez: number): Air {
+    const now = this.now, m = this.map, land = (a: number, b: number) => Math.max(0, m.heightAt(a, b)), up = Math.max(0, h - land(x, z)), g = this.gustAt(x, z) * 1.5, turn = m.windTurn(x, z, this.meanFrom), low = Math.exp(-up / 120), from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG + turn * low;
+    const sx = Math.sin(from), sz = -Math.cos(from), here = land(x, z); let hill = 0, crest = 0; for (const d of [60, 180, 420]) { hill = Math.max(hill, land(x + sx * d, z + sz * d) - here); crest = Math.max(crest, land(x - sx * d, z - sz * d)); }
+    const under = hill > 0 ? 1 - smooth(0.7 * hill, 1.5 * hill + 25, up) : 0, shade = under * smooth(4, 60, hill) * 0.6, tall = Math.pow(clamp(up, 1, 400) / 10, 0.12), v = now.wind * tall * Math.max(0.25, 1 + now.gust * g * (0.45 + 0.55 * Math.exp(-up / 250))) * (1 - shade);
+    const rough = v * (0.03 + 0.045 * Math.exp(-up / 90)) + now.wind * (0.3 * shade + 0.1 * now.rain * now.gust * 2 * (1 - smooth(500, 1300, h))), X = x + sx * now.wind * this.t, Z = z + sz * now.wind * this.t, n = (dx: number, k: number, s: number) => this.gusts.sample((X + ex * dx) / k + s, (Z + ez * dx) / k + h / k + s * 0.7), bump = (dx: number) => (n(dx, 900, 0.13) + 0.6 * n(dx, 310, 0.57)) * rough;
+    let slope = 0; for (const [d, k] of AHEAD) slope += k * clamp((land(x - sx * (d + 70), z - sz * (d + 70)) - land(x - sx * (d - 70), z - sz * (d - 70))) / 140, -0.6, 0.6); const over = Math.max(0, h - Math.max(crest, here)), rise = slope * now.wind * tall * Math.exp(-over / (70 + 0.35 * Math.max(0, crest)));
+    const t = this.thermal(x, h, z, up), base = clamp(rise, -4, 6) + t.up, s = bump(8), p = bump(-8), e = 25, tilt = (this.thermal(x + ex * e, h, z + ez * e, up).up - this.thermal(x - ex * e, h, z - ez * e, up).up) * (9 / (2 * e)), inside = this.thermal(x, h, z, up).inside, f = smooth(0, 14, up);
+    out.y = clamp((s + p) / 2 + base, -9, 9) * f; out.roll = ((s - p) / 2 + tilt) * f; const side = n(0, 640, 0.31) * rough, along = n(0, 780, 0.83) * rough, go = 6.5 * SKY, j = inside * 0.9;
+    out.x = lerp(-sx * (v + along) - sz * side, -this.dir0[0] * go, j); out.z = lerp(-sz * (v + along) + sx * side, -this.dir0[1] * go, j); w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
   }
 
   /** Sun direction (towards the sun) and altitude-derived daylight 0..1. */

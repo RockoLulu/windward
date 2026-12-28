@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, mulberry, smooth, vnoise } from '../sim/math.ts';
-import { ISLANDS, REGION, terrainHeight } from '../sim/world.ts';
+import { AIRFIELDS, ISLANDS, REGION, terrainHeight } from '../sim/world.ts';
+import { spot } from '../sim/airstrips.ts';
 import type { Standing } from '../sim/standing.ts';
 import { V } from './boatParts.ts';
 import { Builder, buildingMaterial } from './build.ts';
@@ -22,6 +23,9 @@ function boulder(detail: number): THREE.BufferGeometry {
   rk.computeVertexNormals(); rk.setAttribute('aMix', new THREE.BufferAttribute(new Float32Array(rp.count * 3), 3)); return rk;
 }
 
+/** Nothing is built or grows on an airfield, nor right in front of it. */
+function keepClear(land: Relief) { for (const s of AIRFIELDS) for (let d = -650; d <= 650; d += 36) for (let w = -48; w <= 96; w += 36) if (Math.abs(d) < 440 || w < 60) { const p = spot(s, d, w); land.take(p.x, p.z, 28); } }
+
 /** Everything that stands on the land of the current region: trees, boulders, houses, harbours, lighthouses. */
 export class Props {
   readonly root = new THREE.Group(); /** What houses are made of, for others that build. */ readonly paint: THREE.Material;
@@ -36,7 +40,7 @@ export class Props {
 
   /** `land` is the ground material, for boulders. */
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere, land: THREE.Material) {
-    const t0 = performance.now(), id = REGION.id, relief = new Relief(), plants = new Planting(id), t1 = performance.now(), built = new Settlement(id, relief, plants, high), t2 = performance.now();
+    const t0 = performance.now(), id = REGION.id, relief = new Relief(), plants = new Planting(id), t1 = performance.now(); keepClear(relief); const built = new Settlement(id, relief, plants, high), t2 = performance.now();
     grow(id, plants, relief, high); growInland(id, plants, relief, high); const t3 = performance.now();
     this.flora = new Flora(plants, id, renderer, atm); this.root.add(this.flora.root);
 

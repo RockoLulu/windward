@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { patches } from '../sim/cover.ts';
-import type { RegionId } from '../sim/world.ts';
+import { AIRFIELDS, type RegionId } from '../sim/world.ts';
 import { asset, quality } from './assets.ts';
+import { FIELD_GLSL, fieldUniforms } from './airfields.ts';
+import { FLY_GLSL, flyUniforms } from './landShade.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
 type RGB = [number, number, number];
@@ -175,15 +177,15 @@ export class GroundMaterials {
   private make(kind: string): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ roughness: 1 });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u, { uHs: this.atm.u.uHsea });
+      Object.assign(s.uniforms, this.u, fieldUniforms(AIRFIELDS), flyUniforms, { uHs: this.atm.u.uHsea });
       s.vertexShader = 'attribute vec3 aMix; varying vec3 vMx, vWp, vWn;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vMx = aMix; vec4 wq = vec4(transformed, 1.0); vec3 wn = objectNormal;
         #ifdef USE_INSTANCING
         wq = instanceMatrix * wq; wn = mat3(instanceMatrix) * (wn / vec3(dot(instanceMatrix[0], instanceMatrix[0]), dot(instanceMatrix[1], instanceMatrix[1]), dot(instanceMatrix[2], instanceMatrix[2])));
         #endif
         vWp = (modelMatrix * wq).xyz; vWn = normalize(mat3(modelMatrix) * wn);`);
-      s.fragmentShader = `${HEAD(this.look)}\nvarying vec3 vMx;\n` + s.fragmentShader.replace('#include <map_fragment>', ISLES).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);')
-        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);');
+      s.fragmentShader = `${HEAD(this.look)}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\nvarying vec3 vMx;\n` + s.fragmentShader.replace('#include <map_fragment>', ISLES).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= flyShade();');
     };
     m.customProgramCacheKey = () => `ground|${kind}|${this.region}`;
     return hazed(m, this.atm);
@@ -192,21 +194,22 @@ export class GroundMaterials {
   land(uniforms: Record<string, THREE.IUniform>, head: string, vertex: string): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ roughness: 1 });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
+      Object.assign(s.uniforms, this.u, fieldUniforms(AIRFIELDS), flyUniforms, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
       s.vertexShader = `varying vec3 vWp;\n${head}\n` + s.vertexShader.replace('#include <begin_vertex>', `${vertex}\nvec3 transformed = vWp;`);
-      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n${LAND_FNS}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n${LAND_FNS}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
         { vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); if (uLandH.z < 0.5) mu.x = min(mu.x, 0.9999); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
           float ao = M.z, wet = M.w, sl = length(G.xz) / max(G.y, 0.05), y = vWp.y, dd = length(cameraPosition - vWp), far = smoothstep(40.0, 500.0, dd); dPx = dFdx(vWp); dPy = dFdy(vWp);
           float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0; pc += (texture(uPatch, vWp.xz / 53.0 + 0.2).r - 0.5) * 0.9;
           vec3 c = vec3(0.3), T = vec3(0.0); float rough = 0.95, hgt = 0.4, soft = 1.0;
           ${COVER[this.region]}
+          { float fl0 = airfield(c, T, rough, far); soft = max(soft, fl0); ao = mix(ao, 1.0, fl0 * 0.6); }
           float wear = 0.5 + 0.4 * pc, wl = 0.25 + uHs * 0.55 + (wear - 0.5) * 0.7, dk = smoothstep(wl + 0.35, wl - 0.1, y), lich = (1.0 - soft) * smoothstep(wl + 1.9, wl + 0.3, y) * (1.0 - dk * 0.4);
           c *= mix(1.0, 0.45, dk * (0.6 + 0.4 * soft)) * mix(1.0, 0.45, lich * 0.8); rough = mix(rough, 0.28, dk * 0.8);
           // The eye sees hardly any colour by night.
           c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.8, 0.92, 1.1), 0.8 * smoothstep(0.35, 0.0, uDay));
           diffuseColor.rgb = c; gR = rough; gAO = ao; gSoft = 1.0 - dk; gN = normalize(G + (T - G * dot(T, G))); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.directDiffuse *= flyShade(); reflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;');
     };
     m.customProgramCacheKey = () => `ground|land|${this.region}`;
     return hazed(m, this.atm);
@@ -229,6 +232,7 @@ const ISLES = /* glsl */ `
         float gr = smoothstep(0.32, 0.62, vMx.y + brk * 0.7 * step(0.01, vMx.y)), wd = smoothstep(0.3, 0.7, vMx.z + brk * 0.3) * gr, sd = smoothstep(0.35, 0.6, vMx.x + brk * 0.45 * step(0.01, vMx.x));
         if (gr > 0.0) { ground(vWp.xz, 3.0, 4.5, far, c0, n0); c0 *= mix(vec3(1.08, 0.98, 0.72), vec3(0.8, 0.95, 0.8), smoothstep(0.3, 0.6, wear)); vec3 g2; vec4 m2; if (wd > 0.0) { ground(vWp.xz, 4.0, 5.5, far, g2, m2); c0 = mix(c0, g2 * 0.8, wd); n0 = mix(n0, m2, wd); } c = mix(c, c0, gr); T = mix(T, vec3(n0.x, 0.0, -n0.y), gr); rough = mix(rough, 0.95, gr); }
         if (sd > 0.0) { ground(vWp.xz, 2.0, 3.4, far, c0, n0); c = mix(c, c0, sd); T = mix(T, vec3(n0.x, 0.0, -n0.y) * 0.6, sd); rough = mix(rough, 0.95, sd); }
+        sd = max(sd, airfield(c, T, rough, far));
         // Waterline: soaked by the swash, black lichen on rock just above, weed below.
         float wl = 0.25 + uHs * 0.55 + (wear - 0.5) * 0.7, wet = smoothstep(wl + 0.35, wl - 0.1, y), lich = (1.0 - sd) * smoothstep(wl + 1.7, wl + 0.3, y) * (1.0 - wet * 0.4);
         c *= mix(1.0, 0.42, wet * (0.6 + 0.4 * sd)) * mix(1.0, 0.45, lich * 0.8); c = mix(c, c * vec3(0.55, 0.6, 0.32), (1.0 - sd) * smoothstep(0.05, -0.5, y)); rough = mix(rough, 0.28, wet * 0.8);

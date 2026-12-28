@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { DOTS, type Grid, type Sample } from '../sim/landform.ts';
 import { clamp, smooth } from '../sim/math.ts';
 import { ground } from '../sim/schlei.ts';
-import type { RegionId } from '../sim/world.ts';
+import { STRIP_GLSL, stripUniforms } from '../sim/airstrips.ts';
+import { AIRFIELDS, type RegionId } from '../sim/world.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { GroundMaterials } from './ground.ts';
 import type { Atmosphere } from './sky.ts';
@@ -10,7 +11,7 @@ import type { Atmosphere } from './sky.ts';
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** The same sum as gridHeight in world.ts. uLand: cells across, metres per cell, half the width, roughness; uLandH: half the width and height, 1 where land goes on mirrored past every edge, 0 where the east is open sea. */
 export const LAND_GLSL = /* glsl */ `
-precision highp sampler2D; uniform sampler2D uGrid, uDots; uniform vec4 uLand; uniform vec3 uLandH;
+precision highp sampler2D; uniform sampler2D uGrid, uDots; uniform vec4 uLand; uniform vec3 uLandH; ${STRIP_GLSL}
 float dots(vec2 p, float s) { p += s * vec2(37.4, 91.7); vec2 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) & 255, b = (a + 1) & 255;
   return mix(mix(texelFetch(uDots, a, 0).r, texelFetch(uDots, ivec2(b.x, a.y), 0).r, u.x), mix(texelFetch(uDots, ivec2(a.x, b.y), 0).r, texelFetch(uDots, b, 0).r, u.x), u.y); }
 float landHeight(vec2 p) {
@@ -18,7 +19,7 @@ float landHeight(vec2 p) {
   ivec2 N = ivec2(n + 0.5) - 1, i = clamp(ivec2(floor(u)), ivec2(0), N); vec2 f = u - vec2(i) - 0.5, q0 = 0.5 * (0.5 - f) * (0.5 - f), q1 = 0.75 - f * f, q2 = 0.5 * (0.5 + f) * (0.5 + f), d0 = f - 0.5, d1 = -2.0 * f, d2 = f + 0.5;
   float h = 0.0; vec2 g = vec2(0.0); for (int b = -1; b <= 1; b++) { float wy = b < 0 ? q0.y : b == 0 ? q1.y : q2.y, dy = b < 0 ? d0.y : b == 0 ? d1.y : d2.y; for (int a = -1; a <= 1; a++) { float wx = a < 0 ? q0.x : a == 0 ? q1.x : q2.x, dx = a < 0 ? d0.x : a == 0 ? d1.x : d2.x, v = texelFetch(uGrid, clamp(i + ivec2(a, b), ivec2(0), N), 0).r; h += v * wx * wy; g += v * vec2(dx * wy, wx * dy); } }
   if (h < -3.0) return h; float s = length(g) / uLand.y;
-  return h + uLand.w * (0.12 + min(1.4, s)) * smoothstep(-3.0, 3.0, h) * (5.0 * dots(p / 43.0, 1.0) + 2.3 * dots(p / 17.0, 2.0) + 0.9 * dots(p / 6.7, 3.0));
+  return h + uLand.w * broken(p) * (0.12 + min(1.4, s)) * smoothstep(-3.0, 3.0, h) * (5.0 * dots(p / 43.0, 1.0) + 2.3 * dots(p / 17.0, 2.0) + 0.9 * dots(p / 6.7, 3.0));
 }`;
 /** A square tile from the shared patch, sliding onto the next coarser raster before it is swapped for it. */
 const TILE_GLSL = /* glsl */ `attribute vec4 aTile; uniform float uM; uniform vec3 uEye; ${LAND_GLSL}`;
@@ -54,7 +55,7 @@ export class Land {
     this.soft = new THREE.WebGLRenderTarget(n, m, { ...tile, type: THREE.HalfFloatType, format: THREE.RGFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.macro = new THREE.WebGLRenderTarget(S, T, { ...tile, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: high ? 8 : 4 });
     this.shade = new THREE.WebGLRenderTarget(S >> 1, T >> 1, { ...tile, format: THREE.RedFormat, minFilter: THREE.LinearFilter });
-    const base = { uGrid: { value: this.tex }, uDots: { value: dotsTex }, uLand: { value: new THREE.Vector4(n, grid.cell, grid.half, rough) }, uLandH: { value: new THREE.Vector3(grid.half, grid.halfZ, grid.open ? 0 : 1) } }, mk = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; ${fragmentShader}` });
+    const base = { ...stripUniforms(AIRFIELDS), uGrid: { value: this.tex }, uDots: { value: dotsTex }, uLand: { value: new THREE.Vector4(n, grid.cell, grid.half, rough) }, uLandH: { value: new THREE.Vector3(grid.half, grid.halfZ, grid.open ? 0 : 1) } }, mk = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; ${fragmentShader}` });
     const copy = mk(base, 'precision highp sampler2D; uniform sampler2D uGrid; void main(){ gl_FragColor = vec4(texelFetch(uGrid, ivec2(gl_FragCoord.xy), 0).rg, 0.0, 1.0); }'); this.pass(r, copy, this.soft); copy.dispose();
     // Once: slope, how much of the sky each spot sees, and where water gathers.
     const bake = mk({ ...base, uSoft: { value: this.soft.texture } }, `${LAND_GLSL} uniform sampler2D uSoft; void main(){ vec2 p = (vUv * 2.0 - 1.0) * uLandH.xy; float e = ${((grid.half * 2) / S).toFixed(3)}, h = landHeight(p); vec2 g = vec2(landHeight(p + vec2(e, 0.0)) - landHeight(p - vec2(e, 0.0)), landHeight(p + vec2(0.0, e)) - landHeight(p - vec2(0.0, e))) / (2.0 * e); vec3 N = normalize(vec3(-g.x, 1.0, -g.y));

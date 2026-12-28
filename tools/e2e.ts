@@ -2,7 +2,7 @@
 import { chromium, type Page } from 'playwright-core';
 import { PeerServer } from 'peer';
 import { createServer } from 'vite';
-import { circuit } from './flight.ts';
+import { circuit, glide } from './flight.ts';
 
 const PEER = 9123;
 Object.assign(process.env, { VITE_PEER_HOST: 'localhost', VITE_PEER_PORT: String(PEER), VITE_PEER_PATH: '/', VITE_PEER_SECURE: 'false' });
@@ -139,7 +139,7 @@ try {
   await a.keyboard.press('Escape'); ok('chart closes', await ev(a, '!app.menus.page && !app.session.paused')); await a.context().close();
 
   // The seaplane: chosen in the menus, flown with one finger on the stick, and nothing for a race.
-  const f = await open('', true); await click(f, /^Fleet race/); ok('no seaplane in a race', (await f.getByRole('button', { name: 'Seaplane' }).count()) === 0 && (await f.getByRole('button', { name: 'Laser' }).count()) > 0); await click(f, 'Back');
+  const f = await open('', true); await click(f, /^Fleet race/); ok('no aircraft in a race', (await f.getByRole('button', { name: /Seaplane|Motor Glider/ }).count()) === 0 && (await f.getByRole('button', { name: 'Laser' }).count()) > 0); await click(f, 'Back');
   await click(f, /^Explore/); await click(f, 'Seaplane'); await click(f, 'Cast off'); await click(f, 'No'); await skip(f, 2);
   ok('the seaplane begins on water with room to take off', await ev(f, `(async () => { const { runway } = await import('/src/sim/airfield.ts'), s = app.session, p = s.player, r = runway(s.env.map, p.x, p.z, s.env.meanFrom, s.env.now.wind); return !!s.flight && Math.hypot(r.x - p.x, r.z - p.z) < 120 && r.run >= 900; })()`));
   ok('stick, throttle, flaps and horizon', (await f.locator('.tiller').isVisible()) && (await f.locator('.slider[aria-label=Throttle]').isVisible()) && (await f.locator('.btns .tool', { hasText: 'Flaps' }).isVisible()) && !(await f.locator('.pedals').isVisible()) && /Climb/.test(await f.locator('.inst').innerText()), (await f.locator('.inst').innerText()).replace(/\s+/g, ' '));
@@ -149,6 +149,16 @@ try {
   // A dive into the sea is told in one line, and she lies on open water again.
   await ev(f, '(() => { const p = app.session.player; p.y = 7; p.vy = -25; p.vx = Math.sin(p.heading) * 40; p.vz = -Math.cos(p.heading) * 40; p.engine.wet = 0; p.sub = 0; p.c.stick = -1; app.session.stick = -1; })()'); await skip(f, 2); const hit = await ev<string>(f, 'app.session.player.engine.mishap'), said = await f.locator('.toasts').innerText(); await ev(f, 'app.session.stick = 0'); await skip(f, 8);
   ok('a crash ends on the water again', !!hit && said.length > 10 && (await ev<boolean>(f, `(() => { const s = app.session, p = s.player; return !p.engine.mishap && !p.capsized && p.sog < 3 && s.env.map.heightAt(p.x, p.z) < -1; })()`)), `${hit}: ${said.replace(/\s+/g, ' ')}`); await f.context().close();
+
+  // The motor glider: from the grass of an airfield, up with the engine, round without it and down again.
+  const m = await open('', true); await click(m, /^Explore/); await click(m, 'Motor Glider'); await click(m, 'To the airfield'); await click(m, 'No'); await skip(m, 2);
+  ok('the motor glider begins on an airfield, engine running', await ev<boolean>(m, 'app.session.player.engine.ready && app.session.player.engine.runs && !app.session.player.engine.mishap') && await soon(m, `/airfield$/.test(document.querySelector('.dockbar').innerText.trim())`), (await m.locator('.dockbar').innerText()).trim());
+  const air = await glide(m, async (n) => { if (process.env.SHOTS) await m.screenshot({ path: `${process.env.SHOTS}/e2e-glide-${n}.png` }); });
+  ok('she takes off by touch', air.off > 6 && air.off < 25 && air.run < 350, `${air.off.toFixed(0)} s, ${air.run.toFixed(0)} m of grass`); ok('engine and wheel fold away, and she glides', air.folded && air.wheel && air.high > 250 && air.glided > 60, `from ${air.high.toFixed(0)} m, ${air.glided.toFixed(0)} s without the engine`);
+  ok('and lands where she came from', !air.end && air.down > 0 && air.ready && air.aside < 20 && air.brakes > 0.5, air.end ? `${air.end} in ${air.steps.at(-1)}` : `${air.aside.toFixed(0)} m beside the middle, ${air.ready ? 'on' : 'off'} the field: ${air.steps.join(', ')}`);
+  // Out in a meadow, or here on the water, the flight is over, and one tap takes her back.
+  await ev(m, '(() => { const p = app.session.player; p.place(0, 0, app.session.env.meanFrom, 20); p.y = 3; p.c.flaps = 0; p.engine.wet = 0; p.engine.aloft = 1; app.session.steer = app.session.stick = 0; })()'); await skip(m, 40); const lies = await soon(m, `/Back to the airfield/.test(document.querySelector('.dockbar').innerText)`); if (process.env.SHOTS) await m.screenshot({ path: `${process.env.SHOTS}/e2e-glide-out.png` });
+  if (lies) await click(m, 'Back to the airfield'); await skip(m, 1); ok('landed out, one tap takes her back to the airfield', lies && await ev(m, 'app.session.player.engine.ready && !app.session.player.engine.mishap'), await ev<string>(m, 'app.session.player.engine.mishap')); await m.context().close();
 
   // German: the browser's language is the default, the choice can be changed in a game and is remembered, and English stays as it was.
   const dctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), de = await dctx.newPage();

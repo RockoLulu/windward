@@ -4,9 +4,9 @@ import { BoatSim } from '../sim/boat.ts';
 import { Coxswain } from '../sim/coxswain.ts';
 import { kindOf } from '../sim/motors.ts';
 import type { Motor } from '../sim/planing.ts';
-import type { Plane } from '../sim/seaplane.ts';
+import type { Aircraft } from '../sim/wings.ts';
 import { anchorage, roads } from '../sim/barque.ts';
-import { FLIES, airDraft, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
+import { FLIES, WHEELS, airDraft, noUpgrades, type BoatId, type Upgrades } from '../sim/boats.ts';
 import { DEG, KN, TAU, clamp, mulberry, vecBearing, wrap } from '../sim/math.ts';
 import { CROSSINGS, openCrossings, type Mover } from '../sim/crossings.ts';
 import { DEEPEST } from '../sim/schlei.ts';
@@ -24,7 +24,7 @@ import { Watersports } from '../sim/watersports.ts';
 import { Env, type EnvConfig } from '../sim/weather.ts';
 import { OutboardSound } from './outboardSound.ts';
 import { TrafficSound } from './trafficSound.ts';
-import { DepthMap, HARBOURS, HALF_X, HALF_Z, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, arena, berth, setRegion, terrainHeight } from '../sim/world.ts';
+import { AIRFIELDS, DepthMap, HARBOURS, HALF_X, HALF_Z, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF, arena, berth, setRegion, terrainHeight } from '../sim/world.ts';
 import { inRace, type BoatState, type Member, type Room, type StartInfo } from '../net/room.ts';
 import { shipOf, type Row } from '../net/crewlink.ts';
 import type { View } from '../render/view.ts';
@@ -32,7 +32,9 @@ import type { Livery } from '../render/boatParts.ts';
 import type { Sound } from './audio.ts';
 import { Company, Mate } from './company.ts';
 import { Dock, type Order } from './dock.ts';
-import { Flight, MISHAPS, flying, moor } from './flight.ts';
+import { ENGINE, type Glider } from '../sim/glider.ts';
+import { Soaring, fieldName, lineUp, nearest } from './soaring.ts';
+import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
 import { Meet } from './meet.ts';
 import { cleanPack, type OpenWater } from '../net/openwater.ts';
 import { COLORS, type Profile } from './profile.ts';
@@ -63,7 +65,7 @@ export interface SessionConfig {
 const CREWS: Record<string, [hull: string, country: string]> = { '#c8202c': ['#e9ebec', 'SUI'], '#138a4b': ['#10251c', 'ITA'], '#e39a12': ['#1d2a44', 'FRA'], '#7a3fa8': ['#e4e1ea', 'USA'], '#0f8f9c': ['#0d1013', 'NZL'], '#1f5fbf': ['#f1f2f0', 'SWE'], '#e0567a': ['#23262c', 'GBR'], '#2b2f36': ['#c9ced2', 'DEN'] };
 /** Dragons are varnished mahogany; some of the fleet is painted. */
 const DRAGONS: Record<string, string> = { '#138a4b': '#12362a', '#7a3fa8': '#16233f', '#0f8f9c': '#f1efe6' };
-export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', barque: '#f1f2ee', dragon: DRAGONS[color] ?? '#7a3517', rib: '#e8eaea', yacht80: '#f1f3f3', jetski: '#f2f3f2', seaplane: '#eef0ee' }[id], accent: color, kite: color, sailNo: no, country });
+export const livery = (color: string, id: BoatId, no: string, country = 'SWE'): Livery => id === 'ac75' ? { hull: CREWS[color]?.[0] ?? '#14181d', accent: color, kite: color, sailNo: no, country: CREWS[color]?.[1] ?? country } : ({ hull: id === 'swan60' ? '#10243f' : { laser: '#f4f6f5', skiff49: '#f7f7f4', j70: '#e9eef2', comfortina39: '#f3f1ea', moth: '#1c1f23', ac75: '#14181d', barque: '#f1f2ee', dragon: DRAGONS[color] ?? '#7a3517', rib: '#e8eaea', yacht80: '#f1f3f3', jetski: '#f2f3f2', seaplane: '#eef0ee', glider: '#f6f7f7' }[id], accent: color, kite: color, sailNo: no, country });
 
 /** Classes that computer sailors take out for a cruise. */
 const TAME: BoatId[] = ['comfortina39', 'j70', 'dragon', 'swan60', 'laser', 'comfortina39', 'skiff49'];
@@ -137,7 +139,7 @@ export class Session {
   onFinish: () => void = () => {};
   onReward: (credits: number, why: string) => void = () => {};
   onHarbour: (name: string) => void = () => {};
-  private atHarbour = ''; private roads: { x: number; z: number }[] | null = null;
+  private atHarbour = ''; private landed = false; private roads: { x: number; z: number }[] | null = null;
   /** Buoys on station; those in the racing area are taken in for a race. */
   private readonly buoys: Seamark[]; private knocked = -9;
   readonly sounder = new Sounder();
@@ -150,7 +152,7 @@ export class Session {
   /** Berths, lines and fenders while exploring. */
   readonly dock: Dock | null = null;
   /** Everything that comes with wings, when the player flies. */
-  readonly flight: Flight | null = null;
+  readonly flight: Flying | null = null;
   readonly traffic: Traffic | null = null; readonly sports: Watersports | null = null; private readonly heard: TrafficSound; private readonly motors: OutboardSound; private struck = -9;
 
   /** `t`: seconds already sailed, when a boat is put back where she was. */
@@ -185,10 +187,10 @@ export class Session {
       if (cfg.trainer && !net && this.me && !this.player.engine) this.tutor = new Tutor(race, this.me, cfg.env, map, cfg.boat, cfg.upgrades, this.buoys.filter((m) => Math.hypot(m.x - race.course.pin.x, m.z - race.course.pin.z) < 3000));
     } else {
       view.setCourse(null);
-      const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
-      const flies = FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i)) : null, { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
+      const h = HARBOURS.find((q) => q.name === cfg.from) ?? HARBOURS[0]; if (!WHEELS(this.player.spec.id)) this.atHarbour = h.name; const i = net ? net.entries.findIndex((m) => m.id === myId) : 0;
+      const flies = WHEELS(this.player.spec.id) ? lineUp(this.env, cfg.mode === 'show' ? AIRFIELDS[0] : AIRFIELDS.find((q) => q.name === cfg.from) ?? nearest(h.x, h.z)[0], Math.max(0, i)) : FLIES(cfg.boat) && cfg.mode === 'cruise' ? moor(this.env, h, Math.max(0, i)) : null, { x, z, dir } = flies ? { ...flies, dir: flies.h } : this.player.spec.square ? { ...anchorage(h, i), dir: h.dir } : berth(h, i, this.player.draft);
       this.enter(this.player, cfg.upgrades, ship && mine ? mine.color : profile.color, profile.name || tr('You'), i);
-      const start = cfg.mode === 'show' ? this.mid : { x, z };
+      if (WHEELS(this.player.spec.id)) this.mid = { x, z }; const start = cfg.mode === 'show' ? this.mid : { x, z };
       this.env.wind(start.x, start.z, this.player.wind);
       this.spawn(this.player, start.x, start.z, cfg.mode === 'show' ? cfg.env.windFrom - 100 * DEG : this.reach(dir));
       if (net) for (const m of net.entries) if (m.id !== myId) { const e = this.entry(m, net), b = new BoatSim(m.id, e.boat, e.up); b.place(x, z, 0); this.enter(b, e.up, m.color, m.name, 0); }
@@ -215,7 +217,7 @@ export class Session {
     if (cfg.mode === 'cruise') { this.dock = new Dock({ boats: this.boats, player: this.player, env: this.env, toast, cut: () => view.cut(), 
       // Among strangers whoever was there first stays; only somebody who has just appeared in a berth looks for another.
       stays: (b, ago) => (this.meet ? ago < 20 : b.id < myId), local: (b) => !this.remote.has(b.id) && (b === this.player || !net), knock: (v) => { sound.thump(clamp(0.3 + v * 0.18, 0.4, 1)); view.jolt(clamp(v * 0.14, 0.15, 0.8)); } }); if (cfg.berth !== undefined) { this.dock.update(0); this.dock.easy(cfg.berth, true); } }
-    if (FLIES(this.player.spec.id) && cfg.mode === 'cruise') this.flight = new Flight({ player: this.player, boats: this.boats, env: this.env, ships: this.traffic?.ships ?? [], craft: this.afloat, toast, cut: () => view.cut(), mine: () => !this.company || this.company.owner, found: (id) => profile.found.includes(id), helm: this });
+    if (FLIES(this.player.spec.id) && cfg.mode === 'cruise') this.flight = new (WHEELS(this.player.spec.id) ? Soaring : Flight)({ player: this.player, boats: this.boats, env: this.env, ships: this.traffic?.ships ?? [], craft: this.afloat, toast, cut: () => view.cut(), mine: () => !this.company || this.company.owner, found: (id) => profile.found.includes(id), helm: this });
     view.setDock(this.dock); view.cut(); if (cfg.open) this.meet = new Meet(this, cfg.open);
   }
   /** Yachts on passage up and down the channel, some way off to either side of the player. */
@@ -235,7 +237,7 @@ export class Session {
     let n = 0; for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 900;
     this.view.addBoat(b, up, livery(color, b.spec.id, String(100 + n + i)));
   }
-  private spawn(b: BoatSim, x: number, z: number, h: number) { this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.engine ? 0 : b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
+  private spawn(b: BoatSim, x: number, z: number, h: number) { if (WHEELS(b.spec.id)) b.c.engine = this.cfg.mode === 'show' ? ENGINE.stopped : ENGINE.runs; this.env.wind(x, z, b.wind); b.place(x, z, h, b.spec.engine ? 0 : b.spec.square ? 3 : Math.sqrt(b.spec.hull.lwl) * 0.7); if (!WHEELS(b.spec.id)) b.y += this.env.waves.height(x, z, map.shelterAt(x, z), 1); }
   /** Heading closest to `h` that the boat can actually sail. */
   private reach(h: number) { if (this.player.spec.engine) return h; const w = this.env.meanFrom, r = wrap(w - h); return Math.abs(r) < 70 * DEG ? w - (Math.sign(r) || 1) * 70 * DEG : h; }
 
@@ -256,7 +258,7 @@ export class Session {
     while (this.acc >= DT) { this.acc -= DT; this.fixed(); }
     if (net) this.network(step); this.meet?.frame(dt);
     for (const b of this.boats) this.effects(b);
-    this.messages(); this.advise(dt); if (!flying(this.player) && this.sounder.update(this.player, step) && this.cfg.mode !== 'show') this.sound.shoal(); if (this.company || this.others.size) this.cast(dt);
+    this.messages(); this.advise(dt); if (!flying(this.player) && !WHEELS(this.player.spec.id) && this.sounder.update(this.player, step) && this.cfg.mode !== 'show') this.sound.shoal(); if (this.company || this.others.size) this.cast(dt);
     const tgt = this.race && this.me && this.me.finish === null ? this.race.target(this.me) : this.waypoint;
     this.navigate(dt);
     this.view.draw(this.env, this.boats, this.player, dt, this.env.t + this.acc, tgt, !!this.me && (!this.me.started || this.me.leg >= this.race!.course.legs.length) && this.me.finish === null, this.tutor || this.profile.settings.guide ? this.guide : null, !!this.tutor?.lesson);
@@ -387,7 +389,7 @@ export class Session {
     for (const e of b.events.splice(0)) {
       if (!near) continue;
       if (e === 'gybe') { this.sound.whoosh(); if (mine) this.view.jolt(Math.min(0.8, b.aws * 0.05)); }
-      if (e === 'crash') { const E = b.engine as Plane; this.sound.thump(1); if (b.waterY > b.y - 6) { this.sound.splash(1.6); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 80, 4.5); } if (mine) { this.view.jolt(1); if (E.mishap) this.toast(tr(MISHAPS[E.mishap]), 'bad'); if (this.may('steer')) this.hold = null; } continue; }
+      if (e === 'crash') { const E = b.engine as Aircraft; this.sound.thump(1); if (b.waterY > b.y - 6) { this.sound.splash(1.6); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 80, 4.5); } if (mine) { this.view.jolt(1); if (E.mishap) this.toast(tr(MISHAPS[E.mishap]), 'bad'); if (this.may('steer')) this.hold = null; } continue; }
       if (e === 'capsize') { this.sound.splash(1.4); this.view.spray.burst(b.x, b.waterY + 0.3, b.z, 60, 3.2); this.view.wake.splash(b.x, b.z, 3); if (mine) { this.toast(tr('Capsized'), 'bad'); if (this.may('steer')) this.hold = null; } }
       if (e === 'righted' && mine) { this.toast(b.spec.engine ? tr('Back up') : tr('Back up. Take the helm and sheet in gently.'), 'good'); this.sound.splash(0.6); }
       if (e === 'knock' && this.t - this.knocked > 1.5) { this.knocked = this.t; this.sound.thump(mine ? 0.7 : 0.3); if (mine) { this.view.jolt(0.3); this.toast(tr('You hit a buoy'), 'bad'); } }
@@ -412,6 +414,7 @@ export class Session {
     if (this.waypoint && Math.hypot(this.waypoint.x - p.x, this.waypoint.z - p.z) < (up ? 150 : p.spec.hull.loa + 30)) { this.waypoint = null; this.toast(tr('Waypoint reached'), 'good'); this.sound.good(); }
     if (!up) for (const q of TREASURES) if (!P.found.includes(q.id) && Math.hypot(q.x - p.x, q.z - p.z) < p.spec.hull.loa * 0.55 + 4) { P.found.push(q.id); this.view.world.treasures.get(q.id)!.visible = false; this.sound.good(); this.view.spray.burst(q.x, 0.6, q.z, 24, 2); this.onReward(q.value, tr('Barrel recovered')); }
     for (const l of LIGHTHOUSES) if (!P.visited.includes(l.name) && Math.hypot(l.x - p.x, l.z - p.z) < (p.spec.square ? 450 : up ? 320 : 170) && (!up || p.y < 260)) { P.visited.push(l.name); this.sound.good(); this.onReward(250, l.name); }
+    if (WHEELS(p.spec.id)) { const [f] = nearest(p.x, p.z), at = !up && p.sog < 1 && (p.engine as Glider).ready ? fieldName(f, this.env.map.region) : '', key = `${f.name} airfield`; if (at !== this.atHarbour) { this.atHarbour = at; if (at && !P.visited.includes(key)) { P.visited.push(key); if (this.landed) { this.sound.good(); this.onReward(200, at); } } } this.landed ||= up; return; }
     let at = '';
     // A ship calls by lying in the roads; the boats do the rest.
     if (p.spec.square) this.roads ??= HARBOURS.map(roads);
@@ -423,6 +426,7 @@ export class Session {
   private advise(dt: number) {
     this.coachClock -= dt; if (this.coachClock > 0) return; this.coachClock = 0.7;
     const b = this.player, twa = Math.abs(b.twa) / DEG, heel = Math.abs(b.heel) / DEG, main = b.sails[0], dinghy = b.spec.board.type === 'daggerboard', lifts = b.spec.board.travel > 0, al = Math.abs(main?.alpha ?? 0) / DEG, off = main ? main.pos - (main.auto ?? main.pos) : 0;
+    if (this.flight && WHEELS(b.spec.id)) { this.coach = this.flight.advise(false); return; }
     if (this.flight) { this.coach = this.dock?.tie || (this.dock && this.dock.offer >= 0 && b.c.motor < 0.05) ? '' : this.dock?.hint && !flying(b) && b.sog < 4 ? (this.dock.hint === 'fast' ? tr('Slow down to make fast') : tr('Lie parallel to the quay to make fast')) : this.flight.advise(!flying(b) && !!this.traffic?.threat(b)); return; }
     if (b.engine) { this.coach = this.drive(b, b.engine); return; }
     let s = '';

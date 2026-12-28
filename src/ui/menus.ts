@@ -5,7 +5,7 @@ import { COLORS } from '../game/profile.ts';
 import { places } from '../game/stations.ts';
 import { cleanCode, inRace, MAX_PLAYERS } from '../net/room.ts';
 import { SHIP_UPGRADES } from '../sim/barque.ts';
-import { BOATS, BOAT_IDS, FLIES, RACING, TOP_KN, UPGRADES, airDraft, hullSpeed, upgradePrice, type BoatId, type BoatSpec, type UpgradeId } from '../sim/boats.ts';
+import { BOATS, BOAT_IDS, FLIES, RACING, WHEELS, TOP_KN, UPGRADES, airDraft, hullSpeed, upgradePrice, type BoatId, type BoatSpec, type UpgradeId } from '../sim/boats.ts';
 import { BoatSim } from '../sim/boat.ts';
 import { kindOf } from '../sim/motors.ts';
 import { fmtTime } from '../sim/race.ts';
@@ -16,6 +16,7 @@ import { clamp } from '../sim/math.ts';
 import { describe } from '../sim/route.ts';
 import type { Split } from '../sim/trainer.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
+import { AIRFIELDS } from '../sim/world.ts';
 import { h, icon, put } from './dom.ts';
 import { clockTime, company } from './strangers.ts';
 import { commonHour } from '../net/openwater.ts';
@@ -41,7 +42,7 @@ const topSpeed = (s: BoatSpec, engine: number) => `${s.engine ? kindOf(s).top[en
 const sailArea = (s: BoatSpec) => `${grouped(Math.round(s.main.area + (s.jib?.area ?? 0) + (s.square ? s.square.area * s.square.masts.length : 0)))} m²`;
 const power = (s: BoatSpec, engine: number) => `${kindOf(s).hp[engine].toLocaleString(lang())} ${t('hp')}`;
 /** The figures that count in the air. */
-const wings = (s: BoatSpec, engine: number) => { const k = kindOf(s), a = k.air!; return [fact(txt('Cruises at'), `${a.cruise} kn`), fact(txt('Top speed'), topSpeed(s, engine)), fact(txt('Takes off at'), `${a.off} kn`), fact(txt('Stalls at'), `${a.stall} kn`), fact(txt('Wingspan'), `${fixed(a.span, 1)} m`), fact(txt('Length'), `${fixed(s.hull.loa, 1)} m`), fact(txt('Draught'), draught(s.id)), fact(txt('Weight'), weight(s)), fact(txt('Engine'), power(s, engine)), fact(txt('Places'), String(places(s)))]; };
+const wings = (s: BoatSpec, engine: number) => { const k = kindOf(s), a = k.air!; return [...(a.glide ? [fact(txt('Best glide'), t('1:{n} at {v} kn', { n: a.glide, v: a.cruise })), fact(txt('Least sink'), `${fixed(a.sink!, 1)} m/s`)] : [fact(txt('Cruises at'), `${a.cruise} kn`)]), fact(txt('Top speed'), topSpeed(s, engine)), fact(txt('Takes off at'), `${a.off} kn`), fact(txt('Stalls at'), `${a.stall} kn`), fact(txt('Wingspan'), `${fixed(a.span, 1)} m`), fact(txt('Length'), `${fixed(s.hull.loa, 1)} m`), ...(a.glide ? [] : [fact(txt('Draught'), draught(s.id))]), fact(txt('Weight'), weight(s)), fact(txt('Engine'), power(s, engine)), fact(txt('Places'), String(places(s)))]; };
 /** What one wants to know before choosing a boat; `engine` is the level of the engine fitted. */
 export const specs = (id: BoatId, engine: number) => { const s = BOATS[id]; return h('dl.facts.specs', { 'aria-label': t('Boat data') }, ...(FLIES(id) ? wings(s, engine) : [
   fact(txt('Top speed'), topSpeed(s, engine)), fact(txt('Draught'), draught(id)), fact(txt('Length'), `${fixed(s.hull.loa, 1)} m`), fact(txt('Beam'), `${fixed(s.wingBeam ?? s.hull.beam, 1)} m`),
@@ -211,8 +212,8 @@ export class Menus {
   }
 
   explore() {
-    const c = this.cruise, P = this.app.profile, me = () => this.explore(); if (!HARBOURS.some((q) => q.name === c.from)) c.from = HARBOURS[0].name;
-    const ports = HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
+    const c = this.cruise, P = this.app.profile, me = () => this.explore(); const wheels = WHEELS(P.boat), all: readonly { name: string }[] = wheels ? AIRFIELDS : HARBOURS; if (!all.some((q) => q.name === c.from)) c.from = all[0].name;
+    const ports = wheels ? AIRFIELDS : HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
     this.show('explore', t('Explore'), () => this.main(), [
       this.regionRow(me),
       this.boatRow(me),
@@ -221,8 +222,8 @@ export class Menus {
       ...(P.settings.openWater ? [h('p.note', null, t('Weather and time of day are the same for everyone here. It is {time} now, and the weather changes.', { time: clockTime(commonHour(P.region, Date.now())) }))] : [
         this.pick<W>(t('Weather'), [['dynamic', t('Changing')], ...weathers()], c.weather, (v) => { c.weather = v; me(); }),
         this.pick(t('Time of day'), hours(), c.hour, (v) => { c.hour = v; me(); })]),
-      h('p.note', null, t('Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.'))],
-      [this.go(t('Cast off'), () => this.ask(me, () => this.app.startCruise(c)))]);
+      h('p.note', null, wheels ? t('Fly past the lighthouses and land on the other airfields for credits.') : t('Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.'))],
+      [this.go(wheels ? t('To the airfield') : t('Cast off'), () => this.ask(me, () => this.app.startCruise(c)))]);
   }
   /** Once per player, before the first trip: nothing is connected unless the answer is yes. */
   private ask(back: () => void, on: () => void) {
@@ -266,7 +267,7 @@ export class Menus {
       r.mode === 'race' && (!r.boat || BOATS[r.boat].engine) ? h('p.note', null, r.boat ? t('Between motor boats, whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.') : t('Motor boats can race too, or only come along to watch. Power gives way to sail.')) : null,
       this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, (v) => R.setRules({ mode: v, ...(v === 'race' && r.boat && FLIES(r.boat) ? { boat: null } : {}) }), !R.host),
       this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), r.region, set('region'), !R.host), this.credit(r.region),
-      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...ids.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host), r.boat && data(r.boat), r.mode === 'cruise' && !R.flown && [r.boat, ...R.members.map((m) => m.boat)].some((b) => b && FLIES(b)) ? h('p.note', null, t('Somebody here has an older version, sees a RIB in place of the seaplane and cannot fly along.')) : null,
+      this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...ids.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host), r.boat && data(r.boat), r.mode === 'cruise' && [r.boat, ...R.members.map((m) => m.boat)].some((b) => b && !R.known(b)) ? h('p.note', null, t('Somebody here has an older version, sees another boat in place of your aircraft and cannot fly along.')) : null,
       this.pick(t('Equipment'), [['yes', t('One design')], ['no', t('Own upgrades')]], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course'), !R.host) : null,
       r.mode === 'race' ? this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
@@ -328,8 +329,9 @@ export class Menus {
       this.toggle(t('Automatic sail trim'), t('The crew handles the sheets'), S.autoTrim, (v) => set('autoTrim', v)),
       this.toggle(t('Automatic hiking'), t('The crew moves to keep the boat flat'), S.autoHike, (v) => set('autoHike', v)),
       this.pick(t('Steering'), [['simple', t('Simple')], ['real', t('Real rudder')]], S.steering, (v) => { set('steering', v); this.settings(back); }),
-      h('p.note', null, S.steering === 'real' ? t('Laser, Moth, 49er, J/70 and Dragon: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan, AC75, Coach RIB and Motor Yacht 80: you turn the wheel. Jetski: you turn the handlebar. Seaplane: the stick moves the ailerons and the elevator, and the rudder gets pedals of its own.') : t('The boat turns the way you push. The seaplane banks, climbs and levels out by herself.')),
-      this.toggle(t('Up means up'), t('Seaplane: push the stick up to climb, instead of pulling it down'), S.upIsUp, (v) => set('upIsUp', v)),
+      h('p.note', null, S.steering === 'real' ? t('Laser, Moth, 49er, J/70 and Dragon: you hold the tiller. Push it right and the boat turns left. Comfortina, Swan, AC75, Coach RIB and Motor Yacht 80: you turn the wheel. Jetski: you turn the handlebar. Aircraft: the stick moves the ailerons and the elevator, and the rudder gets pedals of its own.') : t('The boat turns the way you push. Aircraft bank and climb as you ask and level out by themselves.')),
+      this.toggle(t('Up means up'), t('Aircraft: push the stick up to climb, instead of pulling it down'), S.upIsUp, (v) => set('upIsUp', v)),
+      this.toggle(t('Variometer tone'), t('Motor glider: beeps when the air lifts you, hums when it sinks'), S.vario, (v) => set('vario', v)),
       this.toggle(t('Helm stays put'), t('The helm does not centre when you let go'), S.holdHelm, (v) => set('holdHelm', v)),
       this.keepAwake(S.keepAwake, (v) => set('keepAwake', v)),
       this.toggle(t('Sound'), t('Wind, water, sails, engines and signals'), S.sound, (v) => set('sound', v)),
@@ -371,13 +373,16 @@ export class Menus {
       h('p', null, t('The Jetski steers with the jet of water alone: close the throttle and she runs straight on. Pull the lever down and a bucket turns the jet forward, which brakes. She leans into her turns by herself; full bar at full throttle in rough water can throw you off. Then swim to the stern, roll her upright and climb back on with the large button.')),
       h('p', null, t('The Seaplane takes off from water. Set half flaps, point her into the wind and push the lever right up. At 60 knots pull the stick down a little: like a real one, down lifts the nose. In the air, sideways banks and turns, and let go she levels out. Flaps up once you have height, and Hold keeps heading and height.')),
       h('p', null, t('To land, look for a kilometre of open water, best into the wind. Close the throttle, set full flaps and come down at about 60 knots. Just above the water, raise the nose a little and let her settle. If the horn sounds she is about to stall: stick up, more power. Taxi slowly, make fast like any boat, and keep clear of trees, bridges and masts.')),
+      h('p', null, t('The Motor Glider starts from the grass of an airfield, green on the chart. Push the lever up and keep her straight: at 45 knots she flies. When you are high enough, tap the engine button twice, to stop it and to fold it in, and fold the wheel in. From then on the lever works the airbrakes.')),
+      h('p', null, t('Without the engine she loses a good half metre a second and goes 45 metres ahead for each one down. To stay up, find air that rises faster: under the heaped clouds by day, above all over land, where you circle; and along slopes that the wind blows against, where you go to and fro. Beeps and a green arc mean up, the hum and a red arc mean down. At night and in rain there is nothing under the clouds.')),
+      h('p', null, t('The green line on the chart is as far as she gets without the engine. To land, put the wheel out, line up with an airfield into the wind at about 55 knots and hold the slope with the airbrakes. If it does not work out, extend and start the engine in good time, or land in a meadow: from there you are taken back.')),
       h('p', null, t('In a race, tap the chart in the corner to see the way round the course: where to tack or gybe, which side to leave each mark on, and which mark comes after. On the water the next mark stands in a magenta light, with an arrow that shows which way to turn round it. The Guide button draws the whole way on the water, with a big arrow for where to steer and a call before each tack or gybe.')),
       h('p', null, t('Switch on the Trainer when you set up a race to see the fastest way this boat could sail from here to the finish. It knows every shift and gust still to come, and what land does to the wind. Follow the yellow line. Under the big arrow you read where to tack or gybe and why; below the clock stand your speed and your angle to the wind next to the best ones, and the seconds lost against a perfect run. After the finish you see where the time went. Other boats are not part of the reckoning: give way when you have to. You can also sail with no opponents at all.')),
       h('p', null, t('Turn too slowly through a tack and you stop in irons: ease the sheet and hold the helm over until the bow falls off.')),
       h('p', null, t('In a room with friends you have a VHF radio. Hold the key while you speak and let go to listen: only one can talk at a time. Tap its display to change the channel or the volume, or to send a short call without speaking. Nothing is sent unless you hold the key.')),
       h('p', null, t('Exploring on a keelboat, you can leave the helm: tap On board and choose a place, or Walk about. Your crew holds the course. Push the stick the way you want to go, drag to look around, and stop at a free place to take it.')),
       h('p', null, t('With friends, choose Sail together in the lobby, then Own boat or a place on somebody else’s. One steers, one has the sheets, and with three the headsail gets its own hand; on the biggest boats two can steer. Ask for a place that is taken and its holder hands it over with one tap: you change places. Whatever nobody holds, the skipper works, or the crew. If the skipper leaves the room, the boat passes to somebody on board.')),
-      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? t('tiller or wheel left / right') : t('steer')), dt('W / S', t('ease / pull in sheet; motor boats: more / less throttle')), dt(t('Arrows'), t('seaplane: stick, down lifts the nose')), dt('F', t('seaplane: flaps')), dt('Q / E', t('seaplane with the real rudder: pedals')), dt('R / F', t('board up / down')), dt('Q / E', t('weight in / out')), dt('G', t('gennaker or spinnaker')), dt('X', t('flatten sails')), dt('V', t('reef')), dt('T', t('auto trim')), dt('H', t('hold course')), dt('N', t('engine or paddle ahead; motor boats: neutral')), dt('J', t('astern')), dt('K', t('moor / cast off')), dt(t('Space'), t('right the boat')), dt('C', t('camera')), dt('M', t('chart, with the way round the race course')), dt('L', t('racing: guide on the water')), dt('B', t('hold to talk on the radio')), dt('P', t('places on board, then a number')), dt('L', t('exploring: leave your place and walk')), dt(t('Arrows'), t('walk, when not at the helm')), dt('Y / U', t('hand over your place / keep it')), dt(t('Drag'), t('look around'))) : h('p', null, t('Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.'))]);
+      kb ? h('dl.keys', null, dt('A / D', this.app.profile.settings.steering === 'real' ? t('tiller or wheel left / right') : t('steer')), dt('W / S', t('ease / pull in sheet; motor boats: more / less throttle')), dt(t('Arrows'), t('aircraft: stick, down lifts the nose')), dt('F', t('seaplane: flaps; motor glider: airbrakes')), dt('N / J', t('motor glider: engine / wheel')), dt('Q / E', t('aircraft with the real rudder: pedals')), dt('R / F', t('board up / down')), dt('Q / E', t('weight in / out')), dt('G', t('gennaker or spinnaker')), dt('X', t('flatten sails')), dt('V', t('reef')), dt('T', t('auto trim')), dt('H', t('hold course')), dt('N', t('engine or paddle ahead; motor boats: neutral')), dt('J', t('astern')), dt('K', t('moor / cast off')), dt(t('Space'), t('right the boat')), dt('C', t('camera')), dt('M', t('chart, with the way round the race course')), dt('L', t('racing: guide on the water')), dt('B', t('hold to talk on the radio')), dt('P', t('places on board, then a number')), dt('L', t('exploring: leave your place and walk')), dt(t('Arrows'), t('walk, when not at the helm')), dt('Y / U', t('hand over your place / keep it')), dt(t('Drag'), t('look around'))) : h('p', null, t('Drag on the water to look around: the picture follows your finger, so pull down to see the top of the mast. Pinch to zoom.'))]);
   }
 
   /** Who is about, real players and computer boats kept apart. */

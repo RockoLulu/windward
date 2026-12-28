@@ -3,6 +3,7 @@ import { txt } from '../ui/lang.ts';
 import { FLIES, type BoatId, type BoatSpec } from '../sim/boats.ts';
 import { clamp } from '../sim/math.ts';
 import { SKI, YACHT } from '../sim/motorHulls.ts';
+import { GLIDER } from '../sim/gliderShape.ts';
 import { PLANE } from '../sim/seaplaneShape.ts';
 import { STEP_IN } from '../sim/righting.ts';
 
@@ -53,6 +54,8 @@ const STATIONS: Record<BoatId, Station[]> = {
   jetski: [{ id: 'helm', job: 'helm', name: txt('Handlebar and throttle'), stance: 'role', n: 0, x: SKI.seats[0].x, z: 0 }, free('pillion', txt('Seat behind the rider'), 'role', SKI.seats[1].x, 0, { n: 1 })],
   // Two yokes in front: whoever sits beside the pilot can fly her too.
   seaplane: ([['helm', 'helm', txt('Pilot')], ['mate', 'helm', txt('Seat beside the pilot')], ['midP', 'free', txt('Middle row, port')], ['midS', 'free', txt('Middle row, starboard')], ['aftP', 'free', txt('Back row, port')], ['aftS', 'free', txt('Back row, starboard')]] as const).map(([id, job, name], n) => ({ id, name, job, stance: 'role', n, x: PLANE.seats[n].x, z: PLANE.seats[n].z })),
+  // One behind the other, a stick each.
+  glider: ([['helm', txt('Front seat')], ['mate', txt('Rear seat')]] as const).map(([id, name], n) => ({ id, name, job: 'helm', stance: 'role', n, x: GLIDER.seats[n].x, z: 0 })),
 };
 export const stationsOf = (id: BoatId) => STATIONS[id];
 /** How many players find room on a boat: her real crew on the small ones, one to a seat on the coach's boat, the whole room on the big ones. */
@@ -70,10 +73,10 @@ const ORDER: Record<Ctl, Job[]> = {
 };
 /** Controls on the wire: steer, auto trim, sheet, head (-1 with the main, -2 automatic), board, auto hike, hike, kite, reef, flat, motor, righting: 0 no, 1 on the board, up to 2 leaning out, 3 stepping in. */
 export const CONTROLS = 12;
-/** An aircraft uses the same twelve places for other things: steer, assist, stick, pedals, flaps, water rudders and, in the eighth, how often this hand has moved a lever. */
+/** An aircraft uses the same twelve places for other things: steer, assist, stick, pedals, flaps or airbrakes, water rudders or wheel, engine button and, in the eighth, how often this hand has moved a lever. */
 export const TOUCH = 7;
 const rd = (v: number) => Math.round(v * 1000) / 1000;
-export const wings = (c: Controls, steer: number, stick: number, pedals: number, touch: number): number[] => [rd(steer), +c.assist, rd(stick), rd(pedals), rd(c.flaps), +c.skegs, 0, touch % 10, 0, 0, rd(c.motor), 0];
+export const wings = (c: Controls, steer: number, stick: number, pedals: number, touch: number): number[] => [rd(steer), +c.assist, rd(stick), rd(pedals), rd(c.flaps), +c.skegs, c.engine, touch % 10, 0, 0, rd(c.motor), 0];
 export const encode = (c: Controls, steer: number): number[] => [rd(steer), +c.autoTrim, rd(c.sheet), c.head === null ? -1 : c.head === 'auto' ? -2 : rd(c.head), rd(c.board), +c.autoHike, rd(c.hike), +c.kite, c.reef, rd(c.flat), c.motor, c.righting ? 1 + rd(c.heave) : 0];
 /** Takes over the controls named in `ctl` from a message. Values are held to what the boat can do, whatever was sent. */
 export function apply(c: Controls, v: number[], ctl: (k: Ctl) => boolean, s: BoatSpec) {
@@ -90,8 +93,8 @@ export function apply(c: Controls, v: number[], ctl: (k: Ctl) => boolean, s: Boa
   if (ctl('righting') && v[11] > 0) { c.righting = true; c.heave = Math.max(c.heave, clamp(v[11] - 1, 0, STEP_IN)); }
 }
 
-/** Throttle, flaps and water rudders of an aircraft. */
-export const levers = (c: Controls, v: number[]) => { c.flaps = clamp(v[4], 0, 1); c.skegs = v[5] > 0; c.motor = clamp(v[10], -1, 1); };
+/** Throttle, flaps, water rudders and engine of an aircraft. */
+export const levers = (c: Controls, v: number[]) => { c.flaps = clamp(v[4], 0, 1); c.skegs = v[5] > 0; c.motor = clamp(v[10], -1, 1); c.engine = clamp(Math.round(v[6]), 0, 3); };
 
 // ---------------------------------------------------------------- the watch
 

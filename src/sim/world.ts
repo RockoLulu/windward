@@ -1,4 +1,5 @@
 import { txt } from '../ui/lang.ts';
+import { AIRSTRIPS, broken, level, levelled, type Airstrip } from './airstrips.ts';
 import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
@@ -60,7 +61,7 @@ const at: Sample = { h: 0, gx: 0, gz: 0 };
 /** Height of the land grid with the ledges and knolls its raster is too coarse for. Same sum as LAND_GLSL. */
 function gridHeight(g: Grid, x: number, z: number): number {
   const { h, gx, gz } = g.at(x, z, at); if (h < -3) return h;
-  return h + REGION.rough * (0.12 + Math.min(1.4, Math.sqrt(gx * gx + gz * gz))) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3));
+  return h + REGION.rough * broken(AIRFIELDS, x, z) * (0.12 + Math.min(1.4, Math.sqrt(gx * gx + gz * gz))) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3));
 }
 
 /** Terrain elevation in metres relative to mean sea level (negative = depth). */
@@ -70,6 +71,7 @@ export function terrainHeight(x: number, z: number): number {
     const v = islandHeight(i, x, z);
     if (v > h) h = v;
   }
+  if (!LAND) h = levelled(AIRFIELDS, x, z, h);
   // Rock runs on below the water for a few metres, then the bed takes over.
   if (BED && h < 0) h = lerp(h, BED.at(x, z, at).h, smooth(0, -2.6, h) * smooth(WORLD_HALF, WORLD_HALF - 60, Math.max(Math.abs(x), Math.abs(z))));
   if (REGION.id === 'schlei') { const m = moleHeight(x, z); if (m > h) h = m; h = townHeight(x, z, h); }
@@ -180,7 +182,7 @@ export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 
 /** The region being sailed. These bindings change with `setRegion`; do not keep copies across a session. */
 export let REGION: Region = REGIONS.sweden;
-export let ISLANDS: Island[] = [], HARBOURS: Harbour[] = [], LIGHTHOUSES: Lighthouse[] = [], TREASURES: Treasure[] = [], SEAMARKS: Seamark[] = [];
+export let ISLANDS: Island[] = [], HARBOURS: Harbour[] = [], LIGHTHOUSES: Lighthouse[] = [], TREASURES: Treasure[] = [], SEAMARKS: Seamark[] = [], AIRFIELDS: Airstrip[] = [];
 /** Centrelines of the waterways, sea to harbour. */
 export let ROUTES: Fairway['pts'][] = [];
 /** Height grid of the mainland and large islands, null where every island is an ellipse. */
@@ -191,9 +193,9 @@ let HUMPS: Island[] = [];
 
 const built = new Map<RegionId, { land: Grid | null; bed: Grid | null; places: [Harbour[], Lighthouse[], Treasure[], Seamark[], Fairway['pts'][]] }>();
 export function setRegion(id: RegionId) {
-  REGION = REGIONS[id] ?? REGIONS.sweden; const real = REGION.id === 'schlei'; HALF_X = real ? SCHLEI_X : WORLD_HALF; HALF_Z = real ? SCHLEI_Z : WORLD_HALF; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land);
+  REGION = REGIONS[id] ?? REGIONS.sweden; const real = REGION.id === 'schlei'; HALF_X = real ? SCHLEI_X : WORLD_HALF; HALF_Z = real ? SCHLEI_Z : WORLD_HALF; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land); AIRFIELDS = AIRSTRIPS[REGION.id];
   let b = built.get(REGION.id);
-  if (!b && real) { BED = null; LAND = REGION.shape!(); b = { land: LAND, bed: null, places: places(terrainHeight, REGION_IDS.indexOf(REGION.id) * 100) }; makeRoom(); built.set(REGION.id, b); }
+  if (!b && real) { BED = null; LAND = REGION.shape!(); b = { land: LAND, bed: null, places: places(terrainHeight, REGION_IDS.indexOf(REGION.id) * 100) }; level(LAND, AIRFIELDS); makeRoom(); built.set(REGION.id, b); }
   if (!b) {
     LAND = REGION.shape?.() ?? null; BED = null; const g = LAND ?? new Grid(400, WORLD_HALF).fill(SEABED);
     // Only the rim of an ellipse needs its true height here; the noise on it moves the shore by 0.37 radii at most.
@@ -205,7 +207,7 @@ export function setRegion(id: RegionId) {
     const harbours = () => REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), quays = harbours();
     const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60, schlei: 0 }[REGION.id], shore); if (!LAND) BED = g;
     b = { land: LAND, bed: BED, places: [harbours(), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id)), layBuoys(WATERWAYS[REGION.id], ways, terrainHeight), ways] };
-    if (LAND) makeRoom();
+    if (LAND) { level(LAND, AIRFIELDS); makeRoom(); }
     built.set(REGION.id, b);
   }
   LAND = b.land; BED = b.bed; [HARBOURS, LIGHTHOUSES, TREASURES, SEAMARKS, ROUTES] = b.places;

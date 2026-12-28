@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
-import type { Upgrades } from '../sim/boats.ts';
+import { FLIES, WHEELS, type Upgrades } from '../sim/boats.ts';
 import type { Env } from '../sim/weather.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/math.ts';
-import { terrainHeight } from '../sim/world.ts';
+import { REGION, terrainHeight } from '../sim/world.ts';
 import type { Course } from '../sim/race.ts';
 import type { Guide } from '../sim/route.ts';
 import { BoatModel, type BoatView } from './boatModel.ts';
@@ -15,8 +15,12 @@ import { dusk } from './motorKit.ts';
 import { RibModel } from './rib.ts';
 import { SeaplaneModel } from './seaplane.ts';
 import { Cumuli } from './cumulus.ts';
+import { throwShade } from './landShade.ts';
+import { Kettle } from './kettle.ts';
+import { SKY } from '../sim/cumuli.ts';
 import { AirCam } from './aircam.ts';
-import type { Plane } from '../sim/seaplane.ts';
+import { GliderModel } from './glider.ts';
+import type { Aircraft } from '../sim/wings.ts';
 import { YachtModel } from './yacht.ts';
 import { BarqueModel, lanterns } from './barque.ts';
 import { DragonModel } from './dragon.ts';
@@ -47,13 +51,13 @@ export const CAMS: CamMode[] = ['chase', 'helm', 'bird'];
 export const ON_DECK: CamMode[] = ['deck', 'helm', 'chase', 'bird'];
 
 /** Seen through the eyes of whoever steers. */
-const EYES = new Set<string>(['yacht80', 'jetski', 'seaplane']);
+const EYES = new Set<string>(['yacht80', 'jetski']);
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 24000);
-  readonly atm: Atmosphere; world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly cumuli: Cumuli; readonly spray: Spray; readonly wildlife: Wildlife;
+  readonly atm: Atmosphere; world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly cumuli: Cumuli; readonly kettle: Kettle; readonly spray: Spray; readonly wildlife: Wildlife;
   readonly models = new Map<string, BoatView>();
   course: CourseProps | null = null; fleet: Fleet | null = null; beach: Beach | null = null; private readonly docks = new Docks(); private dock: Dock | null = null;
   mode: CamMode = 'chase';
@@ -89,8 +93,8 @@ export class View {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.atm = new Atmosphere(this.renderer, this.scene, this.high ? 2048 : 1024, this.high);
     this.world = new World(this.high, this.renderer, this.atm); this.wake = new Wake(this.high ? 512 : 384); this.ocean = new Ocean(this.renderer, this.atm, this.wake, this.high);
-    this.cumuli = new Cumuli(this.atm, this.high); this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm, this.high ? 2200 : 700); this.wildlife = new Wildlife(this.atm, this.high);
-    this.scene.add(this.world.root, this.ocean.mesh, this.cumuli.mesh, this.rain.mesh, this.spray.mesh, this.wildlife.root, this.docks.root);
+    this.cumuli = new Cumuli(this.atm, this.high); this.kettle = new Kettle(this.atm); this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm, this.high ? 2200 : 700); this.wildlife = new Wildlife(this.atm, this.high);
+    this.scene.add(this.world.root, this.ocean.mesh, this.cumuli.mesh, this.kettle.root, this.rain.mesh, this.spray.mesh, this.wildlife.root, this.docks.root);
     this.post = this.high ? new Post() : null;
     this.resize(); addEventListener('resize', () => this.resize());
   }
@@ -111,7 +115,7 @@ export class View {
     if (this.fleet) this.scene.add(this.fleet.root); if (this.beach) this.scene.add(this.beach.root);
   }
   setDock(d: Dock | null) { this.dock = d; this.docks.clear(); this.docks.root.visible = !!d; }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.id === 'seaplane' ? new SeaplaneModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.id === 'seaplane' ? new SeaplaneModel(b, l) : WHEELS(b.spec.id) ? new GliderModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
@@ -129,14 +133,15 @@ export class View {
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
-    const plane = player.spec.id === 'seaplane' ? (player.engine as Plane) : null, high = plane ? Math.max(0, this.camera.position.y - 6) * plane.aloft : 0; this.atm.aloft(high, player.x - this.was.x, player.z - this.was.y); this.was.set(player.x, player.z);
-    this.atm.update(env, dt, this.scene, this.light.set(player.x, plane ? Math.max(0, player.y - player.cg0y) * plane.aloft : 0, player.z), L > 40 || player.spec.id === 'yacht80' ? L * 0.95 : clamp(L * 2.2, 14, 46));
+    const plane = FLIES(player.spec.id) ? (player.engine as Aircraft) : null, high = plane ? Math.max(0, this.camera.position.y - 6) * plane.aloft : 0; this.atm.u.uSoar.value = WHEELS(player.spec.id) ? 1 - smooth(0.65, 0.85, env.now.cloud) : 0; this.atm.aloft(high, player.x - this.was.x, player.z - this.was.y); this.was.set(player.x, player.z);
+    this.atm.update(env, dt, this.scene, this.light.set(player.x, plane ? Math.max(0, player.y - player.cg0y) * (WHEELS(player.spec.id) ? 1 : plane.aloft) : 0, player.z), L > 40 || player.spec.id === 'yacht80' ? L * 0.95 : clamp(L * 2.2, 14, 46));
+    { let g = WHEELS(player.spec.id) ? player : null; if (!g) for (const b of boats) if (WHEELS(b.spec.id) && Math.hypot(b.x - player.x, b.z - player.z) < 600) g = b; throwShade(g, this.atm.u.uSunDir.value); }
     setGlow(this.atm.glow); dusk(this.atm.day, this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
     for (const b of boats) {
       const m = this.models.get(b.id); if (!m) continue;
       const d = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
       m.lit?.(this.atm.u.uSunCol.value, this.atm.u.uSkyLight.value, this.atm.glow, this.camera.position); m.update(b, t, dt, d, env.now.rain, b === player || d < 60 + b.spec.hull.loa);
-      if (d < 200 + b.spec.hull.loa * 2) { this.wake.track(b, dt); if (b.spec.flight || b.spec.id === 'seaplane') this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90 + b.spec.hull.loa) this.spray.boat(b, dt); }
+      if (d < 200 + b.spec.hull.loa * 2) { this.wake.track(b, dt); if (b.spec.flight || FLIES(b.spec.id)) this.wake.shade(b, this.atm.u.uSunDir.value, this.atm.day); if (d < 90 + b.spec.hull.loa) this.spray.boat(b, dt); }
     }
     for (const [i, w] of AFLOAT.entries()) this.wake.stern(`w${i}`, w.x, w.z, w.heading, w.spec.hull.loa, w.spec.hull.beam, w.sog, dt);
     if (this.fleet) { this.fleet.update(env, t, dt, this.camera.position, this.atm.day, this.atm.glow, this.spray); setWash(this.fleet.traffic.wash); }
@@ -145,12 +150,12 @@ export class View {
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
-    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, this.atm.cover, smooth(0.12, 0.45, this.atm.u.uEyeKm.value));
+    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, this.cumuli.young, this.camera.position, env.t, env.driftX * SKY, env.driftZ * SKY, terrainHeight);
     this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
     this.course?.way.update(env, t, best ? null : way, player, this.camera.position); this.course?.best.update(env, best ? way : null, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
-    const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && !(b.spec.id === 'seaplane' && (b.engine as Plane).agl > 40) && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
+    const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && !(FLIES(b.spec.id) && (b.engine as Aircraft).agl > 40) && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
     if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     if (this.beach && this.high && this.beach.nearest < 120) near.add(this.beach.root);
@@ -169,20 +174,20 @@ export class View {
 
   private moveCamera(env: Env, b: BoatSim, dt: number, t: number) {
     const L = b.spec.hull.loa, mast = b.spec.mast.height, e = this.eye, l = this.look;
-    this.idle = this.held ? 0 : this.idle + dt; if (!this.self && EYES.has(b.spec.id) && (this.mode !== 'helm' || this.showroom)) this.models.get(b.id)?.people?.through(false, this.head);
+    this.idle = this.held ? 0 : this.idle + dt; if (!this.self && (EYES.has(b.spec.id) || FLIES(b.spec.id)) && (this.mode !== 'helm' || this.showroom)) this.models.get(b.id)?.people?.through(false, this.head);
     if (!this.showroom && this.mode !== 'bird' && this.idle > 5 && !(this.self?.roams && (this.mode === 'deck' || this.mode === 'helm'))) { const d = Math.exp(-dt * 1.5); this.yaw = wrap(this.yaw) * d; this.tilt *= d; }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * 5);
     const hx = -b.heading; // screen yaw follows the bow, lagging so tacks read clearly
     this.azimuth = this.snap ? hx : this.azimuth + wrap(hx - this.azimuth) * (1 - Math.exp(-dt * (this.mode === 'helm' || this.mode === 'deck' ? 8 : 1.5)));
     const portrait = innerHeight > innerWidth ? 1.35 : 1;
-    const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5), plane = b.spec.id === 'seaplane' ? (b.engine as Plane) : null; let roll = 0; this.inside = false; this.upward.set(0, 1, 0);
+    const wy = env.waves.height(b.x, b.z, env.map.shelterAt(b.x, b.z), 0.5), plane = FLIES(b.spec.id) ? (b.engine as Aircraft) : null; let roll = 0; this.inside = false; this.upward.set(0, 1, 0);
     const dir = (a: number): [number, number] => [-Math.sin(a), -Math.cos(a)]; // a = -bearing
     if (this.showroom) {
-      const a = t * 0.07 + this.yaw, r = (L * (L > 20 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
-      e.set(b.x + Math.cos(a) * r * Math.cos(p), wy * 0.3 + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
-      l.set(b.x, mast * (portrait > 1 ? 0.3 : 0.4), b.z);
+      const base = WHEELS(b.spec.id) ? b.y - b.cg0y : 0, a = t * 0.07 + this.yaw, r = (L * (L > 20 ? 1.1 : 1.4) + mast * 0.46) * this.zoom * portrait, p = clamp(0.2 + this.tilt, 0.03, 1.2);
+      e.set(b.x + Math.cos(a) * r * Math.cos(p), base + (base ? 0 : wy * 0.3) + mast * 0.14 + r * Math.sin(p), b.z + Math.sin(a) * r * Math.cos(p));
+      l.set(b.x, base + mast * (portrait > 1 ? 0.3 : 0.4), b.z);
     } else if (plane && this.mode === 'helm' && !(this.self && this.self.y < 1.1)) {
-      const o = this.head, f = this.self ? this.models.get(b.id)?.people?.eye(this.self.id, true, o) : this.models.get(b.id)?.people?.through(true, o); if (!f) o.copy(AirCam.EYE); if (this.snap || this.ride.distanceToSquared(o) > 1) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * 10));
+      const o = this.head, f = this.self ? this.models.get(b.id)?.people?.eye(this.self.id, true, o) : this.models.get(b.id)?.people?.through(true, o); if (!f) AirCam.eye(b, o); if (this.snap || this.ride.distanceToSquared(o) > 1) this.ride.copy(o); else this.ride.lerp(o, 1 - Math.exp(-dt * 10));
       this.air.cockpit(b, this, this.ride, portrait > 1, e, l, this.upward); this.inside = true;
     } else if (plane && (this.mode === 'chase' || (this.mode === 'deck' && !(this.self && this.self.y < 1.1 && plane.aloft < 0.5)))) roll = this.air.chase(b, this, wy, dt, this.snap, portrait, e, l);
     else if (this.mode === 'chase' || (this.mode === 'deck' && !this.self)) {

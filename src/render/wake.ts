@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Motor } from '../sim/planing.ts';
+import { FLIES, FLOATS, WHEELS } from '../sim/boats.ts';
+import type { Aircraft } from '../sim/wings.ts';
 import type { Plane } from '../sim/seaplane.ts';
+import { GLIDER } from '../sim/gliderShape.ts';
 import { FLOAT, PLANE } from '../sim/seaplaneShape.ts';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { piercings } from './foilers.ts';
@@ -51,7 +54,7 @@ export class Wake {
   }
 
   track(b: BoatSim, dt: number) {
-    if (b.spec.id === 'seaplane') { this.floats(b, b.engine as Plane, dt); return; }
+    if (FLOATS(b.spec.id)) { this.floats(b, b.engine as Plane, dt); return; }
     const v = Math.abs(b.stw), L = b.spec.hull.loa, B = b.spec.hull.beam;
     if (v < 0.35 || Math.hypot(b.x - this.origin.x, b.z - this.origin.y) > this.size) return;
     if (b.spec.square) { this.ship(b, v, dt); return; }
@@ -161,17 +164,18 @@ export class Wake {
   private readonly shades: { x: number; z: number; l: number; w: number; ang: number; a: number }[] = [];
   /** Shadow of a flying hull on the water, thrown down-sun by its height. */
   shade(b: BoatSim, sun: THREE.Vector3, light: number) {
-    if (b.spec.id === 'seaplane') { this.wings(b, sun, light); return; }
+    if (FLIES(b.spec.id)) { this.wings(b, sun, light); return; }
     if (!b.spec.flight || b.foiling < 0.05 || this.shades.length >= SHADE) return;
     const h = Math.max(0, b.y - b.cg0y - b.waterY), k = h / Math.max(0.25, sun.y), H = b.spec.hull;
     this.shades.push({ x: b.x + b.shX - sun.x * k, z: b.z + b.shZ - sun.z * k, l: H.loa * 0.52, w: H.beam * 0.5 + 0.12, ang: Math.atan2(b.R[6], b.R[0]), a: b.foiling * light });
   }
   /** Shadow of an aircraft: body, wing and tailplane, each thrown down-sun from where it is, softer the higher she flies. */
   private wings(b: BoatSim, sun: THREE.Vector3, light: number) {
-    const E = b.engine as Plane, R = b.R, W = PLANE.wing, T = PLANE.tailplane; if (E.agl > 120 || sun.y < 0.06 || this.shades.length > SHADE - 4) return;
+    const E = b.engine as Aircraft, R = b.R, W = PLANE.wing, T = PLANE.tailplane; if (E.agl > 120 || sun.y < 0.06 || this.shades.length > SHADE - 4) return;
     const cast = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, w: number) => {
       const p = [[x0, y0, z0], [x1, y1, z1]].map(([x, h, z]) => { const y = h - b.cg0y, k = Math.max(0, b.y + R[3] * x + R[4] * y + R[5] * z - (E.agl > 14 ? 0 : b.waterY)) / sun.y; return [b.x + b.shX + R[0] * x + R[1] * y + R[2] * z - sun.x * k, b.z + b.shZ + R[6] * x + R[7] * y + R[8] * z - sun.z * k]; });
       const dx = p[1][0] - p[0][0], dz = p[1][1] - p[0][1], blur = E.agl * 0.012; this.shades.push({ x: (p[0][0] + p[1][0]) / 2, z: (p[0][1] + p[1][1]) / 2, l: Math.hypot(dx, dz) / 2 + blur, w: w + blur, ang: Math.atan2(dz, dx), a: light * smooth(0.06, 0.2, sun.y) * (1 - smooth(20, 120, E.agl)) }); };
+    if (WHEELS(b.spec.id)) { const g = GLIDER, y = g.wing.y, t = g.tailplane; cast(2.6, 0.7, 0, -5.4, 0.9, 0, 0.3); for (const s of [-1, 1]) cast(-0.23, y, 0, -0.35, y + 9 * g.wing.dihedral, s * 9, 0.48); cast(t.le - 0.25, t.y, -t.half, t.le - 0.25, t.y, t.half, 0.25); return; }
     const x = W.le - W.chord / 2, h = PLANE.span / 2; cast(PLANE.nose, 1.9, 0, PLANE.tail, 2.4, 0, 0.62); cast(x, W.y, -h, x, W.y, h, W.chord * 0.62); cast(T.le - T.chord / 2, T.y, -T.half, T.le - T.chord / 2, T.y, T.half, T.chord * 0.6);
     if (E.agl > 3) for (const s of [-1, 1]) cast(FLOAT.bow, 0, s * FLOAT.z, FLOAT.stern, 0, s * FLOAT.z, FLOAT.half);
   }

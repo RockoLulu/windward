@@ -30,11 +30,11 @@ for (const o of list) {
     }, o as any); await page.waitForTimeout(1500);
   }
   await page!.evaluate((q) => { const app = (window as any).app, p = app.session.player, c = { x: 0, z: 0, h: 300, hd: 0, pitch: -12, ...q }; (window as any).air = q.cam ? null : c; if (q.cam) return; p.x = c.x; p.z = c.z; app.view.cut(); }, o as any);
-  // "quay" makes her fast at the n-th quay she fits. With "cam" the aircraft itself flies here at 105 knots in one of the game's own views; "secs" of flight first, "c" for the controls, "afloat" to begin on the water.
+  // "quay" makes her fast at the n-th quay she fits. With "cam" the aircraft itself flies here at 105 knots in one of the game's own views; "secs" of flight first, "c" for the controls, "afloat" to begin on the water, or where the glider stands.
   await page!.evaluate((q) => {
     const app = (window as any).app, v = app.view, s = app.session, p = s.player, a = (q.hd ?? 0) * Math.PI / 180; if (!q.cam) return; (window as any).air = null; v.mode = q.cam; v.yaw = q.yaw ?? 0; v.tilt = q.tilt ?? 0; v.zoom = q.zoom ?? 1; v.idle = -1e9; if (q.from || q.quay !== undefined) { s.paused = false; v.cut(); return; } s.dock = null;
-    p.capsized = false; p.engine.reset?.(); p.place(q.x ?? p.x, q.z ?? p.z, a, q.v ?? (q.afloat ? 0 : 54)); if (!q.afloat) { p.y = (q.h ?? 300) + p.cg0y; p.engine.rpm = 2000; p.engine.w = 209; p.engine.lever = 0.6; }
-    Object.assign(p.c, { assist: true, motor: q.afloat ? 0 : 0.6, steer: 0, stick: 0, flaps: 0 }, q.c ?? {}); s.steer = q.c?.steer ?? 0;
+    p.capsized = false; const soar = p.spec.id === 'glider', E = p.engine; if (soar) p.c.engine = q.c?.engine ?? (q.afloat ? 2 : 0); if (!soar || q.x !== undefined || !q.afloat) E.reset?.(); if (!soar || q.x !== undefined || !q.afloat) p.place(q.x ?? p.x, q.z ?? p.z, a, q.v ?? (q.afloat ? 0 : soar ? 28.5 : 54)); if (!q.afloat) { p.y = (q.h ?? 300) + p.cg0y; E.lever = 0.6; if (!soar) { E.rpm = 2000; E.w = 209; } else { E.gear = q.c?.skegs ? 1 : 0; E.out = p.c.engine ? 1 : 0; E.runs = p.c.engine === 2; E.aloft = 1; E.past = 28.5; if (E.runs) E.w = 250; } }
+    Object.assign(p.c, { assist: true, motor: q.afloat || soar && p.c.engine !== 2 ? 0 : soar ? 1 : 0.6, steer: 0, stick: 0, flaps: 0, skegs: soar ? !!q.afloat : p.c.skegs }, q.c ?? {}); s.steer = q.c?.steer ?? 0;
     for (let i = 0; i < 120 * (q.secs ?? 3); i++) { s.steer = q.c?.steer ?? 0; Object.assign(p.c, q.c ?? {}); s.fixed(); if (i % 4 === 0) { v.wake.track(p, 1 / 30); v.spray.boat(p, 1 / 30); v.spray.update(1 / 30, p.wind.x, p.wind.z, 900); v.wake.render(v.renderer, 1 / 30, p.x, p.z); } }
     v.cut(); v.idle = -1e9;
     s.paused = !!q.still;

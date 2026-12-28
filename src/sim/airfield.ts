@@ -1,31 +1,26 @@
 import type { BoatSim } from './boat.ts';
-import type { Mishap } from './seaplane.ts';
-import { airDraft } from './boats.ts';
+import type { Aircraft, Mishap } from './wings.ts';
+import { FLIES, airDraft } from './boats.ts';
 import { CROSSINGS, local } from './crossings.ts';
 import { DEG, TAU, smooth, wrap } from './math.ts';
 import { solidsNear } from './ports.ts';
-import { PLANE, FLOAT } from './seaplaneShape.ts';
 import { standing } from './standing.ts';
 import type { Ship } from './traffic.ts';
 import { HALF_X, HALF_Z, SEAMARKS, terrainHeight, type DepthMap } from './world.ts';
 
-/** Places on the plane that meet things: along both wings, the body, the floats and the fin. Body axes from the centre of gravity. */
-const FEEL: [number, number, number][] = [];
-for (const s of [-1, 1]) { for (const z of [7.2, 5.8, 4.4, 3, 1.6]) FEEL.push([-0.2, PLANE.wing.y - PLANE.cg + 0.08, s * z]); for (const x of [3.2, 1.4, -0.45, -2.4, -4.3]) FEEL.push([x, -0.2 - PLANE.cg, s * FLOAT.z]); }
-FEEL.push([3.2, 2 - PLANE.cg, 0], [1.4, 1.6 - PLANE.cg, 0], [-1, 1.6 - PLANE.cg, 0], [-3.2, 2.1 - PLANE.cg, 0], [-5.6, 2.5 - PLANE.cg, 2.2], [-5.6, 2.5 - PLANE.cg, -2.2], [-5.6, PLANE.top - PLANE.cg - 0.1, 0]);
-const feel = new Float64Array(FEEL.length * 3);
+let feel = new Float64Array(0);
 
 /** What a plane has just flown into, if anything. */
 export function struck(b: BoatSim, boats: readonly BoatSim[], ships: readonly Ship[]): Mishap {
-  const R = b.R, n = FEEL.length, low = b.y - terrainHeight(b.x, b.z) < 130;
-  for (let i = 0; i < n; i++) { const [x, y, z] = FEEL[i]; feel[i * 3] = b.x + R[0] * x + R[1] * y + R[2] * z; feel[i * 3 + 1] = b.y + R[3] * x + R[4] * y + R[5] * z; feel[i * 3 + 2] = b.z + R[6] * x + R[7] * y + R[8] * z; }
+  const R = b.R, { feel: spots } = b.engine as Aircraft, n = spots.length, low = b.y - terrainHeight(b.x, b.z) < 130; if (feel.length < n * 3) feel = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) { const [x, y, z] = spots[i]; feel[i * 3] = b.x + R[0] * x + R[1] * y + R[2] * z; feel[i * 3 + 1] = b.y + R[3] * x + R[4] * y + R[5] * z; feel[i * 3 + 2] = b.z + R[6] * x + R[7] * y + R[8] * z; }
   if (standing.look && low) for (let i = 0; i < n; i++) { const q = standing.look(feel[i * 3], feel[i * 3 + 2]); if (q && feel[i * 3 + 1] < q.top - 0.3) return q.kind; }
   for (const q of CROSSINGS?.bridges ?? []) {
     if (b.y > 40 || Math.hypot(b.x - q.x, b.z - q.z) > Math.max(...q.reach) + 20) continue;
     for (let i = 0; i < n; i++) { const [u, v] = local(q, feel[i * 3], feel[i * 3 + 2]), y = feel[i * 3 + 1], a = Math.abs(u); if (Math.abs(v) > q.deck + 0.3 || u > q.reach[0] || u < -q.reach[1]) continue; if (a > q.clear && a < q.clear + 4.4 && y < q.low) return 'bridge'; if (a < q.clear && (q.gap || q.open > 0.2) ? !q.gap && a > q.clear * (1 - 0.35 * (1 - q.open)) - 1 && y < q.low + q.clear * q.open : y > q.low - 0.2 && y < q.low + 2.4) return 'bridge'; }
   }
   for (const o of boats) {
-    if (o === b || o.spec.engine?.drive === 'air' && o.y > 12) continue; const L = o.spec.hull.loa, dx = b.x - o.x, dz = b.z - o.z, high = airDraft(o.spec); if (dx * dx + dz * dz > (L + 9) ** 2 || b.y > o.y + high + 6) continue;
+    if (o === b || FLIES(o.spec.id) && o.y > 12) continue; const L = o.spec.hull.loa, dx = b.x - o.x, dz = b.z - o.z, high = airDraft(o.spec); if (dx * dx + dz * dz > (L + 9) ** 2 || b.y > o.y + high + 6) continue;
     for (let i = 0; i < n; i++) { const X = feel[i * 3] - o.x, Y = feel[i * 3 + 1] - o.y, Z = feel[i * 3 + 2] - o.z, S = o.R, x = X * S[0] + Y * S[3] + Z * S[6], y = X * S[1] + Y * S[4] + Z * S[7], z = X * S[2] + Y * S[5] + Z * S[8]; if (y > -1 && y < o.spec.hull.fBow + 0.3 && Math.abs(x) < L / 2 && Math.abs(z) < o.spec.hull.beam / 2) return 'ship'; if (!o.spec.engine && y > 0 && y < high && Math.abs(z) < 0.5 && x < L * 0.4 && x > -L * 0.35 && x < L * 0.12 + (1 - y / high) * L * 0.35) return 'mast'; }
   }
   for (const s of ships) {
