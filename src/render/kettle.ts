@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, hash2, lerp, smooth } from '../sim/math.ts';
+import { clamp, hash2, smooth } from '../sim/math.ts';
 import type { RegionId } from '../sim/world.ts';
 import { Flock, birdMaterial, type BirdKind } from './birds.ts';
 import { pose } from './animalShapes.ts';
@@ -19,8 +19,8 @@ export class Kettle {
         // Up in circles; those that have reached the cloud glide off, and others begin below.
         const a = hash2(Math.floor(c.seed * 97), i, 401), b = hash2(Math.floor(c.seed * 97), i, 402), q = t / CLIMB + a * 0.45 + i * 0.07, u = q - Math.floor(q), r = 38 + 34 * b, v = 10.5, turn = h > 0.22 ? 1 : -1, w = (v / r) * turn, p = t * w + a * 6.28, ox = 26 * Math.sin(t * 0.011 + a * 9), oz = 26 * Math.cos(t * 0.013 + b * 9), y = low + u * all;
         const x = X + ox + r * Math.sin(p), z = Z + oz - r * Math.cos(p), d = Math.hypot(x - cam.x, y - cam.y, z - cam.z), k = f.n++, o = k * 4;
-        // A little larger than life far away, or nobody would find them on a small screen.
-        pose(f.m, k, x, y, z, p + (turn * Math.PI) / 2, 0.05, turn * Math.atan((v * v) / (9.81 * r)), smooth(0, 0.04, u) * smooth(1, 0.95, u) * c.lift * lerp(1, 2.1, smooth(150, 1100, d)));
+        // Larger than life far away, or nobody would find them on a small screen.
+        pose(f.m, k, x, y, z, p + (turn * Math.PI) / 2, 0.05, turn * Math.atan((v * v) / (9.81 * r)), smooth(0, 0.04, u) * smooth(1, 0.95, u) * c.lift * clamp((d / 100) ** 0.85, 1, 4.5));
         const beat = smooth(0.985, 1, Math.sin(t * 0.21 + a * 40)) * Math.sin(t * 9 + b * 6); f.a[o] = arm + 0.4 * beat + 0.02 * Math.sin(t * 1.7 + a * 50); f.a[o + 1] = hand + 0.25 * beat; f.a[o + 2] = 0.02; f.a[o + 3] = 0; f.b[o] = 0; f.b[o + 1] = 0; f.b[o + 2] = 0; f.b[o + 3] = clamp(0.35 + 0.3 * b, 0, 0.7);
       }
     }
