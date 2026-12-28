@@ -22,6 +22,8 @@ export class Grid {
   readonly h: Float32Array;
   /** Square root of the area that drains through the cell, metres. */
   flow: Float32Array | Uint16Array;
+  /** `flow` says instead what the ground is made of, and dunes and rock beds grow out of it (dunes.ts). */
+  made = false;
   constructor(n: number, half: number, rows = n, open = false) { this.n = n; this.half = half; this.cell = (half * 2) / n; this.rows = rows; this.halfZ = (rows * this.cell) / 2; this.open = open; this.h = new Float32Array(n * rows); this.flow = new Float32Array(0); }
   fill(v: number) { this.h.fill(v); return this; }
   pos(i: number) { return (i + 0.5) * this.cell - this.half; }

@@ -1,5 +1,6 @@
 import { txt } from '../ui/lang.ts';
 import { AIRSTRIPS, broken, level, levelled, type Airstrip } from './airstrips.ts';
+import { laid, madeOf } from './dunes.ts';
 import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
@@ -61,6 +62,7 @@ const at: Sample = { h: 0, gx: 0, gz: 0 };
 /** Height of the land grid with the ledges and knolls its raster is too coarse for. Same sum as LAND_GLSL. */
 function gridHeight(g: Grid, x: number, z: number): number {
   const { h, gx, gz } = g.at(x, z, at); if (h < -3) return h;
+  if (g.made) { const m = madeOf(g, x, z), s = Math.sqrt(gx * gx + gz * gz), calm = broken(AIRFIELDS, x, z); return h + laid(x, z, h, m, s, calm) + (m < 0 ? REGION.rough * -m * calm * (0.12 + Math.min(1.4, s)) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3)) : 0); }
   return h + REGION.rough * broken(AIRFIELDS, x, z) * (0.12 + Math.min(1.4, Math.sqrt(gx * gx + gz * gz))) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3));
 }
 
