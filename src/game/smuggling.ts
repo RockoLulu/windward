@@ -120,7 +120,8 @@ export class Smuggling {
   }
   /** Once a frame: the post. */
   frame(dt: number) {
-    const R = this.den.room; if (!R) return; if (!R.host) { for (const w of this.wishes) if ((w.at -= dt) <= 0) { w.at = AGAIN; R.ask(w.q); } return; }
+    const R = this.den.room; if (!R) return; // One after the other: a wish that overtook another would pass for the later one.
+    if (!R.host) { const w = this.wishes[0]; if (w && (w.at -= dt) <= 0) { w.at = AGAIN; R.ask(w.q); } return; }
     if ((this.tell -= dt) > 0 || !this.run && (this.quiet -= TELL) < 0) return; this.tell = TELL; const id = this.runner; R.tellRun({ log: this.run?.log() ?? null, done: this.done, ...(id && this.fetcher ? { r: id.pack() } : {}) });
   }
   gone(id: string) { if (this.host) this.run?.gone(id); this.crafts.delete(id); delete this.done[id]; }

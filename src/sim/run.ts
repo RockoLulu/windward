@@ -109,7 +109,7 @@ export class Run {
   /** Thrown from an aircraft. The record must fit where she is and what she can do. */
   drop(id: string, d: Drop, parcel?: number): boolean {
     const p = this.parcels.find((q) => q.at === 'aboard' && q.by === id && (parcel === undefined || q.id === parcel)), c = this.craft.find((q) => q.id === id); if (!p || !c || this.over) return false;
-    const late = clamp(this.env.t - d.t, -2, 12); if (this.env.t - d.t > 12 || d.t - this.env.t > 2 || Math.hypot(d.x - (c.x - c.vx * late), d.z - (c.z - c.vz * late)) > 160 || Math.hypot(d.vx, d.vy, d.vz) > 110 || Math.hypot(d.wx, d.wz) > 45 || d.y > 1500) return false;
+    const late = clamp(this.env.t - d.t, -2, 12); if (this.env.t - d.t > 12 || d.t - this.env.t > 2 || Math.hypot(d.x - (c.x - c.vx * late), d.z - (c.z - c.vz * late)) > 160 + 25 * Math.abs(late) || Math.hypot(d.vx, d.vy, d.vz) > 110 || Math.hypot(d.wx, d.wz) > 45 || d.y > 1500) return false;
     this.free(p, d); p.high = d.y; const e = touchdown(d, this.env.map); p.off = Math.hypot(e.x - this.mark.x, e.z - this.mark.z); this.threw.set(id, this.env.t); return true;
   }
   /** Over the side with it, and it sinks: there is a sack of salt in every package for that. */
