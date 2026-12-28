@@ -8,7 +8,7 @@ import type { Gliding } from './gliderState.ts';
 import { Kit, M, SEWN, dark, fin, patch, type P3 } from './motorKit.ts';
 
 /** Inside of the motor glider: white lining, two reclined seats, sticks and levers, and the panel on its foot between the pilot's knees with instruments that work. */
-const LINING = fin(0xd5d6d2, 0.7, 0, 0, 0.9), EDGE = fin(0x3a3d40, 0.7), CLOTH = fin(0x8b9196, 0.9, 0, SEWN), PAD = fin(0x6d7479, 0.9, 0, SEWN), BELT = fin(0x233a63, 0.85), BLACK = fin(0x15171a, 0.6), METAL = fin(0xb9bfc3, 0.3, 0.8), BLUE = fin(0x1f57b8, 0.4), YELLOW = fin(0xe8b81c, 0.45), GREEN = fin(0x2f8a45, 0.45), RED = fin(0xb81f1a, 0.45);
+const LINING = fin(0xdfd4c2, 0.7, 0, 0, 0.9), EDGE = fin(0x3a3d40, 0.7), CLOTH = fin(0x8b9196, 0.9, 0, SEWN), PAD = fin(0x6d7479, 0.9, 0, SEWN), BELT = fin(0x233a63, 0.85), BLACK = fin(0x15171a, 0.6), METAL = fin(0xb9bfc3, 0.3, 0.8), BLUE = fin(0x1f57b8, 0.4), YELLOW = fin(0xe8b81c, 0.45), GREEN = fin(0x2f8a45, 0.45), RED = fin(0xb81f1a, 0.45);
 const { sect, wide } = BODY;
 /** Foot of a stick, behind the panel, and how far it leans, radians. */
 export const STICK = [{ x: 1.86, y: 0.4 }, { x: 0.8, y: 0.44 }], stickLean = (s: Gliding) => ({ aft: 0.24 * s.pull + 0.1, side: 0.3 * s.roll });

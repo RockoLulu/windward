@@ -52,9 +52,9 @@ export function clearGlass() {
   m.customProgramCacheKey = () => 'clearpane'; return m;
 }
 /** What the eye sees of a turning propeller: a faint disc, denser where the blades are broad, with their yellow tips drawn out into a ring and a shimmer that drifts round. */
-export const discMaterial = (blades: number) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOn: { value: 0 }, uTurn: { value: 0 }, uSun: { value: new THREE.Color() }, uGlow: { value: 1 } }, vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+export const discMaterial = (blades: number, dense = 1) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOn: { value: 0 }, uTurn: { value: 0 }, uSun: { value: new THREE.Color() }, uGlow: { value: 1 } }, vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `varying vec2 vP; uniform float uOn, uTurn, uGlow; uniform vec3 uSun; void main(){ float r = length(vP); if (r > 1.0 || r < 0.08) discard; float a = atan(vP.y, vP.x), w = 0.5 + 0.5 * cos(a * ${blades}.0 - uTurn); w = 0.55 + 0.45 * w * w; float solid = smoothstep(0.08, 0.3, r) * mix(0.21, 0.07, smoothstep(0.25, 0.95, r)), tip = smoothstep(0.905, 0.92, r) * smoothstep(1.0, 0.985, r);
-    vec3 c = mix(vec3(0.16), vec3(0.75, 0.5, 0.05), tip) * uSun; float al = (solid * 0.8 + 0.025 * tip) * w * uOn; gl_FragColor = vec4(c, al);
+    vec3 c = mix(vec3(0.16), vec3(0.75, 0.5, 0.05), tip) * uSun; float al = (solid * 0.8 + 0.025 * tip) * ${dense.toFixed(2)} * w * uOn; gl_FragColor = vec4(c, al);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
