@@ -120,7 +120,7 @@ const COVER: Record<RegionId, string> = {
   ...seen('cover'),
 };
 
-const HEADS: Partial<Record<RegionId, string>> = seen('head');
+const HEADS: Partial<Record<RegionId, string>> = seen('head'), OWN: Partial<Record<RegionId, string>> = seen('isle'), AFTER: Partial<Record<RegionId, string>> = seen('after');
 
 /** Shared by every piece of ground: layers of the region, and the masks for woods and fields. */
 const HEAD = (l: GroundLook) => /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uGc, uGn; uniform sampler2D uPatch; uniform float uHs; varying vec3 vWp, vWn; vec3 gN; float gR, gAO = 1.0, gSoft = 0.0; vec3 dPx, dPy;
@@ -185,7 +185,7 @@ export class GroundMaterials {
         wq = instanceMatrix * wq; wn = mat3(instanceMatrix) * (wn / vec3(dot(instanceMatrix[0], instanceMatrix[0]), dot(instanceMatrix[1], instanceMatrix[1]), dot(instanceMatrix[2], instanceMatrix[2])));
         #endif
         vWp = (modelMatrix * wq).xyz; vWn = normalize(mat3(modelMatrix) * wn);`);
-      s.fragmentShader = `${HEAD(this.look)}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\nvarying vec3 vMx;\n` + s.fragmentShader.replace('#include <map_fragment>', ISLES).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);')
+      s.fragmentShader = `${HEAD(this.look)}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\nvarying vec3 vMx;\n` + s.fragmentShader.replace('#include <map_fragment>', ISLES.replace('/*own*/', OWN[this.region] ?? '')).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= flyShade();');
     };
     m.customProgramCacheKey = () => `ground|${kind}|${this.region}`;
@@ -195,7 +195,7 @@ export class GroundMaterials {
   land(uniforms: Record<string, THREE.IUniform>, head: string, vertex: string): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ roughness: 1 });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u, fieldUniforms(AIRFIELDS), flyUniforms, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
+      Object.assign(s.uniforms, this.u, fieldUniforms(AIRFIELDS), flyUniforms, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay, uTime: this.atm.u.uTime, uSand: this.atm.u.uSand });
       s.vertexShader = `varying vec3 vWp;\n${head}\n` + s.vertexShader.replace('#include <begin_vertex>', `${vertex}\nvec3 transformed = vWp;`);
       s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n#define HQ ${quality.high ? '1.0' : '0.0'}\n${LAND_FNS}\n${HEADS[this.region] ?? ''}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
         { vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); if (uLandH.z < 0.5) mu.x = min(mu.x, 0.9999); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
@@ -210,7 +210,7 @@ export class GroundMaterials {
           c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.8, 0.92, 1.1), 0.8 * smoothstep(0.35, 0.0, uDay));
           diffuseColor.rgb = c; gR = rough; gAO = ao; gSoft = 1.0 - dk; gN = normalize(G + (T - G * dot(T, G))); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.directDiffuse *= flyShade(); reflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.directDiffuse *= flyShade(); reflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;').replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${AFTER[this.region] ?? ''}`);
     };
     m.customProgramCacheKey = () => `ground|land|${this.region}`;
     return hazed(m, this.atm);
@@ -228,6 +228,7 @@ const ISLES = /* glsl */ `
         // Inland faces carry moss and cracks.
         float crag = smoothstep(4.0, 11.0, y + wear * 6.0) * (1.0 - vMx.x);
         if (crag > 0.0) { vec2 cp = abs(G.x) > abs(G.z) ? vWp.zy : vWp.xy; cp = mix(cp, vWp.xz, step(0.75, G.y)); ground(cp, 1.0, 21.0, far * 0.4, c0, n0); c = mix(c, c0 * 1.45, crag * 0.72); T = mix(T, vec3(n0.x, 0.3 * n0.y, -n0.y) * 1.3, crag * 0.6); rough = mix(rough, n0.z, crag * 0.6); }
+        /*own*/
         // Softer covers win where the rock lies low.
         float brk = (wear - 0.45) * 0.9 + (0.45 - hgt) * 0.5;
         float gr = smoothstep(0.32, 0.62, vMx.y + brk * 0.7 * step(0.01, vMx.y)), wd = smoothstep(0.3, 0.7, vMx.z + brk * 0.3) * gr, sd = smoothstep(0.35, 0.6, vMx.x + brk * 0.45 * step(0.01, vMx.x));

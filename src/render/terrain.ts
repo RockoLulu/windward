@@ -15,6 +15,9 @@ import { Props } from './props.ts';
 import { GroundMaterials } from './ground.ts';
 import { Land } from './land.ts';
 import { Falls } from './falls.ts';
+import type { Scene } from './realm.ts';
+import { LOOKS } from './realms.ts';
+import type { RealmId } from '../sim/realms.ts';
 import type { Atmosphere } from './sky.ts';
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
@@ -57,7 +60,7 @@ function islandMesh(i: Island, high: boolean): THREE.BufferGeometry {
 export class World {
   readonly root = new THREE.Group(); readonly region = REGION.id;
   private readonly props: Props; private readonly airfields: Airfields; readonly buoys: Buoys; private readonly crossings: CrossingModels | null = null; private readonly craft: WorkboatModels | null = null; private readonly town: Town | null = null;
-  readonly treasures = new Map<number, THREE.Group>(); private readonly ground: GroundMaterials; readonly land: Land | null = null; private readonly falls: Falls | null = null; private readonly renderer: THREE.WebGLRenderer; private readonly atm: Atmosphere;
+  readonly treasures = new Map<number, THREE.Group>(); private readonly ground: GroundMaterials; readonly land: Land | null = null; private readonly falls: Falls | null = null; private readonly scene: Scene | null = null; private readonly renderer: THREE.WebGLRenderer; private readonly atm: Atmosphere;
 
   constructor(high: boolean, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
     this.renderer = renderer; this.atm = atm; this.ground = new GroundMaterials(REGION.id, atm); const land = this.ground.isles;
@@ -66,6 +69,7 @@ export class World {
     this.props = new Props(high, renderer, atm, land); this.root.add(this.props.root); this.airfields = new Airfields(AIRFIELDS, REGION.id, this.props.paint, high, this.props.tops); this.root.add(this.airfields.root); standing.look = this.look; this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root);
     if (REGION.id === 'schlei') { this.crossings = new CrossingModels(this.props.paint, high); this.root.add(this.crossings.root); this.town = new Town(this.props.paint, atm, high, this.props.tops); this.root.add(this.town.root); }
 
+    const own = LOOKS[REGION.id as RealmId]?.scene; if (own) { this.scene = own({ atm, paint: this.props.paint, rock: land, high, tops: (g) => this.props.tops.add(g) }); this.root.add(this.scene.root); }
     if (LOCAL[REGION.id]) { this.craft = new WorkboatModels(this.props.paint, high); this.root.add(this.craft.root); }
 
     const barrel = new THREE.CylinderGeometry(0.42, 0.42, 1.1, 14).rotateZ(Math.PI / 2), bandM = std({ color: 0xf0b323, roughness: 0.6 }), pole = tube(V(0, 0, 0), V(0, 2.6, 0), 0.03);
@@ -78,7 +82,7 @@ export class World {
   private readonly look = (x: number, z: number) => this.props.look(x, z);
   dispose() {
     if (standing.look === this.look) standing.look = null;
-    this.root.removeFromParent(); this.buoys.dispose(); const x = this.crossings, w = this.craft; this.town?.dispose(); this.land?.dispose(); this.ground.dispose();
+    this.root.removeFromParent(); this.buoys.dispose(); const x = this.crossings, w = this.craft; this.town?.dispose(); this.scene?.dispose(); this.land?.dispose(); this.ground.dispose();
     this.root.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) k.dispose(); });
     x?.dispose(); w?.dispose();
   }
@@ -87,6 +91,6 @@ export class World {
   aim(cam: THREE.PerspectiveCamera) { if (!this.land) return; this.land.update(cam, this.renderer); this.atm.landSun += (Math.max(0.04, this.land.sunHere) - this.atm.landSun) * 0.03; }
 
   update(t: number, day: number, vis: number, cam: THREE.Vector3, wind: number, glow: number, env: Env) {
-    this.craft?.update(env, t); this.falls?.update(t); this.props.update(t, day, vis, cam, wind, glow); this.airfields.update(t, cam, env); this.crossings?.update(t, day, glow); this.town?.update(cam, t, env.meanFrom, wind);
+    this.craft?.update(env, t); this.falls?.update(t); this.props.update(t, day, vis, cam, wind, glow); this.airfields.update(t, cam, env); this.crossings?.update(t, day, glow); this.town?.update(cam, t, env.meanFrom, wind); this.scene?.update(env, t, cam, day, glow);
   }
 }

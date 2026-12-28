@@ -6,6 +6,7 @@ import type { Waterways } from './seamarks.ts';
 import type { Plan } from './ships.ts';
 import type { Strip3 } from './trial.ts';
 import type { Water } from './watersports.ts';
+import type { WeatherId } from './weather.ts';
 import type { WorkboatKind } from './workboats.ts';
 import type { Island, Region, RegionId } from './world.ts';
 
@@ -22,6 +23,9 @@ export interface Realm {
   yellow: Record<string, [number, number][]>;
   /** What the ground is at a point; `a` and `b` are the patches at 3600 m and 1040 m. Mirrors the ground shader. */
   cover: (p: { x: number; z: number; h: number; slope: number; a: number; b: number }) => { kind: Ground; wood: number };
+  /** Weather that is offered only here, and what changing weather goes through instead of the usual. */ weathers?: WeatherId[]; cycle?: WeatherId[];
+  /** Share of the wind there is at an hour of the day, in fair weather: a sea breeze. */ breeze?: (hour: number) => number;
+  /** Air rises over the hot ground without any cloud, and this much more strongly. */ dry?: number;
   /** Air dammed up in the valleys turns with them, as in Norway. */ valleys?: true;
 }
 

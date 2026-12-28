@@ -13,7 +13,7 @@ export class Kettle {
   readonly root = new THREE.Group(); private readonly mat: THREE.Material; private flock: Flock | null = null; private kind: BirdKind | '' = '';
   constructor(atm: Atmosphere) { this.mat = birdMaterial(atm); }
   update(on: boolean, region: RegionId, clouds: readonly Young[], cam: THREE.Vector3, t: number, dx: number, dz: number, ground: (x: number, z: number) => number) {
-    this.root.visible = on; if (!on) return; if (this.kind !== KIND[region]) { this.kind = KIND[region]; if (this.flock) { this.flock.mesh.removeFromParent(); this.flock.mesh.dispose(); } this.flock = new Flock(this.kind, false, this.mat, MAX); this.root.add(this.flock.mesh); } const f = this.flock!, arm = this.kind === 'eagle' ? 0.05 : 0.13, hand = this.kind === 'eagle' ? 0.08 : -0.2;
+    this.root.visible = on; if (!on) return; if (this.kind !== KIND[region]) { this.kind = KIND[region]; if (this.flock) { this.flock.mesh.removeFromParent(); this.flock.mesh.dispose(); } this.flock = new Flock(this.kind, false, this.mat, MAX); this.root.add(this.flock.mesh); } const f = this.flock!, arm = this.kind !== 'frigate' ? 0.05 : 0.13, hand = this.kind !== 'frigate' ? 0.08 : -0.2;
     for (const c of clouds) {
       const h = c.seed % 1; if (h > 0.45 || c.lift < 0.3) continue; const X = c.x + dx, Z = c.z + dz, away = Math.hypot(X - cam.x, Z - cam.z); if (away > 1900) continue; const n = 3 + Math.floor(h * 9), low = Math.max(0, ground(X, Z)) + 130, all = c.base - 60 - low; if (all < 150) continue;
       for (let i = 0; i < n && f.n < MAX; i++) {

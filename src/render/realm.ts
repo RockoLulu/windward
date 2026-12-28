@@ -1,3 +1,6 @@
+import type * as THREE from 'three';
+import type { Env } from '../sim/weather.ts';
+import type { Atmosphere } from './sky.ts';
 import type { DepthMap } from '../sim/world.ts';
 import type { BirdKind } from './birds.ts';
 import type { Habit } from './birdlife.ts';
@@ -8,6 +11,9 @@ import type { SwimmerKind } from './swimmers.ts';
 import type { Recipe } from './woods.ts';
 import type { Country, Site } from './villages.ts';
 
+/** What a scene is made with and lives by. */
+export interface Stage { atm: Atmosphere; /** Houses' paint; the ground's own rock. */ paint: THREE.Material; rock: THREE.Material; high: boolean; /** Takes up what a flyer can hit. */ tops: (g: THREE.BufferGeometry) => void }
+export interface Scene { root: THREE.Object3D; update(env: Env, t: number, cam: THREE.Vector3, day: number, glow: number): void; dispose(): void }
 export type RGB = [number, number, number];
 /** Slots: 0 bare rock, 1 broken rock, 2 beach, 3 turf, 4 soil or woodland floor, 5 canopy, 6 snow or whatever else lies on top. */
 export interface GroundLook { layers: string[]; tint: RGB[]; /** Average colours until the pictures are there, 0-255. */ flat: RGB[]; /** Metres one picture covers. */ size: number[] }
@@ -17,9 +23,12 @@ export const look = (o: [string, RGB, number][]): GroundLook => ({ layers: o.map
 /** How a region with a file of its own looks and what lives there: one column of every table that has an entry for each region. */
 export interface Look {
   ground: GroundLook; /** GLSL for COVER in ground.ts; `cover` in the region's sim file says the same in words. */ cover: string; /** What that needs beside the usual: functions, varyings of the land mesh. */ head?: string;
+  /** Colour of bare rock on small islands (changes c). */ isle?: string; /** After the light, before the haze (changes gl_FragColor). */ after?: string;
   /** Rough colours for the picture in the water, see FAR in land.ts. */ far: [number, number, number, number, number, number];
   water: Water; /** Reefs, weed and rock on the bed, 0..1 for a cell of the depth map. */ growth?: (m: DepthMap, i: number, j: number) => number;
   /** How clear the air is and how much the clouds dim, see AIR in sky.ts. */ air: [clear: number, cloud: number];
+  /** Stars beyond the usual, 0..1. */ stars?: number; /** Turtles in the shallows. */ turtles?: true;
+  /** What only this region has: a group of its own among the land. */ scene?: (s: Stage) => Scene;
   /** Foliage sheet and what of it grows here, null where nothing grows. */ plants: Plants | null; woods: Recipe | null;
   /** Layer that is the surface of the airfields, and its colour cut short and long. */ grass: [layer: number, short: string, long: string]; roof: number; wall: number;
   /** Boulders along the shore. */ boulders: number;

@@ -5,8 +5,11 @@ import { hash2, smooth, vnoise } from '../sim/math.ts';
 import { terrainHeight } from '../sim/world.ts';
 import { settle, wild } from './desertHouses.ts';
 import { look, type Look } from './realm.ts';
+import { DesertScene } from './desertScene.ts';
 import type { Recipe } from './woods.ts';
 
+/** Beds of rock: colours of the country by height, from two rows of noise. */
+const BEDS = `vec3 pal = mix(vec3(0.56, 0.25, 0.14), vec3(0.72, 0.4, 0.22), smoothstep(0.34, 0.5, b1)); pal = mix(pal, vec3(0.8, 0.62, 0.44), smoothstep(0.56, 0.62, b1)); pal = mix(pal, vec3(0.4, 0.18, 0.13), smoothstep(0.38, 0.34, b2) * 0.7); pal *= 0.86 + 0.3 * b2;`;
 const v2 = (a: readonly number[]) => `vec2(${a.map((v) => v.toFixed(3)).join(', ')})`;
 /** Hardly anything grows: palms where there is water, mangroves in the lagoon, thorn in the dry valleys. */
 const woods: Recipe = {
@@ -26,10 +29,10 @@ const woods: Recipe = {
 export const desert: Look = {
   ground: look([['strata', [1.12, 0.72, 0.5], 34], ['face', [1.1, 0.74, 0.54], 15], ['sand', [1.24, 1.0, 0.72], 3.4], ['dry', [1.0, 0.92, 0.62], 5], ['stones', [1.12, 0.84, 0.64], 6], ['canopy', [0.66, 0.74, 0.5], 60]]),
   /** What the vertices know of the land under the sand; the crests themselves are worked out for every pixel. */
-  head: `varying vec4 vLand; uniform sampler2D uDots; ${DOTS_GLSL} ${DUNES_GLSL}
+  head: `varying vec4 vLand; uniform sampler2D uDots; uniform float uTime; uniform vec4 uSand; float gMir; ${DOTS_GLSL} ${DUNES_GLSL}
     float cracks(vec2 p) { vec2 i = floor(p), f = p - i; float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y), q = i + o; q = fract(sin(vec2(dot(q, vec2(127.1, 311.7)), dot(q, vec2(269.5, 183.3)))) * 43758.5); o += q * 0.8 + 0.1 - f; float d = dot(o, o); if (d < a) { b = a; a = d; } else b = min(b, d); } return sqrt(b) - sqrt(a); }`,
   cover: `
-    float mk = wet * 2.0 - 1.0, lee = 0.0, near = smoothstep(mix(1000.0, 2600.0, HQ), mix(600.0, 1700.0, HQ), dd); wet = 0.0; vec2 p = vWp.xz; const vec2 D = ${v2(DRIFT)};
+    vec3 M0 = G; float mk = wet * 2.0 - 1.0, lee = 0.0, near = smoothstep(mix(1000.0, 2600.0, HQ), mix(600.0, 1700.0, HQ), dd); wet = 0.0; vec2 p = vWp.xz; const vec2 D = ${v2(DRIFT)};
     if (vLand.z > 0.015 && near > 0.0 && y > -3.0) { vec4 du = dunes(p, vLand.z * vLand.w); vec2 gg = vLand.xy + du.xy; vec3 G1 = normalize(vec3(-gg.x, 1.0, -gg.y)); lee = du.w * near; G = normalize(mix(G, G1, near)); vWn = G; sl = length(G.xz) / max(G.y, 0.05); }
     else lee = smoothstep(0.42, 0.56, sl) * step(0.0, mk);
     float rk = smoothstep(-0.22, -0.55, mk + 0.12 * pc), o = length(p - ${v2([OASIS.x, OASIS.z])}), green = smoothstep(${OASIS.green}.0, ${OASIS.green - 60}.0, o + 40.0 * pc + 60.0 * pb) * smoothstep(0.2, 0.7, y), pan = smoothstep(1.1, 0.95, length((p - ${v2([SALT.x, SALT.z])}) / ${v2([SALT.rx, SALT.rz])}) + 0.16 * pd + 0.03 * pc) * smoothstep(1.9, 1.5, y);
@@ -51,14 +54,18 @@ export const desert: Look = {
     if (rk > 0.0) {
       // Beds of red, ochre and cream, one above the other over the whole country, with a dark skin where water has run down them.
       vec3 c2, T2; float r2, h2; rock(c2, T2, r2, h2); float lum = dot(c2, vec3(0.3, 0.6, 0.1)), yy = y + 5.0 * dots(p / 420.0, 17.0) + 1.5 * pc, b1 = texture(uPatch, vec2(0.37 + p.x / 21000.0, yy / 118.0)).r, b2 = texture(uPatch, vec2(0.71, yy / 31.0)).r;
-      vec3 pal = mix(vec3(0.56, 0.25, 0.14), vec3(0.72, 0.4, 0.22), smoothstep(0.34, 0.5, b1)); pal = mix(pal, vec3(0.8, 0.62, 0.44), smoothstep(0.56, 0.62, b1)); pal = mix(pal, vec3(0.4, 0.18, 0.13), smoothstep(0.38, 0.34, b2) * 0.7); pal *= 0.86 + 0.3 * b2;
+      ${BEDS}
       vec3 r = pal * (0.35 + 2.6 * lum); float steep = smoothstep(0.75, 1.3, sl), run = texture(uPatch, vec2((abs(G.x) > abs(G.z) ? vWp.z : vWp.x) / 64.0, y / 900.0)).r; r *= mix(1.0, mix(0.5, 1.06, smoothstep(0.36, 0.52, run)), steep * 0.8);
       // Rubble at the foot, gravel and blown sand on whatever is flat.
       float flatk = smoothstep(0.62, 0.4, sl + 0.12 * pc); if (flatk > 0.0) { vec3 c3, T3; float r3; flat2(4.0, far, c3, T3, r3); float l3 = dot(c3, vec3(0.3, 0.6, 0.1)); vec3 q = mix(pal, vec3(0.74, 0.46, 0.28), 0.6) * (0.4 + 2.2 * l3), sd = vec3(0.86, 0.6, 0.38) * (0.75 + 0.5 * l3); q = mix(q, sd, smoothstep(-0.1, 0.35, pb + 0.5 * pc) * smoothstep(0.3, 0.12, sl) * 0.85); r = mix(r, q, flatk); T2 = mix(T2, T3 * 0.8, flatk); r2 = mix(r2, 0.95, flatk);
         // Thorn bushes, each a dark speck.
         woods(smoothstep(0.1, 0.02, sl) * smoothstep(0.0, 0.4, pd + 0.4 * pc) * 0.42, vec3(1.3, 1.15, 0.9), r, T2, r2, ao); }
-      c = mix(c, r, rk); T = mix(T, T2, rk); rough = mix(rough, r2, rk); soft = 1.0 - rk * steep; }`,
+      c = mix(c, r, rk); T = mix(T, T2, rk); rough = mix(rough, r2, rk); soft = 1.0 - rk * steep; }
+    // Hot air over flat ground bends the sky down onto it, a sheet of water that is never there.
+    { vec3 V = (cameraPosition - vWp) / dd; float w = texture(uPatch, vec2(p.x / 90.0 + p.y / 70.0, uTime * 0.11)).r - 0.5, gz = dot(M0, V) + 0.004 * w; gMir = smoothstep(0.013, 0.005, gz) * smoothstep(160.0, 420.0, dd) * smoothstep(0.09, 0.03, length(M0.xz)) * smoothstep(0.35, 0.8, uDay) * step(1.0, y) * (1.0 - uSand.a) * 0.85; }`,
+  after: `if (gMir > 0.0) { vec3 d = inverseTransformDirection(-normalize(vViewPosition), viewMatrix); gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(normalize(vec3(d.x, 0.03, d.z))), gMir); }`,
+  isle: `{ float lum = dot(c, vec3(0.3, 0.6, 0.1)), yy = y + 1.5 * wear, b1 = texture(uPatch, vec2(0.37 + vWp.x / 21000.0, yy / 118.0)).r, b2 = texture(uPatch, vec2(0.71, yy / 31.0)).r, run = texture(uPatch, vec2((vWp.x + vWp.z) / 64.0, y / 900.0)).r; ${BEDS} c = pal * (0.35 + 2.6 * lum) * mix(1.0, mix(0.55, 1.05, smoothstep(0.36, 0.52, run)), smoothstep(0.8, 0.5, abs(G.y))); }`,
   far: [0x8a4f34, 0xc79a66, 0xc79a66, 0xc79a66, 9e3, 9e3], water: { fade: [0.36, 0.06, 0.042], deep: [0.0018, 0.0145, 0.036], shoal: [0.009, 0.092, 0.108], bed: [0.74, 0.63, 0.46], weed: [0.15, 0.12, 0.06], glow: [0.003, 0.046, 0.052], depth: 45, surf: [0.75, 0.9] },
-  air: [1.35, 0.4], plants: { sheet: 'foliage-caribbean', rows: 3, hue: { palm: [1.12, 1.0, 0.92], under: [1.5, 1.12, 1.15], broadleaf: [1.35, 1.1, 1.0], seagrape: [0.82, 0.86, 0.8] }, list: ['palm', 'broadleaf', 'seagrape', 'under', 'thicket'] }, woods, settle, wild, grass: [2, '0.96, 0.9, 0.82', '1.0, 0.94, 0.84'], roof: 0xcbb48e, wall: 0xd8c39c, boulders: 0.5,
-  pods: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], whales: [], birds: [['yellowleg', 6, 'roam'], ['yellowleg', 4, 'port'], ['tern', 4, 'dive']], soarer: 'eagle', bands: [3, 6, 10, 20, 50], warm: true,
+  air: [1.35, 0.4], stars: 1, turtles: true, scene: (s) => new DesertScene(s), plants: { sheet: 'foliage-caribbean', rows: 3, hue: { palm: [1.12, 1.0, 0.92], under: [1.5, 1.12, 1.15], broadleaf: [1.35, 1.1, 1.0], seagrape: [0.82, 0.86, 0.8] }, list: ['palm', 'broadleaf', 'seagrape', 'under', 'thicket'] }, woods, settle, wild, grass: [2, '0.96, 0.9, 0.82', '1.0, 0.94, 0.84'], roof: 0xcbb48e, wall: 0xd8c39c, boulders: 0.5,
+  pods: [['bottlenose', 4, 7, true], ['spotted', 5, 8, true]], whales: [], birds: [['yellowleg', 6, 'roam'], ['yellowleg', 4, 'port'], ['tern', 4, 'dive']], soarer: 'vulture', bands: [3, 6, 10, 20, 50], warm: true,
 };

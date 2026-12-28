@@ -9,7 +9,7 @@ export const desert: Realm = {
     id: 'desert', name: txt('Desert coast'), blurb: txt('Dunes that run down into the sea, a gorge of red rock, and an oasis behind it all.'), seabed: -45, rough: 1.1, shape: desertLand, quay: [7.5, 260], sun: [24, 4, 12.3],
     islands: [
       land('Tamesh', 1120, -2780, 420, 9), land('Singing Dunes', -3950, -3350, 1100, 62), land('Halfmoon', -3320, -2850, 380, 12), land('Ashara', OASIS.x, OASIS.z - 330, 520, 6), land('Red Tables', 3150, -2500, 900, 240), land('Redgate', 4215, -1890, 260, 14), land('White Pan', 4650, 2150, 900, 1), land('Nacre', 4420, 3420, 420, 8), land('Long Spit', 2190, 3480, 300, 3), land('Heron Spit', 3250, 4830, 300, 3), land('Kessim', -3330, 2300, 420, 120), land('Palm Cay', -900, 3400, 240, 3), land('Turtle Bank', 600, 4060, 240, 3),
-      isle('The Needle', 1890, -1833, 16, 9, 1.1, 0.5, 0), isle('The Thimble', 1830, -1899, 16, 8, 1.1, 0.2, 0), isle('The Camels', -2050, -1720, 62, 17, 2.1, 0.35, 0), isle('Anvil Rock', 1850, 1420, 62, 24, 1.3, 1.1, 0), isle('Little Kessim', -2560, 3120, 95, 30, 1.4, 0.6, 0), isle('Tern Rock', -4550, -250, 55, 9, 1.5, 0.2, 0),
+      isle('The Needle', 1630, -1737, 16, 9, 1.1, 0.5, 0), isle('The Thimble', 1570, -1803, 16, 8, 1.1, 0.2, 0), isle('The Camels', -2050, -1720, 62, 17, 2.1, 0.35, 0), isle('Anvil Rock', 1850, 1420, 62, 24, 1.3, 1.1, 0), isle('Little Kessim', -2560, 3120, 95, 30, 1.4, 0.6, 0), isle('Tern Rock', -4550, -250, 55, 9, 1.5, 0.2, 0),
     ],
     harbours: [['Tamesh', 'Tamesh', 3.2], ['Halfmoon Landing', 'Halfmoon', 3.1], ['Redgate', 'Redgate', 3.54], ['Nacre', 'Nacre', 4.3], ['Kessim', 'Kessim', 1.25]],
     lights: [['Anvil Light', 'Anvil Rock', 4.6, 10], ['Camels Light', 'The Camels', 3.1, 8], ['Kessim Light', 'Little Kessim', 2.6, 12], ['Tern Rock Light', 'Tern Rock', 4.7, 5], ['Turtle Bank Light', 'Turtle Bank', 3.1, 1.3]],
@@ -39,6 +39,9 @@ export const desert: Realm = {
       outer: [[-7000, -13500], [-6300, -3500], [-6200, 0], [-6500, 3500], [-7400, 13500]],
     }, ships: [['coaster', 0.5, ['outer']], ['feeder', 0.5, ['outer']], ['yacht', 0.5, ['south']]],
   },
+  weathers: ['sandstorm'], cycle: ['fair', 'light', 'fair', 'fresh', 'fair', 'sandstorm', 'light', 'fair', 'fresh', 'fair'], dry: 1.25,
+  // The land heats up through the morning and draws the air in from the sea until the sun is low.
+  breeze: (h) => 0.58 + 0.68 * smooth(8.5, 15, h) * smooth(21.5, 17.5, h),
   waters: [], yellow: {
     'Tamesh': [[1079, -2248], [1129, -2241], [1012, -2302]],
     'Halfmoon Landing': [[-3316, -2509], [-3388, -2556], [-3366, -2507]],

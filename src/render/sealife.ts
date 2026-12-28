@@ -22,6 +22,7 @@ const WHALES: Record<RegionId, WhaleKind[]> = {
   caribbean: [HUMP], mediterranean: [{ ...HUMP, kind: 'fin', odds: 0.55, v: 3, hole: 0.17, blow: [5.2, 1.3, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', odds: 0.45, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }],
   ...seen('whales'),
 };
+const TURTLES: Partial<Record<RegionId, true>> = { caribbean: true, ...seen('turtles') };
 const SEALS: Partial<Record<RegionId, true>> = { sweden: true, denmark: true, norway: true, ...seen('seals') };
 
 interface Swimmer {
@@ -57,7 +58,7 @@ export class Sealife {
     const R = REGION.id;
     if (this.region !== R) {
       this.region = R; for (const s of this.schools.values()) s.dispose(); this.schools.clear(); this.ledges = [];
-      for (const p of PODS[R]) this.school(p[0], 9); for (const w of WHALES[R]) this.school(w.kind, w.kind === 'orca' ? 9 : 1); if (R === 'norway') this.school('orcaCow', 9); if (R === 'caribbean') this.turtle.s = this.school('turtle', 1);
+      for (const p of PODS[R]) this.school(p[0], 9); for (const w of WHALES[R]) this.school(w.kind, w.kind === 'orca' ? 9 : 1); if (R === 'norway') this.school('orcaCow', 9); if (TURTLES[R]) this.turtle.s = this.school('turtle', 1);
       if (SEALS[R]) { const s = this.school('seal', this.seals.length); for (const q of this.seals) q.s.s = s; ISLANDS.forEach((i, rock) => { if (i.r > 90) return; for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, ux = Math.sin(a), uz = -Math.cos(a); for (let d = i.r * i.asp * 1.5; d > 2; d -= 1) { const x = i.x + ux * d, z = i.z + uz * d, y = terrainHeight(x, z); if (y > 0.32) { if (y < 0.8 && terrainHeight(x + ux * 6, z + uz * 6) < -0.4) this.ledges.push({ x, z, y, h: a, rock }); break; } } } }); }
     }
     this.mode = 'off'; this.act = 'off'; this.podAt = rnd(45, 105); this.whaleAt = rnd(80, 230); this.turtle.on = false; this.turtleAt = rnd(25, 80); this.sealAt = 1; this.rock.id = -1; for (const q of this.seals) q.mode = 'off';
@@ -233,7 +234,7 @@ export class Sealife {
     }
   }
   private turtleStep() {
-    const c = this.c, s = this.turtle, dt = c.dt; if (REGION.id !== 'caribbean') return;
+    const c = this.c, s = this.turtle, dt = c.dt; if (!TURTLES[REGION.id]) return;
     if (!s.on) {
       this.turtleAt -= dt; if (this.turtleAt > 0 || c.showroom) return; this.turtleAt = 4; const r = rnd(26, 45), a = c.view + rnd(-0.6, 0.6) * c.half, x = c.p.x + c.p.vx * 4 + Math.sin(a) * r, z = c.p.z + c.p.vz * 4 - Math.cos(a) * r; if (c.ground(x, z) > -3 || c.boatGap(x, z) < 14) return;
       Object.assign(s, { on: true, x, z, h: rnd(6.28), v: 0.55, D: 0.55, tau: -3, a: 0.13, top: -0.06, blown: false, scale: rnd(0.85, 1.15), next: rnd(6, 14), out: false, y: -0.55 });
