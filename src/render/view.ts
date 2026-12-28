@@ -131,7 +131,7 @@ export class View {
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
-    const plane = FLIES(player.spec.id) ? (player.engine as Aircraft) : null, high = plane ? Math.max(0, this.camera.position.y - 6) * plane.aloft : 0; this.atm.aloft(high, player.x - this.was.x, player.z - this.was.y); this.was.set(player.x, player.z);
+    const plane = FLIES(player.spec.id) ? (player.engine as Aircraft) : null, high = plane ? Math.max(0, this.camera.position.y - 6) * plane.aloft : 0; this.atm.u.uSoar.value = WHEELS(player.spec.id) ? 1 - smooth(0.65, 0.85, env.now.cloud) : 0; this.atm.aloft(high, player.x - this.was.x, player.z - this.was.y); this.was.set(player.x, player.z);
     this.atm.update(env, dt, this.scene, this.light.set(player.x, plane ? Math.max(0, player.y - player.cg0y) * (WHEELS(player.spec.id) ? 1 : plane.aloft) : 0, player.z), L > 40 || player.spec.id === 'yacht80' ? L * 0.95 : clamp(L * 2.2, 14, 46));
     { let g = WHEELS(player.spec.id) ? player : null; if (!g) for (const b of boats) if (WHEELS(b.spec.id) && Math.hypot(b.x - player.x, b.z - player.z) < 600) g = b; throwShade(g, this.atm.u.uSunDir.value); }
     setGlow(this.atm.glow); dusk(this.atm.day, this.atm.glow); lanterns(this.atm.day, this.atm.glow, innerHeight * this.renderer.getPixelRatio());
@@ -148,7 +148,7 @@ export class View {
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
-    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, this.atm.cover, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value));
+    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value));
     this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
