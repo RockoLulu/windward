@@ -77,7 +77,7 @@ export class Atmosphere {
     const vertexShader = 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }';
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.pano.u }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, vertexShader,
-      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform float uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform float uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec4 uSand; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
           vec3 d = normalize(vD); vec2 q = panoUv(d); q.y = clamp(q.y, 0.002, 0.998);
@@ -94,7 +94,7 @@ export class Atmosphere {
             // Away from towns and damp air: many more faint ones, and the Milky Way.
             if (uStars > 0.0) { vec3 g2 = floor(d * 430.0); float s2 = h31(g2 + 5.0), r2 = length(fract(d * 430.0) - 0.5), b = dot(d, vec3(0.62, 0.36, -0.697)), band = exp(-b * b * 22.0); vec3 q = d * 9.0, qi = floor(q), qf = fract(q); qf = qf * qf * (3.0 - 2.0 * qf);
               float cl = mix(mix(mix(h31(qi), h31(qi + vec3(1, 0, 0)), qf.x), mix(h31(qi + vec3(0, 1, 0)), h31(qi + vec3(1, 1, 0)), qf.x), qf.y), mix(mix(h31(qi + vec3(0, 0, 1)), h31(qi + vec3(1, 0, 1)), qf.x), mix(h31(qi + vec3(0, 1, 1)), h31(qi + vec3(1, 1, 1)), qf.x), qf.y), qf.z), low = smoothstep(0.02, 0.35, d.y) * night * s.a * uStars;
-              c += vec3(0.86, 0.9, 1.0) * step(0.985 - 0.02 * band, s2) * smoothstep(0.45, 0.0, r2) * 0.075 * pow(fract(s2 * 713.0), 2.0) * low + vec3(0.75, 0.8, 1.0) * band * (0.35 + 0.9 * cl) * mix(1.0, 0.45, smoothstep(0.55, 0.8, cl) * exp(-b * b * 160.0)) * 0.0085 * low; }
+              c += vec3(0.86, 0.9, 1.0) * step(0.985 - 0.02 * band, s2) * smoothstep(0.45, 0.0, r2) * 0.075 * pow(fract(s2 * 713.0), 2.0) * low + vec3(0.75, 0.8, 1.0) * band * (0.35 + 0.9 * cl) * mix(1.0, 0.45, smoothstep(0.55, 0.8, cl) * exp(-b * b * 160.0)) * 0.017 * low; }
             vec3 md = normalize(vec3(-uSunDir.x, 0.55, -uSunDir.z)); float mm = acos(clamp(dot(d, md), -1.0, 1.0)) / 0.0085;
             float seas = 0.75 + 0.25 * smoothstep(0.3, 0.6, h31(floor(d * 900.0)) * 0.15 + 0.5 + 0.35 * sin(d.x * 700.0) * sin(d.y * 520.0 + 1.0));
             c += vec3(1.0, 0.97, 0.9) * (smoothstep(1.03, 0.97, mm) * 0.32 * seas + 0.006 * exp(-mm * 0.12)) * night * s.a;
@@ -102,7 +102,7 @@ export class Atmosphere {
           c += vec3(0.55, 0.62, 0.9) * uFlash * (1.0 - s.a * 0.8) * 0.5;
           float up = smoothstep(60.0, 400.0, cameraPosition.y), thick = 1.0 - smoothstep(6.0, 16.0, uVisKm);
           // Rain hangs from the deck to the sea: whoever flies in it sees no clear strip above the haze.
-          c = mix(c, hazeAt(d), max(uMurk, exp(-max(d.y, 0.0) * mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
+          c = mix(c, hazeAt(d), max(uMurk, exp(-max(d.y, 0.0) * mix(mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 5.0, uSand.a), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

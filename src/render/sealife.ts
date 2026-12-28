@@ -51,7 +51,7 @@ export class Sealife {
   // Whale.
   private w!: Swimmer; private wk: WhaleKind | null = null; private whaleAt = 200; private act: 'off' | 'breath' | 'dive' | 'slip' | 'down' | 'breach' = 'off'; private T = 0; private left = 0; private leaps = 0; private again = false; private spin = 1; private spout = 0;
   // Seals, turtle.
-  private readonly seals: { s: Swimmer; mode: 'off' | 'rock' | 'slide' | 'peek'; clock: number; y: number; pitch: number; lift: number }[] = []; private sealAt = 0; private ledges: { x: number; z: number; h: number; y: number; rock: number }[] = []; private readonly rock = { id: -1 }; private readonly turtle: Swimmer; private turtleAt = 40;
+  private readonly seals: { s: Swimmer; mode: 'off' | 'rock' | 'slide' | 'peek'; clock: number; y: number; pitch: number; lift: number }[] = []; private sealAt = 0; private ledges: { x: number; z: number; h: number; y: number; rock: number }[] = []; private readonly rock = { id: -1 }; private readonly turtle: Swimmer; private turtleAt = 40; private fancy: 'ray' | 'turtle' | null = null;
   constructor(atm: Atmosphere, c: Habitat) { this.atm = atm; this.c = c; for (let i = 0; i < 9; i++) this.pod.push(this.fresh(null!)); this.w = this.fresh(null!); this.turtle = this.fresh(null!); for (let i = 0; i < 7; i++) this.seals.push({ s: this.fresh(null!), mode: 'off', clock: 0, y: 0, pitch: 0, lift: 0 }); }
   private fresh(s: School): Swimmer { return { s, on: false, x: 0, z: 0, vx: 0, vz: 0, h: 0, dh: 0, v: 0, D: 1, tau: 3, a: 9, top: 0, next: 0, blown: true, out: false, y: -2, roll: 0, rollTo: 0, ph: rnd(6), beat: 0, scale: 1, sl: 0, sb: 0, seed: rnd(6.28) }; }
   private school(k: SwimmerKind, max: number) { let s = this.schools.get(k); if (!s) { s = new School(k, this.atm, max); this.schools.set(k, s); this.root.add(s.body, s.under); } return s; }
@@ -238,7 +238,7 @@ export class Sealife {
     const c = this.c, s = this.turtle, dt = c.dt; if (!TURTLES[REGION.id]) return;
     if (!s.on) {
       this.turtleAt -= dt; if (this.turtleAt > 0 || c.showroom) return; this.turtleAt = 4; const r = rnd(26, 45), a = c.view + rnd(-0.6, 0.6) * c.half, x = c.p.x + c.p.vx * 4 + Math.sin(a) * r, z = c.p.z + c.p.vz * 4 - Math.cos(a) * r; if (c.ground(x, z) > -3 || c.boatGap(x, z) < 14) return;
-      if (RAYS[REGION.id]) s.s = this.school(Math.random() < 0.55 ? 'ray' : 'turtle', 1);
+      if (RAYS[REGION.id]) s.s = this.school(this.fancy ?? (Math.random() < 0.55 ? 'ray' : 'turtle'), 1);
       Object.assign(s, { on: true, x, z, h: rnd(6.28), v: 0.55, D: 0.55, tau: -3, a: 0.13, top: -0.06, blown: false, scale: rnd(0.85, 1.15), next: rnd(6, 14), out: false, y: -0.55 });
     }
     const gap = c.boatGap(s.x, s.z); s.v += ((gap < 9 ? 1.6 : 0.55) - s.v) * dt; if (gap < 9) { s.D += dt * 0.7; if (s.tau < 0) s.tau = 1; } const bow = Math.atan2(s.x - c.p.x, c.p.z - s.z); if (gap < 14) s.h = wrap(s.h + clamp(wrap(bow - s.h), -1, 1) * dt * 0.7);
@@ -259,7 +259,7 @@ export class Sealife {
   /** Development: start something close to the boat. */
   show(kind: string) {
     if (kind === 'dolphins') { this.mode = 'off'; this.startPod(true); } else if (kind === 'orca') { this.mode = 'off'; this.startPod(false, true); this.whaleAt = 1e9; }
-    else if (kind === 'turtle') { this.turtle.on = false; this.turtleAt = 0; } else if (kind === 'seal') this.sealAt = 0;
+    else if (kind === 'turtle' || kind === 'ray') { this.fancy = kind; this.turtle.on = false; this.turtleAt = 0; } else if (kind === 'seal') this.sealAt = 0;
     else if (kind === 'breach' || kind === 'fluke') { for (let i = 0; i < 20 && !this.startWhale(WHALES[REGION.id].find((w) => kind === 'breach' ? w.breach : w.fluke)?.kind, 75); i++); if (this.act === 'off') return; if (kind === 'breach') { this.leaps = 3; this.act = 'down'; this.T = -0.5; } else this.left = 0; }
     else for (let i = 0; i < 20 && !this.startWhale(kind as SwimmerKind, 80); i++);
   }

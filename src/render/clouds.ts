@@ -92,7 +92,7 @@ export class SkyPanorama {
         }
         vec3 col = air * T + L; T *= 1.0 - ice * 0.6;
         // Sand in the air: brown all round, brighter towards the sun and where it thins out overhead.
-        if (uSand.a > 0.0) { float n = textureLod(uVol, vec3(d.x * 0.7 + uCloudOff.x * 0.25, d.y * 1.6, d.z * 0.7 + uCloudOff.y * 0.25), 0.0).r, k = uSand.a * mix(1.0, 0.86, smoothstep(0.35, 1.0, y)); col = mix(col, uSand.rgb * (0.8 + 0.5 * y + 0.5 * (n - 0.5) + 2.6 * hg(mu, 0.55)), k); T *= 1.0 - k; }
+        if (uSand.a > 0.0) { float n = textureLod(uVol, vec3(d.x * 0.7 + uCloudOff.x * 0.25, d.y * 1.6, d.z * 0.7 + uCloudOff.y * 0.25), 0.0).r, k = uSand.a * mix(1.0, 0.86, smoothstep(0.35, 1.0, y)); col = mix(col, uSand.rgb * (0.8 + 0.5 * y + 0.5 * (n - 0.5) * smoothstep(0.05, 0.4, y) + 2.6 * hg(mu, 0.55)), k); T *= 1.0 - k; }
         gl_FragColor = vec4(col, T);
       }` });
     this.blend = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D uA, uB; uniform float uMix; void main(){ gl_FragColor = mix(texture2D(uA, vUv), texture2D(uB, vUv), uMix); }' });
