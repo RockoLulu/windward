@@ -8,6 +8,7 @@ import { TAU, clamp, vnoise } from '../sim/math.ts';
 import { WHEELS } from '../sim/boats.ts';
 import { AIRFIELDS } from '../sim/world.ts';
 import { fieldName, reach } from '../game/soaring.ts';
+import { gate } from '../sim/trial.ts';
 import { t } from './lang.ts';
 
 export const INK = '#14263a', MAGENTA = '#b5127e', BUFF = '#f3e9c8', YELLOW = '#ffc400';
@@ -75,6 +76,12 @@ function harbours(g: CanvasRenderingContext2D, w: number, hh: number, s: Session
   }
 }
 
+/** The 3 km speed course: faint for whoever flies, with its pylons once it is switched on. */
+function speedCourse(g: CanvasRenderingContext2D, s: Session, big: boolean, X: (x: number) => number, Y: (z: number) => number) {
+  const T = s.trial; if (!T || !big && !T.on) return; const a = gate(T.strip, -1), b = gate(T.strip, 1); g.save(); g.strokeStyle = g.fillStyle = T.on ? '#b5121b' : 'rgba(181,18,27,.55)'; g.lineWidth = T.on ? big ? 2.4 : 1.6 : 1.2; g.setLineDash([9, 5]); g.beginPath(); g.moveTo(X(a.x), Y(a.z)); g.lineTo(X(b.x), Y(b.z)); g.stroke(); g.setLineDash([]);
+  for (const [i, p] of T.posts.entries()) { if (i % 2) continue; const q = T.posts[i + 1]; g.beginPath(); g.moveTo(X(p.x), Y(p.z)); g.lineTo(X(q.x), Y(q.z)); g.stroke(); for (const o of [p, q]) { g.beginPath(); g.arc(X(o.x), Y(o.z), T.on ? 3.4 : 2.2, 0, TAU); g.fill(); } }
+  if (big) { g.font = '600 12px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.lineWidth = 2.5; g.strokeStyle = 'rgba(247,246,236,.8)'; const n = t('3 km speed course'), x = X(T.strip.x), y = Y(T.strip.z) - 7; g.strokeText(n, x, y); g.fillText(n, x, y); } g.restore();
+}
 /** Draw the chart into `g` (CSS px units) centred on frame. North is always up. */
 /** The chart symbol of a grass airfield with its strip to scale, and round a glider the line she reaches without her engine. */
 function airfields(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, big: boolean, X: (x: number) => number, Y: (z: number) => number) {
@@ -124,6 +131,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     for (const h of HARBOURS) { g.fillStyle = MAGENTA; g.beginPath(); g.arc(X(h.x), Y(h.z), 5.5 * R, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = `700 ${8 * R}px "Barlow Condensed", sans-serif`; g.fillText('H', X(h.x), Y(h.z) + 3 * R); if (big) { g.fillStyle = MAGENTA; g.font = '600 12px "Barlow Condensed", sans-serif'; g.fillText(h.name, X(h.x), Y(h.z) + 18); } }
     g.fillStyle = '#e39a12'; g.strokeStyle = INK; g.lineWidth = 1;
     if (f.k > 0.02) for (const t of TREASURES) if (!found.includes(t.id)) { g.beginPath(); g.rect(X(t.x) - 3 * R, Y(t.z) - 3 * R, 6 * R, 6 * R); g.fill(); g.stroke(); }
+    speedCourse(g, s, big, X, Y);
     if (s.waypoint) { g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s.player.x), Y(s.player.z)); g.lineTo(X(s.waypoint.x), Y(s.waypoint.z)); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(X(s.waypoint.x), Y(s.waypoint.z), 5, 0, TAU); g.stroke(); }
   } else {
     const c = s.race.course, t = s.me && s.me.finish === null ? s.race.target(s.me) : null;

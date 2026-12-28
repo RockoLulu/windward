@@ -25,7 +25,7 @@ describe.each(REGION_IDS)('berths of %s', (region) => {
   it('take every class that can come in', () => {
     setRegion(region);
     for (const p of ports()) for (const id of BOAT_IDS) {
-      const s = BOATS[id], fits = p.berths.filter((b) => suits(b, s, draughts[id])).length, name = `${id} at ${p.harbour.name}`; if (s.square) expect(fits).toBe(0);
+      const s = BOATS[id], fits = p.berths.filter((b) => suits(b, s, draughts[id])).length, name = `${id} at ${p.harbour.name}`; if (s.square) expect(fits).toBe(0); else if (id === 'racer') /* She lies at buoys and nowhere else, and not every harbour on the Schlei has one. */ expect(fits, name).toBe(p.berths.filter((b) => b.kind === 'buoy').length);
       else if (region !== 'schlei') expect(fits, name).toBeGreaterThanOrEqual(s.flight?.arm ? 3 : s.hull.loa > 12 ? 4 : 5); else if (s.hull.loa < 15) expect(fits, name).toBeGreaterThanOrEqual(2);
     }
   });

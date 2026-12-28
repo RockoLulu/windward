@@ -37,6 +37,10 @@ export abstract class Aircraft extends Motor {
   astray = false;
   /** How far from the edge of the chart she is turned round, metres: room for a turn at the speed she flies. */
   get margin() { return TURN_BACK; }
+  /** Where she is told that the edge is close, metres. */
+  get brink() { return this.margin * 1.7; }
+  /** Steepest bank that others believe her, as the angle whose tangent turns her. */
+  protected get steepest() { return 1.2; }
   /** Height the autopilot keeps, metres above the sea; null while it does not fly. */
   level: number | null = null; protected auto = 0;
   /** Places that meet trees, houses and masts, body axes from the centre of gravity. */
@@ -77,7 +81,7 @@ export abstract class Aircraft extends Motor {
   override follow(p: number[], age: number, dt: number, env: Env) {
     const b = this.b, a = clamp(age, 0, 1.6), k = 1 - Math.exp(-dt * 7), w = Math.hypot(p[10], p[11], p[12]), wet = (p[22 + 11] ?? 1) > 0.02, sp = Math.hypot(p[7], p[9]);
     // Turn of her path over the ground, from her bank: nearly all the way she goes between two reports.
-    const q = this.qa; q[0] = p[3]; q[1] = p[4]; q[2] = p[5]; q[3] = p[6]; const heel = Math.atan2(-2 * (q[1] * q[2] - q[3] * q[0]), 1 - 2 * (q[0] * q[0] + q[2] * q[2])), rate = wet || sp < 12 ? 0 : clamp((G / sp) * Math.tan(clamp(heel, -1.2, 1.2)), -0.9, 0.9), th = rate * a, sn = Math.abs(th) > 1e-3 ? Math.sin(th) / rate : a, cs = Math.abs(th) > 1e-3 ? (1 - Math.cos(th)) / rate : 0;
+    const q = this.qa; q[0] = p[3]; q[1] = p[4]; q[2] = p[5]; q[3] = p[6]; const heel = Math.atan2(-2 * (q[1] * q[2] - q[3] * q[0]), 1 - 2 * (q[0] * q[0] + q[2] * q[2])), rate = wet || sp < 12 ? 0 : clamp((G / sp) * Math.tan(clamp(heel, -this.steepest, this.steepest)), -0.9, 0.9), th = rate * a, sn = Math.abs(th) > 1e-3 ? Math.sin(th) / rate : a, cs = Math.abs(th) > 1e-3 ? (1 - Math.cos(th)) / rate : 0;
     const tx = p[0] + p[7] * sn - p[9] * cs, tz = p[2] + p[9] * sn + p[7] * cs, ty = Math.max(p[1] + p[8] * a * (wet ? 0.3 : 1), wet ? -9 : terrainHeight(tx, tz) + 0.5), c = Math.cos(th), s = Math.sin(th);
     b.vx = p[7] * c - p[9] * s; b.vz = p[9] * c + p[7] * s; b.vy = p[8]; b.wx = p[10]; b.wy = p[11]; b.wz = p[12];
     // Attitude: turned on by the rates she had, for as long as such rates last.

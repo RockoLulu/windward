@@ -20,11 +20,14 @@ import { Kettle } from './kettle.ts';
 import { SKY } from '../sim/cumuli.ts';
 import { AirCam } from './aircam.ts';
 import { GliderModel } from './glider.ts';
+import { RacerModel } from './racer.ts';
 import type { Aircraft } from '../sim/wings.ts';
 import { YachtModel } from './yacht.ts';
 import { BarqueModel, lanterns } from './barque.ts';
 import { DragonModel } from './dragon.ts';
 import { Docks } from './docks.ts';
+import { Pylons } from './pylons.ts';
+import type { Trial } from '../game/trial.ts';
 import type { Dock } from '../game/dock.ts';
 import { ghosts } from './foilers.ts';
 import type { Livery } from './boatParts.ts';
@@ -59,7 +62,7 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.25, 24000);
   readonly atm: Atmosphere; world: World; readonly wake: Wake; readonly ocean: Ocean; readonly rain: Rain; readonly cumuli: Cumuli; readonly kettle: Kettle; readonly spray: Spray; readonly wildlife: Wildlife;
   readonly models = new Map<string, BoatView>();
-  course: CourseProps | null = null; fleet: Fleet | null = null; beach: Beach | null = null; private readonly docks = new Docks(); private dock: Dock | null = null;
+  course: CourseProps | null = null; fleet: Fleet | null = null; beach: Beach | null = null; private readonly docks = new Docks(); private readonly pylons = new Pylons(); private trial: Trial | null = null; private dock: Dock | null = null;
   mode: CamMode = 'chase';
   /** User orbit on top of the camera mode. */
   /** Where the player looks, radians off the usual view; the picture follows the finger. `held`: a finger is down. */
@@ -94,7 +97,7 @@ export class View {
     this.atm = new Atmosphere(this.renderer, this.scene, this.high ? 2048 : 1024, this.high);
     this.world = new World(this.high, this.renderer, this.atm); this.wake = new Wake(this.high ? 512 : 384); this.ocean = new Ocean(this.renderer, this.atm, this.wake, this.high);
     this.cumuli = new Cumuli(this.atm, this.high); this.kettle = new Kettle(this.atm); this.rain = new Rain(this.atm, this.high ? 5000 : 2200); this.spray = new Spray(this.atm, this.high ? 2200 : 700); this.wildlife = new Wildlife(this.atm, this.high);
-    this.scene.add(this.world.root, this.ocean.mesh, this.cumuli.mesh, this.kettle.root, this.rain.mesh, this.spray.mesh, this.wildlife.root, this.docks.root);
+    this.scene.add(this.world.root, this.ocean.mesh, this.cumuli.mesh, this.kettle.root, this.rain.mesh, this.spray.mesh, this.wildlife.root, this.docks.root, this.pylons.root);
     this.post = this.high ? new Post() : null;
     this.resize(); addEventListener('resize', () => this.resize());
   }
@@ -114,8 +117,9 @@ export class View {
     this.fleet?.dispose(); this.beach?.dispose(); this.fleet = t && new Fleet(t, this.atm, this.high); this.beach = w && new Beach(w, this.atm, this.high); setWash(t && t.wash);
     if (this.fleet) this.scene.add(this.fleet.root); if (this.beach) this.scene.add(this.beach.root);
   }
+  setTrial(t: Trial | null) { this.trial = t; }
   setDock(d: Dock | null) { this.dock = d; this.docks.clear(); this.docks.root.visible = !!d; }
-  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.id === 'seaplane' ? new SeaplaneModel(b, l) : WHEELS(b.spec.id) ? new GliderModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
+  addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.id === 'seaplane' ? new SeaplaneModel(b, l) : b.spec.id === 'racer' ? new RacerModel(b, l) : WHEELS(b.spec.id) ? new GliderModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
   removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
@@ -145,6 +149,7 @@ export class View {
     }
     for (const [i, w] of AFLOAT.entries()) this.wake.stern(`w${i}`, w.x, w.z, w.heading, w.spec.hull.loa, w.spec.hull.beam, w.sog, dt);
     if (this.fleet) { this.fleet.update(env, t, dt, this.camera.position, this.atm.day, this.atm.glow, this.spray); setWash(this.fleet.traffic.wash); }
+    this.pylons.update(this.trial, (x, z) => env.waves.height(x, z, 1));
     if (this.dock) this.docks.update(this.dock, boats, player, env, t, this.camera.position);
     this.beach?.update(env, t, dt, this.camera.position, this.spray, this.wake);
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
@@ -231,7 +236,7 @@ export class View {
     const helm = (this.mode === 'helm' || (this.mode === 'deck' && !!this.self)) && !this.showroom, c = this.camera.position;
     if (helm || this.snap) c.copy(e); else {
       // Ride along with the boat as drawn: at 40 knots the odd extra physics step in a frame is a visible jerk.
-      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = (b.spec.flight || b.engine) && Math.hypot(mx, mz) < (plane ? 25 : 6); c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; if (plane) c.y += clamp(b.y - this.height, -9, 9) * plane.aloft; c.lerp(e, k);
+      const mx = b.x - this.last.x, mz = b.z - this.last.y, own = (b.spec.flight || b.engine) && Math.hypot(mx, mz) < (plane ? b.spec.id === 'racer' ? 90 : 25 : 6); c.x += own ? mx : b.vx * dt; c.z += own ? mz : b.vz * dt; if (plane) c.y += clamp(b.y - this.height, -9, 9) * plane.aloft; c.lerp(e, k);
     }
     this.last.set(b.x, b.z); this.height = b.y;
     const floor = Math.max(env.waves.height(c.x, c.z, env.map.shelterAt(c.x, c.z)), terrainHeight(c.x, c.z)) + 0.55;
@@ -243,6 +248,8 @@ export class View {
     this.snap = false;
     // The higher the eye, the farther the horizon, and the less there is close to it.
     const up = plane ? smooth(8, 60, c.y) : 0; this.camera.near = this.inside ? lerp(0.5, 2, up) : helm ? 0.12 : lerp(lerp(0.3, 1, clamp(L / 20, 0, 1)), clamp(0.12 * c.distanceTo(l), 0.6, 4), up); this.camera.far = up > 0 ? 120000 : 24000;
+    // A wider look at very high speed: more of what is about to pass.
+    { const w = portrait > 1 ? 68 : 52, f = this.camera.fov, swift = b.spec.id === 'racer' && !this.showroom && this.mode !== 'bird'; this.camera.fov = swift ? f + (w + 9 * smooth(70, 200, b.sog) - f) * k : w; }
     this.camera.updateProjectionMatrix();
   }
 

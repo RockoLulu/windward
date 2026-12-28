@@ -41,8 +41,8 @@ export const PLANE = {
 };
 
 /** Water one float pushes aside and where, below a level surface at height `y`. */
-export function floats(y = 0, n = 240): { volume: number; x: number } {
-  const F = FLOAT, d = (F.bow - F.stern) / n; let V = 0, M = 0;
+export function floats(y = 0, n = 240, F: Pick<typeof FLOAT, 'bow' | 'stern' | 'keel' | 'halfAt' | 'rise'> = FLOAT): { volume: number; x: number } {
+  const d = (F.bow - F.stern) / n; let V = 0, M = 0;
   for (let i = 0; i < n; i++) { const x = F.stern + (i + 0.5) * d, k = F.keel(x) - y, h = F.halfAt(x), c = k + h * F.rise(x); if (k >= 0) continue; const a = c < 0 ? h * (c - k) - 2 * h * c : (k * k) / F.rise(x); V += a * d; M += a * d * x; }
   return { volume: V, x: M / V };
 }

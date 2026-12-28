@@ -23,6 +23,8 @@ const TONES: Record<EngineSpec['drive'], Tone> = {
   air: { wave: (i) => (i % 9 === 0 ? 1.2 : i % 3 === 0 ? 0.5 : 0.3 * (1 + ((i * 5) % 4) * 0.2)) / Math.pow(i, 0.5), cut: [260, 1100, 500, 1300], body: 130, whine: 6, sing: 0.05, rough: [0.4, 0.16], churn: [0.1, 0.5], wet: [500, 900, 30], vol: [0.13, 0.2], far: 160 },
   // Two cylinders on a mast in the open, thin and even.
   soar: { wave: (i) => (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.7 : 0.12) / Math.pow(i, 0.55), cut: [420, 1500, 700, 900], body: 310, whine: 3.4, sing: 0.04, rough: [0.3, 0.08], churn: [0.04, 0.3], wet: [700, 1100, 30], vol: [0.06, 0.13], far: 110 },
+  // Twenty-four cylinders fire twelve times a turn: a tearing, even roar, and the supercharger screams above it.
+  race: { wave: (i) => (i % 24 === 0 ? 1.3 : i % 12 === 0 ? 1.1 : i % 6 === 0 ? 0.7 : i % 3 === 0 ? 0.42 : 0.16) / Math.pow(i, 0.42), cut: [380, 1500, 1400, 0], body: 420, whine: 34, sing: 0.05, rough: [0.28, 0.12], churn: [0.05, 0.05], wet: [900, 1500, 12], vol: [0.12, 0.24], far: 260 },
   jet: { wave: (i) => (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.5 : 0.14) / Math.pow(i, 0.6), cut: [260, 1500, 900, 1900], body: 340, whine: 6.02, sing: 0.05, rough: [0.3, 0.06], churn: [0.75, 0.14], wet: [1300, 2300, 30], vol: [0.08, 0.16], far: 50 },
 };
 /** One engine room: exhaust under water, whine above it, the water it throws and the slap of the hull. */
@@ -37,9 +39,11 @@ class Motor {
     this.gear = c.createGain(); this.gear.gain.value = 0; this.whine.connect(this.gear); const src = c.createBufferSource(); src.buffer = noise; src.loop = true; src.start(); this.wet = c.createBiquadFilter(); this.wet.type = 'bandpass'; this.wet.Q.value = 0.45; this.churn = c.createGain(); this.churn.gain.value = 0; src.connect(this.wet).connect(this.churn);
     this.vol = c.createGain(); this.vol.gain.value = 0; this.pan = c.createStereoPanner(); for (const q of [sh, this.gear, this.churn]) q.connect(this.vol); this.vol.connect(this.pan).connect(out); this.stops = [this.fire, this.beat, this.whine, src, ...(this.twin ? [this.twin] : [])];
   }
-  private readonly stops: AudioScheduledSourceNode[];
+  private readonly stops: AudioScheduledSourceNode[]; private was = -1; private at = 0; private closing = 0;
+  /** Higher while she comes, lower once she is past: only the racing seaplane is fast enough to be heard to do it. */
+  private shift(d: number, now: number) { if (this.tn !== TONES.race) return 1; const dt = now - this.at; if (dt > 0.008) { const v = this.was < 0 || dt > 0.5 ? 0 : (d - this.was) / dt; if (Math.abs(v) < 420) this.closing += (v - this.closing) * Math.min(1, dt * 14); this.was = d; this.at = now; } return clamp(343 / Math.max(120, 343 + this.closing), 0.55, 2.2); }
   update(c: BaseAudioContext, ear: { x: number; z: number; az: number }, out: AudioNode) {
-    const b = this.b, E = b.engine!, tn = this.tn, now = c.currentTime, T = 0.045, dx = b.x + b.R[0] * E.px - ear.x, dz = b.z + b.R[6] * E.px - ear.z, d = Math.hypot(dx, dz), hz = E.rpm / 120, r = E.revs, load = clamp(Math.abs(E.lever), 0, 1) * (1 - 0.7 * E.vent), air = E.vent, jet = b.spec.engine!.drive === 'jet', dry = jet && (E as Jet).dry;
+    const b = this.b, E = b.engine!, tn = this.tn, now = c.currentTime, T = 0.045, dx = b.x + b.R[0] * E.px - ear.x, dz = b.z + b.R[6] * E.px - ear.z, d = Math.hypot(dx, dz), hz = (E.rpm / 120) * this.shift(d, now), r = E.revs, load = clamp(Math.abs(E.lever), 0, 1) * (1 - 0.7 * E.vent), air = E.vent, jet = b.spec.engine!.drive === 'jet', dry = jet && (E as Jet).dry;
     if (this.twin) this.twin.frequency.setTargetAtTime(Math.max(1, (E as Twin).port / 120) * 1.007, now, T);
     this.fire.frequency.setTargetAtTime(hz, now, T); this.beat.frequency.setTargetAtTime(dry && r > 0.9 ? 17 : hz / 2, now, T); this.whine.frequency.setTargetAtTime(hz * tn.whine, now, T); this.rough.gain.setTargetAtTime(dry && r > 0.9 ? 0.62 : tn.rough[0] - (tn.rough[0] - tn.rough[1]) * smooth(0.15, 0.6, r), now, T);
     // Out of the water a jetski screams against its limiter, which cuts the spark in and out, and the hiss is gone.

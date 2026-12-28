@@ -11,6 +11,7 @@ import { ride } from './ribCrew.ts';
 import { astride, lounge, remount } from './motorCrew.ts';
 import { aboard, headsetGeometry } from './seaplaneCrew.ts';
 import { recline, sunHat } from './gliderCrew.ts';
+import { leatherHelmet, pilot } from './racerCrew.ts';
 import type { Mate } from '../game/company.ts';
 import { REGION, type RegionId } from '../sim/world.ts';
 
@@ -178,7 +179,7 @@ export function helmetGeometry(seg = 20, rows = 9): THREE.BufferGeometry {
 
 const hash = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
-let headset: THREE.BufferGeometry | null = null, cotton: THREE.BufferGeometry | null = null, headsetPaint: THREE.Material | null = null;
+let headset: THREE.BufferGeometry | null = null, cotton: THREE.BufferGeometry | null = null, leather: THREE.BufferGeometry | null = null, headsetPaint: THREE.Material | null = null;
 /** The people on one boat: who they are, where they sit and what they hold. */
 export class Crew {
   readonly root = new THREE.Group();
@@ -187,11 +188,11 @@ export class Crew {
   /** Which side each one sits on, and how far along a walk to the other side is (0: seated). */
   private readonly side: Float32Array; private readonly on: Int8Array; private readonly walk: Float32Array; private calm = 0; private floor: ((x: number, z: number) => number) | null = null; private readonly n: number; private dead = false; private wet = 0; private readonly hats: THREE.Mesh[] = [];
   /** Players among the crew, if there are any. */
-  private cast: Cast | null = null; private readonly ski: boolean; /** Steered sitting down, with something worth seeing in front. */ private readonly sits: boolean; /** In the cabin of an aircraft. */ private readonly flies: boolean; /** On their backs under the canopy of a glider. */ private readonly soars: boolean; private readonly hire: (from: number, to: number) => void; private hired = 0;
+  private cast: Cast | null = null; private readonly ski: boolean; /** Steered sitting down, with something worth seeing in front. */ private readonly sits: boolean; /** In the cabin of an aircraft. */ private readonly flies: boolean; /** On their backs under the canopy of a glider. */ private readonly soars: boolean; /** White overalls, gloves, leather helmet. */ private readonly races: boolean; private readonly hire: (from: number, to: number) => void; private hired = 0;
   constructor(b: BoatSim, accent: number, n = b.spec.crew.n) {
-    const s = b.spec, dinghy = s.board.type === 'daggerboard' || s.id === 'jetski'; this.n = n; this.ski = s.id === 'jetski'; this.flies = FLIES(s.id); this.soars = (s.id as string) === 'glider'; this.sits = this.ski || this.flies || s.id === 'yacht80'; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
+    const s = b.spec, dinghy = s.board.type === 'daggerboard' || s.id === 'jetski'; this.n = n; this.ski = s.id === 'jetski'; this.flies = FLIES(s.id); this.soars = (s.id as string) === 'glider'; this.races = (s.id as string) === 'racer'; this.sits = this.ski || this.flies || s.id === 'yacht80'; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
     const h = hash(b.id), D: Base[] = ['d1', 'd2', 'd3'], K: Base[] = ['k4', 'k2', 'k3', 'k1'], base = (i: number): Base => (dinghy ? D[(h + i) % 3] : s.flight ? 'd3' : i === 0 ? 'k1' : K[(h + i) % 3]), name = (i: number): Name => (this.soars ? `${(['k1', 'k2', 'k3', 'k4'] as const)[(h + i) % 4]}w` : worn(base(i))), m = new Map<Kit, THREE.MeshStandardMaterial[]>();
-    this.hire = (from, to) => { this.hired = to; void Promise.all(Array.from({ length: to - from }, (_, i) => kit(name(from + i)))).then((ks) => { if (this.dead) return; for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (this.flies) { const q = new THREE.Mesh(this.soars ? cotton ??= sunHat() : headset ??= headsetGeometry(), headsetPaint ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })); q.userData.shared = true; q.castShadow = true; this.hats.push(q); this.root.add(q); } else if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e)); }; if (n) this.hire(0, n);
+    this.hire = (from, to) => { this.hired = to; void Promise.all(Array.from({ length: to - from }, (_, i) => kit(name(from + i)))).then((ks) => { if (this.dead) return; for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (this.flies) { const q = new THREE.Mesh(this.races ? leather ??= leatherHelmet() : this.soars ? cotton ??= sunHat() : headset ??= headsetGeometry(), headsetPaint ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })); q.userData.shared = true; q.castShadow = true; this.hats.push(q); this.root.add(q); } else if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e)); }; if (n) this.hire(0, n);
   }
   /** Players on board. Each takes over from one of the crew. */
   play(b: BoatSim, l: Mate[] | null) { if (!l) { if (this.cast) for (const S of this.sailors) { S.group.visible = true; S.headless = S.arms = false; } this.cast = null; return; } this.cast ??= new Cast(b, this.n); this.cast.mates = l; if (this.cast.size > this.hired) this.hire(this.hired, this.cast.size); }
@@ -216,7 +217,14 @@ export class Crew {
         .replace('#include <map_fragment>', '#include <map_fragment>\n{ float tm = texture2D(roughnessMap, vRoughnessMapUv).b; diffuseColor.rgb *= mix(vec3(1.0), uAccent * 0.95 + 0.02, tm) * (1.0 - 0.32 * uWet); }')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.5 * uWet;');
     };
-    m.customProgramCacheKey = () => 'crew'; this.mats.push(m); return m;
+    if (this.races) this.dress(m, k); else m.customProgramCacheKey = () => 'crew'; this.mats.push(m); return m;
+  }
+  /** The same person in white overalls and brown gloves: all below the collar but the hands, told apart by where it is on the body standing at rest. */
+  private dress(m: THREE.MeshStandardMaterial, k: Kit) {
+    const before = m.onBeforeCompile, J = k.J, at = (v: THREE.Vector3) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`, axis = (s: string) => at(_a.copy(J['hand' + s]).sub(J['fore' + s]).normalize()); m.customProgramCacheKey = () => `overalls${J.head.y.toFixed(3)}`;
+    m.onBeforeCompile = (s, r) => { before.call(m, s, r); s.vertexShader = 'varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;'); s.fragmentShader = 'varying vec3 vRest;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      { float hand = max(dot(vRest - ${at(J.handL)}, ${axis('L')}) + step(distance(vRest, ${at(J.handL)}), 0.3) - 1.0, dot(vRest - ${at(J.handR)}, ${axis('R')}) + step(distance(vRest, ${at(J.handR)}), 0.3) - 1.0), l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); float neck = ${(J.neck.y + 0.035).toFixed(4)};
+        if (hand > -0.02) { diffuseColor.rgb = vec3(0.12, 0.055, 0.028) * (0.75 + 0.8 * l); roughnessFactor = 0.6; } else if (vRest.y < neck + 0.35 * max(0.0, -vRest.z)) { diffuseColor.rgb = vec3(0.7, 0.68, 0.6) * (0.86 + 0.25 * smoothstep(0.0, 0.5, l)) * (1.0 - 0.25 * uWet); roughnessFactor = 0.85; } }`); };
   }
 
   pose(b: BoatSim, t: number, dt: number, dist: number, rain: number) {
@@ -231,7 +239,7 @@ export class Crew {
       if (C) { S.group.visible = role !== null; if (role === null && !b.crewWet) { S.lod(base); S.group.visible = C.pose(j, S, b, t, dt, this.root); return; } }
       const w = S.want, wob = Math.sin(t * 0.37 + i * 2.1) * 0.6 + Math.sin(t * 0.83 + i * 4.4) * 0.4, breath = Math.sin(t * 1.5 + i * 1.7) * 0.004;
       S.lod(Math.min(2, base + (i > 3 && base === 0 ? 1 : 0)));
-      if (s.engine && !b.crewWet) { (this.soars ? recline : this.flies ? aboard : s.id === 'yacht80' ? lounge : s.id === 'jetski' ? astride : ride)(S, i, b, t, dt); return; }
+      if (s.engine && !b.crewWet) { (this.races ? pilot : this.soars ? recline : this.flies ? aboard : s.id === 'yacht80' ? lounge : s.id === 'jetski' ? astride : ride)(S, i, b, t, dt); return; }
       const legs = (l: THREE.Vector3, r: THREE.Vector3, pole: THREE.Vector3, toe: THREE.Vector3, splay = 0.12) => { w.foot[0].copy(l); w.foot[1].copy(r); _c.crossVectors(up, pole).normalize(); w.knee[0].copy(pole).addScaledVector(_c, splay); w.knee[1].copy(pole).addScaledVector(_c, -splay); w.toe[0].copy(toe).addScaledVector(_c, 0.14); w.toe[1].copy(toe).addScaledVector(_c, -0.14); };
       const torso = (lean: number) => { facing(w.qP, F, up); facing(w.qC, Fc, Uc); void lean; };
       const eyes = () => { const c = _c.set(0, 0, 1).applyQuaternion(w.qC).clone(), a = Math.acos(clamp(c.dot(look.normalize()), -1, 1)); if (a > 1.15) look.lerp(c, (a - 1.15) / a).normalize(); facing(w.qH, look, up.clone().lerp(U, 0.7)); };

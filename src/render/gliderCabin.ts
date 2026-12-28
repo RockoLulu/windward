@@ -50,7 +50,7 @@ export const PANEL = { x: 1.93, y: 0.862, tilt: 0.36, w: 0.4, h: 0.27 };
 const DIALS = { speed: [-0.129, 0.056, 0.0575], vario: [0, 0.056, 0.0575], height: [0.129, 0.056, 0.0575], compass: [-0.141, -0.076, 0.046], motor: [0.141, -0.076, 0.046] } as const, GLASS = { x: 0, y: -0.076, w: 0.165, h: 0.098 };
 const TAU = Math.PI * 2, KN = 160, degrees = { speed: (kn: number) => (clamp(kn, 0, KN) / KN) * TAU * 0.94, vario: (v: number) => -Math.PI / 2 + (clamp(v, -5.4, 5.4) / 5) * 2.45, motor: (r: number) => -2.3 + (clamp(r, 0, 3000) / 3000) * 4.6 };
 let face: THREE.CanvasTexture | null = null, rose: THREE.CanvasTexture | null = null;
-function drawn(w: number, h: number, f: (c: CanvasRenderingContext2D) => void) { const e = document.createElement('canvas'); e.width = w; e.height = h; f(e.getContext('2d')!); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = quality.aniso; return t; }
+export function drawn(w: number, h: number, f: (c: CanvasRenderingContext2D) => void) { const e = document.createElement('canvas'); e.width = w; e.height = h; f(e.getContext('2d')!); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = quality.aniso; return t; }
 /** The board with everything on it that does not move. */
 function board() {
   const S = quality.high ? 3600 : 2560, W = PANEL.w, H = PANEL.h; return drawn(W * S, H * S, (c) => {
@@ -66,7 +66,7 @@ function board() {
   });
 }
 function card() { return drawn(256, 256, (c) => { c.translate(128, 128); c.fillStyle = '#0c0d0e'; c.beginPath(); c.arc(0, 0, 128, 0, TAU); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; for (let d = 0; d < 360; d += 10) { c.save(); c.rotate((d * Math.PI) / 180); c.fillStyle = '#eef0ea'; c.fillRect(-1.6, -124, d % 30 ? 2 : 4, d % 30 ? 12 : 20); if (d % 30 === 0) { c.font = `600 ${d % 90 ? 27 : 36}px "Helvetica Neue", Arial, sans-serif`; if (d === 0) c.fillStyle = '#ff7a50'; c.fillText(d % 90 ? String(d / 10) : 'NESW'[d / 90], 0, -84); } c.restore(); } }); }
-const hand = (l: number, w: number, tail: number) => { const s = new THREE.Shape(); s.moveTo(-w * 0.5, -tail); s.lineTo(w * 0.5, -tail); s.lineTo(w * 0.5, l * 0.72); s.lineTo(0, l); s.lineTo(-w * 0.5, l * 0.72); return new THREE.ShapeGeometry(s); };
+export const hand = (l: number, w: number, tail: number) => { const s = new THREE.Shape(); s.moveTo(-w * 0.5, -tail); s.lineTo(w * 0.5, -tail); s.lineTo(w * 0.5, l * 0.72); s.lineTo(0, l); s.lineTo(-w * 0.5, l * 0.72); return new THREE.ShapeGeometry(s); };
 
 /** The working board. Local axes: x to the right, y up the board, z towards the pilot. */
 export class Board {
