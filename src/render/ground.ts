@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { patches } from '../sim/cover.ts';
 import { AIRFIELDS, type RegionId } from '../sim/world.ts';
 import { asset, quality } from './assets.ts';
 import { FIELD_GLSL, fieldUniforms } from './airfields.ts';
 import { FLY_GLSL, flyUniforms } from './landShade.ts';
+import { patchTexture } from './patches.ts';
 import { look, type GroundLook, type RGB } from './realm.ts';
 import { seen } from './realms.ts';
 import { hazed, type Atmosphere } from './sky.ts';
@@ -38,12 +38,6 @@ export function warmGround(region: RegionId): Kept {
 }
 const free = (k: Kept) => void k.tex.then((t) => { for (const q of t) q.dispose(); }, () => {});
 const flatLayers = (rgb: number[][], srgb: boolean) => { const d = new Uint8Array(rgb.length * 4); rgb.forEach((c, i) => d.set([...c, 255], i * 4)); const t = new THREE.DataArrayTexture(d, 1, 1, rgb.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; };
-
-let patchTex: THREE.DataTexture | null = null;
-export function patchTexture() {
-  if (patchTex) return patchTex; const n = patches(), d = new Uint8Array(n.size * n.size); for (let i = 0; i < d.length; i++) d[i] = Math.round((n.data[i] * 0.5 + 0.5) * 255);
-  const t = patchTex = new THREE.DataTexture(d, n.size, n.size, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true; return t;
-}
 
 const vec = (c: RGB) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 /** Fields: warped blocks cut in strips, each with its own crop. fr, fs: random numbers of the block and the strip; edge: metres to its border. */

@@ -6,7 +6,7 @@ import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
-import { patchTexture } from './ground.ts';
+import { patchTexture } from './patches.ts';
 import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
 import { WASH_GLSL, washUniforms } from './wash.ts';

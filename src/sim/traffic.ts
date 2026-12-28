@@ -140,6 +140,8 @@ export class Traffic {
   }
   /** A ship bearing down on this boat, if any. */
   threat(b: BoatSim): Ship | null { for (const s of this.ships) if (s.here && Math.abs(s.v) > 1 && this.closing(s, b, 30)) return s; return null; }
+  /** Does a ship pass or lie within so many metres of here at any time of the day? */
+  lane(x: number, z: number, room: number): boolean { const near = (X: number, Z: number) => (X - x) ** 2 + (Z - z) ** 2 < room * room; return this.ships.some((s) => s.anchor && near(s.anchor.x, s.anchor.z) || s.legs.some((l, k) => { if (s.legs.slice(0, k).some((o) => o.x === l.x)) return false; for (let i = 0; i < l.x.length; i += 3) if (near(l.x[i], l.z[i])) return true; return false; })); }
   /** Is there a ship at this place, with some room around it? */
   taken(x: number, z: number, room: number): boolean { for (const s of this.ships) { if (!s.here) continue; const dx = x - s.x, dz = z - s.z, a = dx * s.hx + dz * s.hz - s.v * 7.5, q = dz * s.hx - dx * s.hz; if (Math.abs(q) < s.spec.beam / 2 + room && Math.abs(a) < s.spec.loa / 2 + room + Math.abs(s.v) * 7.5) return true; } return false; }
   /** A boat against steel: it is thrown aside and carried along, the ship does not notice. Speed of the blow in m/s, 0 for none. */

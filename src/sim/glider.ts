@@ -119,7 +119,7 @@ export class Glider extends Aircraft {
     const b = this.b, { R, spec: s } = b, m = this.bare, p = s.crew.mass, put = (x: number, y: number, z: number, w: number) => this.add(x, y - CG, z, -G * R[3] * w, -G * R[4] * w, -G * R[5] * w);
     put(-p * PILOT.x / s.hullMass, s.hullCg, 0, m); if (b.hands.length) for (const o of b.hands) put(o.x, o.y, o.z, p); else put(PILOT.x, s.crew.y, 0, p);
   }
-  private get bare() { return this.b.spec.hullMass * this.b.mods.hullMass; }
+  private get bare() { return this.b.spec.hullMass * this.b.mods.hullMass + this.b.cargo; }
   override get mass() { return this.bare + Math.max(1, this.b.hands.length) * this.b.spec.crew.mass; }
 
   private engine(dt: number, u: number, V: number) {

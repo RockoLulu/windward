@@ -5,7 +5,7 @@ import { TAU, clamp, hash2, lerp, smooth, vnoise } from '../sim/math.ts';
 import type { Env } from '../sim/weather.ts';
 import { terrainHeight } from '../sim/world.ts';
 import { falling } from './coldAir.ts';
-import { patchTexture } from './ground.ts';
+import { patchTexture } from './patches.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
 type P3 = [number, number, number];

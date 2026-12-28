@@ -32,7 +32,7 @@ function workboat(b: Builder) {
 }
 const SKINS = [0xd9a184, 0xc98d6e, 0xe0b096], SHIRT = 0x1f3f77;
 /** Someone sitting in a narrow boat, hands forward. */
-function rower(b: Builder, x: number, y: number, dir: 1 | -1, shirt: number, k: number, lean = 0.12) {
+export function rower(b: Builder, x: number, y: number, dir: 1 | -1, shirt: number, k: number, lean = 0.12) {
   const s = skin(SKINS[k % 3]), t = skin(shirt), hx = x + dir * lean; b.beam([x, y, 0], [hx, y + 0.52, 0], 0.4, t, 0.24); b.lathe(hx + dir * 0.03, y + 0.6, 0, [[0.05, -0.08], [0.1, 0.03], [0.11, 0.12], [0.07, 0.21], [0, 0.24]], (i) => (i > 1 ? skin([0x3b2a1e, 0x8a6a42, 0x5a3d28][k % 3]) : s), 7); for (const q of [-1, 1]) { b.beam([x, y + 0.06, q * 0.1], [x + dir * 0.75, y + 0.02, q * 0.13], 0.14, skin(0x23262b)); b.beam([hx, y + 0.42, q * 0.21], [x + dir * 0.62, y + 0.3, q * 0.12], 0.08, s); }
 }
 /** Narrow pointed hull with a flat deck line, bow at +x. */
