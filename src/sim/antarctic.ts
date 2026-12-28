@@ -1,5 +1,5 @@
 import { txt } from '../ui/lang.ts';
-import { front, ice, type Glacier } from './glacier.ts';
+import { front, ice, moat, type Glacier } from './glacier.ts';
 import { Grid, type Line, drain, erode, fbm, lerp, ridged, smooth, toLine, vnoise } from './landform.ts';
 import { course, isle, land, strip, type Realm } from './realm.ts';
 
@@ -11,6 +11,8 @@ const GLACIERS: Glacier[] = [
   { front: ANTARCTIC_FRONTS[2], line: [[4150, -500, 480, 38], [4900, -650, 420, 170], [5700, -500, 520, 350], [7000, -400, 900, 560]] },
   { front: ANTARCTIC_FRONTS[3], line: [[3900, -3900, 430, 33], [4600, -4200, 380, 170], [5400, -4300, 480, 360], [7000, -4400, 900, 580]] },
 ];
+/** 1 at the foot of the ice walls, 0 so many metres off. */
+const near = (x: number, z: number, far: number) => { let k = 0; for (const f of ANTARCTIC_FRONTS) { const dx = x - f.x, dz = z - f.z, q = dz * f.ux - dx * f.uz; k = Math.max(k, smooth(far, 250, dx * f.ux + dz * f.uz) * smooth(f.half + 700, f.half, Math.abs(q))); } return k; };
 const N = 320, M = 640, HALF = 6400, out = { d: 0, v: 0 };
 const broad = (f: (x: number, z: number) => number) => new Grid(160, HALF).each(f).up().h;
 
@@ -49,7 +51,11 @@ export const antarctic: Realm = {
     lights: [['Cape Rocks', 'Cape Rocks', 5.2], ['Skua Rock', 'Skua Rock', 0.4], ['Pyramid Rock', 'Pyramid Rock', 2.6], ['The Anvil', 'The Anvil', 4], ['Tern Point', 'Tern Island', 5.6]] },
   stead: 'norway', bank: 60, valleys: true, yellow: { 'Meridian Pier': [[723, 2671], [674, 2661], [788, 2728]], 'Halfmoon Bay': [[3773, 560], [3783, 609], [3757, 512]], 'Ridge Cove': [[3325, -2882], [3402, -2990], [3349, -2980]], 'Cinder Lagoon': [[-3682, -2266], [-3643, -2298], [-3717, -2231]], 'Tern Island': [[1849, -2256], [1899, -2263], [1769, -2288]] },
   ways: { iala: 'A', fairways: [{ name: 'Meridian Pier', pts: [[650, 1750, 90, 14]], to: 'Meridian Pier' }, { name: 'Halfmoon Bay', pts: [[2550, 450, 80, 14]], to: 'Halfmoon Bay', quiet: true }, { name: 'Ridge Cove', pts: [[2500, -2000, 80, 14]], to: 'Ridge Cove', quiet: true }, { name: 'Cinder Lagoon', pts: [[-1800, -850, 80, 12], [-2520, -1300, 60, 10], [-2980, -1660, 60, 9]], to: 'Cinder Lagoon' }, { name: 'Tern Island', pts: [[1350, -2000, 80, 12]], to: 'Tern Island', quiet: true }] },
-  bed: (x, z, s, h) => { const w = 16 + 50 * smooth(-0.2, 0.6, vnoise(x / 420, z / 420, 861)); return Math.max(h, -(0.35 + 0.1 * Math.min(s, w) + 0.95 * Math.max(0, s - w)), -78 - 14 * vnoise(x / 520, z / 520, 863)); },
+  ice: { fronts: ANTARCTIC_FRONTS,
+    floes: (x, z) => 0.85 * smooth(-1500, -2300, x) * smooth(100, 900, z) + 0.5 * smooth(2000, 2700, x) * smooth(1700, 900, z) * smooth(-5000, -4400, z) + 0.3 * smooth(-3300, -4200, z) * smooth(-200, 1200, x),
+    growlers: (x, z) => 0.4 * near(x, z, 1500) + 0.1 * smooth(-1500, -2300, x) * smooth(100, 900, z) + 0.12 * smooth(-2500, -3300, z), bergs: (x, z) => 0.5 * near(x, z, 1900) + 0.4 * smooth(-2300, -3200, z) + 0.3 * smooth(-3900, -4500, x),
+    aground: [[-4550, 1750, 330, 33, 170, 12, 1], [150, -3450, 270, 36, 150, 160, 1], [-2050, 2150, 120, 27, 78, 35, 1], [2950, -4550, 190, 31, 105, 70, 1], [-2500, -4300, 420, 38, 210, 25, 1], [2950, 1180, 38, 19, 27, 60, 0], [2350, 2900, 30, 14, 23, 120, 0], [3300, -1150, 42, 24, 28, 10, 0], [-1750, -3050, 48, 27, 33, 80, 0]] },
+  bed: (x, z, s, h) => { const w = 16 + 50 * smooth(-0.2, 0.6, vnoise(x / 420, z / 420, 861)); return moat(ANTARCTIC_FRONTS, x, z, h, Math.max(h, -(0.35 + 0.1 * Math.min(s, w) + 0.95 * Math.max(0, s - w)), -78 - 14 * vnoise(x / 520, z / 520, 863))); },
   strips: [strip('Meridian', -1200, 4000, 90, 72.6, 0.0001, -1), strip('Shelf Camp', -4450, 4150, 110, 72.4, -0.0004, 1)], course: course(-200, -300, 60),
   cover: ({ x, z, h, slope, a, b }) => { const black = x < -1700 && z < -200, snow = black ? smooth(60, 190, h + 80 * a + 40 * b) * smooth(0.95, 0.5, slope) : smooth(5, 26, h + 22 * a + 16 * b) * smooth(1.35, 0.85, slope); return { kind: snow > 0.5 ? 'snow' : 'rock', wood: 0 }; },
 };

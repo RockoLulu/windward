@@ -3,6 +3,7 @@ import type { Aircraft, Mishap } from './wings.ts';
 import { FLIES, airDraft } from './boats.ts';
 import { CROSSINGS, local } from './crossings.ts';
 import { DEG, G, TAU, clamp, smooth, wrap } from './math.ts';
+import { ICE, iceAt } from './ice.ts';
 import { solidsNear } from './ports.ts';
 import { standing } from './standing.ts';
 import type { Ship } from './traffic.ts';
@@ -18,6 +19,7 @@ function touching(b: BoatSim, bx: number, by: number, bz: number, boats: readonl
   const R = b.R, { feel: spots } = b.engine as Aircraft, n = spots.length, low = by - terrainHeight(bx, bz) < 130; if (feel.length < n * 3) feel = new Float64Array(n * 3);
   for (let i = 0; i < n; i++) { const [x, y, z] = spots[i]; feel[i * 3] = bx + R[0] * x + R[1] * y + R[2] * z; feel[i * 3 + 1] = by + R[3] * x + R[4] * y + R[5] * z; feel[i * 3 + 2] = bz + R[6] * x + R[7] * y + R[8] * z; }
   if (standing.look && low) for (let i = 0; i < n; i++) { const q = standing.look(feel[i * 3], feel[i * 3 + 2]); if (q && feel[i * 3 + 1] < q.top - 0.3) return q.kind; }
+  if (ICE && by < 80 && ICE.about(bx, bz)) for (let i = 0; i < n; i++) if (ICE.solid(feel[i * 3], feel[i * 3 + 1], feel[i * 3 + 2])) return 'ice';
   for (const q of CROSSINGS?.bridges ?? []) {
     if (by > 40 || Math.hypot(bx - q.x, bz - q.z) > Math.max(...q.reach) + 20) continue;
     for (let i = 0; i < n; i++) { const [u, v] = local(q, feel[i * 3], feel[i * 3 + 2]), y = feel[i * 3 + 1], a = Math.abs(u); if (Math.abs(v) > q.deck + 0.3 || u > q.reach[0] || u < -q.reach[1]) continue; if (a > q.clear && a < q.clear + 4.4 && y < q.low) return 'bridge'; if (a < q.clear && (q.gap || q.open > 0.2) ? !q.gap && a > q.clear * (1 - 0.35 * (1 - q.open)) - 1 && y < q.low + q.clear * q.open : y > q.low - 0.2 && y < q.low + 2.4) return 'bridge'; }
@@ -40,7 +42,7 @@ export const RUN = 900, /** and for the racing seaplane: 1,125 m in a calm, and 
 /** The nearest water with room to take off, into the wind if there is a choice: deep enough, clear of jetties, buoys and bridges, and with a way out over the land behind it. */
 export function runway(map: DepthMap, x0: number, z0: number, from: number, wind: number, far = 4200, RUN = 900): Runway | null {
   // Long floats in a trough need more water under them, and a mile of run wanders further from its line.
-  const long = RUN >= LONG_RUN, deep = long ? -1.8 : -1.1, apart = long ? 11 : 5, wet = (x: number, z: number) => Math.abs(x) < HALF_X - 300 && Math.abs(z) < HALF_Z - 300 && map.heightAt(x, z) < deep, bridges = CROSSINGS?.bridges ?? []; let best: Runway | null = null, cost = 1e9;
+  const long = RUN >= LONG_RUN, deep = long ? -1.8 : -1.1, apart = long ? 11 : 5, wet = (x: number, z: number) => Math.abs(x) < HALF_X - 300 && Math.abs(z) < HALF_Z - 300 && map.heightAt(x, z) < deep && !iceAt(x, z), bridges = CROSSINGS?.bridges ?? []; let best: Runway | null = null, cost = 1e9;
   const clear = (x: number, z: number, r: number) => { for (let a = 0; a < TAU; a += TAU / 8) if (!wet(x + Math.cos(a) * r, z + Math.sin(a) * r)) return false; return wet(x, z) && terrainHeight(x, z) < -1.2 && !solidsNear(x, z, r).length; };
   for (let r = 0; r <= far; r += r < 600 ? 60 : 140) {
     if (r > cost) break; const n = r ? Math.ceil((TAU * r) / (r < 600 ? 70 : 150)) : 1;

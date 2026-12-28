@@ -16,6 +16,7 @@ import { LOCAL, WORKBOATS, Workboat, setAfloat } from '../sim/workboats.ts';
 import { steerTo } from '../sim/pilot.ts';
 import { Outing, Roads, crewNames, jog } from '../sim/voyage.ts';
 import { Race, collide, layCourse, newRacer, type RaceConfig, type Racer } from '../sim/race.ts';
+import { FLOE, GROWLER, ICE, openIce, type Ice } from '../sim/ice.ts';
 import { reserved, solidsNear } from '../sim/ports.ts';
 import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
 import { plan, type Guide } from '../sim/route.ts';
@@ -164,7 +165,7 @@ export class Session {
   /** `t`: seconds already sailed, when a boat is put back where she was. */
   constructor(cfg: SessionConfig, view: View, sound: Sound, profile: Profile, toast: Toast, t = 0) {
     this.cfg = cfg; this.view = view; this.sound = sound; this.profile = profile; this.toast = toast;
-    this.motors = new OutboardSound(sound); const region = cfg.env.region ?? 'sweden'; setRegion(region); openCrossings(region); setAfloat(this.afloat);
+    this.motors = new OutboardSound(sound); const region = cfg.env.region ?? 'sweden'; setRegion(region); openCrossings(region); setAfloat(this.afloat); openIce(cfg.env.seed, cfg.env.windFrom);
     if (map.region !== region) map = new DepthMap(mapWind = cfg.env.windFrom);
     else if (mapWind !== cfg.env.windFrom) map.computeShelter(mapWind = cfg.env.windFrom);
     this.env = new Env(cfg.env, map); if (cfg.open) this.env.setTime(cfg.open.time); else if (t) this.env.setTime(t); this.buoys = cfg.mode === 'race' ? SEAMARKS.filter((m) => !m.roads) : SEAMARKS;
@@ -315,7 +316,7 @@ export class Session {
       }
       this.dock?.update(DT * 2); if (CROSSINGS) this.cross(DT * 2);
       for (const b of this.boats) if (!this.remote.has(b.id) && (b === p || !this.cfg.info) && !flying(b) && bump(b, this.buoys)) b.events.push('knock');
-      settle(this.buoys, DT * 2);
+      settle(this.buoys, DT * 2); if (ICE) this.floes(ICE);
       if (this.cfg.mode === 'show' && Math.hypot(p.x - this.mid.x, p.z - this.mid.z) > 700) { const w = this.cfg.env.windFrom, a = w - 100 * DEG, b = w + 100 * DEG, home = vecBearing(this.mid.x - p.x, this.mid.z - p.z); this.hold = Math.cos(a - home) > Math.cos(b - home) ? a : b; }
     }
     for (const b of this.boats) {
@@ -325,6 +326,18 @@ export class Session {
     }
     if (two && this.company && !this.company.owner) this.company.follow.record(p, env.t);
   }
+
+  private crunch = 0;
+  /** Ice stops whoever runs into it: a nudge at a walking pace, trouble at speed. */
+  private floes(I: Ice) {
+    I.setTime(this.env.t); I.settle(DT * 2); this.crunch -= DT * 2; const p = this.player;
+    for (const b of this.boats) {
+      if (this.remote.has(b.id) || b !== p && this.cfg.info || flying(b) || b.capsized && b !== p) continue; const k = I.meet(b, DT * 2); if (!k || k.v < 0.25) continue; const air = FLIES(b.spec.id) && !WHEELS(b.spec.id) ? (b.engine as Aircraft) : null; if (air && k.v > 7 && !air.mishap) { air.crash('ice'); continue; }
+      if (b !== p || this.crunch > 0) continue; this.crunch = k.v > 1 ? 1.2 : 0.7; this.sound.ice(clamp(k.v / 7, 0.06, 1), k.kind === FLOE || k.kind === GROWLER ? 0 : 1); if (k.v < 0.8) continue; this.view.jolt(clamp(k.v * 0.13, 0.1, 1)); if (k.v > 3) this.view.spray.burst(b.x + b.R[0] * b.spec.hull.loa * 0.4, b.waterY + 0.3, b.z + b.R[6] * b.spec.hull.loa * 0.4, 30, 2.5);
+      if (this.t - this.iced > 9) { this.iced = this.t; this.toast(k.v > 4 ? tr('You hit the ice hard. Slow down among the floes.') : tr('You touched the ice'), 'bad'); }
+    }
+  }
+  private iced = -99;
 
   /** Harbour whose waters the boat is in. */
   get harbour() { return this.atHarbour; }

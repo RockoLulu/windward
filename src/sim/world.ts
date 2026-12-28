@@ -224,6 +224,9 @@ function scatter(region: number): Treasure[] {
 }
 setRegion('sweden');
 
+/** Flat ice lies on the waves like a lid: how much of a place it covers, set by ice.ts. */
+export const sea: { lid: ((x: number, z: number) => number) | null } = { lid: null };
+
 /**
  * Coarse depth + wave-shelter map. The same arrays feed the physics and (as a texture)
  * the water shader, so what you see is what the hull feels.
@@ -282,7 +285,7 @@ export class DepthMap {
           }
           open += f / 3;
         }
-        this.shelter[k] = (0.12 + 0.88 * smooth(0, 7, -depth[k])) * open;
+        this.shelter[k] = (0.12 + 0.88 * smooth(0, 7, -depth[k])) * open; if (sea.lid && !wide) this.shelter[k] *= 1 - 0.8 * sea.lid((i + 0.5) * this.texel - HALF_X, (j + 0.5) * this.texel - HALF_Z);
       }
     // Harbours are built where the sea does not reach, and their moles and pontoons take the edge off what does.
     if (!wide) for (const h of HARBOURS) { const ux = Math.sin(h.dir), uz = -Math.cos(h.dir), R = Math.ceil(130 / this.texel), I = Math.floor((h.x + this.halfX) / this.texel), J = Math.floor((h.z + this.halfZ) / this.texel); for (let j = Math.max(0, J - R); j <= Math.min(M - 1, J + R); j++) for (let i = Math.max(0, I - R); i <= Math.min(N - 1, I + R); i++) { const dx = (i + 0.5) * this.texel - this.halfX - h.x, dz = (j + 0.5) * this.texel - this.halfZ - h.z; this.shelter[j * N + i] *= 1 - 0.7 * smooth(120, 88, dx * ux + dz * uz) * smooth(80, 52, Math.abs(dz * ux - dx * uz)); } }

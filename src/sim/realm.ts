@@ -1,6 +1,7 @@
 import type { Ground } from './cover.ts';
 import type { Airstrip } from './airstrips.ts';
 import { type Grid, Grid as G, type Line, fbm, smooth, toLine } from './landform.ts';
+import type { Drift } from './ice.ts';
 import type { Bed } from './seafloor.ts';
 import type { Waterways } from './seamarks.ts';
 import type { Plan } from './ships.ts';
@@ -22,6 +23,7 @@ export interface Realm {
   yellow: Record<string, [number, number][]>;
   /** What the ground is at a point; `a` and `b` are the patches at 3600 m and 1040 m. Mirrors the ground shader. */
   cover: (p: { x: number; z: number; h: number; slope: number; a: number; b: number }) => { kind: Ground; wood: number };
+  /** What floats there. */ ice?: Drift;
   /** Air dammed up in the valleys turns with them, as in Norway. */ valleys?: true;
 }
 

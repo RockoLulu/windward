@@ -213,5 +213,10 @@ export class Sound {
   /** Shallow water: two soft pips, like an echo sounder's alarm. */
   shoal() { this.tone(1480, 0.09, 0.05); this.tone(1480, 0.09, 0.05, 'sine', 0.17); }
   thump(k = 1) { this.burst(200, 0.3, 0.8 * k); }
+  /** The hull against ice: a groan low down, the crunch, and splinters after it. `big`: the wall or a berg, which does not give. */
+  ice(k: number, big: number) {
+    this.burst(90 + 40 * Math.random(), 0.5 + 0.4 * k, 0.9 * k); this.burst(420, 0.22 + 0.2 * k, 0.6 * k + 0.05, 'bandpass'); this.burst(1500, 0.35, 0.3 * k + 0.05, 'bandpass', 0.03); if (big) this.burst(60, 0.9, 0.6 * k);
+    for (let i = 0, n = 2 + k * 7; i < n; i++) this.burst(2400 + Math.random() * 3200, 0.03 + Math.random() * 0.04, 0.05 + 0.2 * k * Math.random(), 'bandpass', 0.05 + Math.random() * 0.5);
+  }
   whoosh() { this.burst(900, 0.45, 0.4, 'bandpass'); this.burst(240, 0.16, 0.7, 'lowpass', 0.3); }
 }

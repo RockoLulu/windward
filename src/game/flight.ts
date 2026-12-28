@@ -17,7 +17,7 @@ export interface FlightHost { readonly player: BoatSim; readonly boats: readonly
 const PAUSE = 5;
 export const MISHAPS: Record<Exclude<Mishap, ''>, string> = {
   hard: txt('That was a hard landing: something broke'), land: txt('You came down on land'), water: txt('She dug in and went over'), tree: txt('You flew into the trees'),
-  house: txt('You flew into a building'), bridge: txt('You flew into a bridge'), mast: txt('You caught a mast'), ship: txt('You flew into a boat'), fast: txt('Too fast: she did not stand that'),
+  house: txt('You flew into a building'), bridge: txt('You flew into a bridge'), mast: txt('You caught a mast'), ship: txt('You flew into a boat'), fast: txt('Too fast: she did not stand that'), ice: txt('You ran into the ice'),
 };
 /** Where to begin near a harbour: the nearest water long enough to take off from. Without any, where a boat would. */
 export function moor(env: Env, h: Harbour, i: number, run = RUN): Runway { const a = berth(h, 0, 0.7); return park(env, runway(env.map, a.x, a.z, env.meanFrom, env.now.wind, undefined, run) ?? { x: a.x, z: a.z, h: h.dir, run: 0 }, i); }

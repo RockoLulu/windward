@@ -14,6 +14,9 @@ export const onWall = (f: Front, q: number, out = 0): [number, number] => { cons
 /** How high the wall stands there: lower towards its ends, uneven for a glacier. */
 export const brink = (f: Front, q: number) => f.h * (0.55 + 0.45 * smooth(1, 0.72, Math.abs(q) / f.half)) * (1 + (f.shelf ? 0.07 : 0.2) * vnoise(q / (f.shelf ? 500 : 130), 1.7, f.seed + 5));
 
+/** The bed keeps its depth right up to the walls, whatever else shelves towards the shore. */
+export const moat = (l: Front[], x: number, z: number, h: number, bed: number): number => { for (const f of l) { const [a, q] = local(f, x, z); if (a > 0 && a < 260 && Math.abs(q) < f.half * 1.05) return Math.min(h, -f.deep * smooth(-6, 34, a)); } return bed; };
+
 /** A river of ice: middle line with half widths and heights of its surface, from the wall inland. */
 export interface Glacier { line: Line; front?: Front; /** Metres over which the ground beside it climbs back to its own height. */ side?: number }
 const o = { d: 0, v: 0 };

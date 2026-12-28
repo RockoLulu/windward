@@ -1,5 +1,5 @@
 import { txt } from '../ui/lang.ts';
-import { front, ice, type Glacier } from './glacier.ts';
+import { front, ice, moat, type Glacier } from './glacier.ts';
 import { Grid, type Line, drain, erode, fbm, lerp, ridged, smooth, toLine, vnoise } from './landform.ts';
 import { course, isle, land, strip, type Realm } from './realm.ts';
 
@@ -10,6 +10,8 @@ const GLACIERS: Glacier[] = [
   { front: ARCTIC_FRONTS[1], line: [[3260, 4020, 430, 33], [3800, 4720, 380, 150], [4600, 5500, 420, 330], [5600, 6600, 800, 540]] },
   { line: [[-1950, -3350, 210, 60], [-2150, -4000, 240, 170], [-1800, -4900, 300, 330], [-1300, -6000, 600, 520]] },
 ];
+/** 1 at the foot of the ice walls, 0 so many metres off. */
+const near = (x: number, z: number, far: number) => { let k = 0; for (const f of ARCTIC_FRONTS) k = Math.max(k, smooth(far, 200, Math.sqrt((x - f.x) * (x - f.x) + (z - f.z) * (z - f.z)) - f.half * 0.5)); return k; };
 const N = 320, M = 640, HALF = 6400, out = { d: 0, v: 0 };
 const broad = (f: (x: number, z: number) => number) => new Grid(160, HALF).each(f).up().h;
 
@@ -59,8 +61,12 @@ export const arctic: Realm = {
     lights: [['Teisten', 'Teisten', 4.7], ['Havskjer', 'Havskjer', 5], ['Lomholmen', 'Lomholmen', 3.1], ['Brattskjer', 'Brattskjer', 5.5], ['Kvitvær', 'Kvitvær', 4.2, 9]] },
   stead: 'norway', bank: 60, valleys: true, yellow: { 'Kolnes Harbour': [[-1803, 1628], [-1756, 1645], [-1817, 1580]], 'Tørrdal': [[260, -4329], [310, -4326], [188, -4376]], 'Breidvik': [[2855, -306], [2805, -306], [2905, -310]], 'Selbukta': [[-3328, 4377], [-3327, 4427], [-3286, 4302]], 'Rennholm': [[-2505, -108], [-2458, -125], [-2590, -123]] },
   ways: { iala: 'A', fairways: [{ name: 'Kolnes Harbour', pts: [[-1850, 900, 90, 14]], to: 'Kolnes Harbour' }, { name: 'Tørrdal', pts: [[120, -3400, 80, 14]], to: 'Tørrdal' }, { name: 'Breidvik', pts: [[2450, -420, 80, 14]], to: 'Breidvik', quiet: true }, { name: 'Selbukta', pts: [[-4300, 4400, 80, 14]], to: 'Selbukta', quiet: true }, { name: 'Rennholm', pts: [[-2300, -150, 80, 12]], to: 'Rennholm', quiet: true }] },
+  ice: { fronts: ARCTIC_FRONTS,
+    floes: (x, z) => 0.85 * smooth(-1750, -2700, x) * smooth(1500, 500, z) * smooth(-5600, -4900, x) + 0.4 * near(x, z, 1900) + 0.35 * smooth(-1500, -2600, z) * smooth(1000, 300, Math.abs(x)),
+    growlers: (x, z) => 0.6 * near(x, z, 1700) + 0.12 * smooth(-1750, -2700, x) * smooth(1500, 500, z), bergs: (x, z) => 0.75 * near(x, z, 2300),
+    aground: [[3180, -1820, 46, 21, 31, 20, 0], [3650, -560, 33, 15, 24, 75, 0], [2050, -1760, 27, 13, 20, 130, 0], [2480, 2560, 26, 12, 21, 40, 0], [2830, 3560, 34, 16, 25, 100, 0], [-3900, -2150, 30, 11, 22, 10, 0]] },
   // Walls from the glaciers' time go straight down; off the low coast the bottom slopes away slowly.
-  bed: (x, z, s, h) => { const w = 14 + 40 * smooth(-0.2, 0.6, vnoise(x / 420, z / 420, 861)) * smooth(1500, -2500, x); return Math.max(h, -(0.35 + 0.1 * Math.min(s, w) + 1.1 * Math.max(0, s - w)), -58 - 12 * vnoise(x / 520, z / 520, 863)); },
+  bed: (x, z, s, h) => { const w = 14 + 40 * smooth(-0.2, 0.6, vnoise(x / 420, z / 420, 861)) * smooth(1500, -2500, x); return moat(ARCTIC_FRONTS, x, z, h, Math.max(h, -(0.35 + 0.1 * Math.min(s, w) + 1.1 * Math.max(0, s - w)), -58 - 12 * vnoise(x / 520, z / 520, 863))); },
   strips: [strip('Kolnes', -2650, 2600, 70, 26.1, 0.0012, 1), strip('Nordsletta', -2300, -1850, 90, 6.4, 0.0035, -1)], course: course(-300, 100, 95), tight: true,
   cover: ({ h, slope, a, b }) => { const snow = smooth(150, 330, h + 90 * a + 60 * b) * smooth(1.15, 0.7, slope); return { kind: snow > 0.5 ? 'snow' : slope > 0.55 || h > 130 ? 'rock' : 'grass', wood: 0 }; },
 };
