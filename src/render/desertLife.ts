@@ -37,8 +37,11 @@ const STRIDE = /* glsl */ `attribute vec4 aW; attribute vec3 aI; varying float v
           vec2 q = p.xy - vec2(aW.y, aW.w); q = rot(q, -k); n.xy = rot(n.xy, -k); q += vec2(0.0, aW.w - aW.z); q = mix(q, rot(q, a), w); n.xy = rot(n.xy, a * w); p.xy = q + aW.yz; }
         else if (man < 0.5) { p.y += (0.025 * sin(f * 2.0) - 0.03 * smoothstep(1.2, 2.2, p.x) * sin(f * 2.0 + 0.8)) * aI.y; p.z += 0.03 * sin(f) * aI.y * smoothstep(0.9, 1.8, p.y); } }
 `;
+const COAT = /* glsl */ `varying vec3 vB; float tuftH(vec3 p) { p = fract(p * vec3(0.1031, 0.1173, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z * 7.7); }
+  float tuft(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0); return mix(mix(mix(tuftH(i), tuftH(i + e.yxx), f.x), mix(tuftH(i + e.xyx), tuftH(i + e.yyx), f.x), f.y), mix(mix(tuftH(i + e.xxy), tuftH(i + e.yxy), f.x), mix(tuftH(i + e.xyy), tuftH(i + e.yyy), f.x), f.y), f.z); }
+`;
 /** Legs swing from the hip and fold at the knee. A camel moves both legs of one side together. aI: metres walked, how much it moves, tone. */
-export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)') {
+export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)', coat = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = STRIDE + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, bp = position; stride(bp, objectNormal); vTone = aI.z;').replace('#include <begin_vertex>', 'vec3 transformed = bp;');
@@ -46,7 +49,9 @@ export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)') {
   };
   // Sand throws the sun back up at their bellies.
   const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.uniforms.uSunCol = atm.u.uSunCol; s.uniforms.uSunDir = atm.u.uSunDir; s.fragmentShader = 'uniform vec3 uSunCol, uSunDir;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uSunCol * ${bounce} * max(0.0, uSunDir.y) * (0.6 - 0.4 * inverseTransformDirection(vNormal, viewMatrix).y) * 0.55;`); };
-  m.customProgramCacheKey = () => `walking${bounce}`; return hazed(m, atm);
+  // Folds of skin and tufts of fur, where one is close enough to see them.
+  if (coat) { const bare = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { bare(s, r); s.vertexShader = 'varying vec3 vB;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position;').replace('vec3 transformed = bp;', 'vec3 transformed = bp; vB = position;'); s.fragmentShader = COAT + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat ck = 1.0 - smoothstep(0.01, 0.045, fwidth(vB.x) + fwidth(vB.y) + fwidth(vB.z)), cn = tuft(vB * vec3(9.0, 13.0, 13.0)), cf = tuft(vB * vec3(26.0, 48.0, 48.0)); diffuseColor.rgb *= 1.0 + (0.34 * (cn - 0.5) + 0.3 * (cf - 0.5) * ck);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float bh = 0.012 * cn + 0.0045 * cf * ck; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); normal = normalize(abs(det) * normal - sign(det) * (dFdx(bh) * a + dFdy(bh) * b)); }'); }; }
+  m.customProgramCacheKey = () => `walking${bounce}${coat}`; return hazed(m, atm);
 }
 /** Their shadows: the same shapes laid down on the ground along the sun. */
 export function shade(atm: Atmosphere) {

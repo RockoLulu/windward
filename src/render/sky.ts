@@ -97,9 +97,10 @@ export class Atmosphere {
             vec3 g = floor(d * 210.0); float st = h31(g), rr = length(fract(d * 210.0) - 0.5);
             c += vec3(0.8, 0.86, 1.0) * step(0.995, st) * smoothstep(0.42, 0.0, rr) * night * s.a * smoothstep(0.02, 0.3, d.y) * 0.22 * pow(fract(st * 913.0), 3.0);
             // Away from towns and damp air: many more faint ones, and the Milky Way.
-            if (uStars > 0.0) { vec3 g2 = floor(d * 430.0); float s2 = h31(g2 + 5.0), r2 = length(fract(d * 430.0) - 0.5), b = dot(d, vec3(0.62, 0.36, -0.697)), band = exp(-b * b * 22.0); vec3 q = d * 9.0, qi = floor(q), qf = fract(q); qf = qf * qf * (3.0 - 2.0 * qf);
-              float cl = mix(mix(mix(h31(qi), h31(qi + vec3(1, 0, 0)), qf.x), mix(h31(qi + vec3(0, 1, 0)), h31(qi + vec3(1, 1, 0)), qf.x), qf.y), mix(mix(h31(qi + vec3(0, 0, 1)), h31(qi + vec3(1, 0, 1)), qf.x), mix(h31(qi + vec3(0, 1, 1)), h31(qi + vec3(1, 1, 1)), qf.x), qf.y), qf.z), low = smoothstep(0.02, 0.35, d.y) * night * s.a * uStars;
-              c += vec3(0.86, 0.9, 1.0) * step(0.985 - 0.02 * band, s2) * smoothstep(0.45, 0.0, r2) * 0.075 * pow(fract(s2 * 713.0), 2.0) * low + vec3(0.75, 0.8, 1.0) * band * (0.35 + 0.9 * cl) * mix(1.0, 0.45, smoothstep(0.55, 0.8, cl) * exp(-b * b * 160.0)) * 0.017 * low; }
+            if (uStars > 0.0) { vec3 g2 = floor(d * 430.0); float s2 = h31(g2 + 5.0), r2 = length(fract(d * 430.0) - 0.5), b = dot(d, vec3(0.62, 0.36, -0.697)), al = atan(dot(d, vec3(0.747, 0.0, 0.6648)), dot(d, vec3(-0.2393, 0.9329, 0.2689))) / 6.2831853;
+              // Clouds of stars along the band, with ragged dust down its middle.
+              vec2 w = vec2(al, b / 6.2831853); float n1 = textureLod(uNoise, w * 3.0, 0.0).r, n2 = textureLod(uNoise, w * 8.0 + 0.3, 0.0).r, n3 = textureLod(uNoise, w * 21.0 + 0.7, 0.0).r, cl = 0.5 * n1 + 0.3 * n2 + 0.2 * n3, bb = b + 0.12 * (n1 - 0.5), band = exp(-bb * bb * 26.0), rift = smoothstep(0.42, 0.62, 0.45 * n2 + 0.35 * n1 + 0.2 * n3) * exp(-bb * bb * 150.0), low = smoothstep(0.02, 0.35, d.y) * night * s.a * uStars;
+              c += vec3(0.86, 0.9, 1.0) * step(0.985 - 0.02 * band, s2) * smoothstep(0.45, 0.0, r2) * 0.075 * pow(fract(s2 * 713.0), 2.0) * low + vec3(0.8, 0.82, 0.95) * band * smoothstep(0.2, 0.8, cl) * (1.0 - 0.75 * rift) * 0.013 * low; }
             vec3 md = normalize(vec3(-uSunDir.x, 0.55, -uSunDir.z)); float mm = acos(clamp(dot(d, md), -1.0, 1.0)) / 0.0085;
             float seas = 0.75 + 0.25 * smoothstep(0.3, 0.6, h31(floor(d * 900.0)) * 0.15 + 0.5 + 0.35 * sin(d.x * 700.0) * sin(d.y * 520.0 + 1.0));
             c += vec3(1.0, 0.97, 0.9) * (smoothstep(1.03, 0.97, mm) * 0.32 * seas + 0.006 * exp(-mm * 0.12)) * night * s.a;
@@ -147,7 +148,7 @@ export class Atmosphere {
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
     const sand = env.now.sand ?? 0; u.uStars.value = STARS(env.map.region); u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
     // They flare up and die down over minutes, and are at their best in the dark season.
-    const au = (LOOKS as Partial<Record<RegionId, Look>>)[env.map.region]?.aurora, K = au ? au[0] * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.02, au?.[1] ?? 0); if (K > 0) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
+    const au = (LOOKS as Partial<Record<RegionId, Look>>)[env.map.region]?.aurora, K = au ? au[0] * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.05, au?.[1] ?? 0); if (K > 0) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
     const key = `${K.toFixed(1)}|${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}|${sand.toFixed(2)}`;
     if (key !== this.lightKey) {
       this.lightKey = key; const d = new THREE.Vector3(), sum = [0, 0, 0], rim = [0, 0, 0];

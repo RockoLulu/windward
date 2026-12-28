@@ -8,8 +8,8 @@ export interface Round { x: Float32Array; z: Float32Array; n: number; L: number;
 export interface Stand { x: number; z: number; h: number; walked: number; moving: number }
 
 const WISH: Record<string, [Colony['kind'], number, number, number, number][]> = {
-  antarctic: [['penguin', -3700, -2350, 24, 170], ['penguin', 1800, -2550, 26, 200], ['penguin', -2700, -2700, 24, 150], ['king', 500, 2750, 13, 46], ['penguin', 4000, 550, 20, 110], ['penguin', -4300, -1300, 24, 130], ['penguin', 2550, 1450, 14, 70]],
-  arctic: [['walrus', -2700, -800, 11, 26], ['walrus', -3150, 2000, 12, 30], ['walrus', 3000, 100, 9, 18]],
+  antarctic: [['penguin', -3700, -2350, 14, 170], ['penguin', 1800, -2550, 15, 200], ['penguin', -2700, -2700, 14, 150], ['king', 500, 2750, 9, 46], ['penguin', 4000, 550, 12, 110], ['penguin', -4300, -1300, 14, 130], ['penguin', 2550, 1450, 8, 70]],
+  arctic: [['walrus', -2700, -800, 7, 26], ['walrus', -3150, 2000, 7.5, 30], ['walrus', 3000, 100, 6, 18]],
 };
 const BEARS: Record<string, [number, number][]> = { arctic: [[-2550, -1700], [-3300, 3000], [2500, -2000], [900, -2900], [-3000, 1700], [3100, 900], [-900, 2100], [2050, 2500]] };
 /** Slope and height tell a beach where something heavy can lie. */
