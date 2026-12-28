@@ -69,6 +69,9 @@ const CREWED: Record<RiderKind, (keyof typeof STANCE)[]> = { ski: ['driver', 'ma
 
 interface Prop { r: Rider; root: THREE.Group; body: THREE.Mesh; crew: THREE.Group; heave: number; roll: number; pitch: number; acc: { track: BoatSim } }
 
+/** What stands in for a boat where a rider leaves a wake, which only looks at place, speed and size: no boat of the garage, so it has no id in its spec. */
+export function trail(kind: RiderKind, id: string) { const [hl, hb] = SIZE[kind]; return { id, x: 0, z: 0, shX: 0, shZ: 0, stw: 0, heel: 0, foiling: 0, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], spec: { hull: { loa: hl * 2, beam: hb * 2, lwl: hl * 1.7 } } } as unknown as BoatSim; }
+
 /** Motor boat and skier, windsurfers and jet skis, with their riders, spray and wakes. */
 export class Beach {
   readonly root = new THREE.Group(); readonly sports: Watersports; private readonly high: boolean; private readonly paint; private readonly props: Prop[] = []; private readonly shapes = new Map<string, THREE.BufferGeometry>(); private readonly people: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = []; private readonly ropes: { boat: Prop; skier: Prop; mesh: THREE.Mesh }[] = []; private readonly line = new THREE.CylinderGeometry(1, 1, 1, 4, 1).rotateX(Math.PI / 2); private readonly cord = new THREE.MeshStandardMaterial({ color: 0xd8cf5a, roughness: 0.7 });
@@ -79,9 +82,7 @@ export class Beach {
       const mine: Prop[] = [];
       for (const r of p.riders) {
         const look = r.look % 3, body = new THREE.Mesh(this.shape(r.kind, look), this.paint.material), root = new THREE.Group(), crew = new THREE.Group(); root.rotation.order = 'YZX'; root.visible = false; body.castShadow = body.receiveShadow = high; root.add(body, crew); this.root.add(root);
-        // The wake only looks at place, speed and size of a boat.
-        const [hl, hb] = SIZE[r.kind], track = { id: `${p.w.x}${p.w.z}${r.kind}${r.phase}`, x: 0, z: 0, shX: 0, shZ: 0, stw: 0, heel: 0, foiling: 0, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], spec: { hull: { loa: hl * 2, beam: hb * 2, lwl: hl * 1.7 } } } as unknown as BoatSim;
-        const q: Prop = { r, root, body, crew, heave: 0, roll: 0, pitch: 0, acc: { track } }; mine.push(q); this.props.push(q);
+        const q: Prop = { r, root, body, crew, heave: 0, roll: 0, pitch: 0, acc: { track: trail(r.kind, `${p.w.x}${p.w.z}${r.kind}${r.phase}`) } }; mine.push(q); this.props.push(q);
         CREWED[r.kind].forEach((s, i) => { const name = NAMES[(r.look + i) % NAMES.length], key = name + s; let f = figures.get(key); if (!f) figures.set(key, f = figure(name, STANCE[s], high ? 1 : 2).then(({ geo, mat }) => { hazed(mat, atm); if (this.dead) { geo.dispose(); mat.dispose(); } else this.people.push({ geo, mat }); return new THREE.Mesh(geo, mat); })); void f.then((m) => { if (this.dead) return; const c = m.clone(); c.castShadow = high; crew.add(c); }).catch((e: unknown) => console.warn('Riders could not be loaded', e)); });
       }
       if (p.w.kind === 'ski') { const mesh = new THREE.Mesh(this.line, this.cord); mesh.visible = false; this.root.add(mesh); this.ropes.push({ boat: mine[0], skier: mine[1], mesh }); }
