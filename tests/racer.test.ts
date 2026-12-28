@@ -12,7 +12,9 @@ import { kindOf } from '../src/sim/motors.ts';
 import { LIMITS, WATER, type Racer } from '../src/sim/racer.ts';
 import { RACER } from '../src/sim/racerShape.ts';
 import { ports, suits } from '../src/sim/ports.ts';
+import { fairwayGap } from '../src/sim/seafloor.ts';
 import { standing } from '../src/sim/standing.ts';
+import { Traffic } from '../src/sim/traffic.ts';
 import { Env } from '../src/sim/weather.ts';
 import { DepthMap, HALF_X, HALF_Z, HARBOURS, REGION_IDS, setRegion } from '../src/sim/world.ts';
 
@@ -39,6 +41,9 @@ describe('at two hundred metres a second', () => {
   it('goes round steeply without losing her height, and takes the pilot a little of his sight at most', () => { const { b, E } = aloft(500, 194), e = sea(); b.c.motor = 1; run(b, e, 8); b.c.steer = 1; const y = b.y; let off = 0, g = 0; run(b, e, 20, () => { off = Math.max(off, Math.abs(b.y - y)); g = Math.max(g, E.g); }); expect(b.heel).toBeGreaterThan(70 * DEG); expect(off).toBeLessThan(20); expect(g).toBeGreaterThan(3.5); expect(g).toBeLessThan(6); expect(E.grey).toBeLessThan(0.5); b.c.steer = 0; const y1 = b.y; off = 0; run(b, e, 8, () => { off = Math.max(off, Math.abs(b.y - y1)); }); expect(off).toBeLessThan(15); expect(Math.abs(b.heel)).toBeLessThan(6 * DEG); }, 30_000);
   it('greys out and breaks when she is flown too hard by hand', () => { const { b, E } = aloft(500, 195); b.c.assist = false; b.c.motor = 1; b.c.stick = 1; let grey = 0; run(b, sea(), 4, () => { grey = Math.max(grey, E.grey); }); expect(grey).toBeGreaterThan(0.05); const d = aloft(1650, 180); d.b.c.assist = false; Object.assign(d.E, { trimmed: -0.18 }); d.b.c.motor = 1; let fast = 0; run(d.b, sea(), 22, () => { d.b.c.stick = d.b.pitch < -0.9 ? 0 : -1; if (!d.E.mishap) fast = Math.max(fast, d.E.airspeed); }); expect(d.E.mishap).toBe('fast'); expect(fast * KN).toBeGreaterThan(445); expect(LIMITS.never).toBeGreaterThan(LIMITS.warn); });
   it('never leaves the world, whichever way she is let go', () => { const e = sea(); for (let k = 0; k < 6; k++) { const { b, E } = aloft(900, 190), h = k * 1.05 + 0.3; b.place((k % 3 - 1) * 1400, (k % 2) * 900, h, 190); Object.assign(E, { wet: 0, aloft: 1, lifted: 1, lever: 1 }); b.y = 900; b.sub = 0; b.c.motor = 1; let far = -1e9; for (let i = 0; i < 60 / DT; i++) { b.step(DT, e); far = Math.max(far, Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z); } expect(far, `${k}`).toBeLessThan(0); expect(E.mishap).toBe(''); } }, 60_000);
+  it('holds the height she has when she flies fast, also low down, and climbs clear of the masts after the take-off', () => {
+    for (const [h, v, want] of [[20, 190, 20], [35, 190, 35], [6, 190, 15], [60, 190, 60], [10, 60, 90]] as const) { const { b, E } = aloft(h, v), e = open(); Object.assign(E, { lever: 1, trimmed: v > 100 ? -0.18 : 0 }); b.c.motor = 1; b.y = h + b.cg0y; run(b, e, 0.1); let low = 1e9, top = 0; run(b, e, 25, (t) => { E.hold(0); b.z = 0; if (t > 15) { low = Math.min(low, E.agl); top = Math.max(top, E.agl); } }); expect(E.mishap, `${h}`).toBe(''); expect(low, `${h}`).toBeGreaterThan(want - 6); expect(top, `${h}`).toBeLessThan(want + 6); }
+  }, 30_000);
   it('hits a mast that lies between two steps', () => { const y = new BoatSim('y', 'comfortina39', noUpgrades()); y.place(0, 0, 0, 0); let n = 0; for (let k = 0; k < 60; k++) { const { b } = aloft(9, 1); b.place(-60 - k * 0.055, 4.6, Math.PI / 2, 195); b.y = 9 + b.cg0y; let hit = false; for (let i = 0; i < 40; i++) { b.x += b.vx / 60; if (struck(b, [b, y], [], 1 / 60)) hit = true; } n += +hit; } expect(n).toBe(60); });
 });
 
@@ -54,6 +59,12 @@ describe('among others', () => {
     for (const [region, from] of [['sweden', 'Hemön Marina'], ['norway', 'Fjordbotn'], ['schlei', 'Kappeln'], ['schlei', 'Lindaunis'], ['schlei', 'Schlei-Segel-Club']] as const) for (const seed of [4, 17, 90, 133]) {
       const s = new Session({ mode: 'cruise', from, env: { seed, region, weather: 'fair', windFrom: (190 + (seed % 90)) * DEG, hour: 14, dayRate: 0 }, boat: 'racer', upgrades: noUpgrades() }, none(), none(), freshProfile(), () => {}), { x, z, heading: h } = s.player;
       for (const q of [...s.boats.filter((b) => b !== s.player), ...(s as unknown as { afloat: { x: number; z: number }[] }).afloat]) expect(beside({ x, z, h, run: 0 }, LONG_RUN, q.x, q.z, 40), `${from} ${seed}`).toBe(true); expect(s.boats.length).toBeGreaterThan(3);
+    }
+  }, 60_000);
+  it('does not start across a fairway where there is other water, nor towards a yacht at anchor', () => {
+    for (const [region, from] of [['sweden', 'Hemön Marina'], ['sweden', 'Långö Hamn'], ['norway', 'Langøyvåg'], ['mediterranean', 'Porto Pinedda'], ['schlei', 'Missunde']] as const) for (const wind of [190, 230, 270]) {
+      setRegion(region); const r = moor(new Env({ seed: 3, region, weather: 'fair', windFrom: wind * DEG, hour: 12, dayRate: 0 }, new DepthMap(0)), HARBOURS.find((q) => q.name === from)!, 0, LONG_RUN); let gap = 1e9; for (let d = 0; d <= LONG_RUN; d += 20) gap = Math.min(gap, fairwayGap(region, r.x + Math.sin(r.h) * d, r.z - Math.cos(r.h) * d));
+      expect(gap, `${from} ${wind}`).toBeGreaterThan(20); const T = new Traffic(3); T.update(0, wind * DEG, 0, 0, []); for (const q of T.ships) if (q.anchor) expect(beside(r, LONG_RUN, q.x, q.z, q.spec.loa / 2), `${from} ${wind} ${q.id}`).toBe(true);
     }
   }, 60_000);
   it('lies at buoys only: her wing is too low for what stands on a pontoon', () => { const b = make().b, l = ports().flatMap((p) => p.berths); expect(l.some((q) => suits(q, b.spec, b.draft))).toBe(true); expect(l.filter((q) => suits(q, b.spec, b.draft)).every((q) => q.kind === 'buoy')).toBe(true); });
