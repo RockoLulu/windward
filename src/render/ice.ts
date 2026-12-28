@@ -4,6 +4,7 @@ import { brink, edge, onWall, type Front } from '../sim/glacier.ts';
 import { TAU, clamp, hash2, lerp, smooth, vnoise } from '../sim/math.ts';
 import type { Env } from '../sim/weather.ts';
 import { terrainHeight } from '../sim/world.ts';
+import { falling } from './coldAir.ts';
 import { patchTexture } from './ground.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
@@ -172,7 +173,7 @@ export class IceModels {
       const c = 60, x = I.dx - this.midAt[0], z = I.dz - this.midAt[1]; for (const f of I.near(cam.x, cam.z, c, list)) if (Math.hypot(f.x - cam.x, f.z - cam.z) < c) show(f, 0, 0); for (const f of this.mid) { const a = f.key < 0 ? 0 : 1; if (Math.hypot(f.x + x * a - cam.x, f.z + z * a - cam.z) >= c) show(f, x * a, z * a); }
       this.crumbs(I, env, t, cam);
     } else { this.flatFar.shift.z = this.roughFar.shift.z = 0; }
-    if (cam.y < 260) this.flatFar.shift.z = this.roughFar.shift.z = NEAR; flat.send(); rough.send();
+    if (cam.y < 260) this.flatFar.shift.z = this.roughFar.shift.z = NEAR; for (let i = 0; i < I.drift.fronts.length; i++) falling(I, i, (x, y, z, r, form, turn) => { if (r > 0.1 && (x - cam.x) ** 2 + (z - cam.z) ** 2 < 6e6) rough.add(x, y, z, form, Math.cos(turn), Math.sin(turn), r, r * 0.8, r * 0.75, 0.3 + form * 0.05); }); flat.send(); rough.send();
   }
   /** Bits too small to matter to a hull lie between the floes and make way for it. */
   private crumbs(I: Ice, env: Env, t: number, cam: THREE.Vector3) {

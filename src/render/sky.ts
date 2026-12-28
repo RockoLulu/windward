@@ -5,6 +5,7 @@ import { clamp, lerp, smooth } from '../sim/math.ts';
 import { WAVES } from '../sim/waves.ts';
 import { SkyPanorama } from './clouds.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
+import { AURORA_GLSL, Aurora } from './aurora.ts';
 import type { Look } from './realm.ts';
 import { LOOKS } from './realms.ts';
 
@@ -48,7 +49,7 @@ export class Atmosphere {
     uCover: { value: 0 }, uStorm: { value: 0 }, uHaze: { value: 1 }, uVisKm: { value: 40 }, uDay: { value: 1 }, uFlash: { value: 0 },
     uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null }, uRing: { value: null as THREE.Texture | null },
     uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** 1 for a glider: overhead there are only the clouds that have a place, because she looks for the lift under them. */ uSoar: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
-    /** Light of the sand in the air, and how much of it there is. */ uSand: { value: new THREE.Vector4() }, /** How many more stars the dry air lets through. */ uStars: { value: 0 },
+    /** Light of the sand in the air, and how much of it there is. */ uSand: { value: new THREE.Vector4() }, /** How many more stars the dry air lets through. */ uStars: { value: 0 }, /** Polar lights as a panorama; how bright, and 1 in the south. */ uAurora: { value: null as THREE.Texture | null }, uAurK: { value: new THREE.Vector2() },
     uFogDensity: { value: 0.0001 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
     uAmp: { value: new Array(WAVES).fill(0) as number[] },
@@ -72,12 +73,15 @@ export class Atmosphere {
   onThunder: (dist: number) => void = () => {};
   day = 1; exposure = 0; get billows() { return this.pano.billows; }
 
+  private lights: Aurora | null = null; private readonly high0: boolean;
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: number, high: boolean) {
+    this.high0 = high;
     this.renderer = renderer; this.u.uShade.value = this.noShade; this.pmrem = new THREE.PMREMGenerator(renderer); this.pano = new SkyPanorama(renderer, high, this.u); this.u.uPano.value = this.pano.mix.texture; this.u.uRing.value = this.pano.ring.texture;
     const vertexShader = 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }';
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.pano.u }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, vertexShader,
-      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform float uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform sampler2D uAurora, uNoise; uniform vec2 uAurK; uniform float uTime, uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+        ${high ? AURORA_GLSL : ''}
         float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
           vec3 d = normalize(vD); vec2 q = panoUv(d); q.y = clamp(q.y, 0.002, 0.998);
@@ -87,6 +91,7 @@ export class Atmosphere {
           float mu = dot(d, uSunDir), r = acos(clamp(mu, -1.0, 1.0)) / 0.0062;
           // Disc with limb darkening, dimmed by whatever cloud is in front.
           c += uSunCol * 90.0 * smoothstep(1.05, 0.95, r) * (0.45 + 0.55 * sqrt(max(0.0, 1.0 - r * r))) * pow(s.a, 3.0) * step(0.0, d.y);
+          if (uAurK.x > 0.0 && d.y > 0.0) c += ${high ? 'aurora(d, uTime, uAurK.y, 34.0)' : 'textureLod(uAurora, q, 0.0).rgb'} * uAurK.x * s.a;
           float night = 1.0 - smoothstep(0.0, 0.5, uDay);
           if (night > 0.0 && d.y > 0.0) {
             vec3 g = floor(d * 210.0); float st = h31(g), rr = length(fract(d * 210.0) - 0.5);
@@ -141,15 +146,17 @@ export class Atmosphere {
     this.focus.copy(focus); const s = env.sun(), [clear, few] = clarity(env.map.region), w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
     const sand = env.now.sand ?? 0; u.uStars.value = STARS(env.map.region); u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
-    const key = `${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}|${sand.toFixed(2)}`;
+    // They flare up and die down over minutes, and are at their best in the dark season.
+    const au = (LOOKS as Partial<Record<RegionId, Look>>)[env.map.region]?.aurora, K = au ? au[0] * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.02, au?.[1] ?? 0); if (K > 0) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
+    const key = `${K.toFixed(1)}|${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}|${sand.toFixed(2)}`;
     if (key !== this.lightKey) {
       this.lightKey = key; const d = new THREE.Vector3(), sum = [0, 0, 0], rim = [0, 0, 0];
       // Cosine-weighted mean of the clear sky, and the mean along the horizon.
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, e = Math.asin(Math.sqrt((i % 4 + 0.5) / 4)); const c = air(d.set(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)), S, haze); const h = i % 2 ? null : air(d.set(Math.cos(a), 0.05, Math.sin(a)).normalize(), S, haze); for (let k = 0; k < 3; k++) { sum[k] += c[k] / 8; if (h) rim[k] += h[k] / 4; } }
-      const T = through(0, RE + 0.02, 0, S, haze), T2 = through(0, RE + 2.2, 0, S, haze), n = u.uNight.value.setRGB(0.0016, 0.0024, 0.005).multiplyScalar(night);
+      const T = through(0, RE + 0.02, 0, S, haze), T2 = through(0, RE + 2.2, 0, S, haze), n = u.uNight.value.setRGB(0.0016, 0.0024, 0.005).multiplyScalar(night), glow = C(0.0008, 0.0036, 0.0018).multiplyScalar(K * (1 - cov));
       u.uSunCol.value.setRGB(T[0], T[1], T[2]).multiplyScalar(SUN * smooth(-0.03, 0.02, alt));
       u.uCloudSun.value.setRGB(T2[0], T2[1], T2[2]).multiplyScalar(SUN).add(C(0.022, 0.028, 0.042).multiplyScalar(night));
-      const clear = C(sum[0], sum[1], sum[2]).add(n), sunE = Math.max(0, alt), down = u.uCloudSun.value.clone().multiplyScalar((sunE * 0.95 + 0.03) / Math.PI);
+      const clear = C(sum[0], sum[1], sum[2]).add(n).add(glow), sunE = Math.max(0, alt), down = u.uCloudSun.value.clone().multiplyScalar((sunE * 0.95 + 0.03) / Math.PI);
       u.uAmbTop.value.copy(clear).multiplyScalar(0.85).add(down.clone().multiplyScalar(0.25));
       // Under a full deck the light that seeps through is grey.
       const grey = down.clone().multiplyScalar(lerp(0.34, 0.17, w.storm)).add(clear.clone().multiplyScalar(0.18)); const l = grey.r * 0.3 + grey.g * 0.6 + grey.b * 0.1; grey.lerp(C(l * 0.95, l, l * 1.06), 0.7);

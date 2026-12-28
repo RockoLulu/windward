@@ -22,6 +22,6 @@ export const arctic: Look = {
       vec2 p = vWp.xz + 40.0 * vec2(pb, pc), a = vec2(5230.0, -1590.0), d = vec2(-1150.0, 250.0); float k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0), m1 = length(p - a - d * k); p -= vec2(120.0, -260.0); k = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); m1 = min(m1, length(p - a - d * k) + 6.0); float mo = smoothstep(26.0, 6.0, m1 + 14.0 * pc) * 0.75; c = mix(c, vec3(0.2, 0.185, 0.175) * (0.7 + 0.6 * texture(uPatch, vWp.xz / 11.0).r), mo * gl); }
     soft = max(max(turf, beach), max(gl, snow));`,
   far: [0x4a4440, 0x57503c, 0x57503c, 0xdfe4ea, 9e3, 230], water: { fade: [0.62, 0.21, 0.2], deep: [0.0024, 0.0125, 0.0165], shoal: [0.007, 0.04, 0.042], bed: [0.2, 0.19, 0.16], weed: [0.06, 0.055, 0.025], glow: [0.004, 0.034, 0.036], depth: 70, surf: [0.5, 0.8] },
-  air: [1.7, 1.0], scene: (s) => new ColdScene(s), plants: null, woods: null, grass: [4, '1.0, 1.0, 1.0', '0.8, 0.78, 0.7'], roof: 0x4d5458, wall: 0x8a2f22, boulders: 1.6,
+  air: [1.7, 1.0], stars: 0.7, aurora: [1, 0], scene: (s) => new ColdScene(s), plants: null, woods: null, grass: [4, '1.0, 1.0, 1.0', '0.8, 0.78, 0.7'], roof: 0x4d5458, wall: 0x8a2f22, boulders: 1.6,
   pods: [], whales: [], birds: [['herring', 6, 'roam'], ['herring', 4, 'port'], ['puffin', 6, 'line']], soarer: 'eagle', bands: [5, 10, 20, 50, 100],
 };

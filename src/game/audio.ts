@@ -218,5 +218,12 @@ export class Sound {
     this.burst(90 + 40 * Math.random(), 0.5 + 0.4 * k, 0.9 * k); this.burst(420, 0.22 + 0.2 * k, 0.6 * k + 0.05, 'bandpass'); this.burst(1500, 0.35, 0.3 * k + 0.05, 'bandpass', 0.03); if (big) this.burst(60, 0.9, 0.6 * k);
     for (let i = 0, n = 2 + k * 7; i < n; i++) this.burst(2400 + Math.random() * 3200, 0.03 + Math.random() * 0.04, 0.05 + 0.2 * k * Math.random(), 'bandpass', 0.05 + Math.random() * 0.5);
   }
+  /** A tower of the glacier comes down, `d` metres off: a crack, then thunder that rolls away. */
+  calving(d: number, k: number) {
+    const late = Math.min(6, d / 343), v = 1.6 / (1 + (d / 900) ** 1.3) * (0.6 + 0.6 * k); this.burst(1500, 0.12, v * 0.7, 'bandpass', late); this.burst(500, 0.3, v * 0.6, 'lowpass', late + 0.05);
+    for (let i = 0; i < 9; i++) this.burst(70 + 130 * Math.random(), 0.7 + 1.4 * Math.random(), v * (0.75 - 0.06 * i), 'lowpass', late + 0.3 + i * 0.38 + Math.random() * 0.3); this.burst(900, 3.2, v * 0.28, 'bandpass', late + 1.8);
+  }
+  /** Ice at rest is never quite still: it knocks, creaks and fizzes as old air comes out of it. `near` 0..1. */
+  floes(near: number) { const r = Math.random(); if (r < 0.5) for (let i = 0; i < 5; i++) this.burst(5200 + 3000 * Math.random(), 0.012, 0.028 * near, 'bandpass', Math.random() * 0.5); else if (r < 0.8) this.burst(260 + 300 * Math.random(), 0.09, 0.16 * near, 'bandpass'); else { const f = 180 + 160 * Math.random(); for (let i = 0; i < 6; i++) this.burst(f * (1 + i * 0.05), 0.07, 0.07 * near, 'bandpass', i * 0.055); } }
   whoosh() { this.burst(900, 0.45, 0.4, 'bandpass'); this.burst(240, 0.16, 0.7, 'lowpass', 0.3); }
 }

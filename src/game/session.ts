@@ -330,14 +330,16 @@ export class Session {
   private crunch = 0;
   /** Ice stops whoever runs into it: a nudge at a walking pace, trouble at speed. */
   private floes(I: Ice) {
-    I.setTime(this.env.t); I.settle(DT * 2); this.crunch -= DT * 2; const p = this.player;
+    I.setTime(this.env.t); I.settle(DT * 2); this.still -= DT * 2;
+    if (this.still <= 0) { const q = this.player, k = I.thick(q.x, q.z); this.still = 0.35 + Math.random() * (k > 0.05 ? 0.9 : 0.6); if (k > 0.05) this.sound.floes(clamp(k * 1.3, 0.15, 1)); I.drift.fronts.forEach((f, i) => { const c = I.calved(i); if (c.age < 1.6 && this.fallen[i] !== c.q) { this.fallen[i] = c.q; const d = Math.hypot(f.x - q.x, f.z - q.z); if (d < 7000) this.sound.calving(d, c.size); } }); }
+    this.crunch -= DT * 2; const p = this.player;
     for (const b of this.boats) {
       if (this.remote.has(b.id) || b !== p && this.cfg.info || flying(b) || b.capsized && b !== p) continue; const k = I.meet(b, DT * 2); if (!k || k.v < 0.25) continue; const air = FLIES(b.spec.id) && !WHEELS(b.spec.id) ? (b.engine as Aircraft) : null; if (air && k.v > 7 && !air.mishap) { air.crash('ice'); continue; }
       if (b !== p || this.crunch > 0) continue; this.crunch = k.v > 1 ? 1.2 : 0.7; this.sound.ice(clamp(k.v / 7, 0.06, 1), k.kind === FLOE || k.kind === GROWLER ? 0 : 1); if (k.v < 0.8) continue; this.view.jolt(clamp(k.v * 0.13, 0.1, 1)); if (k.v > 3) this.view.spray.burst(b.x + b.R[0] * b.spec.hull.loa * 0.4, b.waterY + 0.3, b.z + b.R[6] * b.spec.hull.loa * 0.4, 30, 2.5);
       if (this.t - this.iced > 9) { this.iced = this.t; this.toast(k.v > 4 ? tr('You hit the ice hard. Slow down among the floes.') : tr('You touched the ice'), 'bad'); }
     }
   }
-  private iced = -99;
+  private iced = -99; private still = 0; private readonly fallen: number[] = [];
 
   /** Harbour whose waters the boat is in. */
   get harbour() { return this.atHarbour; }

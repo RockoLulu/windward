@@ -16,6 +16,6 @@ export const antarctic: Look = {
     if (gl > 0.0) glacier(gl, 0.25 * smoothstep(140.0, 40.0, y) * smoothstep(1500.0, 2200.0, vWp.x), y, pa, pb, pc, dd, far, c, T, rough);
     soft = max(max(snow, beach), max(gl, bare * 0.7));`,
   far: [0x343233, 0xdfe4ea, 0xdfe4ea, 0xdfe4ea, 9e3, 9e3], water: { fade: [0.55, 0.16, 0.15], deep: [0.0018, 0.0105, 0.0175], shoal: [0.006, 0.042, 0.05], bed: [0.12, 0.12, 0.12], weed: [0.05, 0.05, 0.03], glow: [0.004, 0.036, 0.044], depth: 90, surf: [0.5, 0.8] },
-  air: [1.8, 0.9], scene: (s) => new ColdScene(s), plants: null, woods: null, grass: [6, '0.96, 0.98, 1.0', '1.0, 1.0, 1.0'], roof: 0xb23a22, wall: 0xc8502a, boulders: 1.2,
+  air: [1.8, 0.9], stars: 1, aurora: [0.85, 1], scene: (s) => new ColdScene(s), plants: null, woods: null, grass: [6, '0.96, 0.98, 1.0', '1.0, 1.0, 1.0'], roof: 0xb23a22, wall: 0xc8502a, boulders: 1.2,
   pods: [], whales: [], birds: [['herring', 5, 'roam'], ['shearwater', 6, 'skim']], soarer: 'eagle', bands: [5, 10, 20, 50, 100],
 };
