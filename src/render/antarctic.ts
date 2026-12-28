@@ -19,5 +19,5 @@ export const antarctic: Look = {
     soft = max(max(snow, beach), max(gl, bare * 0.7));`,
   far: [0x343233, 0xdfe4ea, 0xdfe4ea, 0xdfe4ea, 9e3, 9e3], water: { fade: [0.55, 0.16, 0.15], deep: [0.0018, 0.0105, 0.0175], shoal: [0.006, 0.042, 0.05], bed: [0.12, 0.12, 0.12], weed: [0.05, 0.05, 0.03], glow: [0.004, 0.036, 0.044], depth: 90, surf: [0.5, 0.8] },
   air: [1.8, 0.9], stars: 1, aurora: [0.85, 1], settle: antarcticSettle, wild: antarcticWild, scene: (s) => new ColdScene(s), plants: null, woods: null, grass: [6, '0.7, 0.82, 0.9', '1.0, 1.0, 1.0', '0.72, 0.16, 0.04'], roof: 0xb23a22, wall: 0xc8502a, boulders: 1.2,
-  pods: [], whales: [{ ...HUMP, odds: 0.6 }, { ...MINKE, odds: 0.2 }, { kind: 'orca', odds: 0.2, depth: 14, v: 3, hole: 0.1, blow: [1.6, 0.5, 0], fluke: false, breach: 0, breaths: [0, 0], gap: 0 }], birds: [['petrel', 7, 'roam'], ['albatross', 4, 'skim'], ['skua', 3, 'port'], ['petrel', 5, 'line'], ['tern', 3, 'dive']], soarer: 'skua', bands: [5, 10, 20, 50, 100],
+  pods: [], whales: [{ ...HUMP, odds: 0.6 }, { ...MINKE, odds: 0.2 }, { kind: 'orca', odds: 0.2, depth: 14, v: 3, hole: 0.1, blow: [1.6, 0.5, 0], fluke: false, breach: 0, breaths: [0, 0], gap: 0 }], birds: [['petrel', 7, 'roam'], ['albatross', 4, 'skim'], ['skua', 3, 'port'], ['petrel', 5, 'line'], ['tern', 3, 'dive']], soarer: 'skua', hats: 'wool', bands: [5, 10, 20, 50, 100],
 };

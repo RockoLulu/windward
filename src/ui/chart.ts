@@ -1,5 +1,5 @@
 import type { Session } from '../game/session.ts';
-import { DepthMap, HALF_X, HALF_Z, HARBOURS, ISLANDS, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, WORLD_HALF } from '../sim/world.ts';
+import { DepthMap, HALF_X, HALF_Z, HARBOURS, ISLANDS, LIGHTHOUSES, ROUTES, SEAMARKS, TREASURES, LAND, WORLD_HALF } from '../sim/world.ts';
 import { WATERS, schleiMap } from '../sim/schlei.ts';
 import { CROSSINGS } from '../sim/crossings.ts';
 import { ports, suits } from '../sim/ports.ts';
@@ -9,6 +9,7 @@ import { WHEELS } from '../sim/boats.ts';
 import { AIRFIELDS } from '../sim/world.ts';
 import { fieldName, reach } from '../game/soaring.ts';
 import { gate } from '../sim/trial.ts';
+import { driftOf, iceAt } from '../sim/ice.ts';
 import { t } from './lang.ts';
 import { seen } from '../render/realms.ts';
 
@@ -27,14 +28,16 @@ function chartImage(map: DepthMap): HTMLCanvasElement {
   const h = new Float32Array(RX * RZ);
   for (let j = 0; j < RZ; j++) for (let i = 0; i < RX; i++) h[j * RX + i] = map.heightAt((i + 0.5) * px - HALF_X, (j + 0.5) * px - HALF_Z);
   const [A, B, C, , step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 5 + Math.floor(v / step) : v > -0.5 ? 4 : v > -A ? 3 : v > -B ? 2 : v > -C ? 1 : 0);
-  const col = [[247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [164, 196, 160], [243, 230, 190]];
+  const cold = !!driftOf(map.region), col = [[247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [164, 196, 160], [243, 230, 190]];
   for (let j = 0; j < RZ; j++) for (let i = 0; i < RX; i++) {
     const k = j * RX + i, b = band(h[k]), e = band(h[k + (i < RX - 1 ? 1 : 0)]), s = band(h[Math.min(RX * RZ - 1, k + RX)]);
-    let [r, y, u] = col[Math.min(b, 5)];
+    let [r, y, u] = col[Math.min(b, 5)]; const x = (i + 0.5) * px - HALF_X, z = (j + 0.5) * px - HALF_Z; if (cold && LAND && b > 4 && LAND.flow[clamp(Math.floor((z + LAND.halfZ) / LAND.cell), 0, LAND.rows - 1) * LAND.n + clamp(Math.floor((x + LAND.half) / LAND.cell), 0, LAND.n - 1)] > 300) [r, y, u] = [226, 238, 246];
     if (b > 4) { // Light from the north-west, as on every printed map.
       const l = h[j * RX + Math.max(0, i - 1)], n = h[Math.max(0, j - 1) * RX + i], sh = clamp(1 + ((h[k] - l + h[k] - n) / px) * 0.16, 0.7, 1.05), t = Math.min(1, h[k] / 900);
       r = (r - 26 * t) * sh; y = (y - 42 * t) * sh; u = (u - 58 * t) * (sh * 0.9 + 0.1);
     }
+    // Drift ice as on an ice chart: hatched as far as it reaches, denser where it lies close.
+    if (cold && b < 4) { const q = iceAt(x, z); if (q > 0.08) { const m = (i + j) % (q > 0.4 ? 5 : 9) ? 0.93 : 0.62; r = r * m + 120 * (1 - m); y = y * m + 128 * (1 - m); u = u * m + 190 * (1 - m); } }
     if (b !== e || b !== s) { const coast = b > 4 !== e > 4 || b > 4 !== s > 4, m = coast ? 0.12 : b > 4 ? 0.86 : 0.72, [p, q, w] = b > 4 && !coast ? [120, 78, 30] : [20, 45, 66]; r = r * m + p * (1 - m); y = y * m + q * (1 - m); u = u * m + w * (1 - m); }
     d[k * 4] = r; d[k * 4 + 1] = y; d[k * 4 + 2] = u; d[k * 4 + 3] = 255;
   }
@@ -105,6 +108,12 @@ function airfields(g: CanvasRenderingContext2D, w: number, hh: number, s: Sessio
     if (big) { g.font = '600 12px "Barlow Condensed", sans-serif'; g.strokeStyle = 'rgba(247,246,236,.8)'; g.lineWidth = 2.5; g.fillStyle = '#23591c'; const n = fieldName(a, s.env.map.region); g.strokeText(n, x, y + Math.max(20, L * 0.5 * Math.abs(Math.cos(a.h)) + 13)); g.fillText(n, x, y + Math.max(20, L * 0.5 * Math.abs(Math.cos(a.h)) + 13)); }
   }
 }
+/** Bergs that sit on the bottom: outlined to scale, for they stay where they are. */
+function stranded(g: CanvasRenderingContext2D, s: Session, f: Frame, X: (x: number) => number, Y: (z: number) => number) {
+  const D = driftOf(s.env.map.region); if (!D) return; g.save(); g.fillStyle = '#eef6fb'; g.strokeStyle = 'rgba(20,45,66,.7)'; g.lineWidth = 1.2;
+  for (const [x, z, r, , w, deg] of D.aground) { g.save(); g.translate(X(x), Y(z)); g.rotate((deg * Math.PI) / 180); g.beginPath(); const a = Math.max(4, r * f.k), b = Math.max(3, w * f.k); for (let i = 0; i < 9; i++) { const q = (i / 9) * TAU, k = 0.86 + 0.14 * Math.sin(i * 2.7 + r); g.lineTo(Math.cos(q) * a * k, Math.sin(q) * b * k); } g.closePath(); g.fill(); g.stroke(); g.restore(); }
+  g.restore();
+}
 export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s: Session, f: Frame, big: boolean, found: number[]) {
   const X = (x: number) => (x - f.x) * f.k + w / 2, Y = (z: number) => (z - f.z) * f.k + hh / 2;
   g.fillStyle = '#f7faf9'; g.fillRect(0, 0, w, hh);
@@ -112,6 +121,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   g.imageSmoothingEnabled = true; g.drawImage(chartImage(s.env.map), X(-HALF_X), Y(-HALF_Z), HALF_X * 2 * f.k, HALF_Z * 2 * f.k);
   g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center';
   if (big) { g.save(); g.translate(w / 2, hh / 2); g.scale(f.k, f.k); g.translate(-f.x, -f.z); g.strokeStyle = 'rgba(20,45,66,.34)'; g.lineWidth = 1 / f.k; g.stroke(deepLine(s.env.map)); if (wide && f.k > 0.05) { g.strokeStyle = 'rgba(20,38,58,.8)'; g.stroke(outline()); } g.restore(); }
+  if (big) stranded(g, s, f, X, Y);
   if (big) soundings(g, w, hh, s.env.map, f, X, Y);
   waterways(g, w, hh, f, big, X, Y, !!s.race);
   if (big) {

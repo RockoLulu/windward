@@ -25,5 +25,5 @@ export const arctic: Look = {
     soft = max(max(turf, beach), max(gl, snow));`,
   far: [0x4a4440, 0x57503c, 0x57503c, 0xdfe4ea, 9e3, 230], water: { fade: [0.62, 0.21, 0.2], deep: [0.0024, 0.0125, 0.0165], shoal: [0.007, 0.04, 0.042], bed: [0.2, 0.19, 0.16], weed: [0.06, 0.055, 0.025], glow: [0.004, 0.034, 0.036], depth: 70, surf: [0.5, 0.8] },
   air: [1.7, 1.0], stars: 0.7, aurora: [1, 0], settle: arcticSettle, wild: arcticWild, scene: (s) => new ColdScene(s), plants: null, woods: null, grass: [4, '0.98, 0.94, 0.9', '0.72, 0.68, 0.62', '0.84, 0.84, 0.8'], roof: 0x4d5458, wall: 0x8a2f22, boulders: 1.6,
-  pods: [['whitebeak', 4, 7, true]], seals: true, whales: [{ ...HUMP, odds: 0.6 }, { ...MINKE, odds: 0.4 }], birds: [['fulmar', 6, 'skim'], ['herring', 5, 'roam'], ['herring', 3, 'port'], ['tern', 4, 'dive'], ['puffin', 9, 'line'], ['puffin', 6, 'raft'], ['skua', 2, 'roam'], ['drake', 3, 'raft']], soarer: 'skua', bands: [5, 10, 20, 50, 100],
+  pods: [['whitebeak', 4, 7, true]], seals: true, whales: [{ ...HUMP, odds: 0.6 }, { ...MINKE, odds: 0.4 }], birds: [['fulmar', 6, 'skim'], ['herring', 5, 'roam'], ['herring', 3, 'port'], ['tern', 4, 'dive'], ['puffin', 9, 'line'], ['puffin', 6, 'raft'], ['skua', 2, 'roam'], ['drake', 3, 'raft']], soarer: 'skua', hats: 'wool', bands: [5, 10, 20, 50, 100],
 };

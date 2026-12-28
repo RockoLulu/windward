@@ -35,5 +35,5 @@ export interface Look {
   pods: [SwimmerKind, number, number, boolean][]; whales: WhaleKind[]; seals?: true; birds: [BirdKind, number, Habit][]; /** Bird that shows thermals. */ soarer: BirdKind;
   /** Chart: three depth contours with a blue of their own, one that is a mere line, metres between height contours. */ bands: [number, number, number, number, number];
   /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void; wild?: (c: Country) => void;
-  /** Crews in summer clothes, and with sun hats aboard keelboats and motor boats. */ warm?: true; hats?: true;
+  /** Crews in summer clothes, and with sun hats aboard keelboats and motor boats. */ warm?: true; hats?: true | 'wool';
 }
