@@ -41,13 +41,13 @@ export class SkyPanorama {
     const vol = noiseVolume(renderer, high ? 96 : 64); this.billows = vol.texture;
     this.u = { uA: { value: this.rts[0].texture }, uB: { value: this.rts[1].texture }, uMix: { value: 0 } };
     this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { STEPS: high ? 110 : 60, LIGHT: high ? 6 : 4 }, uniforms: { ...shared, uVol: { value: vol.texture }, uFrame: { value: 0 } }, vertexShader: VERT, fragmentShader: /* glsl */ `
-      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm, uEyeKm; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff;
+      precision highp float; precision highp sampler3D; varying vec2 vUv; uniform sampler3D uVol; uniform float uCover, uStorm, uFrame, uVisKm, uEyeKm, uSoar; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uNight; uniform vec2 uCloudOff; float gKeep = 1.0;
       ${ATMO_GLSL}
       float shell(vec3 d, float h) { float b = RE * d.y; return -b + sqrt(b * b + 2.0 * RE * h + h * h); }
       float cloud(vec3 p, float h, bool fine) {
         vec2 q = p.xz + uCloudOff;
         float m = textureLod(uVol, vec3(q / 17.0, 0.37), 0.0).r, m2 = textureLod(uVol, vec3(q.yx / 41.0, 0.71), 0.0).r;
-        float cov = clamp(uCover * 1.12 - 0.02 + ((m - 0.46) * 2.3 + (m2 - 0.46) * 1.2) * (1.0 - uCover * 0.6), 0.0, 1.0);
+        float cov = clamp(uCover * 1.12 - 0.02 + ((m - 0.46) * 2.3 + (m2 - 0.46) * 1.2) * (1.0 - uCover * 0.6), 0.0, 1.0) * gKeep;
         float top = mix(0.45, 1.0, clamp(cov * 1.3 - 0.1, 0.0, 1.0));
         float prof = smoothstep(0.0, 0.09, h) * smoothstep(top, top * 0.35, h);
         float b = textureLod(uVol, vec3(q.x, p.y * 1.25, q.y) / 4.6, 0.0).r; b = mix(b, textureLod(uVol, vec3(q.y, p.y * 1.4, q.x) / 1.7 + 0.4, 0.0).r, 0.26);
@@ -59,7 +59,7 @@ export class SkyPanorama {
       float hg(float mu, float g) { return 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
       float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       void main() {
-        float a = (vUv.x - 0.5) * 6.2831853, el = vUv.y * vUv.y * 1.5707963, y = sin(el), c = cos(el); vec3 d = vec3(cos(a) * c, y, sin(a) * c);
+        float a = (vUv.x - 0.5) * 6.2831853, el = vUv.y * vUv.y * 1.5707963, y = sin(el), c = cos(el); vec3 d = vec3(cos(a) * c, y, sin(a) * c); gKeep = 1.0 - uSoar * smoothstep(0.07, 0.16, d.y);
         vec3 air = atmosphere(d) + uNight * (1.6 - y);
         // Thick weather flattens the sky towards the light under the cloud.
         vec3 L = vec3(0.0); float T = 1.0, reach = 0.0, wt = 0.0;
