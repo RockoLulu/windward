@@ -18,6 +18,7 @@ import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
 import { h, icon, put } from './dom.ts';
 import { L, low, t, txt } from './lang.ts';
+import { Trialbox } from './trialbox.ts';
 import { Righting } from './righting.ts';
 import { Crewboard, lineOf } from './stations.ts';
 import { UNITS, show, unit, type Units } from './units.ts';
@@ -61,7 +62,7 @@ export class Hud {
   private readonly people = new Crewboard(() => this.refresh());
   private readonly depthName = h('span'); /** Feet on the rudder, for whoever flies by hand. */ private readonly feet = h('div.pedals', { hidden: true }, h('i.track'), h('i.sole'), h('span')); private feetId: number | null = null; private feetX = 0; private press = 0;
   private readonly heelName = h('span'); private readonly vmgName = h('span'); private readonly aglName = h('span');
-  private readonly righting = new Righting();
+  private readonly righting = new Righting(); private readonly trial = new Trialbox();
   private readonly keys = new Set<string>();
   /** Manual crew weight, 0 to leeward of centre .. 1 fully hiked to windward. */
   private weight = 0.5; /** The contact that steers, null for none. Safari counts contacts from anywhere, also below zero. */ private padId: number | null = null; private padX = 0; private padSteer = 0; /** The same up and down, on the stick of an aircraft: + is towards the player. */ private padY = 0; private padPull = 0; /** Every contact on the helm and where it is; a rolling thumb can be two. */ private touches = new Map<number, [number, number]>(); /** Seconds until a helm that was let go centres. */ private slip = 0; private left = -1e9; /** What the thumb did, for feedback: a jump that stays can then be told apart. */ private grip = { grabs: 0, splits: 0, cancels: 0, gaps: [] as number[], step: 0 }; private slow = 0; private drawn = 0; private frame: Frame | null = null; private post = ''; /** A key has brought the lever to neutral and is still down. */ private stop = false;
@@ -91,7 +92,7 @@ export class Hud {
     this.race.append(this.clock, this.leg, this.pace, this.order);
     this.trim.append(this.trimWord, h('div.scale', null, this.best, this.now));
     // Marks first, so that instruments cover them.
-    this.notices.append(this.flags.card); this.root.append(this.faint, this.flags.root, ...this.marks.map((m) => m.e),
+    this.notices.append(this.trial.root, this.flags.card); this.root.append(this.faint, this.flags.root, ...this.marks.map((m) => m.e),
       h('div.top', null,
         h('div.inst', null, this.dial, h('div.nums', null, h('div.speed', null, h('button.knots', { type: 'button', title: L('Change unit'), onclick: () => this.nextUnit('speed') }, this.speed, this.speedUnit), cell('depth', this.depthName, () => (this.plane?.airborne ? 'height' : 'depth'))), h('div.cells', null, cell('hdg', L('Heading'), 'heading'), cell('wind', this.windName, 'wind'), cell('heel', this.heelName), cell('vmg', this.vmgName, 'speed'), cell('climb', L('Climb'), 'climb'), cell('agl', this.aglName, 'height')))),
         this.race,
@@ -270,6 +271,7 @@ export class Hud {
 
     const U = this.units;
     put(this.speed, show(U, 'speed', Math.abs(p.stw))); put(this.speedUnit, unit(U, 'speed')); put(this.cells.hdg, show(U, 'heading', p.heading)); put(this.windName, t('Wind {unit}', { unit: unit(U, 'wind') })); put(this.cells.wind, `${show(U, 'wind', p.tws)} · ${Math.round(Math.abs(p.twa) / DEG)}°`);
+    this.trial.update(s, this.profile);
     if (p.engine) { put(this.cells.heel, s.dock?.tie ? t('Off') : String(Math.round(p.engine.rpm / 50) * 50)); put(this.cells.vmg, show(U, 'speed', p.sog)); } else { put(this.cells.heel, `${Math.round(Math.abs(p.heel) / DEG)}°`); put(this.cells.vmg, show(U, 'speed', p.vmg)); }
     const E = this.plane, Z = this.racer; if (E) {
       /* Lying still in a breeze she makes no way: what the air does counts once she runs. */ const run = E.airborne && E.agl > 1 ? 1 : smooth(4, 12, p.stw); put(this.speed, show(U, 'speed', p.sog + (E.airspeed - p.sog) * run)); this.speed.classList.toggle('hot', !!G && E.airspeed > SPEEDS.never * 0.93 || !!Z && E.airspeed > LIMITS.warn || E.horn || E.stall > 0.35 && E.airborne); put(this.cells.climb, show(U, 'climb', E.airborne ? (G ? G.vario : E.climbing) : 0)); const near = !Z && E.airborne && (E.agl < 150 || E.agl < p.y * 0.6);

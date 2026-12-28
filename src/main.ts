@@ -81,7 +81,7 @@ export class App {
     if (cfg.mode === 'show') { this.hud.attach(null); return; }
     this.hud.attach(s); this.menus.hide();
     s.onReward = (n, why) => { this.profile.credits += n; this.save(); this.hud.toast(tr('{why}: {n} credits', { why, n }), 'good'); };
-    s.onHarbour = () => this.save();
+    s.onHarbour = s.onBest = () => this.save();
     s.onFinish = () => {
       this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1 && !s.tutor) this.profile.wins++; this.save();
       setTimeout(() => { if (this.session === s && (!this.menus.page || this.menus.page === 'chart')) this.menus.results(); }, 1800);

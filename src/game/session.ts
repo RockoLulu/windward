@@ -34,6 +34,8 @@ import { Company, Mate } from './company.ts';
 import { Dock, type Order } from './dock.ts';
 import { ENGINE, type Glider } from '../sim/glider.ts';
 import { Dash } from './dash.ts';
+import { show, unit } from '../ui/units.ts';
+import { Trial } from './trial.ts';
 import { LONG_RUN } from '../sim/airfield.ts';
 import { Soaring, fieldName, lineUp, nearest } from './soaring.ts';
 import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
@@ -155,6 +157,8 @@ export class Session {
   readonly dock: Dock | null = null;
   /** Everything that comes with wings, when the player flies. */
   readonly flight: Flying | null = null;
+  /** The 3 km speed course, for whoever flies. */
+  readonly trial: Trial | null = null; onBest: () => void = () => {};
   readonly traffic: Traffic | null = null; readonly sports: Watersports | null = null; private readonly heard: TrafficSound; private readonly motors: OutboardSound; private struck = -9;
 
   /** `t`: seconds already sailed, when a boat is put back where she was. */
@@ -220,6 +224,7 @@ export class Session {
       // Among strangers whoever was there first stays; only somebody who has just appeared in a berth looks for another.
       stays: (b, ago) => (this.meet ? ago < 20 : b.id < myId), local: (b) => !this.remote.has(b.id) && (b === this.player || !net), knock: (v) => { sound.thump(clamp(0.3 + v * 0.18, 0.4, 1)); view.jolt(clamp(v * 0.14, 0.15, 0.8)); } }); if (cfg.berth !== undefined) { this.dock.update(0); this.dock.easy(cfg.berth, true); } }
     if (FLIES(this.player.spec.id) && cfg.mode === 'cruise') this.flight = new (WHEELS(this.player.spec.id) ? Soaring : cfg.boat === 'racer' ? Dash : Flight)({ player: this.player, boats: this.boats, env: this.env, ships: this.traffic?.ships ?? [], craft: this.afloat, toast, cut: () => view.cut(), mine: () => !this.company || this.company.owner, found: (id) => profile.found.includes(id), helm: this });
+    if (this.flight) { const me = this, room = cfg.room; this.trial = new Trial({ player: this.player, region, profile, up: cfg.upgrades, get waypoint() { return me.waypoint; }, set waypoint(q) { me.waypoint = q; }, boast: (q) => room?.boast({ id: my, ...q }), toast, save: () => this.onBest(), mine: () => !this.company || this.company.owner, speed: (v) => `${show(st.units, 'speed', v)} ${unit(st.units, 'speed')}` }); } view.setTrial(this.trial);
     view.setDock(this.dock); view.cut(); if (cfg.open) this.meet = new Meet(this, cfg.open);
   }
   /** Yachts on passage up and down the channel, some way off to either side of the player. */
@@ -299,7 +304,7 @@ export class Session {
         for (const c of this.cruisers) if (c instanceof Passage) { c.update(DT * 2, all); if (gone(c.b)) c.turn(); } else c.update(DT * 2, down, this.traffic);
         for (const w of this.afloat) if (!w.outing) { w.update(DT * 2, all); if (gone(w)) w.turn(); } else if (Math.abs(w.x - p.x) < 3000) w.update(DT * 2, all);
         for (let i = 0; i < down.length; i++) for (let j = i + 1; j < down.length; j++) if (!this.meet || !this.remote.has(down[i].id) && !this.remote.has(down[j].id)) collide(down[i], down[j], this.moves(down[i]), this.moves(down[j]));
-        if (!flying(p)) this.meet?.fend(DT * 2); this.flight?.fixed(DT * 2);
+        if (!flying(p)) this.meet?.fend(DT * 2); this.flight?.fixed(DT * 2); this.trial?.fixed(DT * 2);
       }
       this.dock?.update(DT * 2); if (CROSSINGS) this.cross(DT * 2);
       for (const b of this.boats) if (!this.remote.has(b.id) && (b === p || !this.cfg.info) && !flying(b) && bump(b, this.buoys)) b.events.push('knock');
@@ -368,6 +373,8 @@ export class Session {
     const c = this.company = new Company(this.player, this, this.cfg.room?.me.id ?? 'me', ship, this.env.t); c.say = (s) => this.toast(s); c.onOrder = (o) => this.dock?.order(o as Order);
     if (!c.alone) { const at = c.station; if (at) this.toast(c.watch.job(c.me.id) === 'helm' ? tr('You steer. {crew}.', { crew: c.mates.filter((m) => m !== c.me && m.at?.job !== 'free').map((m) => tr('{who}: {place}', { who: this.person(m.id), place: m.at ? low(tr(m.at.name)) : tr('on deck') })).join(', ') }) : tr('You have the {place}. {who} steers.', { place: low(tr(at.name)), who: this.person(c.watch.who('steer')[0] ?? ship.owner) })); }
   }
+  /** Best speeds of everybody in the room, by name; null without a room. */
+  get friends() { const R = this.cfg.room; return R ? R.best.map((q) => ({ ...q, name: this.person(q.id) })) : null; }
   person(id: string) { return this.cfg.room?.members.find((m) => m.id === id)?.name ?? tr('Somebody'); }
   /** Back at the helm and alone: nothing of all this is needed any more. */
   private settle() { const c = this.company; if (c?.alone && c.owner && c.station?.job === 'helm' && c.me.gait === 2 && !this.cfg.room?.ships.some((s) => s.id === this.player.id && s.crew.length > 1)) { c.end(); this.company = null; } }

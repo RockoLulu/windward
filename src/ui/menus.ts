@@ -15,6 +15,7 @@ import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
 import { describe } from '../sim/route.ts';
 import type { Split } from '../sim/trainer.ts';
+import { speedPage } from './speeds.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
 import { AIRFIELDS } from '../sim/world.ts';
 import { h, icon, put } from './dom.ts';
@@ -285,12 +286,15 @@ export class Menus {
       mine.length ? h('p.note', null, t('If you sail with somebody else, your crew get boats of their own.')) : null);
   }
 
+  /** The 3 km course against the clock. */
+  speeds(back: () => void) { this.show('speeds', t('3 km speed course'), back, speedPage(this.app.session, this.app.profile, () => this.speeds(back), () => this.app.resume())); }
   pause() {
     const s = this.app.session, net = !!s.cfg.room;
     this.show('pause', net ? t('Menu') : t('Paused'), () => this.app.resume(), [h('div.rows', null,
       h('button.row', { type: 'button', onclick: () => this.app.resume() }, h('b', null, t('Keep sailing'))),
       s.race && !net ? h('button.row', { type: 'button', onclick: () => this.app.again() }, h('b', null, t('Restart race'))) : null,
       h('button.row', { type: 'button', 'aria-pressed': String(this.app.profile.settings.keepAwake), onclick: () => { const S = this.app.profile.settings; S.keepAwake = !S.keepAwake; this.app.save(); this.app.applySettings(); this.pause(); } }, h('b', null, this.app.profile.settings.keepAwake ? t('Keep screen on: on') : t('Keep screen on: off')), h('span', null, this.app.profile.settings.keepAwake ? awakeText(this.app.awake.state) : awakeText('off'))),
+      s.trial ? h('button.row', { type: 'button', onclick: () => this.speeds(() => this.pause()) }, h('b', null, t('3 km speed course')), h('span', null, s.trial.on ? t('Switched on') : t('Against the clock and the record of 1934'))) : null,
       h('button.row', { type: 'button', onclick: () => this.help(() => this.pause()) }, h('b', null, t('How to sail'))),
       h('button.row', { type: 'button', onclick: () => this.settings(() => this.pause()) }, h('b', null, t('Settings'))),
       h('button.row', { type: 'button', onclick: () => this.feedback(() => this.pause()) }, h('b', null, t('Send feedback'))),
@@ -403,7 +407,7 @@ export class Menus {
     const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, t('Clear waypoint'));
     const say = h('p.note', { role: 'status' }), here = s.meet && h('button.here', { type: 'button', onclick: () => this.players() }), tell = () => { if (here && s.meet) put(here, company(s.meet)); put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) + (s.tutor?.lesson ? ' ' + t('The yellow line is the fastest way from here.') : '') : ''); }; tell();
-    this.show('chart', s.race ? t('Course') : t(REGION.name), () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, t('Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.')), here, clear, this.credit(REGION.id)], true);
+    this.show('chart', s.race ? t('Course') : t(REGION.name), () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, t('Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.')), here, clear, s.trial && h('button.plain', { type: 'button', onclick: () => this.speeds(() => this.chart()) }, t('3 km speed course')), this.credit(REGION.id)], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course; Object.assign(f, frameOf([p, c.pin, c.boat, ...c.marks], w0, h0, 44)); }

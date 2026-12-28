@@ -7,6 +7,7 @@ import type { RaceConfig } from '../sim/race.ts';
 import { BARE } from '../game/dock.ts';
 import { cleanUpgrades } from '../game/profile.ts';
 import { Air, Bucket, cleanAir, cleanCall, cleanChannel, type OnAir } from './air.ts';
+import { cleanShared, share, type Shared } from '../game/speeds.ts';
 import { cleanDeck, cleanInput, cleanShips, knows, owns, settle, without, type CrewInput, type DeckState, type Ship } from './crewlink.ts';
 
 /**
@@ -22,6 +23,7 @@ export type Msg =
   | { k: 'hello'; m: Member } | { k: 'members'; list: Member[]; rules: RoomRules } | { k: 'ping'; a: number } | { k: 'pong'; a: number; b: number }
   | { k: 'start'; info: StartInfo } | { k: 'st'; b: BoatState[] } | { k: 'bye'; id: string } | { k: 'full' } | { k: 'lobby' } | { k: 'end' }
   | { k: 'cr'; b: string; f?: string; i: CrewInput } | { k: 'ships'; list: Ship[] }
+  | { k: 'fast'; l: Shared[] }
   | { k: 'key'; on: boolean; ch: number } | { k: 'air'; on: OnAir[] } | { k: 'say'; id: string; c: number; ch: number };
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PREFIX = 'windward-v1-';
@@ -94,6 +96,8 @@ export class Room {
   onShips: () => void = () => {};
   /** For the owner of a shared boat: what one of the crew does. */
   onCrew: (from: string, i: CrewInput) => void = () => {};
+  /** Best speeds flown on the 3 km course while this room has been open. */
+  best: Shared[] = []; private readonly boasts = new Bucket(0.2, 3);
   onClosed: (why: string) => void = () => {};
   /** Radio: who is transmitting where, short calls, and voice connections from other members. */
   onAir: () => void = () => {};
@@ -207,13 +211,14 @@ export class Room {
       else if (m.k === 'hello') {
         const q = cleanMember(m.m, id), i = this.members.findIndex((x) => x.id === id);
         if (i < 0) this.members.push(q); else this.members[i] = q;
-        this.sync(); if (i < 0) c.send({ k: 'air', on: this.air } satisfies Msg);
+        this.sync(); if (i < 0) { c.send({ k: 'air', on: this.air } satisfies Msg); if (this.best.length) c.send({ k: 'fast', l: this.best } satisfies Msg); }
       } else if (m.k === 'st' && Array.isArray(m.b)) {
         // Guests may only report their own boat.
         const own = cleanStates(m.b).filter((b) => owns(this.ships, id, b.id));
         for (const b of own) this.told.set(b.id, performance.now());
         if (own.length) { this.onStates(own); this.fan({ k: 'st', b: own }, id); }
       } else if (m.k === 'cr') { if (this.crewPace.take(id, performance.now())) this.pass(id, m.b, m.i); }
+      else if (m.k === 'fast') { const q = Array.isArray(m.l) && this.boasts.take(id, performance.now()) ? cleanShared(m.l[0], id) : null; if (q) this.boast(q); }
       else if (m.k === 'key') this.keyed(id, !!m.on, m.ch);
       else if (m.k === 'say') this.said(id, m.c, m.ch);
     });
@@ -272,6 +277,7 @@ export class Room {
     else if (m.k === 'st') this.onStates(cleanStates(m.b));
     else if (m.k === 'ships') { this.ships = cleanShips(m.list); this.onShips(); }
     else if (m.k === 'cr') { const s = this.ships.find((q) => q.id === m.b), i = cleanInput(m.i); if (i && m.f && s?.owner === this.me.id && s.crew.includes(m.f)) this.onCrew(m.f, i); }
+    else if (m.k === 'fast') { if (Array.isArray(m.l)) this.best = m.l.slice(0, 24).map((q) => cleanShared(q)).filter((q): q is Shared => !!q); }
     else if (m.k === 'end') this.ended = true;
     else if (m.k === 'lobby') { this.ships = []; this.onLobby(); }
     else if (m.k === 'air') { this.air = cleanAir(m.on, (id) => this.members.some((x) => x.id === id)); this.onAir(); }
@@ -292,6 +298,8 @@ export class Room {
   start(plan: StartInfo) { const info = assign(plan); this.ships = cleanShips(info.ships); for (const s of this.ships) this.told.set(s.id, performance.now() + 5000); this.fan({ k: 'start', info }); this.onStart(info); }
   backToLobby() { this.ships = []; if (this.host) this.fan({ k: 'lobby' }); }
   send(b: BoatState[]) { const m: Msg = { k: 'st', b }; if (this.host) this.fan(m); else if (this.hub?.open) this.hub.send(m); }
+  /** A result on the speed course, for everybody in the room. */
+  boast(q: Shared) { this.best = share(this.best, q); if (this.host) this.fan({ k: 'fast', l: this.best }); else if (this.hub?.open) this.hub.send({ k: 'fast', l: [q] } satisfies Msg); }
   /** What this member does on somebody else's boat. */
   crew(boat: string, i: CrewInput) { if (this.host) this.pass(this.me.id, boat, i); else if (this.hub?.open) this.hub.send({ k: 'cr', b: boat, i } satisfies Msg); }
   /** Asks for the channel, or gives it back. */
