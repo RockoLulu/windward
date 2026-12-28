@@ -8,6 +8,7 @@ import { Flight } from './flight.ts';
 export class Dash extends Flight<Racer> {
   protected override get run() { return LONG_RUN; }
   protected override get way() { return 1100; }
+  protected override when(a: number) { const V = Math.max(0, this.s.player.stw), g = 1.6; return (Math.sqrt(V * V + 2 * g * a) - V) / g; }
   protected override get steep() { return 82; }
   // Low over the sea is where she is meant to be: only what is really in the way counts, and that along her curve.
   protected override get land() { return coming(this.s.player, 5.5) < 5.5; }
