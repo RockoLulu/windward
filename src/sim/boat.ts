@@ -79,6 +79,8 @@ export class BoatSim {
   readonly c: Controls = newControls();
   /** Players with a place of their own on board. Each takes the place of one of the crew, or comes on top once there are more of them. */
   hands: Hand[] = [];
+  /** Kilograms of freight on board. */
+  cargo = 0;
   // Pose of the reference point (centre of gravity at rest).
   x = 0; y = 0; z = 0;
   /** Body->world rotation, row-major. */
@@ -160,12 +162,13 @@ export class BoatSim {
     return { kind, spec, beta: 0, rate: 0, pos: 0.4, alpha: 0, load: 0, luff: 1 };
   }
   setUpgrades(u: Upgrades) { this.mods = modsFor(u); this.setMass(); }
+  stowed(kg: number) { if (kg !== this.cargo) { this.cargo = kg; this.setMass(); } }
 
   private setMass() {
     const s = this.spec, h = s.hull, k = this.mods;
     const hm = s.hullMass * k.hullMass, mm = s.mast.mass * k.mast, cm = s.crew.n * s.crew.mass, bm = s.board.ballast;
     const am = s.flight?.arm;
-    this.m = hm + mm + cm + bm + 2 * (am?.mass ?? 0);
+    this.m = hm + mm + cm + bm + 2 * (am?.mass ?? 0) + this.cargo;
     const lat = 0.55 + (0.35 * s.board.span * s.board.chord) / (h.lwl * this.d.shape.tc + 0.1);
     this.mx = this.m * 1.06; this.mz = this.m * (1 + lat); this.my = this.m * 1.9;
     const mastArm = s.mast.deckY + s.mast.height * 0.5 - this.cg0y;
@@ -256,6 +259,7 @@ export class BoatSim {
     this.add(s.engine?.cg ?? 0, s.hullCg - cg, 0, gx * mh, gy * mh, gz * mh);
     const my = s.mast.deckY + s.mast.height * 0.45 - cg;
     this.add(s.mast.x * 0.15, my, 0, gx * mm, gy * mm, gz * mm);
+    if (this.cargo) this.add(0, s.hullCg - cg, 0, gx * this.cargo, gy * this.cargo, gz * this.cargo);
     const lift = this.board * b.travel * b.span;
     if (b.ballast) {
       const ky = b.yTop - b.span * (b.type === 'fixed' ? 0.72 : 0.8) + lift - cg;
