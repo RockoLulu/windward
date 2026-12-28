@@ -6,6 +6,7 @@ import { terrainHeight } from '../sim/world.ts';
 import { SAND_FROM, type Env } from '../sim/weather.ts';
 import { DesertLife } from './desertLife.ts';
 import { FOG_GLSL } from './glsl.ts';
+import { Oasis } from './oasis.ts';
 import type { Scene, Stage } from './realm.ts';
 import { shipMaterial } from './ships.ts';
 import { GLASS, PORT, STEEL, build } from './shipyard.ts';
@@ -115,12 +116,12 @@ class Wall {
 }
 /** Everything that only the desert has. */
 export class DesertScene implements Scene {
-  readonly root = new THREE.Group(); private readonly life: DesertLife; private readonly whirls: Whirls; private readonly drift: Drift; private readonly wall: Wall;
+  readonly root = new THREE.Group(); private readonly life: DesertLife; private readonly oasis: Oasis; private readonly whirls: Whirls; private readonly drift: Drift; private readonly wall: Wall;
   constructor(s: Stage) {
     const a = new THREE.Mesh(arch(s.high), s.rock); a.receiveShadow = s.high; this.root.add(a);
     const w = wreck(shipMaterial(s.atm).material); w.receiveShadow = s.high; w.castShadow = s.high; this.root.add(w); s.tops(w.geometry.clone().applyMatrix4(w.matrixWorld));
-    this.life = new DesertLife(s.atm, s.high); this.whirls = new Whirls(s.atm, s.high); this.drift = new Drift(s.atm, s.high); this.wall = new Wall(s.atm, s.high); this.root.add(this.life.root, this.whirls.mesh, this.drift.mesh, this.wall.mesh);
+    this.life = new DesertLife(s.atm, s.high); this.oasis = new Oasis(s.atm, s.high); this.whirls = new Whirls(s.atm, s.high); this.drift = new Drift(s.atm, s.high); this.wall = new Wall(s.atm, s.high); this.root.add(this.life.root, this.oasis.root, this.whirls.mesh, this.drift.mesh, this.wall.mesh);
   }
-  update(env: Env, t: number, cam: THREE.Vector3) { this.life.update(t, cam); this.whirls.update(env, cam); this.drift.update(env, t, cam); this.wall.update(env, t, cam); }
-  dispose() { this.life.dispose(); }
+  update(env: Env, t: number, cam: THREE.Vector3) { this.life.update(t, cam); this.oasis.update(cam); this.whirls.update(env, cam); this.drift.update(env, t, cam); this.wall.update(env, t, cam); }
+  dispose() { this.life.dispose(); this.oasis.dispose(); }
 }

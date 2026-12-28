@@ -1,30 +1,13 @@
 import * as THREE from 'three';
 import { member, trails, type Step, type Trail } from '../sim/caravans.ts';
 import { OASIS } from '../sim/desertLand.ts';
-import { clamp, hash2, smooth, vnoise } from '../sim/math.ts';
+import { clamp, hash2, smooth } from '../sim/math.ts';
 import { HARBOURS, terrainHeight } from '../sim/world.ts';
-import { Shape, blend, hex, pose, type Node, type Pin, type RGB } from './animalShapes.ts';
+import { Shape, blend, hex, pose, type RGB } from './animalShapes.ts';
 import { Flock, birdMaterial } from './birds.ts';
+import { camel, load } from './camels.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
-const HIDE = hex(0xa97e50), PALE = hex(0xc6a272), DARK = hex(0x664527);
-/** Dromedary, 2.1 m to the hump. Pins of the legs: which leg, hip x and y, knee y. */
-function camel(high: boolean): THREE.BufferGeometry {
-  const g = new Shape(), R = (a: number, b: number) => (high ? a : b), coat = (s: number, c: number, x: number, y: number): RGB => blend(blend(HIDE, PALE, clamp(-c, 0, 1) * 0.6), DARK, 0.35 * clamp(vnoise(x * 5, y * 6 + s, 7) + 0.35, 0, 1) + (y > 1.95 && x < 0.4 ? 0.35 : 0));
-  g.loft([[-1.12, 1.36, 0.08, 0.09], [-1.0, 1.42, 0.24, 0.2], [-0.62, 1.46, 0.36, 0.29], [-0.1, 1.42, 0.42, 0.35], [0.45, 1.4, 0.43, 0.33], [0.85, 1.42, 0.33, 0.24], [1.12, 1.33, 0.19, 0.14], [1.42, 1.3, 0.145, 0.095], [1.68, 1.48, 0.115, 0.08], [1.8, 1.78, 0.105, 0.07], [1.86, 2.02, 0.11, 0.075], [2.0, 2.12, 0.115, 0.085], [2.2, 2.07, 0.085, 0.065], [2.34, 2.01, 0.065, 0.055], [2.4, 1.98, 0.03, 0.03]] as Node[], R(36, 18), R(14, 8), coat);
-  g.loft([[-0.12, 1.6, 0.52, 0.25], [-0.1, 1.86, 0.36, 0.19], [-0.08, 2.05, 0.2, 0.11], [-0.07, 2.14, 0.06, 0.04]], R(9, 5), R(12, 8), (s, c, x, y) => blend(coat(s, c, x, y), DARK, 0.4 * smooth(0.4, 1, s)));
-  for (const q of [-1, 1]) {
-    for (const [i, x, h] of [[0, 0.72, 1.32], [1, -0.82, 1.38]] as const) { const pin = (): Pin => [1 + i + (q > 0 ? 2 : 0), x, h, 0.68], z = q * 0.19; g.loft(i ? [[x - 0.04, h + 0.05, 0.2, 0.13], [x - 0.02, 1.08, 0.15, 0.1], [x - 0.06, 0.7, 0.068, 0.058], [x + 0.02, 0.34, 0.042, 0.04], [x + 0.02, 0.09, 0.05, 0.05], [x + 0.05, 0.03, 0.1, 0.085], [x + 0.05, 0, 0.09, 0.075]] : [[x, h, 0.13, 0.1], [x, 1.05, 0.1, 0.08], [x + 0.01, 0.7, 0.07, 0.062], [x, 0.36, 0.042, 0.04], [x, 0.09, 0.05, 0.05], [x + 0.03, 0.03, 0.1, 0.085], [x + 0.03, 0, 0.09, 0.075]], R(16, 8), R(8, 5), (s, c, a, y) => (y < 0.06 ? DARK : coat(s, c, a, y)), { z: [z, z, z, z, z, z, z], pin }); }
-    g.loft([[1.86, 2.16, 0.025, 0.02], [1.82, 2.24, 0.035, 0.018], [1.79, 2.3, 0.008, 0.006]], 4, 6, () => DARK, { z: [q * 0.06, q * 0.09, q * 0.11] }); g.loft([[2.1, 2.13, 0.02, 0.014], [2.125, 2.13, 0.02, 0.014]], 2, 6, () => hex(0x1c140e), { z: [q * 0.07, q * 0.065] });
-  }
-  g.loft([[-1.08, 1.45, 0.03, 0.03], [-1.2, 1.2, 0.022, 0.022], [-1.2, 0.95, 0.04, 0.035], [-1.19, 0.82, 0.008, 0.008]], R(8, 4), 6, (s) => blend(HIDE, DARK, s)); return g.build();
-}
-/** Blanket, saddle frame and the packs on either side. */
-function load(high: boolean): THREE.BufferGeometry {
-  const g = new Shape(), R = (a: number, b: number) => (high ? a : b), cloth = (s: number): RGB => [hex(0x8e2f26), hex(0xc99a45), hex(0x8e2f26), hex(0x2f4a5c), hex(0x8e2f26)][Math.floor(s * 14) % 5];
-  g.loft([[-0.72, 1.47, 0.4, 0.31], [-0.68, 1.49, 0.44, 0.35], [-0.1, 1.5, 0.46, 0.385], [0.42, 1.48, 0.45, 0.37], [0.46, 1.46, 0.41, 0.33]], R(16, 8), R(14, 8), (s, c) => (c < -0.35 ? HIDE : cloth(s)));
-  for (const q of [-1, 1]) { g.loft([[-0.62, 1.42, 0.1, 0.08], [-0.55, 1.42, 0.27, 0.17], [-0.1, 1.38, 0.31, 0.2], [0.3, 1.42, 0.26, 0.17], [0.38, 1.42, 0.1, 0.08]], R(10, 6), R(10, 6), (s) => (Math.abs(s - 0.3) < 0.05 || Math.abs(s - 0.7) < 0.05 ? hex(0x5b4128) : hex(0xcbb58c)), { z: [q * 0.5, q * 0.52, q * 0.53, q * 0.52, q * 0.5], box: () => 0.7 }); g.loft([[-0.5, 1.94, 0.09, 0.09], [0.1, 1.98, 0.1, 0.1], [0.28, 1.95, 0.05, 0.05]], R(6, 4), 7, () => hex(q > 0 ? 0x33586b : 0xb08a52), { z: [q * 0.2, q * 0.2, q * 0.2] }); } return g.build();
-}
 /** Somebody on foot in loose light clothes, a straw hat and with a stick. */
 function walker(high: boolean): THREE.BufferGeometry {
   const g = new Shape(), R = (a: number, b: number) => (high ? a : b), skin = hex(0x8a5a3c), robe = (s: number, c: number): RGB => blend(hex(0xe9e2d0), hex(0xb9ab90), 0.4 * Math.max(0, Math.sin(c * 9 + s * 3)) + 0.2 * (1 - s));
@@ -40,8 +23,18 @@ const STRIDE = /* glsl */ `attribute vec4 aW; attribute vec3 aI; varying float v
 const COAT = /* glsl */ `varying vec3 vB; float tuftH(vec3 p) { p = fract(p * vec3(0.1031, 0.1173, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z * 7.7); }
   float tuft(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0); return mix(mix(mix(tuftH(i), tuftH(i + e.yxx), f.x), mix(tuftH(i + e.xyx), tuftH(i + e.yyx), f.x), f.y), mix(mix(tuftH(i + e.xxy), tuftH(i + e.yxy), f.x), mix(tuftH(i + e.xyy), tuftH(i + e.yyy), f.x), f.y), f.z); }
 `;
+/** Every camel has her own colour, from cream to dark brown. */
+const OWN = 'float own = sin(vTone * 211.0); diffuseColor.rgb *= own > 0.0 ? mix(vec3(1.0), vec3(1.34, 1.42, 1.55), own * own * own) : mix(vec3(1.0), vec3(0.6, 0.5, 0.42), own * own);';
+/** Close by: locks that hang where the wool is long (uv.x), short hair elsewhere. For cloth: weave, creases and dust. */
+const CLOSE = {
+  hair: `float hw = vH, ck = 1.0 - smoothstep(0.004, 0.03, fwidth(vB.y) + fwidth(vB.x)), c0 = tuft(vB * vec3(11.0, 8.0, 11.0)), c1 = tuft(vec3(vB.x * 42.0 + 5.0 * c0, vB.y * 9.0 - vB.x * 4.0, vB.z * 42.0 + 4.0 * c0)), c2 = tuft(vec3(vB.x * 130.0 + 9.0 * c0, vB.y * 24.0, vB.z * 130.0)); ${OWN}
+      diffuseColor.rgb *= 1.0 + mix(0.24, 0.5, hw) * (c1 - 0.5) + mix(0.26, 0.36, hw) * (c2 - 0.5) * ck + 0.26 * (c0 - 0.5); float bh = (mix(0.003, 0.013, hw) * c1 + mix(0.0014, 0.004, hw) * c2 * ck + 0.006 * c0);`,
+  cloth: `float ck = 1.0 - smoothstep(0.0015, 0.005, fwidth(vB.y) + fwidth(vB.x)), c0 = tuft(vB * vec3(7.0, 9.0, 9.0)), c1 = tuft(vec3(vB.x * 15.0 + vB.y * 11.0, vB.y * 6.0 - vB.x * 5.0, vB.z * 12.0)), wv = sin(vB.x * 900.0) * sin((vB.y + vB.z) * 900.0);
+      diffuseColor.rgb *= 1.0 + 0.3 * (c0 - 0.5) + 0.34 * (c1 - 0.5) + 0.09 * wv * ck; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.29, 0.17), 0.16 * c0); float bh = 0.016 * c1 + 0.01 * c0 + 0.00022 * wv * ck;`,
+};
+const BUMP = '{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); normal = normalize(abs(det) * normal - sign(det) * (dFdx(bh) * a + dFdy(bh) * b)); }';
 /** Legs swing from the hip and fold at the knee. A camel moves both legs of one side together. aI: metres walked, how much it moves, tone. */
-export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)', coat = false) {
+export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)', coat: boolean | 'own' | 'hair' | 'cloth' = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = STRIDE + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, bp = position; stride(bp, objectNormal); vTone = aI.z;').replace('#include <begin_vertex>', 'vec3 transformed = bp;');
@@ -50,7 +43,9 @@ export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)', coat 
   // Sand throws the sun back up at their bellies.
   const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old(s, r); s.uniforms.uSunCol = atm.u.uSunCol; s.uniforms.uSunDir = atm.u.uSunDir; s.fragmentShader = 'uniform vec3 uSunCol, uSunDir;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uSunCol * ${bounce} * max(0.0, uSunDir.y) * (0.6 - 0.4 * inverseTransformDirection(vNormal, viewMatrix).y) * 0.55 * (uShadeK.y > 0.0 ? landSun() * uShadeK.y : 1.0);`); };
   // Folds of skin and tufts of fur, where one is close enough to see them.
-  if (coat) { const bare = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { bare(s, r); s.vertexShader = 'varying vec3 vB;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position;').replace('vec3 transformed = bp;', 'vec3 transformed = bp; vB = position;'); s.fragmentShader = COAT + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat ck = 1.0 - smoothstep(0.01, 0.045, fwidth(vB.x) + fwidth(vB.y) + fwidth(vB.z)), cn = tuft(vB * vec3(9.0, 13.0, 13.0)), cf = tuft(vB * vec3(26.0, 48.0, 48.0)); diffuseColor.rgb *= 1.0 + (0.34 * (cn - 0.5) + 0.3 * (cf - 0.5) * ck);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float bh = 0.007 * cn + 0.0035 * cf * ck; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); normal = normalize(abs(det) * normal - sign(det) * (dFdx(bh) * a + dFdy(bh) * b)); }'); }; }
+  if (coat === 'own') { const bare = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { bare(s, r); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${OWN}`); }; }
+  else if (coat === 'hair' || coat === 'cloth') { m.side = THREE.DoubleSide; const bare = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { bare(s, r); s.vertexShader = 'varying vec3 vB; varying float vH;\n' + s.vertexShader.replace('vec3 transformed = bp;', 'vec3 transformed = bp; vB = position; vH = uv.x;'); s.fragmentShader = 'varying float vH;\n' + COAT + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${CLOSE[coat]}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${BUMP}`); }; }
+  else if (coat) { const bare = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { bare(s, r); s.vertexShader = 'varying vec3 vB;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = position;').replace('vec3 transformed = bp;', 'vec3 transformed = bp; vB = position;'); s.fragmentShader = COAT + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat ck = 1.0 - smoothstep(0.01, 0.045, fwidth(vB.x) + fwidth(vB.y) + fwidth(vB.z)), cn = tuft(vB * vec3(9.0, 13.0, 13.0)), cf = tuft(vB * vec3(26.0, 48.0, 48.0)); diffuseColor.rgb *= 1.0 + (0.34 * (cn - 0.5) + 0.3 * (cf - 0.5) * ck);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float bh = 0.007 * cn + 0.0035 * cf * ck; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); normal = normalize(abs(det) * normal - sign(det) * (dFdx(bh) * a + dFdy(bh) * b)); }'); }; }
   m.customProgramCacheKey = () => `walking${bounce}${coat}`; return hazed(m, atm);
 }
 /** Their shadows: the same shapes laid down on the ground along the sun. */
@@ -60,32 +55,40 @@ export function shade(atm: Atmosphere) {
 }
 export class Herd {
   readonly mesh: THREE.InstancedMesh; readonly shade: THREE.InstancedMesh; private readonly a: THREE.InstancedBufferAttribute; n = 0;
-  constructor(g: THREE.BufferGeometry, m: THREE.Material, dark: THREE.Material, max: number) { this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', this.a); this.mesh = new THREE.InstancedMesh(g, m, max); this.shade = new THREE.InstancedMesh(g, dark, max); this.shade.instanceMatrix = this.mesh.instanceMatrix; for (const q of [this.mesh, this.shade]) { q.frustumCulled = false; q.count = 0; } this.shade.renderOrder = 3; }
-  add(x: number, y: number, z: number, h: number, pitch: number, scale: number, walked: number, moving: number, tone: number) { const i = this.n++; if (i >= this.mesh.instanceMatrix.count) { this.n--; return; } pose(this.mesh.instanceMatrix.array as Float32Array, i, x, y, z, h, pitch, 0, scale); this.a.setXYZ(i, walked, moving, tone); }
-  flush() { this.mesh.count = this.shade.count = this.n; this.mesh.visible = this.shade.visible = this.n > 0; this.n = 0; this.mesh.instanceMatrix.needsUpdate = this.a.needsUpdate = true; }
+  /** Those close by, in more detail; their shadows are laid by the plain ones. */
+  readonly fine: THREE.InstancedMesh | null = null; private readonly fa: THREE.InstancedBufferAttribute | null = null; private f = 0;
+  constructor(g: THREE.BufferGeometry, m: THREE.Material, dark: THREE.Material, max: number, close?: { g: THREE.BufferGeometry; m: THREE.Material }) {
+    const own = (q: THREE.BufferGeometry) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); q.setAttribute('aI', a); return a; };
+    this.a = own(g); this.mesh = new THREE.InstancedMesh(g, m, max); this.shade = new THREE.InstancedMesh(g, dark, max); this.shade.instanceMatrix = this.mesh.instanceMatrix; if (close) { this.fa = own(close.g); this.fine = new THREE.InstancedMesh(close.g, close.m, max); } for (const q of [this.mesh, this.shade, this.fine]) if (q) { q.frustumCulled = false; q.count = 0; } this.shade.renderOrder = 3;
+  }
+  add(x: number, y: number, z: number, h: number, pitch: number, scale: number, walked: number, moving: number, tone: number, close = false) { if (this.n + this.f >= this.mesh.instanceMatrix.count) return; const near = close && this.fine && this.fa, i = near ? this.f++ : this.n++; pose((near ? this.fine! : this.mesh).instanceMatrix.array as Float32Array, i, x, y, z, h, pitch, 0, scale); (near ? this.fa! : this.a).setXYZ(i, walked, moving, tone); }
+  flush() {
+    const { n, f, fine, fa } = this; if (fine && fa) { (this.mesh.instanceMatrix.array as Float32Array).set((fine.instanceMatrix.array as Float32Array).subarray(0, f * 16), n * 16); (this.a.array as Float32Array).set((fa.array as Float32Array).subarray(0, f * 3), n * 3); fine.count = f; fine.visible = f > 0; fine.instanceMatrix.needsUpdate = fa.needsUpdate = true; }
+    this.mesh.count = n; this.shade.count = n + f; this.mesh.visible = n > 0; this.shade.visible = n + f > 0; this.n = this.f = 0; this.mesh.instanceMatrix.needsUpdate = this.a.needsUpdate = true;
+  }
 }
 const O: Step = { x: 0, z: 0, h: 0, walked: 0, moving: 0 };
 /** Caravans on their way, camels at rest, and the flamingos of the lagoon. */
 export class DesertLife {
-  readonly root = new THREE.Group(); private readonly trails: Trail[]; private readonly camels: Herd; private readonly loads: Herd; private readonly people: Herd; private readonly mats: THREE.Material[]; private readonly still: { x: number; z: number; h: number; k: number }[] = []; private readonly far: number;
+  readonly root = new THREE.Group(); private readonly trails: Trail[]; private readonly camels: Herd; private readonly loads: Herd; private readonly people: Herd; private readonly mats: THREE.Material[]; private readonly still: { x: number; z: number; h: number; k: number }[] = []; private readonly far: number; private readonly near: number; private readonly eye = new THREE.Vector3();
   private readonly flocks: Flamingos;
   constructor(atm: Atmosphere, high: boolean) {
-    const m = walking(atm), k = shade(atm); this.mats = [m, k]; this.trails = trails(); this.far = high ? 1700 : 1100; const n = this.trails.reduce((a, q) => a + q.camels, 0);
+    const m = walking(atm), k = shade(atm), hide = walking(atm, undefined, 'own'), hair = walking(atm, undefined, 'hair'), cloth = walking(atm, undefined, 'cloth'), F = high ? 2 : 1; this.mats = [m, k, hide, hair, cloth]; this.near = high ? 55 : 28; this.trails = trails(); this.far = high ? 1700 : 1100; const n = this.trails.reduce((a, q) => a + q.camels, 0);
     // Some stand about by the oasis and behind the town.
     for (const [x, z, r] of [[OASIS.x + 210, OASIS.z + 190, 60], [HARBOURS[0].x - 190, HARBOURS[0].z - 330, 50]]) for (let i = 0; i < 7; i++) { const a = i * 2.4 + 1, d = r * Math.sqrt((i + 0.5) / 7), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (terrainHeight(X, Z) > 1.2) this.still.push({ x: X, z: Z, h: hash2(i, Math.round(x), 5) * 6.28, k: 0.8 + 0.25 * hash2(i, 3, 9) }); }
-    this.camels = new Herd(camel(high), m, k, n + this.still.length); this.loads = new Herd(load(high), m, k, n); this.people = new Herd(walker(high), m, k, this.trails.reduce((a, q) => a + q.walkers, 0)); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); }
+    this.camels = new Herd(camel(0), hide, k, n + this.still.length, { g: camel(F), m: hair }); this.loads = new Herd(load(0), m, k, n, { g: load(F), m: cloth }); this.people = new Herd(walker(high), m, k, this.trails.reduce((a, q) => a + q.walkers, 0)); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); if (h.fine) { h.fine.receiveShadow = high; this.root.add(h.fine); } }
     this.flocks = new Flamingos(atm, high); this.root.add(this.flocks.root); this.mats.push(this.flocks.mat);
   }
-  private put(h: Herd, x: number, z: number, head: number, scale: number, walked: number, moving: number, tone: number) { const sx = Math.sin(head), sz = -Math.cos(head), a = terrainHeight(x + sx, z + sz), b = terrainHeight(x - sx, z - sz); h.add(x, (a + b) / 2 - 0.03, z, head, Math.atan2(a - b, 2) * 0.9, scale, walked, moving, tone); }
+  private put(h: Herd, x: number, z: number, head: number, scale: number, walked: number, moving: number, tone: number) { const sx = Math.sin(head), sz = -Math.cos(head), a = terrainHeight(x + sx, z + sz), b = terrainHeight(x - sx, z - sz); h.add(x, (a + b) / 2 - 0.03, z, head, Math.atan2(a - b, 2) * 0.9, scale, walked, moving, tone, Math.hypot(x - this.eye.x, (a + b) / 2 + 1.5 - this.eye.y, z - this.eye.z) < this.near); }
   update(t: number, cam: THREE.Vector3) {
-    const { far } = this; for (const r of this.trails) for (let i = 0; i < r.camels + r.walkers; i++) {
+    const { far } = this; this.eye.copy(cam); for (const r of this.trails) for (let i = 0; i < r.camels + r.walkers; i++) {
       const c = i - r.walkers, foot = c < 0; member(r, foot ? 0 : c, t, O); if (Math.abs(O.x - cam.x) > far || Math.abs(O.z - cam.z) > far) continue; if (foot) { const side = i ? -1.6 : 1.3, on = i ? -9 : 3.4, sx = Math.sin(O.h), sz = -Math.cos(O.h); this.put(this.people, O.x + sx * on - sz * side, O.z + sz * on + sx * side, O.h, 0.98 + 0.05 * i, O.walked, O.moving, 0.92 + 0.12 * i); continue; }
       const k = hash2(c, r.seed, 31), s = 0.94 + 0.14 * k; this.put(this.camels, O.x, O.z, O.h, s, O.walked + k * 2.2, O.moving, 0.82 + 0.34 * k); if (c % 4 !== 3) this.put(this.loads, O.x, O.z, O.h, s, O.walked + k * 2.2, O.moving, 0.8 + 0.35 * hash2(c, r.seed, 33));
     }
     for (const q of this.still) if (Math.hypot(q.x - cam.x, q.z - cam.z) < far) this.put(this.camels, q.x, q.z, q.h, q.k, 0, 0, 0.85 + 0.3 * (q.k - 0.8) * 4);
     this.camels.flush(); this.loads.flush(); this.people.flush(); this.flocks.update(t, cam);
   }
-  dispose() { for (const h of [this.camels, this.loads, this.people]) h.mesh.dispose(); this.flocks.dispose(); }
+  dispose() { for (const h of [this.camels, this.loads, this.people]) { h.mesh.dispose(); h.fine?.dispose(); } this.flocks.dispose(); }
 }
 
 interface Wader { ox: number; oz: number; h: number; feeds: number; s: number }

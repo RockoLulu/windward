@@ -6,6 +6,7 @@ import { terrainHeight } from '../sim/world.ts';
 import { settle, wild } from './desertHouses.ts';
 import { look, type Look } from './realm.ts';
 import { DesertScene } from './desertScene.ts';
+import { FIELDS, FIELDS_GLSL, grove } from './oasis.ts';
 import type { Recipe } from './woods.ts';
 
 /** Beds of rock: colours of the country by height, from two rows of noise. */
@@ -15,7 +16,7 @@ const v2 = (a: readonly number[]) => `vec2(${a.map((v) => v.toFixed(3)).join(', 
 const woods: Recipe = {
   step: 17, far: 34, rule: ({ x, z, h, s, rnd, n, put, k }) => {
     const m = making(x, z), o = Math.hypot(x - OASIS.x, z - OASIS.z);
-    if (o < OASIS.green) { if (o > 70 && h > 0.7 && rnd() < 0.95 - 0.5 * smooth(150, OASIS.green, o)) for (let i = 0; i < 2; i++) put('palm', x + rnd() * 14, z + rnd() * 14, 9 + rnd() * 7); if (rnd() < 0.5) put('under', x + rnd() * 9, z + rnd() * 9, 1.2 + rnd() * 1.6); return; }
+    if (o < OASIS.green) { if (h > 0.6 && rnd() < (0.15 + 0.85 * grove(x, z, o)) * (1 - 0.6 * smooth(150, OASIS.green, o))) for (let i = 0; i < 2; i++) put('palm', x + rnd() * 14, z + rnd() * 14, 9 + rnd() * 7); if (h > 0.6 && rnd() < 0.5 * grove(x, z, o)) put('under', x + rnd() * 9, z + rnd() * 9, 1.2 + rnd() * 1.6); return; }
     if (salt(x, z) > 0.2 || s > 0.36) return; const wet = smooth(9, 2.2, h) * smooth(0.05, 0.4, vnoise(x * 0.0045, z * 0.0045, 88));
     if (wet > 0.3 && h > 1.5 && rnd() < 0.06 * wet) { put('palm', x, z, 6 + rnd() * 6); return; }
     if (rnd() < (m < -0.4 ? 0.16 : 0.07) * (1 + n) * smooth(30, 8, h) + 0.25 * wet) put(rnd() < 0.8 ? 'under' : 'thicket', x, z, (rnd() < 0.8 ? 0.7 + rnd() * 1.1 : 0.6 + rnd() * 0.4) * (k > 1.5 ? 1.3 : 1)); else if (m < -0.3 && h < 40 && s < 0.12 && rnd() < 0.05) put('broadleaf', x, z, 4 + rnd() * 3);
@@ -29,13 +30,13 @@ const woods: Recipe = {
 export const desert: Look = {
   ground: look([['strata', [1.12, 0.72, 0.5], 34], ['face', [1.1, 0.74, 0.54], 15], ['sand', [1.24, 1.0, 0.72], 3.4], ['dry', [1.0, 0.92, 0.62], 5], ['stones', [1.12, 0.84, 0.64], 6], ['canopy', [0.66, 0.74, 0.5], 60]]),
   /** What the vertices know of the land under the sand; the crests themselves are worked out for every pixel. */
-  head: `varying vec4 vLand; uniform sampler2D uDots; uniform float uTime; uniform vec4 uSand; float gMir; ${DOTS_GLSL} ${DUNES_GLSL}
+  head: `varying vec4 vLand; uniform sampler2D uDots; uniform float uTime; uniform vec4 uSand; float gMir; ${DOTS_GLSL} ${DUNES_GLSL} ${FIELDS_GLSL}
     float cracks(vec2 p) { vec2 i = floor(p), f = p - i; float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y), q = i + o; q = fract(sin(vec2(dot(q, vec2(127.1, 311.7)), dot(q, vec2(269.5, 183.3)))) * 43758.5); o += q * 0.8 + 0.1 - f; float d = dot(o, o); if (d < a) { b = a; a = d; } else b = min(b, d); } return sqrt(b) - sqrt(a); }`,
   cover: `
     vec3 M0 = G; float mk = wet * 2.0 - 1.0, lee = 0.0, near = smoothstep(mix(1000.0, 2600.0, HQ), mix(600.0, 1700.0, HQ), dd); wet = 0.0; vec2 p = vWp.xz; const vec2 D = ${v2(DRIFT)};
     if (vLand.z > 0.015 && near > 0.0 && y > -3.0) { vec4 du = dunes(p, vLand.z * vLand.w); vec2 gg = vLand.xy + du.xy; vec3 G1 = normalize(vec3(-gg.x, 1.0, -gg.y)); lee = du.w * near; G = normalize(mix(G, G1, near)); vWn = G; sl = length(G.xz) / max(G.y, 0.05); }
     else lee = smoothstep(0.42, 0.56, sl) * step(0.0, mk);
-    float rk = smoothstep(-0.22, -0.55, mk + 0.12 * pc), o = length(p - ${v2([OASIS.x, OASIS.z])}), green = smoothstep(${OASIS.green}.0, ${OASIS.green - 60}.0, o + 40.0 * pc + 60.0 * pb) * smoothstep(0.2, 0.7, y), pan = smoothstep(1.1, 0.95, length((p - ${v2([SALT.x, SALT.z])}) / ${v2([SALT.rx, SALT.rz])}) + 0.16 * pd + 0.03 * pc) * smoothstep(1.9, 1.5, y);
+    float rk = smoothstep(-0.22, -0.55, mk + 0.12 * pc), o = length(p - ${v2([OASIS.x, OASIS.z])}), green = o > ${OASIS.green + 80}.0 ? 0.0 : smoothstep(${OASIS.green + 25}.0, ${OASIS.green - 95}.0, o + 45.0 * pc + 55.0 * dots(p / 90.0, 20.0)) * smoothstep(0.08, 0.32, y + 0.2 * dots(p / 9.0, 29.0)), pan = smoothstep(1.1, 0.95, length((p - ${v2([SALT.x, SALT.z])}) / ${v2([SALT.rx, SALT.rz])}) + 0.16 * pd + 0.03 * pc) * smoothstep(1.9, 1.5, y);
     soft = 1.0;
     if (rk < 1.0) {
       // Sand: pale by the sea and in the hollows, redder up the slopes, streaked by the wind that sorts its grains.
@@ -53,8 +54,7 @@ export const desert: Look = {
     }
     if (pan > 0.0) { vec3 c2, T2; float r2; flat2(2.0, far, c2, T2, r2); float g = dot(c2, vec3(0.33)), k = smoothstep(260.0, 60.0, dd), rim = k > 0.0 ? smoothstep(0.09, 0.015, cracks(p / 2.1 + 0.25 * vec2(dots(p / 1.3, 6.0), dots(p / 1.3, 7.0)))) * k : 0.0;
       vec3 s = mix(vec3(0.3, 0.265, 0.225), vec3(0.45, 0.435, 0.415), smoothstep(-0.4, 0.3, pd + 0.6 * pc)) * (0.86 + 0.3 * g); s = mix(s, vec3(0.33, 0.23, 0.17) * (0.8 + 0.5 * g), 0.55 * smoothstep(0.1, 0.6, -pd - 0.4 * pc)); s *= 1.0 + 0.16 * rim; T = mix(T, T2 * 0.22, pan); c = mix(c, s, pan); rough = mix(rough, 0.62, pan); }
-    if (green > 0.0) { vec3 c2, T2; float r2; flat2(3.0, far, c2, T2, r2); vec2 q = vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) / vec2(26.0, 17.0), e = min(fract(q), 1.0 - fract(q)) * vec2(26.0, 17.0); float id = fract(sin(dot(floor(q), vec2(12.7, 78.2))) * 4371.5), bank = smoothstep(1.1, 0.5, min(e.x, e.y)); vec3 crop = id < 0.35 ? vec3(0.62, 0.95, 0.42) : id < 0.6 ? vec3(0.8, 1.0, 0.5) : id < 0.8 ? vec3(1.1, 0.92, 0.62) : vec3(0.5, 0.78, 0.4);
-      c2 *= mix(crop, vec3(1.25, 1.05, 0.85), bank); c = mix(c, c2, green * smoothstep(-0.5, -0.2, pc + pb + 0.8 * green)); woods(green * smoothstep(0.0, 0.35, pc + 0.7 * pb + 0.25) * 0.85, vec3(1.0, 1.05, 0.8), c, T, rough, ao); }
+    ${FIELDS}
     if (rk > 0.0) {
       // Beds of red, ochre and cream, one above the other over the whole country, with a dark skin where water has run down them.
       vec3 c2, T2; float r2, h2; rock(c2, T2, r2, h2); float lum = dot(c2, vec3(0.3, 0.6, 0.1)), yy = y + 5.0 * dots(p / 420.0, 17.0) + 1.5 * pc, b1 = texture(uPatch, vec2(0.37 + p.x / 21000.0, yy / 118.0)).r, b2 = texture(uPatch, vec2(0.71, yy / 31.0)).r;

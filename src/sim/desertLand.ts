@@ -18,6 +18,8 @@ export const SALT = { x: 4650, z: 2150, rx: 1500, rz: 880 };
 export const GORGE: Line = [[1750, -330, 330, 14], [2350, -420, 150, 12], [2800, -640, 98, 10], [3250, -560, 82, 9], [3650, -820, 84, 9], [3980, -1230, 105, 9], [4120, -1560, 215, 9]];
 const DRY: Line[] = [[[4120, -1560, 90], [4250, -2150, 52], [3950, -2700, 48], [4150, -3300, 60], [4900, -3900, 160]], [[3650, -820, 60], [4350, -560, 48], [5000, -780, 52], [5700, -520, 130]]];
 /** A spit that closes off the lagoon but for one pass. */
+/** Bays of the pool: how far one is from the middle of each. */
+const arm = (x: number, z: number, u: number, v: number) => { const a = x - OASIS.x - u, b = z - OASIS.z - v; return Math.sqrt(a * a + b * b); };
 export const SPIT: Line = [[2950, 2550, 20], [2420, 2960, 75], [2180, 3500, 90], [2330, 3950, 70]], SPIT2: Line = [[2620, 4360, 60], [3150, 4780, 95], [3850, 5080, 80], [4700, 5150, 60]];
 /** The water behind it. */
 const POOL: Line = [[2900, 2900, 380], [2950, 3600, 640], [3600, 4300, 560], [4500, 4800, 330]];
@@ -37,7 +39,7 @@ export function desertLand(): Grid {
   const gorge = broad((x, z) => lineD(GORGE, x + 95 * fbm(x, z, 520, 623, 2), z + 95 * fbm(x, z, 520, 625, 2))), dry = broad((x, z) => Math.min(...DRY.map((l) => lineD(l, x + 80 * fbm(x, z, 460, 627, 2), z + 80 * fbm(x, z, 460, 629, 2)))));
   const spit = broad((x, z) => -Math.min(lineD(SPIT, x, z), lineD(SPIT2, x, z)) + 38 * fbm(x, z, 330, 631, 2)), cays = broad((x, z) => -Math.min(...CAYS.map((l) => lineD(l, x, z))) + 34 * fbm(x, z, 260, 633, 2));
   // Outline: metres inland, negative at sea.
-  g.each((x, z, i) => { let m = Math.max(curve(north, x) - z, x - curve(east, z)) + wob[i] * (0.7 + 0.3 * rocky[i]); m = Math.max(m, isle[i], spit[i], cays[i]); const o = Math.sqrt((x - OASIS.x) * (x - OASIS.x) + (z - OASIS.z) * (z - OASIS.z) * 1.7); m = Math.min(m, gorge[i] + 14 * vnoise(x / 60, z / 60, 635), o - OASIS.water - 16 * vnoise(x / 60, z / 60, 637), Math.sqrt(x * x + z * z) - 1650); return m + 14 * vnoise(x / 95, z / 95, 639) * smooth(140, 0, Math.abs(m)); });
+  g.each((x, z, i) => { let m = Math.max(curve(north, x) - z, x - curve(east, z)) + wob[i] * (0.7 + 0.3 * rocky[i]); m = Math.max(m, isle[i], spit[i], cays[i]); const o = Math.sqrt((x - OASIS.x) * (x - OASIS.x) + (z - OASIS.z) * (z - OASIS.z) * 1.7); m = Math.min(m, gorge[i] + 14 * vnoise(x / 60, z / 60, 635), Math.min(o - OASIS.water + 6, arm(x, z, -66, 34) - 27, arm(x, z, 60, -44) - 21) - 20 * vnoise(x / 52, z / 52, 637) - 11 * vnoise(x / 29, z / 29, 641), Math.sqrt(x * x + z * z) - 1650); return m + 14 * vnoise(x / 95, z / 95, 639) * smooth(140, 0, Math.abs(m)); });
   const s = shoreDistance(g), rock = new Float32Array(M * M), sand = new Float32Array(M * M);
   const swell = broad((x, z) => fbm(x, z, 1700, 641, 2)), table = broad((x, z) => fbm(x, z, 1150, 643, 2)), knobs = broad((x, z) => fbm(x, z, 430, 645, 3)), ragged = broad((x, z) => fbm(x, z, 390, 663, 2));
   g.each((x, z, i) => {
