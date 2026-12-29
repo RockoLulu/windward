@@ -24,7 +24,7 @@ import { colonies } from '../sim/polarLife.ts';
 import { reserved, solidsNear } from '../sim/ports.ts';
 import { buoyAhead, bump, settle, type Seamark } from '../sim/seamarks.ts';
 import { plan, type Guide } from '../sim/route.ts';
-import { Traffic } from '../sim/traffic.ts';
+import { Ship, Traffic } from '../sim/traffic.ts';
 import { Watersports } from '../sim/watersports.ts';
 import { Env, settled, type EnvConfig } from '../sim/weather.ts';
 import { OutboardSound } from './outboardSound.ts';
@@ -299,8 +299,10 @@ export class Session {
     if (p) { map = adopt(p.plan); mapWind = p.windFrom; setRegion(p.id); if (p.ice) layIce(p.id, p.ice); } env.enter(map, mid, turned);
     for (const b of going) if (turned) b.about(mid.x, mid.z); else b.shift(-mid.x, -mid.z); if (turned) { this.company?.follow.forget(); view.wake.clear(); view.wildlife.reset(); view.cut(); } else { this.company?.follow.shift(-mid.x, -mid.z); view.shift(-mid.x, -mid.z); } if (!p) return;
     openCrossings(p.id); setAfloat(this.afloat); openIce(env.cfg.seed, env.cfg.windFrom); this.buoys = SEAMARKS; this.roads = null; this.atHarbour = ''; this.warned = false; this.fallen.length = 0;
-    this.traffic = new Traffic(env.cfg.seed, undefined, p.ships); env.wash = this.traffic.wash; this.sports = null; view.setTraffic(this.traffic, null); view.passOver(env); this.todo = this.settleIn();
+    this.traffic = new Traffic(env.cfg.seed, undefined, p.ships); this.passer = this.cfg.room ? null : new Ship('sea', (['feeder', 'coaster', 'feeder', 'yacht'] as const)[Math.floor(Math.random() * 4)], Math.floor(Math.random() * 3)); if (this.passer) this.traffic.ships.push(this.passer); env.wash = this.traffic.wash; this.sports = null; view.setTraffic(this.traffic, null); view.passOver(env); this.todo = this.settleIn();
   }
+  /** The one ship that keeps no timetable: she passes out at sea, for whoever is alone. */
+  passer: Ship | null = null;
   get units() { return this.profile.settings.units; }
   arrive(id: RegionId, from: RegionId) { this.sound.good(); this.toast(tr('{place}: you are in its waters now', { place: tr(REGION.name) }), 'good'); this.onArrive(id, from); }
   /** What comes into the new region while the player is still far off, a piece for every picture. */

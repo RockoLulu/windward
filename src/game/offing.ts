@@ -32,6 +32,7 @@ export interface Shore {
   /** Everything afloat moves over the ground. */ slide(dx: number, dz: number): void;
   /** From now on in another region, or with `parcel` null in the same one beyond a pole. `mid`: where its middle lies now. */ enter(parcel: Parcel | null, mid: Point, turned: boolean): void;
   /** Well clear of the region: whatever belongs to it ends. */ leave(): void; arrived(id: RegionId, from: RegionId): void; toast(s: string, k?: 'info' | 'good' | 'bad'): void;
+  /** Lets a ship pass on the open sea: where she is now, her heading, and how far she goes on. */ meet?(x: number, z: number, h: number, len: number): void;
   /** Works out a region ahead of time. */ order(o: Order, done: (p: Parcel) => void): () => void;
 }
 
@@ -41,7 +42,7 @@ export class Offing {
   /** Out at sea, clear of the region. */ away = false; /** Metres to the land of this region, and the coast on the other side. */ gap = 0; other: { id: RegionId; d: number; mid: Point } | null = null;
   /** Hours that the time-lapses have added to the clock. */ late = 0; /** The host's word, for a guest. */ leg: Leg | null = null;
   /** Metres made good to the east since the trip began, for whoever sails round the world. */ east = 0;
-  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = OUT; private shore = 1e6; private looked = 0;
+  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = OUT; private shore = 1e6; private looked = 0; private met: RegionId | null = null; private wait = 6;
   constructor(s: Shore) { this.s = s; this.from = REGION.id; }
   dispose() { this.stop?.(); this.stop = null; }
 
@@ -82,8 +83,8 @@ export class Offing {
     const other = this.other = this.ahead(gap), free = !s.stays();
     this.look(dt, gap); if (out < 300) this.shy = OUT;
     if (!this.away && out > this.shy && this.shore > 700) { this.away = true; if (free && s.leads) { this.from = R; s.leave(); s.toast(this.bound && this.bound !== R ? tr('Open sea. Next land: {place}, {way}', { place: tr(REGIONS[passage(R, this.bound)[0].to].name), way: this.way(other.d) }) : tr('Open sea. {place} lies ahead, {way}', { place: tr(REGIONS[other.id].name), way: this.way(other.d) })); } else if (!this.told) { this.told = true; s.toast(free ? tr('Only sea out here until the host crosses it: the arrow leads back') : s.stays()); } }
-    if (this.away && !this.stale && (out === 0 || this.shore < 300 || R !== this.from && this.atGate(R))) { this.away = this.told = false; this.shy = Math.max(OUT, out + 600); if (R !== this.from) s.arrived(R, this.from); this.from = R; if (this.bound === R) this.bound = null; }
-    this.weather(dt, gap); this.haze(dt, gap, other.d);
+    if (this.away && !this.stale && (out === 0 || this.shore < 300 || R !== this.from && this.atGate(R))) { this.away = this.told = false; this.shy = Math.max(OUT, out + 600); if (R !== this.from) s.arrived(R, this.from); this.from = R; this.met = null; if (this.bound === R) this.bound = null; }
+    this.weather(dt, gap); this.haze(dt, gap, other.d); this.company(dt);
     s.view.wildlife.offshore(gap > 2200, EARTH[R].z + p.z > 62000);
     if (free && s.leads) {
       if (gap > 300) this.prepare(dt, other.id); if (other.d < gap && v.veil > 0.999 && s.view.built && this.parcel?.id === other.id && !this.beset(700)) this.pass(this.parcel, other.mid);
@@ -96,6 +97,15 @@ export class Offing {
     const { player: p } = this.s, R = REGION.id, near = landfall(R, p.x, p.z, this.stale ? null : R); if (near.d < gap && !this.stale) return near;
     const c = this.bound && this.bound !== R ? passage(R, this.bound)[0] : null, id = c ? c.to : nearest(R, p.x, p.z, this.heading, this.stale ? null : R).id; if (id === near.id) return near;
     const o = offset(R, id), dx = p.x - o.x - Math.round((p.x - o.x) / ROUND) * ROUND, dz = p.z - o.z; return { id, d: clear(id, dx, dz), mid: { x: p.x - dx, z: p.z - dz } };
+  }
+  /** Now and then another ship out here: she comes out of the haze ahead and passes well clear. */
+  private company(dt: number) {
+    const { s } = this, p = s.player, h = this.heading, v = s.view.offing; if (!s.meet || h === null || this.stale || !s.view.built || v.veil < 0.96 || this.met === REGION.id || REGION.id === this.from || (this.wait -= dt) > 0) return; this.met = REGION.id; this.wait = 6; if (Math.random() > 0.75) return;
+    for (let i = 0; i < 12; i++) {
+      // Beyond the haze, so that she is not seen to begin; either crossing ahead or the other way.
+      const sd = Math.random() < 0.5 ? 1 : -1, off = sd * (1500 + 700 * Math.random()), c = Math.sin(h), k = -Math.cos(h), x = p.x + c * 3300 - k * off, z = p.z + k * 3300 + c * off, q = wrap(h + (Math.random() < 0.5 ? Math.PI : 0) + sd * (Math.random() - 0.2) * 0.7), len = 6000;
+      let ok = true; for (let d = -1600; d <= len; d += 400) if (landfall(REGION.id, x + Math.sin(q) * d, z - Math.cos(q) * d).d < 700) ok = false; if (ok) { s.meet(x, z, q, len); return; }
+    }
   }
   /** One climate gives way to the other. */
   private weather(dt: number, gap: number) {

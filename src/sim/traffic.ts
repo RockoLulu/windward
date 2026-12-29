@@ -54,6 +54,12 @@ export class Ship implements Spot {
   }
 }
 
+/** Puts a ship that keeps no timetable on a straight course: at (x, z) at time `t`, heading `h`, and in sight for another `len` metres. */
+export function cross(s: Ship, t: number, x: number, z: number, h: number, len: number) {
+  const back = 1600, all = back + len, v = s.spec.kn * KNOT, n = Math.ceil(all / STEP) + 1, sx = Math.sin(h), sz = -Math.cos(h), line = (at: number, u: number) => Float32Array.from({ length: n }, (_, i) => at + (i * STEP - back) * u);
+  s.legs.length = 0; s.legs.push({ x: line(x, sx), z: line(z, sz), s: Float32Array.from({ length: Math.ceil(all / v / TICK) + 2 }, (_, i) => Math.min(all, i * TICK * v)), start: t - back / v, dur: all / v, gear: 1 });
+}
+
 /** Sharp corners cut, sampled evenly and moved over to starboard: what a ship of this size steers. `half` 0 brings it to the middle, as at a landing. */
 function track(pts: [number, number, number][], loa: number): { x: Float32Array; z: Float32Array; half: Float32Array } {
   const R = Math.max(90, loa * 5), raw: [number, number, number][] = [pts[0]];
