@@ -81,6 +81,8 @@ The **Motor Glider** is a two-seater with 18 m of slender wing, 650 kg with both
 
 Waters are chosen on a globe: turn it, zoom, tap a landscape, or take the *List*. The chart zoomed out all the way becomes the same globe, with your position and the neighbouring coasts, their bearing and distance.
 
+**From coast to coast**: on a cruise nothing ends at the edge of the chart. The sea goes on, the coast sinks behind the horizon, and 10 to 20 km further on the next one comes up out of the haze, with its own wind, light and time of day. Tap a coast on the globe to sail for it; the arrow then leads there. Clear of land and ships *Time-lapse* appears (key P): the boat sails on through real waves at her real speed while the sea she is on carries her over the ground up to 120 times as fast, and the clock keeps up. With a coast set and *Hold* on the crew steers and trims meanwhile, in long tacks when the wind is ahead; a tall ship goes on under engine then. Land, ships, ice and squalls end it. A crossing takes two to six minutes, in an aircraft about two at up to four times real time. You can go round the world, and over the poles. The first call at a coast by sea earns credits, the first time round the world a good deal more. In a room the host's crossing takes everybody along, and the time-lapse waits until all are together.
+
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
 In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
@@ -219,6 +221,7 @@ tools        polars, AI race runs, screenshots, browser test
 npm test           # physics, land, waterways, the Schlei, race route, trainer, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, a flight, a mission, two-player room
 npm run test:globe # choosing waters on the globe with a finger, the keyboard and the list; the chart that leads over to it
+npm run test:voyage # a dinghy sails and a seaplane flies from one region to the next
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run test:meet  # strangers in open water, over a local broker

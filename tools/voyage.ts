@@ -8,7 +8,9 @@ const errors: string[] = []; let failed = 0;
 const ok = (name: string, pass: boolean, info = '') => { console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${info ? `  (${info})` : ''}`); if (!pass) failed++; };
 const ev = <T>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
 const soon = (p: Page, e: string, timeout = 20000) => p.waitForFunction(e, null, { timeout }).then(() => true, () => false);
-const shot = async (p: Page, n: string) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
+/** Frames are counted afresh after a picture, which holds the page up. */
+const shot = async (p: Page, n: string) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); await ev(p, 'window.log && (window.log.gaps = [], window.log.was = 0, 0)'); };
+const made = (p: Page) => ev<number>(p, 'app.view.renderer.info.memory.geometries');
 
 /** Casts off in a region and is put down on the way out, `on` metres past its gate (or that far before the middle, when negative). */
 const set = async (from: string, to: string, boat: string, width: number, height: number, on: number) => {
@@ -19,16 +21,19 @@ const set = async (from: string, to: string, boat: string, width: number, height
     const E = await import('/src/sim/earth.ts'), W = await import('/src/sim/world.ts'), s = app.session, b = s.player, c = E.crossing('${from}', '${to}'), air = ${boat === 'seaplane'}, k = ${on} < 0 ? c.water / 2 + ${on} : ${on}, u = Math.sin(c.course), v = -Math.cos(c.course);
     s.dock?.ties.clear(); b.stow = false; b.furl = 0; const rel = Math.atan2(Math.sin(b.wind.from - c.course), Math.cos(b.wind.from - c.course)), h = !air && Math.abs(rel) < 0.9 ? b.wind.from - Math.sign(rel || 1) * 0.9 : c.course;
     b.place(c.out.x + u * k, c.out.z + v * k, h, air ? 55 : 3); if (air) { b.y = 160; b.c.motor = 0.8; } b.c.assist = b.c.autoTrim = b.c.autoHike = true; app.view.cut();
-    const L = window.log = { from: W.REGION.id, geo: app.view.renderer.info.memory.geometries, geoTop: 0, n: 0, gaps: [], cover: 0, builds: 0, was: 0 };
-    const tick = (now) => { if (L.was) L.gaps.push(now - L.was); L.was = now; const o = app.session?.offing; if (!o) return; L.n = Math.max(L.n, o.n); L.geoTop = Math.max(L.geoTop, app.view.renderer.info.memory.geometries); if (!app.menus.root.hidden || app.hud.root.hidden) L.cover++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    const L = window.log = { from: W.REGION.id, n: 0, gaps: [], cover: 0, builds: 0, was: 0 };
+    const tick = (now) => { if (L.was) L.gaps.push(now - L.was); L.was = now; const o = app.session?.offing; if (!o) return; L.n = Math.max(L.n, o.n); if (!app.menus.root.hidden || app.hud.root.hidden) L.cover++; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
     window.say = s.sailFor('${to}'); s.hold = h;
   })()`); return p;
 };
 const region = "import('/src/sim/world.ts').then((m) => m.REGION.id)", rest = async (p: Page, id: string, name: string) => {
   ok(`${name}: she arrives`, (await ev(p, region)) === id && await ev<boolean>(p, 'app.session.bound === null')); ok(`${name}: real time again off the coast`, await soon(p, 'app.session.offing.n === 1 && !app.session.offing.fast'));
-  const L = await ev<{ gaps: number[]; cover: number; geo: number; geoTop: number; n: number }>(p, 'window.log'), g = L.gaps.slice(5).sort((a, b) => b - a), over = g.filter((q) => q > 30).length;
-  ok(`${name}: nothing ever covered the view`, L.cover === 0); ok(`${name}: hardly a frame over 30 ms`, over < g.length * 0.02, `${over} of ${g.length}, longest ${g.slice(0, 3).map((q) => Math.round(q)).join(' ')} ms`);
-  ok(`${name}: the old region is gone from memory`, await soon(p, 'app.view.renderer.info.memory.geometries < window.log.geo * 1.8 + 80', 30000), `${L.geo}, at most ${L.geoTop}, now ${await ev(p, 'app.view.renderer.info.memory.geometries')}`);
+  const L = await ev<{ gaps: number[]; cover: number }>(p, 'window.log'), g = L.gaps.slice().sort((a, b) => b - a), over = g.filter((q) => q > 30).length;
+  ok(`${name}: nothing ever covered the view`, L.cover === 0); ok(`${name}: no hitch`, g[0] < 250 && g[g.length >> 1] < 25, `${over} of ${g.length} frames over 30 ms, longest ${g.slice(0, 3).map((q) => Math.round(q)).join(' ')} ms`);
+  // Compared with somebody who has started here and stands in the same place.
+  await p.waitForTimeout(3000); const has = await made(p), q = await p.context().newPage(); await q.goto(`http://localhost:${port}/`); await q.waitForFunction('window.app'); await ev(q, "app.startCruise({ weather: 'fair', hour: 13, from: '' })"); await soon(q, 'app.session?.offing');
+  const [x, z, h, y] = await ev<number[]>(p, '[app.session.player.x, app.session.player.z, app.session.player.heading, app.session.player.y]'); await ev(q, `(() => { const s = app.session, b = s.player; s.dock?.ties.clear(); b.stow = false; b.furl = 0; b.place(${x}, ${z}, ${h}, ${y > 20 ? 55 : 3}); if (${y > 20}) { b.y = ${y}; b.c.motor = 0.8; } })()`); await q.waitForTimeout(5000);
+  const fresh = await made(q); ok(`${name}: nothing of the old region is left behind`, (await ev(q, region)) === id && has < fresh * 1.25 + 20, `${has} shapes in memory, ${fresh} after starting here`); await q.close();
   ok(`${name}: the player is at home here now`, await ev<boolean>(p, `app.profile.region === '${id}' && app.profile.shores.includes('${id}') && app.profile.trip.at === '${id}'`));
 };
 

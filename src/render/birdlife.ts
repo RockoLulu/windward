@@ -53,7 +53,7 @@ export class Birdlife {
   }
   private fresh = true;
   private cast() {
-    const sea = this.c.sea; this.region = sea ? 'sea' : REGION.id; for (const f of this.flocks) { f.mesh.removeFromParent(); f.mesh.dispose(); } this.flocks = []; this.groups = [];
+    const sea = this.c.sea; this.region = sea ? 'sea' : REGION.id; for (const f of this.flocks) { f.mesh.removeFromParent(); f.mesh.geometry.dispose(); f.mesh.dispose(); } this.flocks = []; this.groups = [];
     const list = sea ? OFFING[this.c.south ? 1 : 0] : CAST[REGION.id], pool = new Map<string, Flock>(), sum = new Map<BirdKind, number>(); for (const [k, n] of list) sum.set(k, (sum.get(k) ?? 0) + n);
     const flock = (k: BirdKind, s: boolean) => { const key = k + s; let f = pool.get(key); if (!f) { f = new Flock(k, s, this.mat, sum.get(k)!); pool.set(key, f); this.flocks.push(f); this.root.add(f.mesh); } return f; };
     for (const [kind, n0, habit] of list) {
