@@ -144,10 +144,10 @@ export class Atmosphere {
   update(env: Env, dt: number, scene: THREE.Scene, focus: THREE.Vector3, span: number) {
     this.focus.copy(focus); const s = env.sun(), [clear, few] = clarity(env.map.region), w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
-    const sand = env.now.sand ?? 0; u.uStars.value = STARS(env.map.region); u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
+    const sand = env.now.sand ?? 0, white = smooth(1500, 350, w.vis) * smooth(0.1, 0.5, w.snow ?? 0); u.uStars.value = STARS(env.map.region); u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
     // They flare up and die down over minutes, and are at their best in the dark season.
     const au = (LOOKS as Partial<Record<RegionId, Look>>)[env.map.region]?.aurora, K = au ? au[0] * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.05, au?.[1] ?? 0); if (K > 0) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
-    const key = `${K.toFixed(1)}|${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}|${sand.toFixed(2)}`;
+    const key = `${K.toFixed(1)}|${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}|${sand.toFixed(2)}|${white.toFixed(2)}`;
     if (key !== this.lightKey) {
       this.lightKey = key; const d = new THREE.Vector3(), sum = [0, 0, 0], rim = [0, 0, 0];
       // Cosine-weighted mean of the clear sky, and the mean along the horizon.
@@ -163,6 +163,8 @@ export class Atmosphere {
       this.skyMean.copy(clear).add(down.multiplyScalar(0.16 * w.cloud)).lerp(grey, cov); u.uSkyLight.value.copy(this.skyMean); this.rim.setRGB(rim[0], rim[1], rim[2]).add(n).lerp(grey, cov * 0.9);
       // Behind a wall of sand the sun is a pale disc or nothing at all, and all light is brown.
       const l0 = (clear.r * 0.3 + clear.g * 0.6 + clear.b * 0.1) * 0.55 + (down.r * 0.3 + down.g * 0.6 + down.b * 0.1) * 1.6; u.uSand.value.set(l0 * 1.02, l0 * 0.57, l0 * 0.25, smooth(0, 0.8, sand));
+      // In thick driving snow sky and ground are one white, with no shadows.
+      if (white > 0) { const D = C(l0 * 0.66, l0 * 0.7, l0 * 0.75); u.uSand.value.set(D.r, D.g, D.b, white); this.rim.lerp(D, white); this.skyMean.lerp(D, white); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, white); u.uAmbLow.value.lerp(D, white); u.uSunCol.value.multiplyScalar(1 - 0.9 * white); }
       if (sand > 0) { const k = smooth(0, 0.8, sand), D = C(l0 * 1.02, l0 * 0.57, l0 * 0.25); this.rim.lerp(D, k); this.skyMean.lerp(D, k); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, k); u.uAmbLow.value.lerp(D, k); u.uSunCol.value.multiply(C(1 - 0.93 * k, 1 - 0.965 * k, 1 - 0.99 * k)); }
     }
     u.uCloudOff.value.set(this.flown.x - env.driftX * 0.0013, this.flown.y - env.driftZ * 0.0013);

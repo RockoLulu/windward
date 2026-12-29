@@ -1,4 +1,5 @@
 import { REGIONS, REGION_IDS, type RegionId } from '../sim/world.ts';
+import { USUAL, levelOf } from '../sim/coastguard.ts';
 import { cleanUnits, noUnits, type Units } from '../ui/units.ts';
 import { cleanSpeeds, type Speeds } from './speeds.ts';
 import { t, type Lang } from '../ui/lang.ts';
@@ -28,6 +29,8 @@ export interface Settings {
   openWater: boolean | null;
   /** Missions: a cross where a package thrown now would come down. */
   aim: boolean;
+  /** Missions: how keen the coastguard is, 0 to 2. */
+  guard: number;
   /** Language of the texts; null follows the browser. */
   lang: Lang | null;
 }
@@ -48,7 +51,7 @@ export const freshProfile = (name = '', color = COLORS[1]): Profile => ({
   id: newId(), name, color, credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
   found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0, speeds: {},
-  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, upIsUp: false, vario: true, quality: 'auto', sound: true, loud: false, radio: true, radioVolume: 2, keepAwake: true, openWater: null, aim: false, lang: null },
+  settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, upIsUp: false, vario: true, quality: 'auto', sound: true, loud: false, radio: true, radioVolume: 2, keepAwake: true, openWater: null, aim: false, guard: USUAL, lang: null },
 });
 
 /** Anything stored becomes a complete, valid profile; unknown or broken parts fall back to defaults. */
@@ -56,7 +59,7 @@ export function cleanProfile(raw: unknown): Profile {
   const p = freshProfile(), r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Profile>;
   Object.assign(p, r, { settings: { ...p.settings, ...(r.settings ?? {}) }, upgrades: { ...p.upgrades, ...(r.upgrades ?? {}) } });
   for (const b of BOAT_IDS) p.upgrades[b] = cleanUpgrades(p.upgrades[b]);
-  p.settings.units = cleanUnits(p.settings.units); if (typeof p.settings.openWater !== 'boolean') p.settings.openWater = null; if (p.settings.lang !== 'en' && p.settings.lang !== 'de') p.settings.lang = null;
+  p.settings.units = cleanUnits(p.settings.units); if (typeof p.settings.openWater !== 'boolean') p.settings.openWater = null; p.settings.guard = levelOf(p.settings.guard); if (p.settings.lang !== 'en' && p.settings.lang !== 'de') p.settings.lang = null;
   if (!BOAT_IDS.includes(p.boat)) p.boat = 'laser';
   if (!REGION_IDS.includes(p.region)) p.region = 'sweden';
   p.id = typeof r.id === 'string' && r.id ? r.id.slice(0, 24) : newId(); p.name = typeof p.name === 'string' ? p.name.slice(0, 16) : '';

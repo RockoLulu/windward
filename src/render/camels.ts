@@ -5,7 +5,7 @@ import { Shape, blend, hex, spline, type Node, type Pin, type RGB } from './anim
 type P3 = [number, number, number];
 const HIDE = hex(0xa67c50), PALE = hex(0xc9a97c), DARK = hex(0x5c3f25), HORN = hex(0x3a2c20), SKIN = hex(0x7d6350);
 /** Things that `Shape` does not make: ropes, cloth, locks of hair. */
-class Extra {
+export class Extra {
   private readonly P: number[] = []; private readonly C: number[] = []; private readonly W: number[] = []; private readonly I: number[] = []; private readonly k = new THREE.Color();
   private readonly seg: number; constructor(seg = 5) { this.seg = seg; }
   private vert(p: P3, c: RGB, w: Pin) { this.P.push(...p); this.k.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); this.C.push(this.k.r, this.k.g, this.k.b); this.W.push(...w); return this.P.length / 3 - 1; }
@@ -23,7 +23,7 @@ class Extra {
   lock(p: P3, w: P3, d: P3, c: RGB, tip: RGB, pin: Pin) { const a = this.vert([p[0] - w[0], p[1] - w[1], p[2] - w[2]], c, pin), b = this.vert([p[0] + w[0], p[1] + w[1], p[2] + w[2]], c, pin), m = (s: number): P3 => [p[0] + d[0] * 0.45 + s * w[0] * 0.8, p[1] + d[1] * 0.6 + s * w[1] * 0.8, p[2] + d[2] * 0.3 + s * w[2] * 0.8], q = this.vert(m(-1), blend(c, tip, 0.5), pin), r = this.vert(m(1), blend(c, tip, 0.5), pin), e = this.vert([p[0] + d[0], p[1] + d[1], p[2] + d[2]], tip, pin); this.I.push(a, b, q, b, r, q, q, r, e); return this; }
   build() { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.P, 3], ['color', this.C, 3], ['aW', this.W, 4]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((this.P.length / 3) * 2), 2)); g.setIndex(this.I); g.computeVertexNormals(); return g; }
 }
-function join(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
+export function join(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), idx: number[] = []; let o = 0; for (const q of gs) { for (const i of q.index!.array) idx.push(i + o); o += q.attributes.position.count; }
   for (const k of ['position', 'normal', 'color', 'uv', 'aW']) { const n = gs[0].attributes[k].itemSize, a = new Float32Array(o * n); let at = 0; for (const q of gs) { a.set(q.attributes[k].array as Float32Array, at); at += q.attributes[k].array.length; } g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); } g.setIndex(idx); return g;
 }

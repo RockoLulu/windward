@@ -19,7 +19,7 @@ import type { Atmosphere } from './sky.ts';
 import type { Wake } from './wake.ts';
 import { rower, shell } from './workboats.ts';
 
-const ORANGE = 0xd9551a, GREY = 0x7f898f, PUFFS = 84, LONG = 8;
+const ORANGE = 0xd9551a, GREY = 0x7f898f, PUFFS = 84, /* s a puff of smoke lives at most, and between two of them */ LONG = 13, EVERY = 0.065;
 /** Package: a crate in tarred canvas, corded, on a collar of net floats, with a lamp on a stick. Afloat it shows a good half of itself. */
 function bale(b: Builder) {
   const canvas = skin(0x8a7650), cord = skin(0x2b2620); b.box(0, -0.2, 0, 0.94, 0.62, 0.66, canvas, skin(0x988460), { bottom: true }); for (const x of [-0.24, 0.24]) b.box(x, -0.215, 0, 0.035, 0.65, 0.69, cord); b.box(0, -0.215, 0, 0.97, 0.65, 0.035, cord);
@@ -123,23 +123,34 @@ const TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0),
 /** Where packages are lashed: metres ahead of the middle, height of the deck there, their size, and how far to starboard. */
 const STOW: Partial<Record<BoatSim['spec']['id'], [number, number, number, number]>> = { laser: [1.8, 0.35, 0.4, 0], moth: [1.35, 0.38, 0.34, 0], skiff49: [1.8, 0.48, 0.48, 0], j70: [2.2, 0.8, 0.62, 0], dragon: [2.5, 0.76, 0.58, 0], rib: [1.9, 0.46, 0.66, 0], jetski: [-0.8, 0.66, 0.4, 0] };
 
-/** Orange smoke of the floats, puffs whose place follows from the clock alone. */
+/**
+ * Orange smoke of the floats, puffs whose place follows from the clock alone. Most live only a moment and make the thin dense root at the canister;
+ * one in eight goes the whole way, large and frayed, so that downwind there are billows with gaps between them, and little to paint.
+ */
 class Smoke {
-  readonly mesh: THREE.Points; private readonly at = new Float32Array(PUFFS * 6 * 3); private readonly a = new Float32Array(PUFFS * 6 * 3); private n = 0; private readonly u;
+  readonly mesh: THREE.Points; private readonly at = new Float32Array(PUFFS * 6 * 3); private readonly a = new Float32Array(PUFFS * 6 * 4); private n = 0; private readonly u;
   constructor(atm: Atmosphere) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 3).setUsage(THREE.DynamicDrawUsage)); this.u = { ...atm.u, uH: { value: 800 }, uDay: { value: 1 } };
-    this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: 'attribute vec3 aA; uniform float uH; varying vec3 vA; varying float vD; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; vA = aA; gl_Position = projectionMatrix * q; gl_PointSize = clamp(aA.y * projectionMatrix[1][1] * uH / max(0.5, vD), 0.0, uH * 0.5); }',
-      fragmentShader: `uniform vec3 uSunCol, uSkyLight; varying vec3 vA; varying float vD; ${FOG_GLSL}
-        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vA.z * 40.0) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-        void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float d = 1.0 - dot(c, c); if (d < 0.0) discard; float w = n(c * 1.7 + 3.0) * 0.6 + n(c * 3.9) * 0.4, a = vA.x * d * smoothstep(0.0, 0.9, d) * smoothstep(0.1, 0.75, w + d * 0.3) * 1.6; vec3 col = vec3(1.0, 0.33, 0.06) * (uSkyLight * 1.0 + uSunCol * 0.3 * (0.75 - 0.5 * c.y)) * (0.75 + 0.5 * w);
-          gl_FragColor = vec4(mix(col, uFogCol, fogAmount(vD)), a);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage)); this.u = { ...atm.u, uH: { value: 800 }, uDay: { value: 1 } };
+    this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: 'attribute vec4 aA; uniform float uH; uniform vec3 uSunDir; varying vec4 vA; varying float vD; varying vec3 vL, vU; varying vec2 vT; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; vA = aA; vA.x *= smoothstep(0.3, 1.0 + aA.y * 0.4, vD); vL = (viewMatrix * vec4(uSunDir, 0.0)).xyz; vU = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; vT = vec2(cos(aA.z * 44.0), sin(aA.z * 44.0)); gl_Position = projectionMatrix * q; gl_PointSize = clamp(aA.y * projectionMatrix[1][1] * uH / max(0.5, vD), 0.0, uH * 0.7); }',
+      fragmentShader: `uniform vec3 uSunCol, uSkyLight; varying vec4 vA; varying float vD; varying vec3 vL, vU; varying vec2 vT; ${FOG_GLSL}
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vA.z * 40.0) * 43758.5453); }
+        /* Noise and its slope. */ vec3 n(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), v = 6.0 * f * (1.0 - f); float a = h(i), b = h(i + vec2(1, 0)), c = h(i + vec2(0, 1)), k = a - b - c + h(i + vec2(1, 1)); return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, v * (vec2(b - a, c - a) + k * u.yx)); }
+        void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float r = dot(c, c); if (r > 1.0) discard; vec2 p = vec2(c.x * vT.x - c.y * vT.y, c.x * vT.y + c.y * vT.x) + 7.0;
+          vec3 n1 = n(p * 1.9), n2 = n(p * 4.3); float w = n1.x * 0.62 + n2.x * 0.38; vec2 s = n1.yz * 1.18 + n2.yz * 1.1; s = vec2(s.x * vT.x + s.y * vT.y, s.y * vT.x - s.x * vT.y);
+          float a = vA.x * smoothstep(0.0, mix(0.34, 0.75, vA.w), 1.0 - r + (w - 0.62 - 0.42 * vA.w) * 1.5) * smoothstep(1.0, 0.72, r); if (a < 0.004) discard;
+          vec3 N = normalize(vec3(c.x * 1.2 - s.x * 0.5, -c.y * 1.2 + s.y * 0.5, 0.8)); float sun = clamp(dot(N, vL) * 0.62 + 0.38, 0.0, 1.0), sky = 0.5 + 0.5 * dot(N, vU), deep = smoothstep(0.25, 0.75, w);
+          vec3 col = mix(vec3(0.55, 0.085, 0.012), vec3(1.0, 0.28, 0.05), deep) * (uSkyLight * (0.25 + 0.75 * sky) + uSunCol * 0.42 * sun * (0.5 + 0.5 * deep)); col = mix(col, vec3(0.62, 0.42, 0.33) * uSkyLight, 0.5 * vA.w);
+          gl_FragColor = vec4(mix(col, uFogCol, max(fogAmount(vD), 0.3 * vA.w * vA.w)), a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 21; this.mesh.onBeforeRender = (r) => { this.u.uH.value = r.getDrawingBufferSize(size).y * 0.5; };
   }
   begin(day: number) { this.n = 0; this.u.uDay.value = day; }
   add(x: number, y: number, z: number, w: WindSample, t: number, k: number, seed: number) {
-    const step = LONG / PUFFS, u = t / step, f = u % 1; for (let j = PUFFS - 1; j >= 0; j--) { const i = this.n++, id = Math.floor(u) - j, q = Math.sin(id * 12.9 + seed * 7) * 0.5, r = Math.sin(id * 5.3 + seed) * 0.5, a = (j + f) * step, s = 0.35 + 0.5 * a ** 0.85, go = Math.min(1, a * 0.9 + 0.25) * 0.72; this.at.set([x + w.x * a * go + q * s * 0.7, y + 0.55 * a ** 0.8 + (r + 0.3) * s * 0.5, z + w.z * a * go + r * s * 0.7], i * 3); this.a.set([k * smooth(0, 0.35, a) * (1 - a / LONG) ** 1.4 * 0.34, s * 2.7, (id % 97) / 97], i * 3); }
+    const u = t / EVERY, f = u % 1, v = w.speed || 1, px = -w.z / v, pz = w.x / v, last = Math.floor(LONG / EVERY); for (let j = last; j >= 0; j--) {
+      const id = Math.floor(u) - j, a = (j + f) * EVERY, life = LONG * (id % 8 === 0 ? 1 : id % 4 === 0 ? 0.5 : id % 2 === 0 ? 0.25 : 0.12); if (a >= life || this.n >= PUFFS * 6) continue; const i = this.n++, old = a / LONG, go = a * Math.min(1, 0.22 + a * 0.35) * 0.8, s = 0.09 + 0.4 * a ** 0.92, q = Math.sin(id * 12.9 + seed * 7), r = Math.sin(id * 5.3 + seed), sway = (Math.sin(id * EVERY * 0.8 + seed) * 0.13 + q * 0.09) * v * Math.min(a, 5) * 0.35 + q * s * 0.2;
+      this.at[i * 3] = x + w.x * go + px * sway; this.at[i * 3 + 1] = y + 0.5 * a ** 0.85 + (r * 0.5 + 0.35) * s * 0.5; this.at[i * 3 + 2] = z + w.z * go + pz * sway; const o = i * 4; this.a[o] = k * smooth(0, 0.05, a) * (1 - smooth(life * 0.55, life, a)) * (0.95 - 0.68 * old); this.a[o + 1] = s * 2.9; this.a[o + 2] = (((id % 97) + 97) % 97) / 97; this.a[o + 3] = old;
+    }
   }
   end() { const g = this.mesh.geometry; g.setDrawRange(0, this.n); this.mesh.visible = this.n > 0; g.attributes.position.needsUpdate = g.attributes.aA.needsUpdate = true; }
   dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }

@@ -60,6 +60,6 @@ export const antarctic: Realm = {
     west: [[-13500, 500], [-6300, 0], [-4500, 60, 110], [-3300, 160, 110], [-2100, 60], [-800, 250], [450, -100], [520, -1500], [640, -3000], [760, -4100], [950, -6000], [1200, -13500]],
   }, ships: [['yacht', 0.5, ['north', 'west']], ['coaster', 0.5, ['north']], ['island', 1, ['north', 'west']], ['work', 3, ['north', 'west']]] },
   bed: (x, z, s, h) => { const w = 16 + 50 * smooth(-0.2, 0.6, vnoise(x / 420, z / 420, 861)); return moat(ANTARCTIC_FRONTS, x, z, h, Math.max(h, -(0.35 + 0.1 * Math.min(s, w) + 0.95 * Math.max(0, s - w)), -78 - 14 * vnoise(x / 520, z / 520, 863))); },
-  strips: [strip('Meridian', -1200, 4000, 90, 72.6, 0.0001, -1), strip('Shelf Camp', -4450, 4150, 110, 72.4, -0.0004, 1)], course: course(-200, -300, 60), cold: true, dark: 13, weathers: ['whiteout'], cycle: ['fair', 'fresh', 'light', 'fair', 'squall', 'fair', 'light', 'gale', 'fresh', 'fair', 'whiteout', 'light'],
+  strips: [strip('Meridian', -1200, 4000, 90, 72.6, 0.0001, -1), strip('Shelf Camp', -4080, 4150, 110, 72.4, -0.0004, 1)], course: course(-200, -300, 60), cold: true, dark: 13, weathers: ['whiteout'], cycle: ['fair', 'fresh', 'light', 'fair', 'squall', 'fair', 'light', 'gale', 'fresh', 'fair', 'whiteout', 'light'],
   cover: ({ x, z, h, slope, a, b }) => { const black = x < -1700 && z < -200, snow = black ? smooth(60, 190, h + 80 * a + 40 * b) * smooth(0.95, 0.5, slope) : smooth(5, 26, h + 22 * a + 16 * b) * smooth(1.35, 0.85, slope); return { kind: snow > 0.5 ? 'snow' : 'rock', wood: 0 }; },
 };
