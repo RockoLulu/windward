@@ -84,7 +84,7 @@ export class Atmosphere {
         void main(){
           vec3 d = normalize(vD), b = d;
           // The low sky comes down with the horizon, the high one stays.
-          if (uDip > 0.0) { float l = max(length(d.xz), 1e-4); b = normalize(vec3(d.xz, d.y + l * uDip * exp(-3.0 * max(0.0, d.y / l + uDip)))); }
+          if (uDip > 0.0) { float l = max(length(d.xz), 1e-4); b = normalize(vec3(d.x, d.y + l * uDip * exp(-3.0 * max(0.0, d.y / l + uDip)), d.z)); }
           vec2 q = panoUv(b); q.y = clamp(q.y, 0.002, 0.998);
           vec2 px = 0.8 / vec2(textureSize(uA, 0)); vec4 s = vec4(0.0);
           for (int i = 0; i < 4; i++) { vec2 o = vec2(0.92, 0.38); if (i == 1) o = vec2(0.38, -0.92); if (i == 2) o = vec2(-0.92, -0.38); if (i == 3) o = vec2(-0.38, 0.92); vec2 r = vec2(q.x, clamp(q.y + o.y * px.y, 0.002, 0.998)) + vec2(o.x * px.x, 0.0); s += 0.25 * mix(textureLod(uA, r, 0.0), textureLod(uB, r, 0.0), uMix); }

@@ -45,6 +45,9 @@ export class Globe {
   /** Called when the earth cannot be shown after all, so that the page can offer its list instead. */ onFail: () => void = () => {};
   private fail() { if (this.failed) return; this.failed = true; this.flush(); this.hide(); this.onFail(); }
 
+  /** Make it ahead of time, while nobody waits for it. */
+  warm() { if (!this.failed) try { void this.view.planet; } catch (e) { console.warn('globe', e); this.fail(); } }
+
   /** Take the stage. The first time that takes a moment longer, for the ball has to be made. */
   show(s: Shown) {
     const first = !this.shown; this.shown = s; if (first) { this.root.hidden = false; this.view.veiled = true; this.view.resize(); try { this.view.planet.ready.then((ok) => { this.orb.dirty = true; if (!ok) this.fail(); }); } catch (e) { console.warn('globe', e); queueMicrotask(() => this.fail()); return; } }
@@ -63,7 +66,7 @@ export class Globe {
   /** Called every frame while it has the stage; draws only what has changed. */
   frame(dt: number) {
     const s = this.shown; if (!s || this.failed) return; const o = this.orb; if (this.view.sized !== this.sized) { this.sized = this.view.sized; o.dirty = true; }
-    if (o.step(Math.min(dt, 0.05))) { try { this.view.planet.draw(o); } catch (e) { console.warn('globe', e); this.fail(); return; } this.label(s); }
+    if (o.step(Math.min(dt, 0.05))) { try { this.root.classList.toggle('made', this.view.planet.draw(o)); } catch (e) { console.warn('globe', e); this.fail(); return; } this.label(s); }
     if (this.then && !o.moving && !this.fingers.size && performance.now() > this.then.at) this.flush();
   }
 

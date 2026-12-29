@@ -77,7 +77,8 @@ export class Menus {
     this.app = app; this.globe = new Globe(app.view); this.here = spotIn(app.profile.region); this.globe.onFail = () => { const p = this.page; if (p === 'explore') this.explore(); else if (p === 'race') this.raceSetup(); else if (p === 'waters') this.lobby(); else if (p === 'world') this.chart(); }; this.root.append(this.globe.root, this.panel, this.swap); this.root.hidden = true;
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.root.hidden) this.app.pause(); else this.back(); } });
   }
-  hide() { this.root.hidden = true; this.page = ''; clearInterval(this.timer); this.globe.drop(); this.globe.hide(); this.app.panelMoved(); }
+  private warmed = 0;
+  hide() { clearTimeout(this.warmed); this.root.hidden = true; this.page = ''; document.body.classList.remove('orbit'); clearInterval(this.timer); this.globe.drop(); this.globe.hide(); this.app.panelMoved(); }
   /** Pages with the globe beside the panel. */
   private get worldly() { return ['explore', 'race', 'waters'].includes(this.page) && this.globe.works; }
   private chosen(): RegionId { return this.page === 'waters' && this.app.room ? this.app.room.rules.region : this.app.profile.region; }
@@ -99,7 +100,8 @@ export class Menus {
       h('header', null, back && h('button.icon', { type: 'button', 'aria-label': t('Back'), onclick: back }, icon('back')), h('h1', null, title), h('span.credits', null, cr(this.app.profile.credits))),
       h('div.body', null, ...body.filter(Boolean) as Node[]), ...(foot.some(Boolean) ? [h('footer', null, ...foot.filter(Boolean) as Node[])] : []));
     if (same) this.panel.querySelector('.body')!.scrollTop = top;
-    this.staged();
+    clearTimeout(this.warmed); this.warmed = window.setTimeout(() => this.globe.warm(), 1500);
+    this.staged(); document.body.classList.toggle('orbit', page === 'world');
   }
   private pick<T extends string | number | boolean | null>(label: string, opts: [T, string][], val: T, set: (v: T) => void, off = false) {
     return h('fieldset', { disabled: off }, h('legend', null, label), h('div.seg', null, ...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: () => set(v) }, t))));

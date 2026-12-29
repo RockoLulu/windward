@@ -267,7 +267,7 @@ export class View {
     const up = plane ? smooth(8, 60, c.y) : 0; this.camera.near = this.inside ? lerp(0.5, 2, up) : helm ? 0.12 : lerp(lerp(0.3, 1, clamp(L / 20, 0, 1)), clamp(0.12 * c.distanceTo(l), 0.6, 4), up); this.camera.far = up > 0 ? 120000 : 24000;
     // A wider look at very high speed: more of what is about to pass.
     { const w = portrait > 1 ? 68 : 52, f = this.camera.fov, swift = b.spec.id === 'racer' && !this.showroom && this.mode !== 'bird'; this.camera.fov = swift ? f + (w + 9 * smooth(70, 200, b.sog) - f) * k : w; }
-    this.camera.updateProjectionMatrix(); { const on = plane && !this.showroom && this.curved; if (on) setBend(this.camera, bendAt(c.y)); this.atm.u.uDip.value = on ? dip(c.y) : 0; }
+    this.camera.updateProjectionMatrix(); { const on = !!plane && !this.showroom && this.curved; if (on) setBend(this.camera, bendAt(c.y)); this.atm.u.uDip.value = on ? dip(c.y) : 0; this.ocean.bend(on && c.y > 80); }
   }
   /** The horizon bends as one climbs. */ curved = true;
 

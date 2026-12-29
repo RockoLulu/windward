@@ -6,7 +6,7 @@ import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
-import { BEND_GLSL } from './bend.ts';
+import { BEND_GLSL, bendOf, setBend } from './bend.ts';
 import { patchTexture } from './patches.ts';
 import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
@@ -104,7 +104,7 @@ class Mirror {
   }
   /** Mountains: far away, so the sharp horizon at sea level is all the clipping they need. */
   renderFar(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-    const near = cam.near; cam.near = 4; cam.updateProjectionMatrix(); this.aim(cam, 0); cam.near = near; cam.updateProjectionMatrix();
+    const near = cam.near, k = bendOf(cam); cam.near = 4; cam.updateProjectionMatrix(); this.aim(cam, 0); cam.near = near; cam.updateProjectionMatrix(); setBend(cam, k);
     const old = r.getRenderTarget(), ca = r.getClearAlpha(); r.setRenderTarget(this.rt); r.setClearAlpha(0); r.clear(); r.render(scene, this.cam); r.setRenderTarget(old); r.setClearAlpha(ca);
   }
   render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, y: number, keep: Set<THREE.Object3D>) {
@@ -119,17 +119,19 @@ class Mirror {
 }
 
 export class Ocean {
+  /** The mesh for a bent sea, or the usual one. */ bend: (on: boolean) => void = () => {};
   readonly mesh: THREE.Mesh;
   private readonly u; private readonly ripples: Ripples; private readonly sea: SeaMap; private readonly mirror: Mirror; private readonly far: Mirror; private readonly atm: Atmosphere;
   constructor(renderer: THREE.WebGLRenderer, atm: Atmosphere, wake: Wake, high: boolean) {
     this.ripples = new Ripples(high); this.mirror = new Mirror(high); this.far = new Mirror(high, high ? 768 : 320); this.atm = atm;
     const rings = high ? 230 : 150, seg = high ? 256 : 168, R0 = 0.35, R1 = 15000, OUT = [30000, 60000, 118000]; // the last few only show from the air
-    const all = rings + OUT.length, pos = new Float32Array((all * seg + 1) * 3), cell = new Float32Array(all * seg + 1), idx: number[] = [];
+    // Where the sea bends the wide steps of the outer rings would cut through it like a chord: finer ones take their place there.
+    const BENT = 36, all = rings + OUT.length, pos = new Float32Array(((all + BENT) * seg + 1) * 3), cell = new Float32Array((all + BENT) * seg + 1), idx: number[] = []; let inner = 0, flat = 0;
     // Even spacing near the boat, then geometric growth to the horizon.
     let r = R0; const grow = (rr: number) => Math.max(high ? 0.28 : 0.42, rr * ((Math.PI * 2) / seg) * (rr > 900 ? 3.2 : 1.1));
     cell[0] = R0;
     for (let i = 0; i < all; i++) {
-      const step = grow(r);
+      const step = grow(r); if (i === rings - 2) inner = r; if (i === rings - 1) flat = idx.length;
       if (i >= rings - 1) r = i < rings ? R1 : OUT[i - rings];
       for (let j = 0; j < seg; j++) {
         const a = ((j + (i % 2) * 0.5) / seg) * Math.PI * 2, k = 1 + i * seg + j;
@@ -144,10 +146,18 @@ export class Ocean {
       }
       r += step;
     }
+    const bent = idx.slice(0, flat);
+    for (let i = 0; i < BENT; i++) {
+      const t = (i + 1) / BENT, q = inner * (118000 / inner) ** (t ** 1.7), was = i ? 1 + (all + i - 1) * seg : 1 + (rings - 2) * seg, now = 1 + (all + i) * seg, odd = (rings - 1 + i) % 2;
+      for (let j = 0; j < seg; j++) {
+        const a = ((j + odd * 0.5) / seg) * Math.PI * 2, k = now + j, j1 = (j + 1) % seg; pos[k * 3] = Math.cos(a) * q; pos[k * 3 + 2] = Math.sin(a) * q; cell[k] = Math.max(q - inner, (q * Math.PI * 2) / seg);
+        if (odd) bent.push(was + j, was + j1, k, was + j1, now + j1, k); else bent.push(was + j, now + j1, k, was + j, was + j1, now + j1);
+      }
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('cell', new THREE.BufferAttribute(cell, 1));
-    g.setIndex(idx);
+    g.setIndex(idx); const plain = g.index!, curved = new THREE.BufferAttribute(new Uint32Array(bent), 1); this.bend = (on) => { const want = on ? curved : plain; if (g.index !== want) g.setIndex(want); };
     this.u = {
       ...atm.u, ...washUniforms,
       uOrigin: { value: new THREE.Vector2() },
