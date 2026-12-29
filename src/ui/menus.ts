@@ -480,7 +480,7 @@ export class Menus {
   /** The chart zoomed out past its region: the earth, with the coasts one can sail to. */
   world() {
     const s = this.app.session, G = this.globe, U = this.app.profile.settings.units, dist = (m: number) => show(U, 'dist', m); if (s.race || !G.works) return;
-    const note = h('p.note', { role: 'status' }), list = h('div.coasts'), clear = h('button.plain', { type: 'button', onclick: () => choose(null) }, t('No destination')); let why = '', key = '', at = { x: 1e9, z: 0, h: 0 }, ways = coasts(s.player.x, s.player.z), long: Spot[] = [];
+    const note = h('p.note', { role: 'status' }), list = h('div.coasts'), clear = h('button.plain', { type: 'button', onclick: () => choose(null) }, t('No destination')); let why = '', key = '', at = { x: 1e9, z: 0, h: 0 }, ways = coasts(s.player.x, s.player.z), long: Spot[][] = [];
     const choose = (id: RegionId | null) => { why = id && id === REGION.id ? t('You are here already.') : sailFor(s, id) ?? ''; at.x = 1e9; if (id) { const w = ways.find((c) => c.id === id); if (w && w.path.length) G.orb.face(w.path[w.path.length >> 1], Math.min(G.orb.zoom, 1.5)); } tick(); };
     const tick = () => {
       const p = s.player, to = bound(s); if (Math.hypot(p.x - at.x, p.z - at.z) > 60 || Math.abs(p.heading - at.h) > 0.05 || key !== `${to} ${REGION.id}`) {
