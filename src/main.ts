@@ -18,7 +18,7 @@ import { ROUND } from './sim/earth.ts';
 import { REGION, REGION_IDS, type RegionId } from './sim/world.ts';
 import { spotIn } from './ui/globe.ts';
 import { DEG, clamp } from './sim/math.ts';
-import { hasDark, type WeatherId } from './sim/weather.ts';
+import { hasDark, offered, type WeatherId } from './sim/weather.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus, type RaceSetup } from './ui/menus.ts';
 import { Radio } from './ui/radio.ts';
@@ -96,7 +96,7 @@ export class App {
   }
   /** Another region reached over the sea: from now on the player is at home there, and once round the world counts most of all. */
   private landed(s: Session, id: RegionId) {
-    const p = this.profile, O = s.offing!; if (!this.room) p.region = id; if (!p.shores.includes(id)) { p.shores.push(id); s.onReward(FIRST_CALL, tr('First time here by sea')); }
+    const p = this.profile, O = s.offing!, R = this.room; if (!R) p.region = id; else if (R.host) R.setRules({ region: id, ...(R.rules.weather !== 'dynamic' && !offered(id, R.rules.weather) ? { weather: 'fair' as const } : {}) }); if (!p.shores.includes(id)) { p.shores.push(id); s.onReward(FIRST_CALL, tr('First time here by sea')); }
     // Coming home from the other side, a harbour more or less.
     if (Math.abs(O.east) > ROUND - 9000) { O.east = 0; if (!p.rounds++) s.onReward(ROUND_TRIP, tr('Round the world')); else this.hud.toast(tr('Round the world once more'), 'good'); } p.trip = { at: id, east: O.east }; this.save();
   }

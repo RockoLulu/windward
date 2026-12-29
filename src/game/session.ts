@@ -289,8 +289,8 @@ export class Session {
   /** Choose a coast to sail for, or none; the reason when that cannot be. */
   sailFor(id: RegionId | null): string | null { return this.offing ? this.offing.sailFor(id) : id ? tr('A race stays in its own waters') : null; }
   position() { return toEarth(REGION.id, this.player.x, this.player.z); }
-  /** Why nobody here may leave these waters. */
-  stays(): string { const old = this.cfg.room?.members.find((m) => !m.sea); return old ? tr('{name} has an older version without the open sea, so this room stays in these waters', { name: old.name }) : ''; }
+  /** Why nobody here may leave these waters. Whoever only waits in the lobby holds nobody back. */
+  stays(): string { const at = this.cfg.info, old = this.cfg.room?.members.find((m) => !m.sea && (!at || at.entries.some((e) => e.id === m.id) || at.ships?.some((s) => s.crew.includes(m.id)))); return old ? tr('{name} has an older version without the open sea, so this room stays in these waters', { name: old.name }) : ''; }
   /** The sea with everything on it slides over the ground. */
   slide(dx: number, dz: number) { this.env.slide(dx, dz); for (const b of this.boats) if (b === this.player || this.remote.has(b.id) || this.cfg.info) b.shift(dx, dz); this.company?.follow.shift(dx, dz); this.view.shift(dx, dz); }
   /** Another region takes the place of this one, out in the haze between them; without a parcel the same one, seen from beyond a pole. */

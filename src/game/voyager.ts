@@ -1,5 +1,6 @@
 import type { Order, Parcel } from '../sim/ahead.worker.ts';
 import { cross } from '../sim/traffic.ts';
+import { flying } from './flight.ts';
 import type { Shore } from './offing.ts';
 import type { Session } from './session.ts';
 import { t as tr } from '../ui/lang.ts';
@@ -11,7 +12,7 @@ export function ahead(o: Order, done: (p: Parcel) => void): () => void {
 /** The session as the sea between the regions sees it. */
 export function voyager(s: Session): Shore {
   return {
-    player: s.player, env: s.env, view: s.view, get units() { return s.units; }, get ships() { return s.traffic?.ships ?? []; }, get hold() { return s.hold; }, set hold(h) { s.hold = h; }, get leads() { return !s.cfg.room || s.cfg.room.host; },
+    player: s.player, env: s.env, view: s.view, get units() { return s.units; }, get ships() { return s.traffic?.ships ?? []; }, get mates() { return s.cfg.room ? s.boats.filter((b) => b !== s.player && s.remote.has(b.id) && !flying(b) && Math.hypot(b.x - s.player.x, b.z - s.player.z) < 2100) : []; }, get hold() { return s.hold; }, set hold(h) { s.hold = h; }, get leads() { return !s.cfg.room || s.cfg.room.host; },
     stays: () => s.stays(), slide: (x, z) => s.slide(x, z), enter: (p, mid, turned) => s.passOver(p, mid, turned), arrived: (id, from) => s.arrive(id, from), toast: (t, k) => s.toast(t, k), order: ahead, meet: (x, z, h, len) => { if (s.passer) cross(s.passer, s.t, x, z, h, len); },
     held() {
       if (!s.may('steer') || s.dock?.tie) return ' '; const far = s.cfg.room && s.boats.find((b) => b !== s.player && s.remote.has(b.id) && Math.hypot(b.x - s.player.x, b.z - s.player.z) > 2000); if (far) return tr('{name} is too far behind', { name: s.names.get(far.id) ?? tr('Somebody') });

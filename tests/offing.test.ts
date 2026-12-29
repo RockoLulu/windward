@@ -14,21 +14,21 @@ import { noUnits } from '../src/ui/units.ts';
 
 /** A boat that goes straight on, and a sea to do it on. */
 class Trip implements Shore {
-  readonly player = new BoatSim('me', 'laser'); readonly env: Env; readonly units = noUnits(); hold: number | null = null; ships: Shore['ships'] = []; leads = true; old = ''; busy = '';
+  readonly player = new BoatSim('me', 'laser'); readonly env: Env; readonly units = noUnits(); hold: number | null = null; ships: Shore['ships'] = []; mates: Point[] = []; leads = true; old = ''; busy = '';
   readonly view = { offing: { sunk: 0, veil: 0 }, built: true, camera: { position: { y: 3 } }, wildlife: { offshore() {} } };
   readonly calls: RegionId[] = []; readonly said: string[] = []; readonly turns: string[] = []; left = 0; readonly o: Offing; private readonly plain: boolean;
   /** `plain`: regions without their depth maps, for long ways. */
   constructor(r: RegionId, plain = false) { setRegion(r); this.plain = plain; this.env = new Env({ seed: 5, region: r, weather: 'fair', windFrom: 1, hour: 12, dayRate: 0 }, plain ? flat(r) : new DepthMap(1)); this.o = new Offing(this); }
   stays() { return this.old; } held() { return this.busy; }
-  slide(dx: number, dz: number) { this.env.slide(dx, dz); this.player.shift(dx, dz); }
+  slide(dx: number, dz: number) { this.env.slide(dx, dz); this.player.shift(dx, dz); for (const q of this.mates) { q.x += dx; q.z += dz; } }
   order(o: Order, done: (p: Parcel) => void) { if (this.plain) { done({ ...o, plan: null as never, ice: null, ships: { ships: [], landings: [] } }); return () => {}; } const here = REGION.id, p = prepare(o); setRegion(here); done(p); return () => {}; }
   enter(p: Parcel | null, mid: Point, turned: boolean) {
     if (p) { this.turns.push(`${REGION.id}>${p.id}`); expect(this.view.offing.veil).toBeGreaterThan(0.99); const map = this.plain ? flat(p.id) : adopt(p.plan); setRegion(p.id); if (p.ice) layIce(p.id, p.ice); this.env.enter(map, mid, turned); openIce(5, 1); } else this.env.enter(this.env.map, mid, turned);
-    if (turned) this.player.about(mid.x, mid.z); else this.player.shift(-mid.x, -mid.z);
+    if (turned) this.player.about(mid.x, mid.z); else { this.player.shift(-mid.x, -mid.z); for (const q of this.mates) { q.x -= mid.x; q.z -= mid.z; } }
   }
   leave() { this.left++; } arrived(id: RegionId) { this.calls.push(id); } toast(s: string) { this.said.push(s); }
   /** `dt` seconds at `v` m/s on a course, or towards the mark. */
-  sail(dt: number, v: number, h?: number) { const p = this.player, m = this.o.mark; const a = h ?? this.hold ?? 0, c = h === undefined && m ? Math.atan2(m.x - p.x, p.z - m.z) : a; p.vx = Math.sin(c) * v; p.vz = -Math.cos(c) * v; p.x += p.vx * dt; p.z += p.vz * dt; this.o.update(dt); if (!cleanLeg(this.o.report())) throw new Error(`no guest believes ${JSON.stringify(this.o.report())}`); }
+  sail(dt: number, v: number, h?: number) { const p = this.player, m = this.o.mark; const a = h ?? this.hold ?? 0, c = h === undefined && m ? Math.atan2(m.x - p.x, p.z - m.z) : a; p.vx = Math.sin(c) * v; p.vz = -Math.cos(c) * v; p.x += p.vx * dt; p.z += p.vz * dt; for (const q of this.mates) { q.x += p.vx * dt; q.z += p.vz * dt; } this.o.update(dt); if (!cleanLeg(this.o.report())) throw new Error(`no guest believes ${JSON.stringify(this.o.report())}`); }
   get place() { return onChart(REGION.id, this.player.x, this.player.z); }
 }
 const flat = (r: RegionId) => ({ region: r, shelterAt: () => 1, heightAt: () => -50, windTurn: () => 0, windShadow: () => 0, known: () => -50, funnel: () => 1 }) as unknown as DepthMap;
@@ -50,6 +50,14 @@ describe('from one region to the next', () => {
     const t = new Trip('norway', true), p = t.player, c = crossing('norway', 'denmark')!; p.x = c.out.x; p.z = c.out.z; t.o.sailFor('denmark'); let s = 0, top = 0, last = 0;
     for (; s < 3600 && !t.calls.length; s += 1 / 30) { t.sail(1 / 30, 2.6); if (t.o.offer) t.o.toggle(); if (t.o.fast) last = s; t.hold = p.heading; top = Math.max(top, t.o.n); if (t.o.n > 1.01) expect(landfall(REGION.id, p.x, p.z).d).toBeGreaterThan(380); }
     expect(top).toBeGreaterThan(20); expect(top).toBeLessThanOrEqual(120); expect(last).toBeLessThan(420); expect(s).toBeLessThan(900); for (let i = 0; i < 120; i++) t.sail(1 / 30, 2.6); expect(t.o.fast).toBe(false); expect(t.o.n).toBe(1); expect(t.o.offer).toBe(false);
+  }, 60000);
+  it('carries a friend who sails ahead no nearer to the land than the one who leads, nor into a ship', () => {
+    // Straight at a coast, away from the gates that lie well off it.
+    let fast = 0, dry = 0; for (const id of ['norway', 'sweden', 'denmark'] as RegionId[]) for (const z of [-2000, 0, 2000]) {
+      const t = new Trip(id, true), p = t.player; p.x = -(EARTH[id].half[0] + 3000); p.z = z; t.mates = [{ x: p.x + 1800, z }]; t.hold = 1.57;
+      for (let s = 0; s < 400; s += 1 / 30) { t.sail(1 / 30, 2.6, 1.57); if (t.o.offer) t.o.toggle(); const [m] = t.mates; if (t.o.n > 1.01) { fast++; for (let a = 0; a < 6.2; a += 0.8) if (terrainHeight(m.x + Math.sin(a) * 100, m.z + Math.cos(a) * 100) > -1.5) dry++; } }
+    } expect(fast).toBeGreaterThan(600); expect(dry).toBe(0);
+    const w = crossing('norway', 'caribbean')!, q = new Trip('norway', true); q.player.x = w.out.x - 2500; q.player.z = w.out.z; for (let i = 0; i < 300; i++) q.sail(1 / 30, 3, -1.6); q.mates = [{ x: q.player.x - 1500, z: q.player.z }]; q.o.toggle(); q.hold = -1.6; for (let i = 0; i < 60; i++) q.sail(1 / 30, 3, -1.6); expect(q.o.fast).toBe(true); q.ships = [{ x: q.mates[0].x - 700, z: q.mates[0].z, here: true, under: 0, spec: { loa: 100 } }]; for (let i = 0; i < 90; i++) q.sail(1 / 30, 3, -1.6); expect(q.o.fast).toBe(false); expect(q.o.n).toBe(1);
   }, 60000);
   it('beats up to a coast that lies dead to windward, in long boards and a few minutes', () => {
     const c = crossing('norway', 'denmark')!, t = new Trip('norway', true), p = t.player, w = c.course; t.env.wind = (_x, _z, o) => { o.x = -Math.sin(w) * 6; o.z = Math.cos(w) * 6; o.speed = 6; o.from = w; return o; };

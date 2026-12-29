@@ -27,7 +27,7 @@ export interface Ship { x: number; z: number; here: boolean; under: number; spec
 export interface Shore {
   readonly player: BoatSim; readonly env: Env; readonly units: Units;
   readonly view: { offing: { sunk: number; veil: number }; readonly built: boolean; camera: { position: { y: number } }; wildlife: { offshore(sea: boolean, south: boolean): void } };
-  hold: number | null; readonly ships: readonly Ship[];
+  hold: number | null; readonly ships: readonly Ship[]; /** Friends on the water who come along in a time-lapse. */ readonly mates?: readonly Point[];
   /** Why the room stays where it is; empty when it may go. */ stays(): string;
   /** Is this device the one that leads? */ readonly leads: boolean;
   /** Does somebody need the player, or is a friend too far behind for a time-lapse? In one line; empty when all is well. */ held(): string;
@@ -44,7 +44,7 @@ export class Offing {
   /** Out at sea, clear of the region. */ away = false; /** Metres to the land of this region, and the coast on the other side. */ gap = 0; other: { id: RegionId; d: number; mid: Point } | null = null;
   /** Hours that the time-lapses have added to the clock. */ late = 0; /** The host's word, for a guest. */ leg: Leg | null = null;
   /** Metres made good to the east since the trip began, for whoever sails round the world. */ east = 0;
-  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = OUT; private shore = 1e6; private looked = 0; private met: RegionId | null = null; private wait = 6;
+  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = OUT; private shore = 1e6; private lee = 1e6; private looked = 0; private met: RegionId | null = null; private wait = 6;
   constructor(s: Shore) { this.s = s; this.from = REGION.id; }
   dispose() { this.relieve(); this.stop?.(); this.stop = null; }
 
@@ -69,8 +69,12 @@ export class Offing {
   private entry(id: RegionId, mid: Point): Point { const { player: p } = this.s, was = id === REGION.id ? crossing(id, this.from) : crossing(id, REGION.id), g = was?.out ?? gate(id, p.x - mid.x, p.z - mid.z); return { x: g.x + mid.x, z: g.z + mid.z }; }
   /** Metres to dry land or shoals: the rectangle around a region's land is only a rough guess of it, so close up one looks. What lies astern counts as further off than what lies ahead. */
   private look(dt: number, gap: number) {
-    if (this.stale || gap > 1400) { this.shore = this.stale ? 1e6 : gap; this.looked = 0; return; } if ((this.looked -= dt) > 0) return; this.looked = 0.2;
-    const { x, z, heading } = this.s.player; let d = 1400; for (let i = 0; i < 16; i++) { const a = heading + (i / 16) * Math.PI * 2, k = 2.2 - 1.2 * Math.cos(a - heading); for (let r = 100; r * k < d; r += 100) if (terrainHeight(x + Math.sin(a) * r, z - Math.cos(a) * r) > -1.5) d = r * k; } this.shore = Math.max(gap, d);
+    const M = this.s.mates ?? []; if (this.stale || gap > (M.length ? 3600 : 1400)) { this.shore = this.stale ? 1e6 : gap; this.lee = 1e6; this.looked = 0; return; } if ((this.looked -= dt) > 0) return; this.looked = 0.2;
+    // The time-lapse carries friends along who may be nearer to the land than whoever leads.
+    this.shore = gap > 1400 ? gap : Math.max(gap, this.probe(this.s.player)); this.lee = 1e6; for (const q of M) { const c = clear(REGION.id, q.x, q.z); this.lee = Math.min(this.lee, c > 1400 ? c : Math.max(c, this.probe(q))); }
+  }
+  private probe({ x, z }: Point) {
+    const { heading } = this.s.player; let d = 1400; for (let i = 0; i < 16; i++) { const a = heading + (i / 16) * Math.PI * 2, k = 2.2 - 1.2 * Math.cos(a - heading); for (let r = 100; r * k < d; r += 100) if (terrainHeight(x + Math.sin(a) * r, z - Math.cos(a) * r) > -1.5) d = r * k; } return d;
   }
   /** The gates lie well off the land: whoever is there has arrived, and has to go further out again to leave. */
   private atGate(r: RegionId) { const { x, z } = this.s.player, g = gate(r, x, z); return Math.hypot(g.x - x, g.z - z) < 900; }
@@ -135,14 +139,15 @@ export class Offing {
   }
   private trip() { const x = EARTH[REGION.id].x + this.s.player.x; if (!Number.isNaN(this.lastX)) { const d = x - this.lastX; this.east += d - Math.round(d / ROUND) * ROUND; } this.lastX = x; }
 
+  private get all(): readonly Point[] { const { player: p, mates: m } = this.s; return m?.length ? [p, ...m] : [p]; }
   /** Metres to the next ship, its length left out. */
-  private get ship() { const { player: p } = this.s; let d = 1e9; for (const q of this.s.ships) if (q.here && q.under < 0.6) d = Math.min(d, Math.hypot(q.x - p.x, q.z - p.z) - q.spec.loa); return d; }
+  private get ship() { let d = 1e9; for (const p of this.all) for (const q of this.s.ships) if (q.here && q.under < 0.6) d = Math.min(d, Math.hypot(q.x - p.x, q.z - p.z) - q.spec.loa); return d; }
   private beset(room: number) { return this.ship < room; }
   /** What keeps the clock at its real pace; empty when nothing does. */
   get why(): string {
     const { s } = this, p = s.player, w = s.env.now, h = this.heading ?? p.heading; if (p.capsized || p.aground || p.engine && 'mishap' in p.engine && p.engine.mishap) return ' ';
     if (!p.engine?.airborne && this.beset(900)) return tr('A ship is near'); if (w.storm > 0.3 || w.wind > 16) return tr('Heavy weather needs you'); if ((w.sand ?? 0) > 0.3) return tr('Heavy weather needs you');
-    if (!p.engine?.airborne) for (let d = 0; d <= 900; d += 300) if (iceAt(p.x + Math.sin(h) * d, p.z - Math.cos(h) * d) > 0.03) return tr('Ice ahead'); return s.held();
+    if (!p.engine?.airborne) for (const p of this.all) for (let d = 0; d <= 900; d += 300) if (iceAt(p.x + Math.sin(h) * d, p.z - Math.cos(h) * d) > 0.03) return tr('Ice ahead'); return s.held();
   }
   /** With a coast to sail for the crew takes the helm while time runs fast, and beats to windward if it must. How far she is from her course, 0..1, for time to run slower while she turns. */
   private crew(dt: number): number {
@@ -176,7 +181,7 @@ export class Offing {
   private relieve() { if (!this.manned) return; const p = this.s.player; Object.assign(p.c, this.manned); if (this.steams) p.stow = this.steams = false; this.manned = null; }
   /** The time-lapse: she sails on as always, through the same waves, and the sea she sails on slides over the ground. */
   private rush(dt: number) {
-    const { s } = this, p = s.player, E = p.engine, air = !!E?.airborne, near = this.stale ? 1e5 : Math.min(this.shore, landfall(REGION.id, p.x, p.z, REGION.id).d), f = Math.min(1, dt / 2); this.vx += (p.vx - this.vx) * f; this.vz += (p.vz - this.vz) * f;
+    const { s } = this, p = s.player, E = p.engine, air = !!E?.airborne, near = this.stale ? 1e5 : Math.min(this.shore, this.lee, ...this.all.map((q) => landfall(REGION.id, q.x, q.z, REGION.id).d)), f = Math.min(1, dt / 2); this.vx += (p.vx - this.vx) * f; this.vz += (p.vz - this.vz) * f;
     const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SWEEP : this.manned ? DASH / this.boards.gain ** 1.6 : DASH, Math.max(0, room / 9), air ? 1e9 : Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
     this.rest = this.fast ? 6 : this.rest - dt; this.offer = !this.fast && this.rest <= 0 && !why && this.away && near > NEAR * 1.7 && (v > 0.8 && goal > 1.6 || !!this.bound && !E);
     if (this.fast) {
