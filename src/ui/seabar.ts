@@ -6,7 +6,7 @@ import { t } from './lang.ts';
 export class Seabar {
   private s: Session | null = null; private sig = '';
   private readonly go = h('button.dock', { type: 'button', onclick: () => { if (!this.s?.paused) this.s?.offing?.toggle(); (document.activeElement as HTMLElement | null)?.blur(); } });
-  readonly root = h('div.dockbar', { hidden: true }, this.go);
+  readonly root = h('div.seabar', { hidden: true }, this.go);
   attach(s: Session | null) { this.s = s; this.sig = ''; this.root.hidden = true; }
   relang() { this.sig = ''; }
   /** On or off, for the key. */
