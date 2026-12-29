@@ -38,7 +38,7 @@ import { clearance, deckOf } from '../game/deck.ts';
 import { CourseProps, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
-import { calm, finish, work, type Steps } from './steps.ts';
+import { calm, compiled, finish, work, type Steps } from './steps.ts';
 import { World } from './terrain.ts';
 import { Planet } from './planet.ts';
 import { REACH } from './globeMap.ts';
@@ -134,21 +134,30 @@ export class View {
   /** Whatever was being built is given up. */
   private settle() { if (!this.rise) return; if (this.leaving) finish(this.leaving); this.rise = this.leaving = null; calm.end(); }
   setEnv(env: Env) {
-    this.settle(); this.offing.sunk = this.offing.veil = 0; this.wildlife.offshore(false, false);
+    this.settle(); this.spill(); this.offing.sunk = this.offing.veil = 0; this.wildlife.offshore(false, false);
     if (this.world.region !== env.map.region || !this.world.ready) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
     this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.wildlife.reset(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
   setTraffic(t: Traffic | null, w: Watersports | null) {
-    this.fleet?.dispose(); this.beach?.dispose(); this.fleet = t && new Fleet(t, this.atm, this.high); this.beach = w && new Beach(w, this.atm, this.high); setWash(t && t.wash);
+    for (const o of [this.fleet, this.beach]) { o?.root.removeFromParent(); this.bin(o); } this.fleet = t && new Fleet(t, this.atm, this.high); this.beach = w && new Beach(w, this.atm, this.high); setWash(t && t.wash);
     if (this.fleet) this.scene.add(this.fleet.root); if (this.beach) this.scene.add(this.beach.root);
   }
+  /** Bathers and the like, for a fleet that is out already. */
+  setBeach(w: Watersports) { this.beach?.dispose(); this.beach = new Beach(w, this.atm, this.high); this.scene.add(this.beach.root); }
+  /** A boat that is new here is drawn once her shaders are ready. */
+  *ready(id: string): Steps { const o = this.models.get(id)?.root; if (!o) return; this.scene.remove(o); yield* compiled(this.renderer, o, this.camera, this.post?.rt ?? null, this.scene); if (this.models.get(id)?.root === o) this.scene.add(o); }
   /** The mission of the session; its things are made when one begins. */
   setDeals(d: Smuggling | null) { this.goods?.dispose(); this.goods = null; this.deals = d; }
   private deals: Smuggling | null = null; private goods: Contraband | null = null;
   setTrial(t: Trial | null) { this.trial = t; }
   setDock(d: Dock | null) { this.dock = d; this.docks.clear(); this.docks.root.visible = !!d; }
   addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.id === 'seaplane' ? new SeaplaneModel(b, l) : b.spec.id === 'racer' ? new RacerModel(b, l) : WHEELS(b.spec.id) ? new GliderModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
-  removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
+  removeBoat(id: string) { const m = this.models.get(id); if (!m) return; if (this.old) m.root.removeFromParent(); this.bin(m); this.models.delete(id); }
+  /** What the last region leaves behind while the next one comes: three.js forgets a shader with the last thing that wears it, and to translate it again takes a tenth of a second. */
+  private old: { dispose(): void }[] | null = null;
+  private bin(o: { dispose(): void } | null) { if (this.old) { if (o) this.old.push(o); } else o?.dispose(); }
+  hoard() { this.old ??= []; }
+  spill() { const l = this.old; this.old = null; l?.forEach((o) => o.dispose()); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
   cast(b: BoatSim, l: Mate[] | null, me: Mate | null = null, y = 0) { if (l && me) { const s = this.self ??= { id: me.id, x: 0, y: 0, z: 0, roams: false }; s.id = me.id; s.x = me.x; s.y = y; s.z = me.z; s.roams = me.at?.job !== 'helm'; } else if (!l && this.self) this.self = null; this.models.get(b.id)?.play?.(b, l); }
