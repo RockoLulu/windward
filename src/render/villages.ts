@@ -7,6 +7,7 @@ import { drawPort } from './docks.ts';
 import type { Planting } from './flora.ts';
 import * as H from './houses.ts';
 import type { Relief } from './relief.ts';
+import type { Steps } from './steps.ts';
 import { furnishSchlei } from './schlei.ts';
 import { schleiLight } from './landmarks.ts';
 import { seen } from './realms.ts';
@@ -24,7 +25,7 @@ export interface Country {
   r: Rnd; land: Relief; high: boolean; ground: (x: number, z: number) => number; square: (x: number, z: number) => Builder; bush: Site['bush']; shoreline: (r: Rnd, n: number, f: (x: number, z: number, ry: number) => void) => void;
   tries: (n: number, max: number, ok: (x: number, z: number, h: number, s: number, d: number) => boolean, f: (x: number, z: number, uphill: number) => boolean) => number; place: (x: number, z: number, ry: number, w: number, d: number, drop: number, f: (b: Builder, foot: number) => void, low?: number) => boolean;
 }
-const SETTLE: Partial<Record<RegionId, (s: Site) => void>> = seen('settle'), WILD: Partial<Record<RegionId, (c: Country) => void>> = seen('wild');
+const SETTLE: Partial<Record<RegionId, (s: Site) => void | Steps>> = seen('settle'), WILD: Partial<Record<RegionId, (c: Country) => void | Steps>> = seen('wild');
 /** A plot: middle of the building, bearing of its front, floor height and how far the footing goes down. */
 interface Lot { x: number; z: number; ry: number; y: number; foot: number; row: number; k: number }
 export interface Lamp { x: number; y: number; z: number; r: number; h: number }
@@ -39,10 +40,12 @@ export class Settlement {
   private readonly squares = new Map<number, Builder>(); private readonly land: Relief; private readonly plants: Planting; private readonly high: boolean; private readonly region: RegionId;
   constructor(region: RegionId, land: Relief, plants: Planting, high: boolean) {
     this.region = region; this.land = land; this.plants = plants; this.high = high; OFFSHORE = [];
-    if (region === 'schlei') { for (const l of LIGHTHOUSES) this.beacon(l); furnishSchlei({ square: (x, z) => this.square(x, z), build: (...a) => this.build(...a), land, plants, high, lamps: this.lamps, spinners: this.spinners, berths: this.berths }); return; }
-    HARBOURS.forEach((h, i) => { const b = new Builder(); this.parts.push(b); this.harbour(b, h, i, mulberry(1000 + i * 17 + region.length)); });
-    for (const l of LIGHTHOUSES) this.lighthouse(l.x, l.z);
-    this.countryside(mulberry(77 + region.length));
+  }
+  *raise(): Steps {
+    const { region, land, plants, high } = this; if (region === 'schlei') { for (const l of LIGHTHOUSES) this.beacon(l); yield* furnishSchlei({ square: (x, z) => this.square(x, z), build: (...a) => this.build(...a), land, plants, high, lamps: this.lamps, spinners: this.spinners, berths: this.berths }); return; }
+    for (const [i, h] of HARBOURS.entries()) { yield; const b = new Builder(); this.parts.push(b); yield* this.harbour(b, h, i, mulberry(1000 + i * 17 + region.length)); }
+    yield; for (const l of LIGHTHOUSES) this.lighthouse(l.x, l.z);
+    yield; yield* this.countryside(mulberry(77 + region.length));
     // No trees in front of a light; tall forest keeps further off.
     for (const l of LIGHTHOUSES) { land.take(l.x, l.z, 30); if (region === 'norway' || region === 'mediterranean') for (let i = 0; i < 8; i++) land.take(l.x + Math.cos(i * 0.785) * 52, l.z + Math.sin(i * 0.785) * 52, 28); }
   }
@@ -56,7 +59,7 @@ export class Settlement {
   private build(b: Builder, l: { x: number; z: number; ry: number }, w: number, d: number, drop: number, f: (foot: number) => void, low?: number) { const s = this.seat(l.x, l.z, l.ry, w, d, drop, undefined, low); if (!s) return false; this.land.take(l.x, l.z, Math.hypot(w, d) * 0.45); b.at(l.x, s.y, l.z, l.ry); f(s.foot); return true; }
   private bush(kind: Parameters<Planting['add']>[0], x: number, z: number, s: number, r: Rnd, turn?: number) { const h = terrainHeight(x, z); if (h > 0.7 && this.land.free(x, z, 0.6)) this.plants.add(kind, x, h - 0.15, z, s, 0.9 + r() * 0.3, turn ?? r() * 6.28, r()); }
 
-  private harbour(b: Builder, h: Harbour, index: number, r: Rnd) {
+  private *harbour(b: Builder, h: Harbour, index: number, r: Rnd): Steps {
     const ux = Math.sin(h.dir), uz = -Math.cos(h.dir), face = Math.atan2(ux, uz), tx = -uz, tz = ux, { land, region } = this; // t runs along the shore, to the right when looking out to sea... from land
     // Waterline beside the jetty: how far out from the shore point the land reaches at each step along the shore.
     const line = (t: number, level = 0.7) => { for (let d = 46; d > -170; d -= 3) if (terrainHeight(h.x + tx * t + ux * d, h.z + tz * t + uz * d) > level) return d; return -1e3; };
@@ -69,7 +72,7 @@ export class Settlement {
     const alongside: [number, number, boolean][] = [[17, stone ? 5.2 : 3.6, true], [29, stone ? 5.2 : 3.6, true], [15, stone ? -5.2 : -3.6, true], [28, stone ? -5.2 : -3.6, true], [36.5, 12.5, false]];
     const front = (from: number, to: number, step: number, f: (t: number, s: number) => void) => { for (let t = from; t <= to; t += step) { const s = line(t, 0.35); if (s > -120) f(t, s); } };
 
-    SETTLE[region]?.({ b, h, index, r, land, high: this.high, face, ux, uz, tx, tz, alongside, line, spot, turn, ground: terrainHeight, craft: (k) => H.craft(b, k, r), lots, front, moor, build: (l, w, d, drop, f, low) => this.build(b, l, w, d, drop, f, low), site: (l, w, d, drop, top) => this.pickSite(l, w, d, drop, top), quay: (from, to, y, wall, top) => this.quay(b, h, spot, turn, face, from, to, y, wall, top), bush: (...a) => this.bush(...a) });
+    yield; const own = SETTLE[region]?.({ b, h, index, r, land, high: this.high, face, ux, uz, tx, tz, alongside, line, spot, turn, ground: terrainHeight, craft: (k) => H.craft(b, k, r), lots, front, moor, build: (l, w, d, drop, f, low) => this.build(b, l, w, d, drop, f, low), site: (l, w, d, drop, top) => this.pickSite(l, w, d, drop, top), quay: (from, to, y, wall, top) => this.quay(b, h, spot, turn, face, from, to, y, wall, top), bush: (...a) => this.bush(...a) }); if (own) yield* own;
     if (region === 'sweden') {
       const back: Lot[] = lots({ rows: 3, gap: 19, first: 17, deep: 22, reach: 95, thin: 0.75 }); for (const l of back) this.build(b, l, 12, 7, 2.6, (f) => H.cottage(b, r, f));
       front(-70, 70, 13, (t, s) => { if (Math.abs(t) < 16 || r() < 0.35) return; const p = spot(t, s - 1); if (terrainHeight(p.x, p.z) > 1.6 || !land.free(p.x, p.z, 4)) return; land.take(p.x, p.z, 5); b.at(p.x, 1.15, p.z, face + turn(t)); H.boathouse(b, r, skin(r() > 0.25 ? 0x7c2a1e : 0x6d675d, BOARDS), skin(0x55504a, SLATE), 0xe6e3da, 2.4); });
@@ -158,20 +161,20 @@ export class Settlement {
   private keeper(b: Builder, x: number, z: number, w: number, c: number, tiles: boolean) { for (let i = 0; i < 12; i++) { const a = i * 0.52 + 0.4, px = x + Math.cos(a) * 15, pz = z + Math.sin(a) * 15, s = this.seat(px, pz, a, w, 6, 2.6, 4); if (!s) continue; this.land.take(px, pz, 7); b.at(px, s.y, pz, a); H.gabled(b, { w, d: 5.8, h: 2.9, rise: 2.5, wall: skin(c, this.region === 'caribbean' ? PLASTER : tiles ? PLASTER : BOARDS), roof: tiles ? skin(0xf4b49a, TILES) : skin(0x55504a, SLATE), trim: 0xe6e3da, foot: s.foot }); for (const u of [-w * 0.3, 0, w * 0.3]) b.window([u, 0.95, 2.9], [1, 0, 0], 1, 1.2, 0xe6e3da); return; } }
 
   /** Farms, cottages, ruins, walls and turbines away from the harbours. */
-  private countryside(r: Rnd) {
+  private *countryside(r: Rnd): Steps {
     const { land, region, high } = this, W = WORLD_HALF - 60, tries = (n: number, max: number, ok: (x: number, z: number, h: number, s: number, d: number) => boolean, f: (x: number, z: number, uphill: number) => boolean) => { let c = 0; for (let i = 0; i < n && c < max; i++) { const x = (r() * 2 - 1) * W, z = (r() * 2 - 1) * W; if (!land.visible(x, z)) continue; const [gx, gz] = land.grad(x, z), h = land.height(x, z); if (h > 1 && ok(x, z, h, Math.hypot(gx, gz), land.inland(x, z)) && f(x, z, Math.atan2(-gx, -gz))) c++; } return c; };
     const place = (x: number, z: number, ry: number, w: number, d: number, drop: number, f: (b: Builder, foot: number) => void, low = 1.6) => { const b = this.square(x, z); return this.build(b, { x, z, ry }, w, d, drop, (foot) => f(b, foot), low); };
-    WILD[region]?.({ r, land, high, ground: terrainHeight, square: (x, z) => this.square(x, z), bush: (...a) => this.bush(...a), shoreline: (...a) => this.shoreline(...a), tries, place });
+    const own = WILD[region]?.({ r, land, high, ground: terrainHeight, square: (x, z) => this.square(x, z), bush: (...a) => this.bush(...a), shoreline: (...a) => this.shoreline(...a), tries, place }); if (own) yield* own; yield;
     if (region === 'sweden') tries(2600, 58, (_x, _z, h, s, d) => h < 13 && s < 0.16 && d > 20, (x, z, up) => { if (!place(x, z, up + (r() - 0.5) * 0.6, 12, 7, 2.2, (b, f) => H.cottage(b, r, f), 2.2)) return false; if (r() > 0.6) place(x + 13, z + 6, up + 1.2, 7, 5, 2, (b, f) => { H.gabled(b, { w: 6, d: 4.4, h: 2.4, rise: 1.8, wall: skin(0x7c2a1e, BOARDS), roof: skin(0x55504a, SLATE), trim: 0xe6e3da, foot: f }); }); return true; });
     if (region === 'norway') { // farms on the green shelves
       tries(9000, 44, (_x, _z, h, s, d) => h < 150 && s < 0.24 && d > 45, (x, z, up) => { const ry = up + (r() - 0.5) * 0.5, c = Math.cos(ry), s = Math.sin(ry); if (!place(x, z, ry, 11, 8, 3.6, (b, f) => H.norseHouse(b, r, f), 2)) return false; place(x + c * 24, z - s * 24, ry + (r() > 0.5 ? 1.57 : 0.1), 20, 9, 5, (b, f) => H.barn(b, r, f)); if (r() > 0.35) place(x - c * 15, z + s * 15, ry, 5, 5, 2.6, (b, f) => H.stabbur(b, f)); if (r() > 0.6) place(x - s * 20, z - c * 20, ry + 0.3, 11, 8, 3.6, (b, f) => H.norseHouse(b, r, f)); return true; });
-      this.shoreline(r, 60, (x, z, ry) => { const b = this.square(x, z); b.at(x, 1.2, z, ry); H.boathouse(b, r, skin(r() > 0.5 ? 0x8a2f22 : 0x6d5f4e, BOARDS), r() > 0.4 ? skin(0x65733b, TURF) : skin(0x55524e, SLATE), 0xe6e3da, 2.6); });
+      yield; this.shoreline(r, 60, (x, z, ry) => { const b = this.square(x, z); b.at(x, 1.2, z, ry); H.boathouse(b, r, skin(r() > 0.5 ? 0x8a2f22 : 0x6d5f4e, BOARDS), r() > 0.4 ? skin(0x65733b, TURF) : skin(0x55524e, SLATE), 0xe6e3da, 2.6); });
     }
-    if (region === 'denmark') { tries(6000, 34, (_x, _z, h, s, d) => h > 3 && s < 0.1 && d > 110, (x, z) => place(x, z, r() * 6.28, 34, 34, 5, (b, f) => H.daneFarm(b, r, f), 3)); tries(3000, 30, (_x, _z, h, s, d) => h > 3 && s < 0.12 && d > 60, (x, z, up) => place(x, z, up, 12, 7, 2.6, (b, f) => H.daneHouse(b, r, f, { farm: true }), 3)); tries(2500, 3, (_x, _z, h, s, d) => h > 6 && s < 0.09 && d > 350, (x, z) => place(x, z, r() * 0.6 - 0.3, 46, 32, 5, (b, f) => H.daneChurch(b, f), 4)); this.turbines(r); }
-    if (region === 'caribbean') { tries(5000, 60, (_x, _z, h, s, d) => h < 90 && s < 0.4 && d > 40, (x, z, up) => place(x, z, up + (r() - 0.5) * 0.5, 9, 9, 4.6, (b, f) => H.chattel(b, r, f), 2) && (this.bush('palm', x + 8, z + 3, 9 + r() * 3, r), true)); this.shoreline(r, 10, (x, z, ry) => { const p = { x: x - Math.sin(ry) * 14, z: z - Math.cos(ry) * 14 }; if (terrainHeight(p.x, p.z) > 0.9 && terrainHeight(p.x, p.z) < 4) { const b = this.square(p.x, p.z); b.at(p.x, terrainHeight(p.x, p.z), p.z, ry); H.beachBar(b, r); } }); }
+    if (region === 'denmark') { tries(6000, 34, (_x, _z, h, s, d) => h > 3 && s < 0.1 && d > 110, (x, z) => place(x, z, r() * 6.28, 34, 34, 5, (b, f) => H.daneFarm(b, r, f), 3)); yield; tries(3000, 30, (_x, _z, h, s, d) => h > 3 && s < 0.12 && d > 60, (x, z, up) => place(x, z, up, 12, 7, 2.6, (b, f) => H.daneHouse(b, r, f, { farm: true }), 3)); yield; tries(2500, 3, (_x, _z, h, s, d) => h > 6 && s < 0.09 && d > 350, (x, z) => place(x, z, r() * 0.6 - 0.3, 46, 32, 5, (b, f) => H.daneChurch(b, f), 4)); yield; this.turbines(r); }
+    if (region === 'caribbean') { tries(5000, 60, (_x, _z, h, s, d) => h < 90 && s < 0.4 && d > 40, (x, z, up) => place(x, z, up + (r() - 0.5) * 0.5, 9, 9, 4.6, (b, f) => H.chattel(b, r, f), 2) && (this.bush('palm', x + 8, z + 3, 9 + r() * 3, r), true)); yield; this.shoreline(r, 10, (x, z, ry) => { const p = { x: x - Math.sin(ry) * 14, z: z - Math.cos(ry) * 14 }; if (terrainHeight(p.x, p.z) > 0.9 && terrainHeight(p.x, p.z) < 4) { const b = this.square(p.x, p.z); b.at(p.x, terrainHeight(p.x, p.z), p.z, ry); H.beachBar(b, r); } }); }
     if (region === 'mediterranean') {
-      tries(6000, 55, (_x, _z, h, s, d) => h < 220 && s < 0.4 && d > 40, (x, z, up) => { const white = r() > 0.5; if (!place(x, z, up + (r() - 0.5) * 0.4, 9, 8, 5, (b, f) => (white ? H.cube(b, r, f) : H.terra(b, r, f, 9)), 2)) return false; for (let i = 0; i < 4; i++) this.bush('cypress', x + 9 + i * 3.4 * Math.cos(up), z - i * 3.4 * Math.sin(up) + 4, 8 + r() * 4, r); return true; }); tries(6000, 5, (_x, _z, h, s, d) => h > 14 && s < 0.45 && d < 130, (x, z) => place(x, z, r() * 6, 9, 9, 6, (b, f) => H.watchtower(b, r, f), 6)); tries(3000, 6, (_x, _z, h, s) => h > 60 && s < 0.4, (x, z, up) => place(x, z, up, 9, 6, 5, (b, f) => H.domeChurch(b, f, 0.7)));
-      this.terraces(r, high ? 190 : 90);
+      tries(6000, 55, (_x, _z, h, s, d) => h < 220 && s < 0.4 && d > 40, (x, z, up) => { const white = r() > 0.5; if (!place(x, z, up + (r() - 0.5) * 0.4, 9, 8, 5, (b, f) => (white ? H.cube(b, r, f) : H.terra(b, r, f, 9)), 2)) return false; for (let i = 0; i < 4; i++) this.bush('cypress', x + 9 + i * 3.4 * Math.cos(up), z - i * 3.4 * Math.sin(up) + 4, 8 + r() * 4, r); return true; }); yield; tries(6000, 5, (_x, _z, h, s, d) => h > 14 && s < 0.45 && d < 130, (x, z) => place(x, z, r() * 6, 9, 9, 6, (b, f) => H.watchtower(b, r, f), 6)); yield; tries(3000, 6, (_x, _z, h, s) => h > 60 && s < 0.4, (x, z, up) => place(x, z, up, 9, 6, 5, (b, f) => H.domeChurch(b, f, 0.7)));
+      yield; this.terraces(r, high ? 190 : 90);
     }
   }
   /** Points at the water's edge where a small building can stand half afloat. */

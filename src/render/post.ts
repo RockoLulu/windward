@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** Linear light with multisampling, soft bloom around the sun and its glitter, then the tone curve. Desktop only. */
 export class Post {
-  private readonly rt: THREE.WebGLRenderTarget; private readonly mips: THREE.WebGLRenderTarget[]; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera(); private readonly quad: THREE.Mesh;
+  readonly rt: THREE.WebGLRenderTarget; private readonly mips: THREE.WebGLRenderTarget[]; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera(); private readonly quad: THREE.Mesh;
   private readonly down: THREE.ShaderMaterial; private readonly up: THREE.ShaderMaterial; private readonly out: THREE.ShaderMaterial; private readonly size = new THREE.Vector2();
   constructor() {
     const o: THREE.RenderTargetOptions = { type: THREE.HalfFloatType, depthBuffer: false };

@@ -54,6 +54,12 @@ export class Ship implements Spot {
   }
 }
 
+/** Puts a ship that keeps no timetable on a straight course: at (x, z) at time `t`, heading `h`, and in sight for another `len` metres. */
+export function cross(s: Ship, t: number, x: number, z: number, h: number, len: number) {
+  const back = 1600, all = back + len, v = s.spec.kn * KNOT, n = Math.ceil(all / STEP) + 1, sx = Math.sin(h), sz = -Math.cos(h), line = (at: number, u: number) => Float32Array.from({ length: n }, (_, i) => at + (i * STEP - back) * u);
+  s.legs.length = 0; s.legs.push({ x: line(x, sx), z: line(z, sz), s: Float32Array.from({ length: Math.ceil(all / v / TICK) + 2 }, (_, i) => Math.min(all, i * TICK * v)), start: t - back / v, dur: all / v, gear: 1 });
+}
+
 /** Sharp corners cut, sampled evenly and moved over to starboard: what a ship of this size steers. `half` 0 brings it to the middle, as at a landing. */
 function track(pts: [number, number, number][], loa: number): { x: Float32Array; z: Float32Array; half: Float32Array } {
   const R = Math.max(90, loa * 5), raw: [number, number, number][] = [pts[0]];
@@ -103,7 +109,9 @@ export interface Horn { x: number; z: number; notes: number[]; blasts: number }
 export class Traffic {
   readonly ships: Ship[] = []; readonly landings: Landing[] = []; readonly wash = new Wash(); readonly horns: Horn[] = [];
   private readonly near: { s: Ship | null; d: number }[] = Array.from({ length: WASHES }, () => ({ s: null, d: 0 }));
-  constructor(seed: number, plan: Plan | undefined = TRAFFIC[REGION.id]) {
+  /** `made`: the same ships, worked out elsewhere. */
+  constructor(seed: number, plan: Plan | undefined = TRAFFIC[REGION.id], made: Pick<Traffic, 'ships' | 'landings'> | null = null) {
+    if (made) { this.landings.push(...made.landings); for (const q of made.ships) { const s = new Ship(q.id, q.kind, q.look, q.anchor); s.legs.push(...q.legs); this.ships.push(s); } return; }
     if (!plan) return; const rnd = mulberry(seed + 401), ways = WATERWAYS[REGION.id].fairways, cache = new Map<string, { t: ReturnType<typeof track>; s: Float32Array }>();
     const lay = (w: Way) => w.flatMap((p): [number, number, number][] => { if (typeof p !== 'string') return [[p[0], p[1], p[2] ?? 260]]; const back = p[0] === '-', f = ways.find((q) => q.name === (back ? p.slice(1) : p)); if (!f) throw new Error(`No waterway ${p}`); const l = f.pts.map((q): [number, number, number] => [q[0], q[1], q[2]]); return back ? l.reverse() : l; });
     const leg = (key: string, pts: () => [number, number, number][], spec: ShipSpec, start: number, gear: 1 | -1, stop: boolean): Leg => { let c = cache.get(key); if (!c) { const t = track(pts(), spec.loa); cache.set(key, c = { t, s: pace(t, spec, stop) }); } return { x: c.t.x, z: c.t.z, s: c.s, start, dur: (c.s.length - 1) * TICK, gear }; };

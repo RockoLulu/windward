@@ -25,6 +25,8 @@ export class WaveField {
   /** Significant wave height of the wind sea, metres. */
   hs = 0;
   private t = 0;
+  /** Where the origin of the region's coordinates lies on the water the waves were laid out for, and -1 after a pole, where all directions are reversed. */
+  private ox = 0; private oz = 0; private s = 1;
 
   constructor(seed: number, windFrom: number) {
     const rnd = mulberry(seed + 7);
@@ -60,8 +62,10 @@ export class WaveField {
     }
     for (let i = SWELLS; i < WAVES; i++) this.amp[i] = Math.sqrt((2 * this.amp[i]) / (sum || 1)) * (this.hs / 4);
     for (let i = 0; i < SWELLS; i++) this.amp[i] = (swell / 4) * (i ? 0.8 : 1.1);
-    for (let i = 0; i < WAVES; i++) this.phase[i] = (this.ph0[i] - this.w[i] * t) % TAU;
+    for (let i = 0; i < WAVES; i++) this.phase[i] = this.ox || this.oz ? (this.ph0[i] - this.w[i] * t + this.s * (this.kx[i] * this.ox + this.kz[i] * this.oz)) % TAU : (this.ph0[i] - this.w[i] * t) % TAU;
   }
+  /** New coordinates for the same water. */
+  moor(ox: number, oz: number, s: number) { if (s !== this.s) for (let i = 0; i < WAVES; i++) { this.kx[i] = -this.kx[i]; this.kz[i] = -this.kz[i]; this.bearing[i] += Math.PI; } this.ox = ox; this.oz = oz; this.s = s; for (let i = 0; i < WAVES; i++) this.phase[i] = (this.ph0[i] - this.w[i] * this.t + s * (this.kx[i] * ox + this.kz[i] * oz)) % TAU; }
 
   /** Surface height at a fixed world point. `cut` (rad/m) filters waves too short for the hull to feel. */
   height(x: number, z: number, atten = 1, cut = 1e9) {

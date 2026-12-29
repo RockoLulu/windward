@@ -2,7 +2,7 @@ import type { BoatSim } from './boat.ts';
 import { DEG, G, RHO_A, clamp, smooth, wrap } from './math.ts';
 import { Motor, type Bottom } from './planing.ts';
 import type { Air, Env } from './weather.ts';
-import { HALF_X, HALF_Z, terrainHeight } from './world.ts';
+import { HALF_X, HALF_Z, terrainHeight, edge } from './world.ts';
 
 /** What everything with wings has in common: how a wing meets the air, the state that others look at, and how somebody else's aircraft is shown. */
 
@@ -68,6 +68,7 @@ export abstract class Aircraft extends Motor {
   protected world(p: { x: number; y: number; z: number }, Fx: number, Fy: number, Fz: number) { const R = this.b.R; this.add(p.x, p.y, p.z, R[0] * Fx + R[3] * Fy + R[6] * Fz, R[1] * Fx + R[4] * Fy + R[7] * Fz, R[2] * Fx + R[5] * Fy + R[8] * Fz); }
   /** Way home as an angle to steer, and whether she has gone too far out: from there the pilot turns her round. */
   protected stray(still: boolean) {
+    if (edge.open) { this.astray = false; return 0; }
     const b = this.b, over = Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) + this.margin, home = wrap(Math.atan2(-b.x, b.z) - b.heading);
     if (still) this.astray = false; else if (!this.astray) this.astray = over > 0 && Math.abs(home) > 1.3; else if (over < -40 && Math.abs(home) < 0.5) this.astray = false; return home;
   }

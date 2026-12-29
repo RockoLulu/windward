@@ -1,3 +1,4 @@
+import type { Steps } from './steps.ts';
 import { HALF_X, HALF_Z, LAND, WORLD_HALF, terrainHeight } from '../sim/world.ts';
 
 const T = 40, DIRS = Array.from({ length: 16 }, (_, a) => [Math.cos((a * Math.PI) / 8), Math.sin((a * Math.PI) / 8)]);
@@ -8,15 +9,15 @@ export class Relief {
   private readonly nx = Math.round((HALF_X * 2) / T); private readonly nz = Math.round((HALF_Z * 2) / T);
   private readonly h = new Float32Array(this.nx * this.nz); private readonly d = new Float32Array(this.nx * this.nz).fill(1e6); private readonly seen = new Uint8Array(this.nx * this.nz); readonly coast: Coast[] = [];
   private readonly taken = new Map<number, number[]>();
-  constructor() {
+  *raise(): Steps {
     const { h, d, nx: N, nz: M } = this, at = { h: 0, gx: 0, gz: 0 }, wide = HALF_X > WORLD_HALF;
-    for (let j = 0, k = 0; j < M; j++) for (let i = 0; i < N; i++, k++) { const x = (i + 0.5) * T - HALF_X, z = (j + 0.5) * T - HALF_Z; h[k] = wide ? LAND!.at(x, z, at).h : terrainHeight(x, z); if (h[k] < 0.2) d[k] = 0; }
-    // Distance to the water in two sweeps.
+    for (let j = 0, k = 0; j < M; j++) { yield; for (let i = 0; i < N; i++, k++) { const x = (i + 0.5) * T - HALF_X, z = (j + 0.5) * T - HALF_Z; h[k] = wide ? LAND!.at(x, z, at).h : terrainHeight(x, z); if (h[k] < 0.2) d[k] = 0; } }
+    yield; // Distance to the water in two sweeps.
     const pull = (k: number, o: number, w: number) => { if (d[o] + w < d[k]) d[k] = d[o] + w; }, D = T * Math.SQRT2;
     for (let j = 1; j < M; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; pull(k, k - 1, T); pull(k, k - N, T); pull(k, k - N - 1, D); pull(k, k - N + 1, D); }
     for (let j = M - 2; j >= 0; j--) for (let i = N - 2; i > 0; i--) { const k = j * N + i; pull(k, k + 1, T); pull(k, k + N, T); pull(k, k + N + 1, D); pull(k, k + N - 1, D); }
     // Points along the waterline, one per coastal cell.
-    for (let j = 2; j < M - 2; j++) for (let i = 2; i < N - 2; i++) {
+    for (let j = 2; j < M - 2; j++, yield) for (let i = 2; i < N - 2; i++) {
       const k = j * N + i; if (d[k] !== T) continue; let gx = h[k - 1] - h[k + 1], gz = h[k - N] - h[k + N]; const l = Math.hypot(gx, gz); if (l < 1e-3) continue; gx /= l; gz /= l;
       let x = (i + 0.5) * T - HALF_X, z = (j + 0.5) * T - HALF_Z, n = 0; for (; n < 18 && terrainHeight(x, z) > 0.3; n++) { x += gx * 5; z += gz * 5; } if (n < 18) this.coast.push({ x, z, ux: gx, uz: gz, back: terrainHeight(x - gx * 30, z - gz * 30) });
     }

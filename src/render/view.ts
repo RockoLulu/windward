@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import { FLIES, WHEELS, type Upgrades } from '../sim/boats.ts';
 import type { Env } from '../sim/weather.ts';
-import { clamp, lerp, smooth, wrap } from '../sim/math.ts';
-import { REGION, terrainHeight } from '../sim/world.ts';
+import { DEG, clamp, lerp, smooth, wrap } from '../sim/math.ts';
+import { REGION, REGION_IDS, terrainHeight } from '../sim/world.ts';
 import type { Course } from '../sim/race.ts';
 import type { Guide } from '../sim/route.ts';
 import { BoatModel, type BoatView } from './boatModel.ts';
@@ -20,7 +20,6 @@ import { Cumuli } from './cumulus.ts';
 import { throwShade } from './landShade.ts';
 import { Kettle } from './kettle.ts';
 import { columns, isDry } from '../sim/devils.ts';
-import { SKY } from '../sim/cumuli.ts';
 import { AirCam } from './aircam.ts';
 import { GliderModel } from './glider.ts';
 import { RacerModel } from './racer.ts';
@@ -39,7 +38,12 @@ import { clearance, deckOf } from '../game/deck.ts';
 import { CourseProps, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
+import { calm, compiled, finish, photos, work, type Steps } from './steps.ts';
 import { World } from './terrain.ts';
+import { Planet } from './planet.ts';
+import { REACH } from './globeMap.ts';
+import { GLOBE } from '../sim/earth.ts';
+import { bendAt, dip, setBend } from './bend.ts';
 import { Post } from './post.ts';
 import { quality as q, setGlow } from './assets.ts';
 import { AFLOAT } from '../sim/workboats.ts';
@@ -104,42 +108,75 @@ export class View {
     this.post = this.high ? new Post() : null;
     this.resize(); addEventListener('resize', () => this.resize());
   }
+  /** The earth has the canvas: nothing else is drawn meanwhile. */
+  veiled = false; /** Counts how often the canvas was wiped. */ sized = 0; private ball: Planet | null = null;
+  /** The earth from outside, made when it is first asked for. */
+  get planet() { return (this.ball ??= new Planet(this.renderer, this.high, REGION_IDS.map((id) => ({ at: GLOBE[id], size: GLOBE[id].size * DEG * REACH })))); }
   resize() {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = innerHeight; this.sized++;
     // Four million pixels, multisampled, is plenty on any screen.
-    this.renderer.setPixelRatio(Math.min(this.ratio, Math.sqrt(4e6 / (w * h)))); this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(Math.min(this.veiled ? Math.min(devicePixelRatio, 2.5) : this.ratio, Math.sqrt(4e6 / (w * h)))); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.fov = w > h ? 52 : 68;
     if (this.inset.left || this.inset.bottom) this.camera.setViewOffset(w, h, -this.inset.left / 2, this.inset.bottom / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
+  /** Out at sea: metres the coast has gone down behind the horizon, and how much of it the haze has taken. */
+  readonly offing = { sunk: 0, veil: 0 }; private rise: Steps | null = null; private leaving: Steps | null = null;
+  /** The coast is there and drawn. */
+  get built() { return !this.rise; }
+  /** Everything afloat gets other coordinates, and nobody shall see it. */
+  shift(dx: number, dz: number) { this.camera.position.x += dx; this.camera.position.z += dz; this.last.x += dx; this.last.y += dz; this.was.x += dx; this.was.y += dz; this.ride.x += dx; this.ride.z += dz; this.wake.shift(dx, dz); this.spray.shift(dx, dz); this.wildlife.shift(dx, dz); }
+  /** In the haze between two coasts: the one astern is cleared away and the next one built, a little with every picture. */
+  passOver(env: Env) {
+    this.settle(); calm.on = true; calm.renderer = this.renderer; const old = this.world.free(), next = this.world = new World(this.high, this.renderer, this.atm, { scene: this.scene, cam: this.camera, to: this.post?.rt ?? null }), sea = this.ocean; this.leaving = old; this.scene.add(next.root); sea.blank();
+    this.rise = (function* (): Steps { yield* old; yield* sea.chart(env.map); yield* next.job; })();
+  }
+  /** Whatever was being built is given up. */
+  private settle() { if (this.leaving) finish(this.leaving); this.rise = this.leaving = null; calm.end(); }
   setEnv(env: Env) {
-    if (this.world.region !== env.map.region) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
+    this.settle(); this.spill(); this.offing.sunk = this.offing.veil = 0; this.wildlife.offshore(false, false);
+    if (this.world.region !== env.map.region || !this.world.ready) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
     this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.wildlife.reset(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
   setTraffic(t: Traffic | null, w: Watersports | null) {
-    this.fleet?.dispose(); this.beach?.dispose(); this.fleet = t && new Fleet(t, this.atm, this.high); this.beach = w && new Beach(w, this.atm, this.high); setWash(t && t.wash);
+    for (const o of [this.fleet, this.beach]) { o?.root.removeFromParent(); this.bin(o); } this.fleet = t && new Fleet(t, this.atm, this.high); this.beach = w && new Beach(w, this.atm, this.high); setWash(t && t.wash);
     if (this.fleet) this.scene.add(this.fleet.root); if (this.beach) this.scene.add(this.beach.root);
   }
+  /** Bathers and the like, for a fleet that is out already. */
+  setBeach(w: Watersports) { this.beach?.dispose(); this.beach = new Beach(w, this.atm, this.high); this.scene.add(this.beach.root); }
+  /** A boat that is new here is drawn once her shaders are ready. */
+  *ready(id: string): Steps { const o = this.models.get(id)?.root; if (!o) return; this.scene.remove(o); yield true; yield* compiled(this.renderer, o, this.camera, this.post?.rt ?? null, this.scene); yield* photos(this.renderer, o); if (this.models.get(id)?.root === o) this.scene.add(o); }
   /** The mission of the session; its things are made when one begins. */
   setDeals(d: Smuggling | null) { this.goods?.dispose(); this.goods = null; this.deals = d; }
   private deals: Smuggling | null = null; private goods: Contraband | null = null;
   setTrial(t: Trial | null) { this.trial = t; }
   setDock(d: Dock | null) { this.dock = d; this.docks.clear(); this.docks.root.visible = !!d; }
   addBoat(b: BoatSim, up: Upgrades, l: Livery) { this.removeBoat(b.id); const m = b.spec.id === 'yacht80' ? new YachtModel(b, l) : b.spec.id === 'jetski' ? new JetskiModel(b, l) : b.spec.id === 'seaplane' ? new SeaplaneModel(b, l) : b.spec.id === 'racer' ? new RacerModel(b, l) : WHEELS(b.spec.id) ? new GliderModel(b, l) : b.spec.engine ? new RibModel(b, l) : b.spec.id === 'barque' ? new BarqueModel(b, l) : b.spec.id === 'ac75' ? new CupModel(b, l) : b.spec.id === 'moth' ? new MothModel(b, up, l) : b.spec.id === 'dragon' ? new DragonModel(b, up, l) : new BoatModel(b, up, l); this.models.set(b.id, m); this.scene.add(m.root); return m; }
-  removeBoat(id: string) { this.models.get(id)?.dispose(); this.models.delete(id); }
+  removeBoat(id: string) { const m = this.models.get(id); if (!m) return; if (this.old) m.root.removeFromParent(); this.bin(m); this.models.delete(id); }
+  /** What the last region leaves behind while the next one comes: three.js forgets a shader with the last thing that wears it, and to translate it again takes a tenth of a second. */
+  private old: { dispose(): void }[] | null = null;
+  private bin(o: { dispose(): void } | null) { if (this.old) { if (o) this.old.push(o); } else o?.dispose(); }
+  hoard() { this.old ??= []; }
+  spill() { const l = this.old; this.old = null; if (!this.rise) calm.end(); l?.forEach((o) => o.dispose()); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
   cast(b: BoatSim, l: Mate[] | null, me: Mate | null = null, y = 0) { if (l && me) { const s = this.self ??= { id: me.id, x: 0, y: 0, z: 0, roams: false }; s.id = me.id; s.x = me.x; s.y = y; s.z = me.z; s.roams = me.at?.job !== 'helm'; } else if (!l && this.self) this.self = null; this.models.get(b.id)?.play?.(b, l); }
   cut() { this.snap = true; }
   jolt(k: number) { this.shake = Math.min(1, this.shake + k); }
 
+  private atsea(env: Env) {
+    const { sunk, veil } = this.offing, W = this.world.root, n = env.next; this.atm.u.uVeil.value = veil; W.position.y = -sunk; if (!this.rise) W.visible = veil < 0.999; if (this.beach) this.beach.root.position.y = -sunk;
+    this.ocean.coast = Math.max(0, 1 - sunk / 40) * (1 - veil); if (n || this.tinted) this.ocean.tint(env.map.region, n?.region ?? null, n?.k ?? 0); this.tinted = !!n;
+  }
+  private tinted = false;
   /** Draw a frame. `alpha` extrapolates poses between physics steps. */
   draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean, way: Guide | null = null, best = false) {
-    const L = player.spec.hull.loa;
+    if (this.veiled) return; const L = player.spec.hull.loa, W = this.world;
     // A ship and the road behind her need a wider window on the water.
     this.wake.size = L > 40 ? 340 : 180;
     // First of all, because a new size wipes the canvas.
-    this.adapt();
+    if (!this.rise) { this.adapt(); if (calm.on) calm.serve(); } else if (!calm.serve() && work(this.rise, 5)) { this.rise = this.leaving = null; if (!this.old) calm.end(); }
+    this.atsea(env);
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
@@ -162,13 +199,13 @@ export class View {
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
-    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, isDry(REGION.id) ? (WHEELS(player.spec.id) ? columns(env, this.camera.position.x, this.camera.position.z, 2000) : []) : this.cumuli.young, this.camera.position, env.t, env.driftX * SKY, env.driftZ * SKY, terrainHeight);
-    this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
+    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, isDry(REGION.id) ? (WHEELS(player.spec.id) ? columns(env, this.camera.position.x, this.camera.position.z, 2000) : []) : this.cumuli.young, this.camera.position, env.t, env.airX, env.airZ, terrainHeight);
+    if (W.root.visible || this.rise) W.aim(this.camera); W.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); W.buoys?.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
     this.course?.way.update(env, t, best ? null : way, player, this.camera.position); this.course?.best.update(env, best ? way : null, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && !(FLIES(b.spec.id) && (b.engine as Aircraft).agl > 40) && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
-    if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
+    if (this.high && W.buoys && W.buoys.nearest < 160) near.add(W.buoys.root);
     const floes = this.world.scene?.close?.(); if (floes && this.high && floes.nearest < 110) near.add(floes.root);
     if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     if (this.beach && this.high && this.beach.nearest < 120) near.add(this.beach.root);
@@ -259,8 +296,9 @@ export class View {
     const up = plane ? smooth(8, 60, c.y) : 0; this.camera.near = this.inside ? lerp(0.5, 2, up) : helm ? 0.12 : lerp(lerp(0.3, 1, clamp(L / 20, 0, 1)), clamp(0.12 * c.distanceTo(l), 0.6, 4), up); this.camera.far = up > 0 ? 120000 : 24000;
     // A wider look at very high speed: more of what is about to pass.
     { const w = portrait > 1 ? 68 : 52, f = this.camera.fov, swift = b.spec.id === 'racer' && !this.showroom && this.mode !== 'bird'; this.camera.fov = swift ? f + (w + 9 * smooth(70, 200, b.sog) - f) * k : w; }
-    this.camera.updateProjectionMatrix();
+    this.camera.updateProjectionMatrix(); { const on = !!plane && !this.showroom && this.curved; if (on) setBend(this.camera, bendAt(c.y)); this.atm.u.uDip.value = on ? dip(c.y) : 0; this.ocean.bend(on && c.y > 80); }
   }
+  /** The horizon bends as one climbs. */ curved = true;
 
   /** Trade resolution for frame rate on slower GPUs. */
   private adapt() {

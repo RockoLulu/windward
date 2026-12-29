@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import type { Smuggling } from '../game/smuggling.ts';
 import type { BoatSim } from '../sim/boat.ts';
@@ -131,7 +132,7 @@ class Smoke {
   readonly mesh: THREE.Points; private readonly at = new Float32Array(PUFFS * 6 * 3); private readonly a = new Float32Array(PUFFS * 6 * 4); private n = 0; private readonly u;
   constructor(atm: Atmosphere) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage)); this.u = { ...atm.u, uH: { value: 800 }, uDay: { value: 1 } };
-    this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: 'attribute vec4 aA; uniform float uH; uniform vec3 uSunDir; varying vec4 vA; varying float vD; varying vec3 vL, vU; varying vec2 vT; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; vA = aA; vA.x *= smoothstep(0.3, 1.0 + aA.y * 0.4, vD); vL = (viewMatrix * vec4(uSunDir, 0.0)).xyz; vU = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; vT = vec2(cos(aA.z * 44.0), sin(aA.z * 44.0)); gl_Position = projectionMatrix * q; gl_PointSize = clamp(aA.y * projectionMatrix[1][1] * uH / max(0.5, vD), 0.0, uH * 0.7); }',
+    this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: 'attribute vec4 aA; uniform float uH; uniform vec3 uSunDir; varying vec4 vA; varying float vD; varying vec3 vL, vU; varying vec2 vT; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; vA = aA; vA.x *= smoothstep(0.3, 1.0 + aA.y * 0.4, vD); vL = (viewMatrix * vec4(uSunDir, 0.0)).xyz; vU = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; vT = vec2(cos(aA.z * 44.0), sin(aA.z * 44.0)); ' + bendView('q') + ' gl_Position = projectionMatrix * q; gl_PointSize = clamp(aA.y * projectionMatrix[1][1] * uH / max(0.5, vD), 0.0, uH * 0.7); }',
       fragmentShader: `uniform vec3 uSunCol, uSkyLight; varying vec4 vA; varying float vD; varying vec3 vL, vU; varying vec2 vT; ${FOG_GLSL}
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vA.z * 40.0) * 43758.5453); }
         /* Noise and its slope. */ vec3 n(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), v = 6.0 * f * (1.0 - f); float a = h(i), b = h(i + vec2(1, 0)), c = h(i + vec2(0, 1)), k = a - b - c + h(i + vec2(1, 1)); return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, v * (vec2(b - a, c - a) + k * u.yx)); }

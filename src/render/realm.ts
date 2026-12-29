@@ -1,3 +1,4 @@
+import type { Steps } from './steps.ts';
 import type { RealmId } from '../sim/realms.ts';
 import type * as THREE from 'three';
 import type { Env } from '../sim/weather.ts';
@@ -14,7 +15,7 @@ import type { Country, Site } from './villages.ts';
 
 /** What a scene is made with and lives by. */
 export interface Stage { atm: Atmosphere; /** Houses' paint; the ground's own rock. */ paint: THREE.Material; rock: THREE.Material; high: boolean; /** Takes up what a flyer can hit. */ tops: (g: THREE.BufferGeometry) => void }
-export interface Scene { root: THREE.Object3D; update(env: Env, t: number, cam: THREE.Vector3, day: number, glow: number): void; dispose(): void; /** What stands in the water close by and is mirrored in it, and how far off that is. */ close?(): { root: THREE.Object3D; nearest: number } | null }
+export interface Scene { root: THREE.Object3D; /** Makes what is in it; until then there is nothing. */ raise(): Steps; update(env: Env, t: number, cam: THREE.Vector3, day: number, glow: number): void; dispose(): void; /** What stands in the water close by and is mirrored in it, and how far off that is. */ close?(): { root: THREE.Object3D; nearest: number } | null }
 export type RGB = [number, number, number];
 /** Slots: 0 bare rock, 1 broken rock, 2 beach, 3 turf, 4 soil or woodland floor, 5 canopy, 6 snow or whatever else lies on top. */
 export interface GroundLook { layers: string[]; tint: RGB[]; /** Average colours until the pictures are there, 0-255. */ flat: RGB[]; /** Metres one picture covers. */ size: number[] }
@@ -35,7 +36,7 @@ export interface Look {
   /** Boulders along the shore. */ boulders: number;
   pods: [SwimmerKind, number, number, boolean][]; whales: WhaleKind[]; seals?: true; birds: [BirdKind, number, Habit][]; /** Bird that shows thermals. */ soarer: BirdKind;
   /** Chart: three depth contours with a blue of their own, one that is a mere line, metres between height contours. */ bands: [number, number, number, number, number];
-  /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void; wild?: (c: Country) => void;
+  /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void | Steps; wild?: (c: Country) => void | Steps;
   /** Crews in summer clothes, and with sun hats aboard keelboats and motor boats. */ warm?: true; hats?: true | 'wool';
 }
 /** Filled by realms.ts, and empty here so that the files the regions build on (the sky, houses, ships) can ask without importing them. */

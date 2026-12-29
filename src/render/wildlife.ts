@@ -22,6 +22,9 @@ export class Wildlife {
   /** Animals that just came into good view. */
   /** Call when a session or a region starts. */
   reset() { this.stale = true; this.c.events.length = 0; }
+  shift(dx: number, dz: number) { this.birds.shift(dx, dz); this.sea.shift(dx, dz); this.fish.shift(dx, dz); this.c.mist.shift(dx, dz); this.c.patches.shift(dx, dz); }
+  /** Out of sight of land, and back: other birds, other whales. */
+  offshore(sea: boolean, south: boolean) { if (this.c.sea === sea) return; this.c.sea = sea; this.c.south = south; this.reset(); }
   /** Animals live on the clock `t` of the waves, so they pause and speed up with the sailing. */
   update(env: Env, player: BoatSim, t: number, dt: number, camera: THREE.Vector3, o: { spray: Spray; wake: Wake; showroom: boolean; day: number; race?: boolean; boats?: Iterable<BoatSim> }) {
     const c = this.c; let step = t - this.last; this.last = t; if (this.stale || step < 0 || step > 1) step = Math.min(dt, 0.05);
@@ -29,7 +32,7 @@ export class Wildlife {
     c.begin(env, player, t, step, camera);
     if (this.stale) { this.stale = false; this.birds.reset(); this.sea.reset(); }
     // Fast-forward in steps short enough for a wing beat.
-    const n = Math.max(1, Math.ceil(step / 0.06)); c.dt = step / n; for (let i = 0; i < n; i++) { this.birds.update(); this.sea.update(); this.fish.update(REGION.id === 'schlei'); c.end(); }
+    const n = Math.max(1, Math.ceil(step / 0.06)); c.dt = step / n; for (let i = 0; i < n; i++) { this.birds.update(); this.sea.update(); this.fish.update(REGION.id === 'schlei' && !c.sea); c.end(); }
   }
   /** Development: bring an animal to the boat. Bird species or habit, 'dolphins', 'orca', 'turtle', 'ray', 'seal', 'fluke', 'breach' or a whale. */
   show(kind: string) { if (['dolphins', 'orca', 'turtle', 'ray', 'seal', 'fluke', 'breach', 'humpback', 'minke', 'fin', 'sperm'].includes(kind)) this.sea.show(kind); else this.birds.show(kind); }

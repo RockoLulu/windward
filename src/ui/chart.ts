@@ -10,6 +10,7 @@ import { AIRFIELDS } from '../sim/world.ts';
 import { fieldName, reach } from '../game/soaring.ts';
 import { gate } from '../sim/trial.ts';
 import { driftOf, iceAt } from '../sim/ice.ts';
+import { finish, type Steps } from '../render/steps.ts';
 import { t } from './lang.ts';
 import { seen } from '../render/realms.ts';
 
@@ -21,16 +22,19 @@ const RES = 1024;
 const BANDS: Record<string, [number, number, number, number, number]> = { sweden: [3, 6, 10, 20, 20], norway: [5, 10, 20, 50, 100], denmark: [3, 6, 10, 20, 20], caribbean: [3, 6, 10, 20, 100], mediterranean: [5, 10, 20, 50, 50], schlei: [2, 4, 8, 10, 10], ...seen('bands') };
 
 /** Chart image in the style of a paper nautical chart: buff land with shaded heights, blue shoals, white deep water. */
-function chartImage(map: DepthMap): HTMLCanvasElement {
-  if (raster && rasterOf === map.region) return raster;
+function chartImage(map: DepthMap): HTMLCanvasElement { if (!raster || rasterOf !== map.region) finish(plot(map)); return raster!; }
+/** Region whose chart is being drawn a little at a time: until then the small one shows open water. */
+let plotting = '';
+export function* plot(map: DepthMap): Steps {
+  if (raster && rasterOf === map.region) return; plotting = map.region;
   const c = document.createElement('canvas'), RX = HALF_X > WORLD_HALF ? 2 * RES : RES, RZ = Math.round((RX * HALF_Z) / HALF_X); c.width = RX; c.height = RZ;
   const g = c.getContext('2d')!, im = g.createImageData(RX, RZ), d = im.data, px = (HALF_X * 2) / RX;
   const h = new Float32Array(RX * RZ);
-  for (let j = 0; j < RZ; j++) for (let i = 0; i < RX; i++) h[j * RX + i] = map.heightAt((i + 0.5) * px - HALF_X, (j + 0.5) * px - HALF_Z);
+  for (let j = 0; j < RZ; j++) { if (j % 32 === 31) yield; for (let i = 0; i < RX; i++) h[j * RX + i] = map.heightAt((i + 0.5) * px - HALF_X, (j + 0.5) * px - HALF_Z); }
   const [A, B, C, , step] = BANDS[map.region] ?? BANDS.sweden, band = (v: number) => (v > 0 ? 5 + Math.floor(v / step) : v > -0.5 ? 4 : v > -A ? 3 : v > -B ? 2 : v > -C ? 1 : 0);
   const cold = !!driftOf(map.region), col = [[247, 250, 249], [221, 238, 245], [186, 220, 236], [150, 200, 224], [164, 196, 160], [243, 230, 190]];
   for (let j = 0; j < RZ; j++) for (let i = 0; i < RX; i++) {
-    const k = j * RX + i, b = band(h[k]), e = band(h[k + (i < RX - 1 ? 1 : 0)]), s = band(h[Math.min(RX * RZ - 1, k + RX)]);
+    if (!i && j % 32 === 31) yield; const k = j * RX + i, b = band(h[k]), e = band(h[k + (i < RX - 1 ? 1 : 0)]), s = band(h[Math.min(RX * RZ - 1, k + RX)]);
     let [r, y, u] = col[Math.min(b, 5)]; const x = (i + 0.5) * px - HALF_X, z = (j + 0.5) * px - HALF_Z; if (cold && LAND && b > 4 && LAND.flow[clamp(Math.floor((z + LAND.halfZ) / LAND.cell), 0, LAND.rows - 1) * LAND.n + clamp(Math.floor((x + LAND.half) / LAND.cell), 0, LAND.n - 1)] > 300) [r, y, u] = [226, 238, 246];
     if (b > 4) { // Light from the north-west, as on every printed map.
       const l = h[j * RX + Math.max(0, i - 1)], n = h[Math.max(0, j - 1) * RX + i], sh = clamp(1 + ((h[k] - l + h[k] - n) / px) * 0.16, 0.7, 1.05), t = Math.min(1, h[k] / 900);
@@ -42,7 +46,7 @@ function chartImage(map: DepthMap): HTMLCanvasElement {
     d[k * 4] = r; d[k * 4 + 1] = y; d[k * 4 + 2] = u; d[k * 4 + 3] = 255;
   }
   g.putImageData(im, 0, 0);
-  rasterOf = map.region; return (raster = c);
+  rasterOf = map.region; plotting = ''; raster = c;
 }
 
 let line: Path2D | null = null, lineOf = '';
@@ -118,7 +122,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
   const X = (x: number) => (x - f.x) * f.k + w / 2, Y = (z: number) => (z - f.z) * f.k + hh / 2;
   g.fillStyle = '#f7faf9'; g.fillRect(0, 0, w, hh);
   const wide = HALF_X > WORLD_HALF;
-  g.imageSmoothingEnabled = true; g.drawImage(chartImage(s.env.map), X(-HALF_X), Y(-HALF_Z), HALF_X * 2 * f.k, HALF_Z * 2 * f.k);
+  g.imageSmoothingEnabled = true; if (big || !s.settling || plotting !== s.env.map.region) g.drawImage(chartImage(s.env.map), X(-HALF_X), Y(-HALF_Z), HALF_X * 2 * f.k, HALF_Z * 2 * f.k);
   g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center';
   if (big) { g.save(); g.translate(w / 2, hh / 2); g.scale(f.k, f.k); g.translate(-f.x, -f.z); g.strokeStyle = 'rgba(20,45,66,.34)'; g.lineWidth = 1 / f.k; g.stroke(deepLine(s.env.map)); if (wide && f.k > 0.05) { g.strokeStyle = 'rgba(20,38,58,.8)'; g.stroke(outline()); } g.restore(); }
   stranded(g, s, f, X, Y);
@@ -154,7 +158,7 @@ export function drawChart(g: CanvasRenderingContext2D, w: number, hh: number, s:
     if (f.k > 0.02) for (const t of TREASURES) if (!found.includes(t.id)) { g.beginPath(); g.rect(X(t.x) - 3 * R, Y(t.z) - 3 * R, 6 * R, 6 * R); g.fill(); g.stroke(); }
     speedCourse(g, s, big, X, Y);
     if (s.deals?.run) jobs(g, s, f, big, X, Y);
-    if (s.waypoint) { g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s.player.x), Y(s.player.z)); g.lineTo(X(s.waypoint.x), Y(s.waypoint.z)); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(X(s.waypoint.x), Y(s.waypoint.z), 5, 0, TAU); g.stroke(); }
+    const goal = s.waypoint ?? s.offing?.mark; if (goal) { g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(s.player.x), Y(s.player.z)); g.lineTo(X(goal.x), Y(goal.z)); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(X(goal.x), Y(goal.z), 5, 0, TAU); g.stroke(); }
   } else {
     const c = s.race.course, t = s.me && s.me.finish === null ? s.race.target(s.me) : null;
     g.strokeStyle = MAGENTA; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(c.pin.x), Y(c.pin.z)); g.lineTo(X(c.boat.x), Y(c.boat.z)); g.stroke(); g.setLineDash([]);

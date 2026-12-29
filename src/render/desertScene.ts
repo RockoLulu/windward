@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import { ARCH } from '../sim/arch.ts';
 import { devils } from '../sim/devils.ts';
@@ -11,12 +12,13 @@ import type { Scene, Stage } from './realm.ts';
 import { shipMaterial } from './ships.ts';
 import { GLASS, PORT, STEEL, build } from './shipyard.ts';
 import type { Atmosphere } from './sky.ts';
+import type { Steps } from './steps.ts';
 
 /** The rock arch as one tube over the water: `sim/arch.ts` says the same to whoever flies through. */
-function arch(high: boolean): THREE.BufferGeometry {
+function* arch(high: boolean): Generator<void, THREE.BufferGeometry, void> {
   const n = high ? 210 : 90, m = high ? 72 : 34, pos: number[] = [], idx: number[] = [];
   for (let i = 0; i <= n; i++) {
-    // From below the water on one side to below it on the other; under the waterline both feet go straight down.
+    if (!(i & 7)) yield; // From below the water on one side to below it on the other; under the waterline both feet go straight down.
     const a = -0.32 + (i / n) * (Math.PI + 0.64), s = Math.sin(a), c = a < 0 ? 1 : a > Math.PI ? -1 : Math.cos(a), [xi, yi, xo, yo] = [ARCH.in * c, ARCH.high * s, ARCH.out * c, ARCH.top * s], ca = (xi + xo) / 2, cy = (yi + yo) / 2, ex = (xo - xi) / 2, ey = (yo - yi) / 2;
     for (let j = 0; j <= m; j++) {
       const q = (j / m) * Math.PI * 2, co = Math.cos(q), si = Math.sin(q), sq = (v: number) => Math.sign(v) * Math.abs(v) ** 0.62, u = ca + ex * sq(co), y = cy + ey * sq(co), v = ARCH.w * (0.8 + 0.6 * (u / ARCH.out) ** 2) * sq(si), x = ARCH.x + ARCH.ux * u - ARCH.uz * v, z = ARCH.z + ARCH.uz * u + ARCH.ux * v;
@@ -101,7 +103,7 @@ class Wall {
     const n = 48, m = high ? 14 : 8, pos: number[] = [], idx: number[] = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) pos.push(i / n, j / m, 0); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); this.u = { ...atm.u, uAt: { value: new THREE.Vector3() }, uDirn: { value: new THREE.Vector2() }, uIn: { value: 0 } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      vertexShader: `uniform vec3 uAt; uniform vec2 uDirn; varying vec3 vP; varying float vD, vH; varying vec3 vV; void main() { float a = (position.x - 0.5), w = a * 15000.0; vec3 p = uAt; p.xz += vec2(-uDirn.y, uDirn.x) * w + uDirn * (w * w / 26000.0 + 240.0 * position.y * position.y + 160.0 * sin(w * 0.0021) + 70.0 * sin(w * 0.0053 + 1.0)); p.y = -20.0 + position.y * 780.0; vH = position.y; vP = vec3(w, p.y, 0.0); vec4 q = viewMatrix * vec4(p, 1.0); vD = length(q.xyz); vV = normalize(p - cameraPosition); gl_Position = projectionMatrix * q; }`,
+      vertexShader: `uniform vec3 uAt; uniform vec2 uDirn; varying vec3 vP; varying float vD, vH; varying vec3 vV; void main() { float a = (position.x - 0.5), w = a * 15000.0; vec3 p = uAt; p.xz += vec2(-uDirn.y, uDirn.x) * w + uDirn * (w * w / 26000.0 + 240.0 * position.y * position.y + 160.0 * sin(w * 0.0021) + 70.0 * sin(w * 0.0053 + 1.0)); p.y = -20.0 + position.y * 780.0; vH = position.y; vP = vec3(w, p.y, 0.0); vec4 q = viewMatrix * vec4(p, 1.0); vD = length(q.xyz); vV = normalize(p - cameraPosition); ${bendView('q')} gl_Position = projectionMatrix * q; }`,
       fragmentShader: `${DUST} uniform float uTime, uIn; varying vec3 vP; varying float vD, vH; varying vec3 vV; void main() { vec2 p = vec2(vP.x, vP.y - uTime * 5.0) / 300.0; float a = n(p * 0.8 + uTime * 0.008), b = n(p * 2.1 + a * 1.4 - uTime * 0.012), c = n(p * 5.3 + b * 1.7), e = n(p * 12.0 + c * 1.5), k = a * 0.45 + b * 0.3 + c * 0.17 + e * 0.08, top = 0.5 + 0.42 * (n(vec2(vP.x / 1500.0, 3.0)) - 0.4) + 0.75 * (k - 0.5);
         // Billows: bright where they bulge towards the light, dark in the folds and at the foot.
         float fold = smoothstep(0.3, 0.68, k); vec3 col = dust(vV, 0.4) * vec3(0.9, 0.74, 0.55) * mix(0.32, 0.98, fold) * mix(0.62, 1.0, smoothstep(0.0, 0.5, vH)); float al = smoothstep(top, top - 0.14, vH) * uIn; gl_FragColor = vec4(mix(col, uFogCol2, fogAmount(vD) * 0.75), al); ${OUT} }`.replace('uniform float uTime, uIn;', 'uniform float uTime, uIn; uniform vec3 uFogCol2;') }));
@@ -116,12 +118,13 @@ class Wall {
 }
 /** Everything that only the desert has. */
 export class DesertScene implements Scene {
-  readonly root = new THREE.Group(); private readonly life: DesertLife; private readonly oasis: Oasis; private readonly whirls: Whirls; private readonly drift: Drift; private readonly wall: Wall;
-  constructor(s: Stage) {
-    const a = new THREE.Mesh(arch(s.high), s.rock); a.receiveShadow = s.high; this.root.add(a);
+  readonly root = new THREE.Group(); private life!: DesertLife; private oasis!: Oasis; private whirls!: Whirls; private drift!: Drift; private wall!: Wall; private readonly s: Stage;
+  constructor(s: Stage) { this.s = s; }
+  *raise(): Steps {
+    const { s } = this, a = new THREE.Mesh(yield* arch(s.high), s.rock); a.receiveShadow = s.high; this.root.add(a); yield;
     const w = wreck(shipMaterial(s.atm).material); w.receiveShadow = s.high; w.castShadow = s.high; this.root.add(w); s.tops(w.geometry.clone().applyMatrix4(w.matrixWorld));
-    this.life = new DesertLife(s.atm, s.high); this.oasis = new Oasis(s.atm, s.high); this.whirls = new Whirls(s.atm, s.high); this.drift = new Drift(s.atm, s.high); this.wall = new Wall(s.atm, s.high); this.root.add(this.life.root, this.oasis.root, this.whirls.mesh, this.drift.mesh, this.wall.mesh);
+    yield; this.life = new DesertLife(s.high); yield* this.life.raise(s.atm); yield; this.oasis = new Oasis(s.atm, s.high); yield; this.whirls = new Whirls(s.atm, s.high); this.drift = new Drift(s.atm, s.high); yield; this.wall = new Wall(s.atm, s.high); this.root.add(this.life.root, this.oasis.root, this.whirls.mesh, this.drift.mesh, this.wall.mesh);
   }
   update(env: Env, t: number, cam: THREE.Vector3) { this.life.update(t, cam); this.oasis.update(cam); this.whirls.update(env, cam); this.drift.update(env, t, cam); this.wall.update(env, t, cam); }
-  dispose() { this.life.dispose(); this.oasis.dispose(); }
+  dispose() { this.life?.dispose(); this.oasis?.dispose(); }
 }

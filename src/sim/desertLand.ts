@@ -69,7 +69,7 @@ export function desertLand(): Grid {
   });
   g.flow = new Float32Array(M * M); for (let i = 0; i < M * M; i++) g.flow[i] = s[i] <= 0 ? sand[i] : clamp(sand[i] - smooth(0.3, 0.75, rock[i]), -1, 1); g.made = true; return (last = g);
 }
-let last: Grid | null = null;
+let last: Grid | null = null; export const layDesert = (g: Grid) => { last = g; };
 /** 1 in tall dunes, 0 on flat ground, -1 on rock. */
 export const making = (x: number, z: number) => (last ? madeOf(last, x, z) : 0);
 /** 1 on the salt flats. The ground shader has the same sum without the noise at its rim. */

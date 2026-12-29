@@ -49,6 +49,8 @@ export class Wake {
     this.cam.up.set(0, 0, 1);
   }
 
+  /** Everything afloat has new coordinates. */
+  shift(dx: number, dz: number) { for (const q of this.p) { q.x += dx; q.z += dz; } this.origin.x += dx; this.origin.y += dz; }
   private emit(x: number, z: number, vx: number, vz: number, r: number, a: number, life: number, grow: number, len = 0, ang = 0) {
     const q = this.p[this.next]; this.next = (this.next + 1) % MAX;
     q.x = x; q.z = z; q.vx = vx; q.vz = vz; q.r = r; q.a = a; q.age = 0; q.life = life; q.grow = grow; q.len = len; q.ang = ang;

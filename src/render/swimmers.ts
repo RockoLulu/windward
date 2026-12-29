@@ -234,5 +234,5 @@ export class School {
     this.body.count = this.under.count = this.n; this.body.visible = this.under.visible = this.n > 0 || this.warm-- > 0; if (!this.n) return;
     const a = this.body.geometry.attributes; this.body.instanceMatrix.needsUpdate = a.aK.needsUpdate = a.aM.needsUpdate = a.aG.needsUpdate = true; this.n = 0;
   }
-  dispose() { this.body.removeFromParent(); this.under.removeFromParent(); (this.body.material as THREE.Material).dispose(); (this.under.material as THREE.Material).dispose(); }
+  dispose() { this.body.removeFromParent(); this.under.removeFromParent(); this.body.geometry.dispose(); this.body.dispose(); this.under.dispose(); (this.body.material as THREE.Material).dispose(); (this.under.material as THREE.Material).dispose(); }
 }

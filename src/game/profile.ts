@@ -41,6 +41,8 @@ export interface Profile {
   races: number; wins: number;
   /** Best on the 3 km speed course, by aircraft. */
   speeds: Speeds;
+  /** Regions reached over the sea; the voyage under way, with the metres it has made good to the east; and times round the world. */
+  shores: RegionId[]; trip: { at: RegionId; east: number } | null; rounds: number;
   settings: Settings;
 }
 const OLD = 'windward.profile.v1', KEY = 'windward.profiles.v2', MAX_PROFILES = 8;
@@ -50,7 +52,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 export const freshProfile = (name = '', color = COLORS[1]): Profile => ({
   id: newId(), name, color, credits: 400, boat: 'laser', region: 'sweden',
   upgrades: Object.fromEntries(BOAT_IDS.map((b) => [b, noUpgrades()])) as Record<BoatId, Upgrades>,
-  found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0, speeds: {},
+  found: [], visited: REGION_IDS.map((r) => REGIONS[r].harbours[0][0]), races: 0, wins: 0, speeds: {}, shores: [], trip: null, rounds: 0,
   settings: { units: noUnits(), autoTrim: false, autoHike: true, trimHints: true, guide: false, steering: 'simple', holdHelm: false, upIsUp: false, vario: true, quality: 'auto', sound: true, loud: false, radio: true, radioVolume: 2, keepAwake: true, openWater: null, aim: false, guard: USUAL, lang: null },
 });
 
@@ -64,7 +66,8 @@ export function cleanProfile(raw: unknown): Profile {
   if (!REGION_IDS.includes(p.region)) p.region = 'sweden';
   p.id = typeof r.id === 'string' && r.id ? r.id.slice(0, 24) : newId(); p.name = typeof p.name === 'string' ? p.name.slice(0, 16) : '';
   if (!COLORS.includes(p.color) && !/^#[0-9a-f]{6}$/i.test(String(p.color))) p.color = COLORS[1];
-  for (const k of ['credits', 'races', 'wins'] as const) if (!Number.isFinite(p[k]) || p[k] < 0) p[k] = k === 'credits' ? 400 : 0;
+  for (const k of ['credits', 'races', 'wins', 'rounds'] as const) if (!Number.isFinite(p[k]) || p[k] < 0) p[k] = k === 'credits' ? 400 : 0;
+  p.shores = Array.isArray(p.shores) ? [...new Set(p.shores.filter((q) => REGION_IDS.includes(q)))] : []; if (!p.trip || !REGION_IDS.includes(p.trip.at) || !Number.isFinite(p.trip.east)) p.trip = null;
   p.speeds = cleanSpeeds(p.speeds); if (!Array.isArray(p.found)) p.found = []; if (!Array.isArray(p.visited)) p.visited = freshProfile().visited;
   return p;
 }

@@ -6,6 +6,7 @@ import { ColdLife } from './coldLife.ts';
 import { ColdAir } from './coldAir.ts';
 import { IceModels } from './ice.ts';
 import type { Scene, Stage } from './realm.ts';
+import type { Steps } from './steps.ts';
 
 /** Ground of the two polar regions. Glacier: snow above, bare ice below, crevasses across the flow, rubble along the sides. */
 export const COLD_HEAD = /* glsl */ `
@@ -26,9 +27,10 @@ export const COLD_HEAD = /* glsl */ `
 
 /** Everything that only the polar regions have. */
 export class ColdScene implements Scene {
-  readonly root = new THREE.Group(); private readonly ice: IceModels; private readonly air: ColdAir; private readonly life: ColdLife;
-  constructor(s: Stage) { this.ice = new IceModels(s.atm, s.high, driftOf(REGION.id)!.fronts); this.air = new ColdAir(s.atm, s.high); this.life = new ColdLife(s.atm, s.high); this.root.add(this.ice.root, this.air.root, this.life.root); }
+  readonly root = new THREE.Group(); private ice!: IceModels; private air!: ColdAir; private life!: ColdLife; private readonly s: Stage;
+  constructor(s: Stage) { this.s = s; }
+  *raise(): Steps { const { s } = this; this.ice = new IceModels(s.high); yield* this.ice.raise(s.atm, driftOf(REGION.id)!.fronts); yield; this.air = new ColdAir(s.atm, s.high); yield; this.life = new ColdLife(s.high); yield* this.life.raise(s.atm, s.high); this.root.add(this.ice.root, this.air.root, this.life.root); }
   close() { return { root: this.ice.close, nearest: this.ice.nearest }; }
   update(env: Env, t: number, cam: THREE.Vector3) { this.ice.update(env, t, cam); this.air.update(env, t, cam, ICE); this.life.update(t, cam, this.ice.aboard); }
-  dispose() { this.ice.dispose(); this.life.dispose(); }
+  dispose() { this.ice?.dispose(); this.life?.dispose(); }
 }

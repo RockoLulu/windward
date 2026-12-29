@@ -14,6 +14,7 @@ export class Fish {
     const g = mergeGeometries([body.toNonIndexed(), tail.toNonIndexed(), fin.toNonIndexed()])!, y = g.attributes.position, col = new Float32Array(y.count * 3), back = new THREE.Color(0x4d5239), belly = new THREE.Color(0xc4c6b4), k = new THREE.Color(); for (let i = 0; i < y.count; i++) k.lerpColors(belly, back, Math.min(1, Math.max(0, y.getY(i) / 0.12 + 0.5))).toArray(col, i * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.mesh = new THREE.InstancedMesh(g, hazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25 }), atm), N); this.mesh.frustumCulled = false; this.mesh.visible = false;
   }
+  shift(dx: number, dz: number) { for (const f of this.f) { f.x += dx; f.z += dz; } }
   /** Call with every step; `on` for waters where this is the life there is. */
   update(on: boolean) {
     const c = this.c, dt = c.dt; if (!on) { this.mesh.visible = false; return; } this.at -= dt; let any = false;

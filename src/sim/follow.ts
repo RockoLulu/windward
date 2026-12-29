@@ -19,6 +19,8 @@ export class Follower {
     this.head = (this.head + 1) % N; this.count = Math.min(N, this.count + 1); const o = this.head * W, h = this.past;
     h[o] = t; h[o + 1] = b.x; h[o + 2] = b.y; h[o + 3] = b.z; h[o + 4] = b.qx; h[o + 5] = b.qy; h[o + 6] = b.qz; h[o + 7] = b.qw; h[o + 8] = b.vx; h[o + 9] = b.vy; h[o + 10] = b.vz; h[o + 11] = b.wx; h[o + 12] = b.wy; h[o + 13] = b.wz;
   }
+  /** The same way, in other coordinates. */
+  shift(dx: number, dz: number) { for (let i = 0; i < N; i++) { this.past[i * W + 1] += dx; this.past[i * W + 3] += dz; } }
   forget() { this.count = this.odd = 0; }
 
   /** `p` is a report from `pack`, `t` when it was made, `now` the time here. */

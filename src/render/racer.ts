@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import type { Mate } from '../game/company.ts';
 import type { BoatSim } from '../sim/boat.ts';
@@ -24,7 +25,7 @@ function parts(): Parts {
   for (const q of [done.body, done.fine, done.cabin, done.glass, ...done.props, ...done.cones, done.stick, done.lever, done.flames, ...Object.values(done.moving).map((m) => m.g)]) q.userData.shared = true; return done;
 }
 /** Tongues of fire at the stubs, blue at the root; hardly to be seen by day. */
-const fire = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 }, uT: { value: 0 } }, vertexShader: 'attribute vec2 aId; uniform float uT; varying vec2 vF; void main(){ float f = fract(sin(floor(uT * 31.0) * 12.9898 + aId.x * 78.233) * 43758.5453); vF = vec2(aId.y, f); vec3 p = position; p.x += aId.y * 0.2 * f; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+const fire = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 }, uT: { value: 0 } }, vertexShader: 'attribute vec2 aId; uniform float uT; varying vec2 vF; void main(){ float f = fract(sin(floor(uT * 31.0) * 12.9898 + aId.x * 78.233) * 43758.5453); vF = vec2(aId.y, f); vec3 p = position; p.x += aId.y * 0.2 * f; vec4 e = modelViewMatrix * vec4(p, 1.0); ' + bendView('e') + ' gl_Position = projectionMatrix * e; }',
   fragmentShader: 'uniform float uOn; varying vec2 vF; void main(){ float a = (1.0 - vF.x) * (0.4 + 0.6 * vF.y) * uOn; gl_FragColor = vec4(mix(vec3(0.25, 0.4, 1.0), vec3(1.0, 0.5, 0.16), smoothstep(0.05, 0.5, vF.x)) * a, 1.0);\n#include <colorspace_fragment>\n}' });
 
 /** The Italian record machine of 1934. */

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lerp, mulberry, smooth } from '../sim/math.ts';
 import { terrainHeight, type RegionId } from '../sim/world.ts';
 import { loadTexture, quality } from './assets.ts';
+import { calm, compiled, finish, touch, type Steps } from './steps.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 import { merge, tube } from './boatParts.ts';
 import { seen } from './realms.ts';
@@ -161,15 +162,17 @@ function barkMaterial(c: number, atm: Atmosphere) {
 const TILE = 2560;
 /** All plants: real branches close by, pictures of the same plants beyond. */
 export class Flora {
+  /** The rest of the work, once the leaves have come. */ job: Steps | null = null; /** Nothing more to come. */ done = false;
   readonly root = new THREE.Group();
   private readonly p: Planting; private readonly d: Float32Array; private readonly near: { wood: THREE.InstancedMesh | null; leaf: THREE.InstancedMesh }[] = [];
   private readonly u = { uTime: { value: 0 }, uWind: { value: 0.2 }, uNear: { value: 0 } }; private readonly reach = quality.high ? 150 : 60;
   private readonly at = new THREE.Vector3(1e9, 0, 0); private readonly inland: THREE.Mesh[] = []; private ready = false; private gone = false; private readonly atm: Atmosphere;
   private readonly cell = 80; private readonly grid = new Map<number, number[]>(); private readonly standing = new Map<number, Float32Array>(); private readonly trash: { dispose(): void }[] = [];
-  constructor(p: Planting, region: RegionId, renderer: THREE.WebGLRenderer, atm: Atmosphere) {
-    this.p = p; this.d = p.data; this.atm = atm;
-    for (let i = 0; i < p.n; i++) { const k = this.key(this.d[i * F], this.d[i * F + 2]), g = this.grid.get(k); if (g) g.push(i); else this.grid.set(k, [i]); }
-    const S = PLANTS[region]; if (S) void loadTexture(`nature/${S.sheet}${quality.high ? '' : '-s'}.webp`, { srgb: true }).then((t) => { if (!this.gone) this.build(t, renderer, S.rows, S.hue); }).catch((e: unknown) => console.warn('Trees could not be loaded', e));
+  constructor(p: Planting, atm: Atmosphere) { this.p = p; this.d = p.data; this.atm = atm; }
+  /** `gently`: whoever asked goes on with `job` himself. */
+  *raise(region: RegionId, renderer: THREE.WebGLRenderer, gently: boolean): Steps {
+    const { p } = this; for (let i = 0; i < p.n; i++) { if (i % 2048 === 2047) yield; const k = this.key(this.d[i * F], this.d[i * F + 2]), g = this.grid.get(k); if (g) g.push(i); else this.grid.set(k, [i]); }
+    const S = PLANTS[region]; if (!S) this.done = true; else void loadTexture(`nature/${S.sheet}${quality.high ? '' : '-s'}.webp`, { srgb: true }).then((t) => { if (this.gone) return; const job = this.build(t, renderer, S.rows, S.hue); if (gently) this.job = job; else finish(job); }).catch((e: unknown) => { this.done = true; console.warn('Trees could not be loaded', e); });
   }
   private key(x: number, z: number) { return Math.floor(x / this.cell) * 4096 + Math.floor(z / this.cell); }
   /** Top of the highest plant whose crown reaches over a point. Crowns count as round and somewhat smaller than they are, for branches give way. */
@@ -181,7 +184,7 @@ export class Flora {
   /** Frees what is not reachable through geometries and materials: pictures, instance buffers, the leaf sheet. */
   dispose() { this.gone = true; for (const t of this.trash) t.dispose(); this.trash.length = 0; this.grid.clear(); this.standing.clear(); }
 
-  private build(map: THREE.Texture, renderer: THREE.WebGLRenderer, rows: number, hues?: Plants['hue']) {
+  private *build(map: THREE.Texture, renderer: THREE.WebGLRenderer, rows: number, hues?: Plants['hue']): Steps {
     const high = quality.high, max = high ? 420 : 70, { types, singles } = this.p, vary = rows > 2, leaf = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.78 }), barks = new Map<number, THREE.MeshStandardMaterial>();
     this.trash.push(map);
     leaf.onBeforeCompile = (s) => {
@@ -197,27 +200,31 @@ export class Flora {
         .replace('void main() {', 'vec3 directLightColorSum() {\n#if NUM_DIR_LIGHTS > 0\nreturn directionalLights[0].color;\n#else\nreturn vec3(0.0);\n#endif\n}\nvoid main() {');
     };
     hazed(leaf, this.atm);
-    const kinds = Object.keys(SPECIES) as Kind[], shapes = singles.map(({ kind, v }) => { const s = spec(kind), k = kinds.indexOf(kind), seed = 11 + k * 7 + v * 3, g = new Grower(seed, s.cell, rows); s.grow(g, v, seed); const hue = hues?.[kind] ?? s.hue; if (hue) g.s.C.forEach((c, q) => { g.s.C[q] = c * hue[q % 3]; }); return g.done(); });
-    singles.forEach(({ kind }, i) => {
+    const kinds = Object.keys(SPECIES) as Kind[], shapes: ReturnType<Grower['done']>[] = []; for (const { kind, v } of singles) { yield; const s = spec(kind), k = kinds.indexOf(kind), seed = 11 + k * 7 + v * 3, g = new Grower(seed, s.cell, rows); s.grow(g, v, seed); const hue = hues?.[kind] ?? s.hue; if (hue) g.s.C.forEach((c, q) => { g.s.C[q] = c * hue[q % 3]; }); shapes.push(g.done()); }
+    yield; singles.forEach(({ kind }, i) => {
       const g = shapes[i], c = spec(kind).bark; let bark = barks.get(c); if (!bark) barks.set(c, bark = barkMaterial(c, this.atm));
       const mk = (q: THREE.BufferGeometry, m: THREE.Material) => { const I = new THREE.InstancedMesh(q, m, max); I.count = 0; I.visible = false; I.frustumCulled = false; I.castShadow = I.receiveShadow = false; this.root.add(I); this.trash.push(I); return I; };
       this.near.push({ leaf: mk(g.leaf, leaf), wood: g.wood ? mk(g.wood, bark) : null });
     });
     // Photograph every type from all sides: colour with coverage, and crown normals.
     const PX = high || types.length <= 7 ? 128 : 96, W = 8 * PX, H = types.length * PX * 2, mkRt = (srgb: boolean) => { const t = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4, depthBuffer: true }); t.texture.colorSpace = srgb ? THREE.LinearSRGBColorSpace : THREE.NoColorSpace; this.trash.push(t); return t; }, col = mkRt(true), nor = mkRt(false);
-    const cam = new THREE.OrthographicCamera(-0.5, 0.5, 1.02, 0, 0.1, 10), sc = new THREE.Scene(), old = renderer.getRenderTarget(), cc = new THREE.Color(), ca = renderer.getClearAlpha(), auto = renderer.autoClear; renderer.getClearColor(cc); renderer.autoClear = false;
+    const cam = new THREE.OrthographicCamera(-0.5, 0.5, 1.02, 0, 0.1, 10), sc = new THREE.Scene(), cc = new THREE.Color(); let old: THREE.WebGLRenderTarget | null = null, ca = 0, auto = true;
+    // Whoever draws in between finds the renderer as it was.
+    const take = () => { old = renderer.getRenderTarget(); ca = renderer.getClearAlpha(); auto = renderer.autoClear; renderer.getClearColor(cc); renderer.autoClear = false; }, back = () => { renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = auto; };
     const shot = (normals: boolean, tint: THREE.Color | null) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map }, tint: { value: tint ?? new THREE.Color(1, 1, 1) }, uDeep: { value: 0 } }, vertexShader: 'attribute vec3 color; varying vec2 vU; varying vec3 vN, vC; varying float vY; void main(){ vU = uv; vN = mat3(modelMatrix) * normal; vC = color; vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float uDeep; varying vec2 vU; varying vec3 vN, vC; varying float vY; void main(){ ${tint ? 'vec4 c = vec4(tint * 0.75, 1.0);' : 'vec4 c = texture2D(map, vU); if (c.a < 0.3) discard; c.rgb *= vC;'} c.rgb *= mix(1.0, 0.3 + 0.7 * smoothstep(0.0, 0.62, vY), uDeep); gl_FragColor = ${normals ? 'vec4(normalize(vN) * 0.5 + 0.5, 1.0)' : 'vec4(sqrt(c.rgb), 1.0)'}; }` });
+    if (calm.on) yield* touch(renderer, shapes.flatMap((g) => [g.leaf, g.wood]).filter((g): g is THREE.BufferGeometry => !!g).map((g) => new THREE.Mesh(g)));
     for (const [rt, n] of [[col, false], [nor, true]] as const) {
-      renderer.setRenderTarget(rt); renderer.setClearColor(n ? 0x80ff80 : 0x2c3a1c, 0); renderer.clear(); rt.scissorTest = true;
-      const lm = shot(n, null), wm = new Map([...barks].map(([c, b]) => [c, shot(n, b.color)])); types.forEach((T, i) => {
-        sc.clear(); for (const m of T.members ?? [{ sp: T.sp, x: 0, z: 0, s: 1, w: 1, r: 0 }]) { const g = shapes[m.sp]; for (const o of [new THREE.Mesh(g.leaf, lm), g.wood && new THREE.Mesh(g.wood, wm.get(spec(singles[m.sp].kind).bark)!)]) if (o) { o.position.set(m.x, 0, m.z); o.rotation.y = m.r; o.scale.set(m.s * m.w, m.s, m.s * m.w); sc.add(o); } }
+      yield true; const ground = () => { take(); renderer.setClearColor(n ? 0x80ff80 : 0x2c3a1c, 0); }; ground(); renderer.setRenderTarget(rt); renderer.clear(); back(); rt.scissorTest = true; yield true;
+      const lm = shot(n, null), wm = new Map([...barks].map(([c, b]) => [c, shot(n, b.color)])); for (const [i, T] of types.entries()) {
+        yield true; ground(); sc.clear(); for (const m of T.members ?? [{ sp: T.sp, x: 0, z: 0, s: 1, w: 1, r: 0 }]) { const g = shapes[m.sp]; for (const o of [new THREE.Mesh(g.leaf, lm), g.wood && new THREE.Mesh(g.wood, wm.get(spec(singles[m.sp].kind).bark)!)]) if (o) { o.position.set(m.x, 0, m.z); o.rotation.y = m.r; o.scale.set(m.s * m.w, m.s, m.s * m.w); sc.add(o); } }
+        if (calm.on && !i) { back(); yield* compiled(renderer, sc, cam, rt); ground(); }
         for (const m of [lm, ...wm.values()]) { m.uniforms.uDeep.value = T.members && T.h > 5 ? 1 : 0; m.uniformsNeedUpdate = true; }
         cam.left = -T.half; cam.right = T.half; cam.top = 1.02; cam.updateProjectionMatrix(); const w = W / T.views;
-        for (let k = 0; k < T.views; k++) { const t = (k / T.views) * Math.PI * 2; cam.position.set(Math.sin(t) * 5, 0, Math.cos(t) * 5); cam.lookAt(0, 0, 0); rt.viewport.set(k * w, i * PX * 2, w, PX * 2); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); renderer.render(sc, cam); }
-      });
-      rt.viewport.set(0, 0, W, H); rt.scissorTest = false; renderer.setRenderTarget(rt); renderer.render(new THREE.Scene(), cam); for (const m of [lm, ...wm.values()]) m.dispose();
+        for (let k = 0; k < T.views; k++) { if (calm.on && k && !(k & 1)) { back(); yield true; ground(); } const t = (k / T.views) * Math.PI * 2; cam.position.set(Math.sin(t) * 5, 0, Math.cos(t) * 5); cam.lookAt(0, 0, 0); rt.viewport.set(k * w, i * PX * 2, w, PX * 2); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); renderer.render(sc, cam); }
+        back();
+      }
+      yield true; ground(); rt.viewport.set(0, 0, W, H); rt.scissorTest = false; renderer.setRenderTarget(rt); renderer.render(new THREE.Scene(), cam); back(); for (const m of [lm, ...wm.values()]) m.dispose();
     }
-    renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = auto;
 
     const m = new THREE.MeshStandardMaterial({ roughness: 0.85, alphaTest: 0.5 }), firstGrove = types.some((t) => t.members) ? types.findIndex((t) => t.members) : 999;
     m.onBeforeCompile = (s) => {
@@ -242,13 +249,13 @@ export class Flora {
     const q = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), D = this.d, tiles = new Map<number, number[]>();
     for (let i = 0; i < this.p.n; i++) { const k = Math.floor(D[i * F] / TILE) * 64 + Math.floor(D[i * F + 2] / TILE) + (i >= this.p.hidden ? 1e6 : 0), t = tiles.get(k); if (t) t.push(i); else tiles.set(k, [i]); }
     for (const list of tiles.values()) {
-      const n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Int8Array(n * 2), bb = new THREE.Box3(), v = new THREE.Vector3();
+      yield;       const n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Int8Array(n * 2), bb = new THREE.Box3(), v = new THREE.Vector3();
       list.forEach((i, j) => { const k = i * F, T = types[D[k + 6]]; A[j * 4] = D[k]; A[j * 4 + 1] = D[k + 1]; A[j * 4 + 2] = D[k + 2]; A[j * 4 + 3] = D[k + 3]; B[j * 4] = D[k + 4] * T.half * 2; B[j * 4 + 1] = D[k + 5]; B[j * 4 + 2] = D[k + 6]; B[j * 4 + 3] = D[k + 7]; C[j * 2] = D[k + 8] * 127; C[j * 2 + 1] = D[k + 9] * 127; bb.expandByPoint(v.set(D[k], D[k + 1], D[k + 2])); });
       const f = new THREE.InstancedBufferGeometry(); f.setIndex(q.index); for (const a of ['position', 'normal', 'uv']) f.setAttribute(a, q.attributes[a]);
       f.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); f.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4)); f.setAttribute('aC', new THREE.InstancedBufferAttribute(C, 2, true)); f.instanceCount = n; f.boundingSphere = bb.expandByScalar(24).getBoundingSphere(new THREE.Sphere());
       const M = new THREE.Mesh(f, m); this.root.add(M); if (list[0] >= this.p.hidden) { M.visible = false; this.inland.push(M); }
     }
-    this.ready = true; this.at.x = 1e9;
+    this.ready = this.done = true; this.job = null; this.at.x = 1e9;
   }
 
   /** Where the plants of a grove stand on the real ground: x, y, z each. */

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Env } from '../sim/weather.ts';
-import { CELL, SKY, coverOf, cumulus, stage, type Cumulus, type Stage } from '../sim/cumuli.ts';
+import { CELL, coverOf, cumulus, stage, type Cumulus, type Stage } from '../sim/cumuli.ts';
 import { clamp, hash2, lerp, smooth } from '../sim/math.ts';
+import { BEND_GLSL } from './bend.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { Atmosphere } from './sky.ts';
 
@@ -22,8 +23,8 @@ export class Cumuli {
     this.u = { ...atm.u, uVol: { value: atm.billows }, uShow: { value: 0 }, uFar: { value: this.far }, uMove: { value: new THREE.Vector2() } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u,
       // aA: middle and half width of a puff. aB: how far out it is in the cloud, how tall that is, and how high above the base the puff has its middle. aC: how far it has fallen apart.
-      vertexShader: `attribute vec4 aA, aB; attribute float aC; varying vec3 vW, vR, vC; varying vec2 vP; varying float vH, vK, vT, vF; uniform float uFar; void main(){ vF = aC; vP = position.xy; vR = vec3(aB.x, aB.w / aB.y * 1.7 - 0.35, aB.z); vT = aB.y; vec3 to = cameraPosition - aA.xyz; float d = length(to); vC = to / d; vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), vC)), u = cross(vC, r); vW = aA.xyz + (r * vP.x + u * vP.y) * aA.w; vH = aB.w + vW.y - aA.y;
-        vK = smoothstep(uFar, uFar * 0.8, d); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
+      vertexShader: `attribute vec4 aA, aB; attribute float aC; varying vec3 vW, vR, vC; varying vec2 vP; varying float vH, vK, vT, vF; uniform float uFar; ${BEND_GLSL} void main(){ vF = aC; vP = position.xy; vR = vec3(aB.x, aB.w / aB.y * 1.7 - 0.35, aB.z); vT = aB.y; vec3 to = cameraPosition - aA.xyz; float d = length(to); vC = to / d; vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), vC)), u = cross(vC, r); vW = aA.xyz + (r * vP.x + u * vP.y) * aA.w; vH = aB.w + vW.y - aA.y;
+        vK = smoothstep(uFar, uFar * 0.8, d); gl_Position = projectionMatrix * viewMatrix * vec4(vW.x, vW.y - sunk(vW), vW.z, 1.0); }`,
       fragmentShader: `precision highp sampler3D; varying vec3 vW, vR, vC; varying vec2 vP; varying float vH, vK, vT, vF; uniform sampler3D uVol; uniform float uShow, uDay; uniform vec2 uMove; uniform vec3 uCloudSun, uAmbTop, uAmbLow, uSunDir; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         void main(){ float r2 = dot(vP, vP); if (r2 > 1.0) discard; vec3 to = vW - cameraPosition; float dist = length(to); vec3 V = to / dist, q = vec3(vW.x - uMove.x, vW.y, vW.z - uMove.y);
           float n = textureLod(uVol, q / 620.0, 0.0).r, e = textureLod(uVol, q.zxy / 230.0 + 0.3, 0.0).g, e2 = textureLod(uVol, q.yzx / 88.0 + 0.7, 0.0).g, round = sqrt(1.0 - r2);
@@ -48,7 +49,7 @@ export class Cumuli {
   /** `up` 0..1: how much of them is to be seen. */
   update(env: Env, cam: THREE.Vector3, cover: number, up: number) {
     this.mesh.visible = up > 0.01; if (!this.mesh.visible) { this.at.x = 1e9; return; } this.u.uShow.value = up;
-    const dx = env.driftX * SKY, dz = env.driftZ * SKY, C = CELL, key = String(coverOf(cover)); this.u.uMove.value.set(dx, dz); if (key !== this.key || this.known.size > 1500) { this.known.clear(); this.key = key; this.at.x = 1e9; }
+    const dx = env.airX, dz = env.airZ, C = CELL, key = String(coverOf(cover)); this.u.uMove.value.set(dx, dz); if (key !== this.key || this.known.size > 1500) { this.known.clear(); this.key = key; this.at.x = 1e9; }
     if (--this.wait > 0 && this.at.distanceToSquared(cam) < 400) return; this.wait = 40; this.at.copy(cam);
     const list: { d: number; p: number[]; i: number; c: Cumulus; k: number; f: number }[] = [], n = Math.ceil(this.far / C), ci = Math.floor((cam.x - dx) / C), cj = Math.floor((cam.z - dz) / C);
     this.young.length = 0;

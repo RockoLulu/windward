@@ -2,6 +2,7 @@ import { hash2, mulberry, smooth, vnoise } from '../sim/math.ts';
 import { ISLANDS, WORLD_HALF, terrainHeight, type RegionId } from '../sim/world.ts';
 import type { Plant, Planting } from './flora.ts';
 import type { Relief } from './relief.ts';
+import type { Steps } from './steps.ts';
 import { growSchlei, hedgeSchlei } from './schlei.ts';
 import { seen } from './realms.ts';
 
@@ -10,9 +11,9 @@ type Put = (p: Plant, x: number, z: number, s: number, o?: { turn?: number; w?: 
 type Rule = (c: { x: number; z: number; h: number; d: number; s: number; rnd: () => number; n: number; put: Put; k: number }) => void;
 
 /** The Swedish islands keep their own recipe: single trees on every island. */
-function skargard(p: Planting, land: Relief, high: boolean) {
+function* skargard(p: Planting, land: Relief, high: boolean): Steps {
   for (const i of ISLANDS) {
-    const rnd = mulberry(i.seed), n = Math.round(i.trees * (high ? 9 : 5) * i.r * i.asp * 1.5);
+    yield; const rnd = mulberry(i.seed), n = Math.round(i.trees * (high ? 9 : 5) * i.r * i.asp * 1.5);
     for (let t = 0; t < n; t++) {
       const a = rnd() * 6.283, d = Math.sqrt(rnd()) * i.r * i.asp, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, h = terrainHeight(x, z);
       if (h < 3.2 || h > 26 + 22 * rnd() || vnoise(x * 0.012, z * 0.012, i.seed + 21) < -0.32) continue;
@@ -69,45 +70,45 @@ const RULES: Record<Exclude<RegionId, 'sweden' | 'schlei'>, Recipe | null> = {
 };
 
 /** Fills the planting for a region. Everything follows the ground itself, so it does not matter whether land is an island or a mainland. */
-export function grow(region: RegionId, p: Planting, land: Relief, high: boolean) {
-  if (region === 'sweden') { skargard(p, land, high); return; }
+export function* grow(region: RegionId, p: Planting, land: Relief, high: boolean): Steps {
+  if (region === 'sweden') { yield* skargard(p, land, high); return; }
   const rnd = mulberry(91), thin = high ? 1 : 1.5;
   const put: Put = (plant, x, z, s, o = {}) => {
     if (!land.free(x, z, 2.5)) return false; const h = terrainHeight(x, z); if (h < -0.4) return false; const [gx, gz] = land.grad(x, z), l = Math.hypot(gx, gz, 1), st = Math.hypot(gx, gz);
     p.add(plant, x, h - (o.sink ?? Math.min(2.2, 0.12 + st * (s < 3 && p.types.length ? 1.2 : 0.8))), z, s, o.w ?? 0.88 + rnd() * 0.28, o.turn ?? rnd() * 6.283, rnd(), -gx / l, -gz / l); return true;
   };
-  if (region === 'schlei') { growSchlei(put, land, high); return; } const R = RULES[region]; if (!R) return;
+  if (region === 'schlei') { yield* growSchlei(put, land, high); return; } const R = RULES[region]; if (!R) return;
   // Two grids: fine along the water, coarse with bigger groves up the slopes behind.
   for (const [step, near] of [[R.step * thin, true], [R.far * thin, false]] as const) {
     const n = Math.floor((WORLD_HALF * 2 - 80) / step), k = (near ? 1 : R.far / R.step) * (high ? 1 : 1.32);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) {
       const x = -WORLD_HALF + 40 + (i + hash2(i, j, 5)) * step, z = -WORLD_HALF + 40 + (j + hash2(i, j, 6)) * step, d = land.inland(x, z); if (d < 14 || (d < 420) !== near || !land.visible(x, z)) continue;
       const h = land.height(x, z); if (h < 0.8) continue; const [gx, gz] = land.grad(x, z); R.rule({ x, z, h, d, s: Math.hypot(gx, gz), rnd, n: vnoise(x * 0.011, z * 0.011, 45), put, k });
     }
   }
-  if (region === 'denmark') hedges(land, put, rnd, high);
-  if (R.coast) for (const c of land.coast) R.coast({ ...c, rnd, put, k: high ? 1 : 0.55 });
+  if (region === 'denmark') yield* hedges(land, put, rnd, high);
+  if (R.coast) for (const [i, c] of land.coast.entries()) { if (i % 64 === 63) yield; R.coast({ ...c, rnd, put, k: high ? 1 : 0.55 }); }
   // Cays and skerries smaller than the coarse grid.
   if (region === 'caribbean') for (const i of ISLANDS) if (i.r * i.asp < 200) for (let t = 0; t < (high ? 60 : 30); t++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * i.r * i.asp, x = i.x + Math.cos(a) * d, z = i.z + Math.sin(a) * d, h = terrainHeight(x, z); if (h > 0.9) put(t % 3 ? 'palm' : 'scrub', x, z, t % 3 ? 7 + rnd() * 5 : 0.8, { turn: Math.atan2(-Math.sin(a), Math.cos(a)) + rnd() - 0.5 }); }
 }
 
 /** What stands behind the hills, out of sight for a sailor: thinner, in bigger pieces, and only drawn for those who fly. */
-export function growInland(region: RegionId, p: Planting, land: Relief, high: boolean) {
+export function* growInland(region: RegionId, p: Planting, land: Relief, high: boolean): Steps {
   p.hidden = p.n; if (region === 'sweden') return; const rnd = mulberry(191), put: Put = (plant, x, z, s, o = {}) => {
     if (!land.free(x, z, 2.5)) return false; const h = terrainHeight(x, z); if (h < 0.5) return false; const [gx, gz] = land.grad(x, z), l = Math.hypot(gx, gz, 1);
     p.add(plant, x, h - (o.sink ?? Math.min(2.2, 0.12 + Math.hypot(gx, gz) * 0.8)), z, s, o.w ?? 0.88 + rnd() * 0.28, o.turn ?? rnd() * 6.283, rnd(), -gx / l, -gz / l); return true;
   };
-  if (region === 'schlei') { hedgeSchlei(put, land, rnd, [high ? 1100 : 620, high ? 4200 : 2600], high ? 17 : 30, false); return; }
+  if (region === 'schlei') { yield* hedgeSchlei(put, land, rnd, [high ? 1100 : 620, high ? 4200 : 2600], high ? 17 : 30, false); return; }
   const R = RULES[region]; if (!R) return; const step = R.far * (high ? 1.15 : 1.7), n = Math.floor((WORLD_HALF * 2 - 80) / step), k = (R.far / R.step) * (high ? 1.1 : 1.5);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) {
     const x = -WORLD_HALF + 40 + (i + hash2(i, j, 7)) * step, z = -WORLD_HALF + 40 + (j + hash2(i, j, 8)) * step, d = land.inland(x, z); if (d < 100 || land.visible(x, z)) continue; const h = land.height(x, z); if (h < 0.8) continue; const [gx, gz] = land.grad(x, z); R.rule({ x, z, h, d, s: Math.hypot(gx, gz), rnd, n: vnoise(x * 0.011, z * 0.011, 45), put, k });
   }
-  if (region === 'denmark') hedges(land, put, rnd, high, true);
+  if (region === 'denmark') yield* hedges(land, put, rnd, high, true);
 }
 
 /** Field boundaries on a turned, slightly bent grid. */
-function hedges(land: Relief, put: Put, rnd: () => number, high: boolean, hidden = false) {
-  const c = Math.cos(0.31), s = Math.sin(0.31), step = (high ? 6 : 10) * (hidden ? 2 : 1); for (const [across, along, seed] of [[210, 0, 1], [150, 1, 2]] as const) for (let u = -7200; u < 7200; u += across) for (let v = -7200; v < 7200; v += step) {
+function* hedges(land: Relief, put: Put, rnd: () => number, high: boolean, hidden = false): Steps {
+  const c = Math.cos(0.31), s = Math.sin(0.31), step = (high ? 6 : 10) * (hidden ? 2 : 1); for (const [across, along, seed] of [[210, 0, 1], [150, 1, 2]] as const) for (let u = -7200; u < 7200; u += across, yield) for (let v = -7200; v < 7200; v += step) {
     const bend = 14 * vnoise(v * 0.004, u, 31 + seed), a = along ? v : u + bend, b = along ? u + bend : v, x = a * c - b * s, z = a * s + b * c; if (Math.abs(x) > WORLD_HALF - 60 || Math.abs(z) > WORLD_HALF - 60) continue; const d = land.inland(x, z); if (d < 90 || (!hidden && d > 1500) || land.visible(x, z) === hidden || land.height(x, z) < 3) continue;
     if (vnoise(Math.floor(v / 150) * 3.1, u, 37 + seed) < -0.25 || vnoise(x * 0.0021, z * 0.0021, 61) > 0.3) continue; const q = rnd(); put(q < 0.8 ? 'thorn' : 'beech', x + (rnd() - 0.5) * 2, z + (rnd() - 0.5) * 2, q < 0.8 ? 3.2 + rnd() * 2.6 : 9 + rnd() * 6, { turn: q < 0.8 ? (rnd() - 0.5) * 0.8 : undefined, w: 1.1 + rnd() * 0.3 });
   }

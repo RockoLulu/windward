@@ -1,5 +1,6 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
-import { member, trails, type Step, type Trail } from '../sim/caravans.ts';
+import { member, lay, trails, type Step, type Trail } from '../sim/caravans.ts';
 import { OASIS } from '../sim/desertLand.ts';
 import { clamp, hash2, smooth } from '../sim/math.ts';
 import { HARBOURS, terrainHeight } from '../sim/world.ts';
@@ -8,6 +9,7 @@ import { Flock, birdMaterial } from './birds.ts';
 import { camel, load } from './camels.ts';
 import { LEAD, drover, rope } from './drover.ts';
 import { hazed, type Atmosphere } from './sky.ts';
+import type { Steps } from './steps.ts';
 
 /** Somebody on foot in loose light clothes, a straw hat and with a stick. */
 function walker(high: boolean): THREE.BufferGeometry {
@@ -55,7 +57,7 @@ export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)', coat:
 }
 /** Their shadows: the same shapes laid down on the ground along the sun. */
 export function shade(atm: Atmosphere) {
-  return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform sampler2D uShade; uniform vec3 uShadeK; varying float vLit; uniform vec3 uSunDir; ${STRIDE} varying float vD; void main() { vec3 p = position, n = normal; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); vec2 g = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz; vLit = uShadeK.y > 0.0 ? textureLod(uShade, g * uShadeK.xz + 0.5, 0.0).r : 1.0; gl_Position = projectionMatrix * q; }`,
+  return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform sampler2D uShade; uniform vec3 uShadeK; varying float vLit; uniform vec3 uSunDir; ${STRIDE} varying float vD; void main() { vec3 p = position, n = normal; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); vec2 g = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz; vLit = uShadeK.y > 0.0 ? textureLod(uShade, g * uShadeK.xz + 0.5, 0.0).r : 1.0; ${bendView('q')} gl_Position = projectionMatrix * q; }`,
     fragmentShader: `uniform float uCover; uniform vec3 uSunDir; uniform vec4 uSand; uniform float uFogDensity; varying float vD, vLit; void main() { gl_FragColor = vec4(0.05, 0.035, 0.03, 0.5 * vLit * smoothstep(0.03, 0.14, uSunDir.y) * (1.0 - smoothstep(0.5, 0.95, uCover)) * (1.0 - uSand.a) * exp(-vD * uFogDensity)); }` });
 }
 export class Herd {
@@ -79,14 +81,15 @@ export class Herd {
 const M = new THREE.Matrix4(), HAND = new THREE.Vector3(), JAW = new THREE.Vector3(), O: Step = { x: 0, z: 0, h: 0, walked: 0, moving: 0 };
 /** Caravans on their way, camels at rest, and the flamingos of the lagoon. */
 export class DesertLife {
-  readonly root = new THREE.Group(); private readonly trails: Trail[]; private readonly camels: Herd; private readonly loads: Herd; private readonly people: Herd; private readonly leads: Herd; private readonly mats: THREE.Material[]; private readonly still: { x: number; z: number; h: number; k: number }[] = []; private readonly far: number; private readonly near: number; private readonly eye = new THREE.Vector3();
-  private readonly flocks: Flamingos;
-  constructor(atm: Atmosphere, high: boolean) {
-    const m = walking(atm), k = shade(atm), hide = walking(atm, undefined, 'own'), hair = walking(atm, undefined, 'hair'), cloth = walking(atm, undefined, 'cloth'), F = high ? 2 : 1; this.mats = [m, k, hide, hair, cloth]; this.near = high ? 55 : 28; this.trails = trails(); this.far = high ? 1700 : 1100; const n = this.trails.reduce((a, q) => a + q.camels, 0);
+  readonly root = new THREE.Group(); private trails: Trail[] = []; private camels!: Herd; private loads!: Herd; private people!: Herd; private leads!: Herd; private readonly mats: THREE.Material[] = []; private readonly high: boolean; private readonly still: { x: number; z: number; h: number; k: number }[] = []; private readonly far: number; private readonly near: number; private readonly eye = new THREE.Vector3();
+  private flocks: Flamingos | null = null;
+  constructor(high: boolean) { this.high = high; this.near = high ? 55 : 28; this.far = high ? 1700 : 1100; }
+  *raise(atm: Atmosphere): Steps {
+    const { high } = this, m = walking(atm), k = shade(atm), hide = walking(atm, undefined, 'own'), hair = walking(atm, undefined, 'hair'), cloth = walking(atm, undefined, 'cloth'), F = high ? 2 : 1; this.mats.push(m, k, hide, hair, cloth); yield* lay(); this.trails = trails(); yield; const n = this.trails.reduce((a, q) => a + q.camels, 0);
     // Some stand about by the oasis and behind the town.
     for (const [x, z, r] of [[OASIS.x + 210, OASIS.z + 190, 60], [HARBOURS[0].x - 190, HARBOURS[0].z - 330, 50]]) for (let i = 0; i < 7; i++) { const a = i * 2.4 + 1, d = r * Math.sqrt((i + 0.5) / 7), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (terrainHeight(X, Z) > 1.2) this.still.push({ x: X, z: Z, h: hash2(i, Math.round(x), 5) * 6.28, k: 0.8 + 0.25 * hash2(i, 3, 9) }); }
-    this.camels = new Herd(camel(0), hide, k, n + this.still.length, { g: camel(F), m: hair }); this.loads = new Herd(load(0), m, k, n, { g: load(F), m: cloth }); this.people = new Herd(walker(high), m, k, this.trails.reduce((a, q) => a + q.walkers, 0), { g: drover(F), m: cloth }); this.leads = new Herd(rope(), m, k, this.trails.length); this.root.add(this.leads.mesh); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); if (h.fine) { h.fine.receiveShadow = high; this.root.add(h.fine); } }
-    this.flocks = new Flamingos(atm, high); this.root.add(this.flocks.root); this.mats.push(this.flocks.mat);
+    this.camels = new Herd(camel(0), hide, k, n + this.still.length, { g: camel(F), m: hair }); yield; this.loads = new Herd(load(0), m, k, n, { g: load(F), m: cloth }); yield; this.people = new Herd(walker(high), m, k, this.trails.reduce((a, q) => a + q.walkers, 0), { g: drover(F), m: cloth }); this.leads = new Herd(rope(), m, k, this.trails.length); this.root.add(this.leads.mesh); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); if (h.fine) { h.fine.receiveShadow = high; this.root.add(h.fine); } }
+    yield; this.flocks = new Flamingos(atm, high); this.root.add(this.flocks.root); this.mats.push(this.flocks.mat);
   }
   private put(h: Herd, x: number, z: number, head: number, scale: number, walked: number, moving: number, tone: number): boolean { const sx = Math.sin(head), sz = -Math.cos(head), a = terrainHeight(x + sx, z + sz), b = terrainHeight(x - sx, z - sz); return h.add(x, (a + b) / 2 - 0.03, z, head, Math.atan2(a - b, 2) * 0.9, scale, walked, moving, tone, Math.hypot(x - this.eye.x, (a + b) / 2 + 1.5 - this.eye.y, z - this.eye.z) < this.near); }
   /** The rope from his hand to her halter, which nods as she goes. */
@@ -97,9 +100,9 @@ export class DesertLife {
       const k = hash2(c, r.seed, 31), s = 0.94 + 0.14 * k, w = O.walked + k * 2.2, near = this.put(this.camels, O.x, O.z, O.h, s, w, O.moving, 0.82 + 0.34 * k); if (!c && near && led) this.lead(w * 2.75, O.moving); if (c % 4 !== 3) this.put(this.loads, O.x, O.z, O.h, s, O.walked + k * 2.2, O.moving, 0.8 + 0.35 * hash2(c, r.seed, 33));
     }
     for (const q of this.still) if (Math.hypot(q.x - cam.x, q.z - cam.z) < far) this.put(this.camels, q.x, q.z, q.h, q.k, 0, 0, 0.85 + 0.3 * (q.k - 0.8) * 4);
-    this.camels.flush(); this.loads.flush(); this.people.flush(); this.leads.flush(); this.flocks.update(t, cam);
+    this.camels.flush(); this.loads.flush(); this.people.flush(); this.leads.flush(); this.flocks!.update(t, cam);
   }
-  dispose() { for (const h of [this.camels, this.loads, this.people, this.leads]) { h.mesh.dispose(); h.fine?.dispose(); } this.flocks.dispose(); }
+  dispose() { for (const h of [this.camels, this.loads, this.people, this.leads] as (Herd | undefined)[]) { h?.mesh.dispose(); h?.fine?.dispose(); } this.flocks?.dispose(); }
 }
 
 interface Wader { ox: number; oz: number; h: number; feeds: number; s: number }

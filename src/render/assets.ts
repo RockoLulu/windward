@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { upload } from './steps.ts';
 
 /** Set once at start-up, before anything loads. */
 export const quality = { high: true, aniso: 4 };
@@ -16,7 +17,7 @@ export function loadTexture(p: string, o: { srgb?: boolean; max?: number; repeat
     const x = new THREE.Texture(src); x.flipY = false; x.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     if (o.repeat) x.wrapS = x.wrapT = THREE.RepeatWrapping;
     x.anisotropy = quality.aniso; x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter; x.needsUpdate = true; x.userData.shared = true;
-    return x;
+    await upload(x); return x;
   })();
   cache.set(key, t); return t;
 }

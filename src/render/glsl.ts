@@ -30,7 +30,11 @@ vec3 skyAt(vec3 d, float lod) { vec2 q = panoUv(d); return textureLod(uPano, vec
 export const FOG_GLSL = /* glsl */ `
 uniform float uFogDensity;
 uniform vec3 uFogCol;
-float fogAmount(float d) { float f = d * uFogDensity; return 1.0 - exp(-f * f - f * 0.18); }`;
+/** Haze out on the ocean, 0..1: it takes what is more than a few kilometres off, so that one coast can go and another come. */
+uniform float uVeil;
+float fogAmount(float d) { float f = d * uFogDensity; return 1.0 - exp(-f * f - f * 0.18) * (1.0 - uVeil * smoothstep(1600.0, 3300.0, d)); }
+/** Sun that gets past the mountains; none stand in the way outside their region. q: place as a share of its width, 0 in the middle. */
+float shadeAt(sampler2D s, vec2 q) { vec2 e = abs(q); return mix(texture2D(s, q + 0.5).r, 1.0, smoothstep(0.5, 0.52, max(e.x, e.y))); }`;
 
 /** Haze takes the colour of the sky behind it, so distance glows towards the sun; in rain that of the deck above. Needs PANO_GLSL and FOG_GLSL. */
 export const HAZE_GLSL = /* glsl */ `

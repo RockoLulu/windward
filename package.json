@@ -11,6 +11,8 @@
     "test": "vitest run",
     "polar": "node tools/polar.ts",
     "test:e2e": "node tools/e2e.ts",
+    "test:globe": "node tools/globe.ts",
+    "test:voyage": "node tools/voyage.ts",
     "test:radio": "node tools/radio.ts",
     "test:crew": "node tools/crew.ts",
     "test:meet": "node tools/meet.ts",

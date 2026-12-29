@@ -5,6 +5,7 @@ import { Sound } from './game/audio.ts';
 import { Awake } from './game/awake.ts';
 import { CAST } from './game/dock.ts';
 import { openSea } from './game/meet.ts';
+import { FIRST_CALL, ROUND_TRIP } from './game/offing.ts';
 import { COLORS, Profiles, type Profile } from './game/profile.ts';
 import { Session, type SessionConfig } from './game/session.ts';
 import { HOME } from './net/air.ts';
@@ -13,9 +14,11 @@ import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
 import { BOATS, FLIES, noUpgrades } from './sim/boats.ts';
-import { REGION_IDS } from './sim/world.ts';
+import { ROUND } from './sim/earth.ts';
+import { REGION, REGION_IDS, type RegionId } from './sim/world.ts';
+import { spotIn } from './ui/globe.ts';
 import { DEG, clamp } from './sim/math.ts';
-import { hasDark, type WeatherId } from './sim/weather.ts';
+import { hasDark, offered, type WeatherId } from './sim/weather.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus, type RaceSetup } from './ui/menus.ts';
 import { Radio } from './ui/radio.ts';
@@ -73,23 +76,33 @@ export class App {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now;
     if (dt <= 0) return;
+    // Behind the globe a boat on show waits; a room or a trip goes on unseen.
+    if (this.menus.globe.on) { this.menus.globe.frame(dt); if (!this.sailing) return; }
     this.hud.update(dt); this.session.frame(dt); this.hud.guide();
   };
   private begin(cfg: SessionConfig, t = 0) {
     this.session?.dispose();
     this.session = new Session(cfg, this.view, this.sound, this.profile, (t, k) => this.hud.toast(t, k), t);
-    const s = this.session; this.keepAwake();
+    const s = this.session, p = this.profile; this.keepAwake();
     if (cfg.mode === 'show') { this.hud.attach(null); return; }
     this.hud.attach(s); this.menus.hide();
     s.onReward = (n, why) => { this.profile.credits += n; this.save(); this.hud.toast(tr('{why}: {n} credits', { why, n }), n < 0 ? 'bad' : 'good'); };
+    if (s.offing) s.offing.east = p.trip?.at === cfg.env.region ? p.trip!.east : 0; s.onArrive = (id) => this.landed(s, id);
     s.onHarbour = s.onBest = () => this.save();
     s.onFinish = () => {
       this.lastReward = s.reward(); this.profile.credits += this.lastReward; this.profile.races++; if (s.place === 1 && !s.tutor) this.profile.wins++; this.save();
       setTimeout(() => { if (this.session === s && (!this.menus.page || this.menus.page === 'chart')) this.menus.results(); }, 1800);
     };
   }
+  /** Another region reached over the sea: from now on the player is at home there, and once round the world counts most of all. */
+  private landed(s: Session, id: RegionId) {
+    const p = this.profile, O = s.offing!, R = this.room; if (!R) p.region = id; else if (R.host) R.setRules({ region: id, ...(R.rules.weather !== 'dynamic' && !offered(id, R.rules.weather) ? { weather: 'fair' as const } : {}) }); if (!p.shores.includes(id)) { p.shores.push(id); s.onReward(FIRST_CALL, tr('First time here by sea')); }
+    // Coming home from the other side, a harbour more or less.
+    if (Math.abs(O.east) > ROUND - 9000) { O.east = 0; if (!p.rounds++) s.onReward(ROUND_TRIP, tr('Round the world')); else this.hud.toast(tr('Round the world once more'), 'good'); } p.trip = { at: id, east: O.east }; this.save();
+  }
   /** Boat sailing behind the menus. In a harbour or lobby this also previews changes. */
   showBoat() {
+    if (this.session && this.sailing) this.menus.here = spotIn(REGION.id, this.session.player.x, this.session.player.z);
     const p = this.profile, yaw = this.view.yaw;
     this.begin({ mode: 'show', env: { seed: 7, region: p.region, weather: 'fair', windFrom: 200 * DEG, hour: 16.5, dayRate: 0 }, boat: p.boat, upgrades: p.upgrades[p.boat] }); this.view.yaw = yaw || 2.4;
     this.panelMoved();
@@ -98,7 +111,7 @@ export class App {
   panelMoved() {
     const el = this.menus.root.querySelector('.panel') as HTMLElement, open = !this.menus.root.hidden && (!this.sailing || this.menus.page === 'harbour'), r = el.getBoundingClientRect(), side = innerWidth > innerHeight || innerWidth > 760;
     this.view.inset = open ? (side ? { left: r.right, bottom: 0 } : { left: 0, bottom: innerHeight - r.top }) : { left: 0, bottom: this.sailing && !side ? 170 : 0 };
-    this.view.resize();
+    this.view.resize(); this.menus.placed(); this.menus.globe.layout(...this.menus.free());
   }
 
   startRace(r: RaceSetup) {
@@ -122,7 +135,7 @@ export class App {
 
   pause() { if (!this.sailing || this.menus.page) return; this.session.paused = true; this.menus.pause(); }
   resume() { this.menus.hide(); this.session.paused = false; }
-  private openChart() { if (this.menus.page === 'chart') this.resume(); else if (!this.menus.page) { this.session.paused = true; this.menus.chart(); } }
+  private openChart() { if (this.menus.page === 'chart' || this.menus.page === 'world') this.resume(); else if (!this.menus.page) { this.session.paused = true; this.menus.chart(); } }
   again() { const c = this.session.cfg; if (c.race) { const seed = rand(); this.begin({ ...c, env: { ...c.env, seed, windFrom: (seed % 360) * DEG } }); } }
   quit() {
     if (this.room) { if (this.room.host) { this.room.backToLobby(); this.toLobby(); } else this.leaveRoom(); return; }
@@ -132,7 +145,7 @@ export class App {
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
   async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void, key?: string) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1, soar: 1, swift: 1, run: 1, lands: REGION_IDS.length }, cancel, tell, key);
+    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1, soar: 1, swift: 1, run: 1, lands: REGION_IDS.length, sea: 1 }, cancel, tell, key);
     this.room = room; this.radio.attach(room);
     this.saved = { code: room.code, host: room.host, key: room.proof }; keepRoom(this.saved);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); else if (this.menus.page === 'job') this.menus.rejob(); };

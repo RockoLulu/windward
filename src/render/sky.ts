@@ -46,9 +46,9 @@ export class Atmosphere {
     uCloudSun: { value: C(1, 1, 1) }, uAmbTop: { value: C(1, 1, 1) }, uAmbLow: { value: C(1, 1, 1) },
     uCover: { value: 0 }, uStorm: { value: 0 }, uHaze: { value: 1 }, uVisKm: { value: 40 }, uDay: { value: 1 }, uFlash: { value: 0 },
     uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null }, uRing: { value: null as THREE.Texture | null },
-    uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** 1 for a glider: overhead there are only the clouds that have a place, because she looks for the lift under them. */ uSoar: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
+    uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** How far below the level the horizon lies, as a slope. */ uDip: { value: 0 }, /** 1 for a glider: overhead there are only the clouds that have a place, because she looks for the lift under them. */ uSoar: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
     /** Light of the sand in the air, and how much of it there is. */ uSand: { value: new THREE.Vector4() }, /** How many more stars the dry air lets through. */ uStars: { value: 0 }, /** Polar lights as a panorama; how bright, and 1 in the south. */ uAurora: { value: null as THREE.Texture | null }, uAurK: { value: new THREE.Vector2() },
-    uFogDensity: { value: 0.0001 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
+    uFogDensity: { value: 0.0001 }, uVeil: { value: 0 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
     uAmp: { value: new Array(WAVES).fill(0) as number[] },
     uTime: { value: 0 }, uHsea: { value: 0.5 },
@@ -78,11 +78,14 @@ export class Atmosphere {
     const vertexShader = 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }';
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.pano.u }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, vertexShader,
-      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform sampler2D uAurora, uNoise; uniform vec2 uAurK; uniform float uTime, uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec4 uSand; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform sampler2D uAurora, uNoise; uniform vec2 uAurK; uniform float uDip, uTime, uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec4 uSand; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         ${high ? AURORA_GLSL : ''}
         float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
-          vec3 d = normalize(vD); vec2 q = panoUv(d); q.y = clamp(q.y, 0.002, 0.998);
+          vec3 d = normalize(vD), b = d;
+          // The low sky comes down with the horizon, the high one stays.
+          if (uDip > 0.0) { float l = max(length(d.xz), 1e-4); b = normalize(vec3(d.x, d.y + l * uDip * exp(-3.0 * max(0.0, d.y / l + uDip)), d.z)); }
+          vec2 q = panoUv(b); q.y = clamp(q.y, 0.002, 0.998);
           vec2 px = 0.8 / vec2(textureSize(uA, 0)); vec4 s = vec4(0.0);
           for (int i = 0; i < 4; i++) { vec2 o = vec2(0.92, 0.38); if (i == 1) o = vec2(0.38, -0.92); if (i == 2) o = vec2(-0.92, -0.38); if (i == 3) o = vec2(-0.38, 0.92); vec2 r = vec2(q.x, clamp(q.y + o.y * px.y, 0.002, 0.998)) + vec2(o.x * px.x, 0.0); s += 0.25 * mix(textureLod(uA, r, 0.0), textureLod(uB, r, 0.0), uMix); }
           vec3 c = s.rgb;
@@ -106,7 +109,7 @@ export class Atmosphere {
           c += vec3(0.55, 0.62, 0.9) * uFlash * (1.0 - s.a * 0.8) * 0.5;
           float up = smoothstep(60.0, 400.0, cameraPosition.y), thick = 1.0 - smoothstep(6.0, 16.0, uVisKm);
           // Rain hangs from the deck to the sea: whoever flies in it sees no clear strip above the haze.
-          c = mix(c, hazeAt(d), max(uMurk, exp(-max(d.y, 0.0) * mix(mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 5.0, uSand.a), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
+          c = mix(c, hazeAt(d), max(uMurk, exp(-max(b.y, 0.0) * mix(mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 5.0, uSand.a), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -142,11 +145,11 @@ export class Atmosphere {
   aloft(h: number, dx: number, dz: number) { this.high = h; this.u.uEyeKm.value = h / 1000; this.thin = h > 30 ? (1 - Math.exp(-(h - 30) / 1200)) / ((h - 30) / 1200) : 1; if (h > 0 && Math.hypot(dx, dz) < 60) { this.flown.x += dx / 1000; this.flown.y += dz / 1000; } }
 
   update(env: Env, dt: number, scene: THREE.Scene, focus: THREE.Vector3, span: number) {
-    this.focus.copy(focus); const s = env.sun(), [clear, few] = clarity(env.map.region), w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
+    this.focus.copy(focus); const s = env.sun(), R = env.map.region, to = env.next, mix = (f: (r: RegionId) => number) => (to ? lerp(f(R), f(to.region), to.k) : f(R)), clear = mix((r) => clarity(r)[0]), few = mix((r) => clarity(r)[1]), w = { ...env.now, vis: env.now.vis * lerp(1, clear, smooth(4000, 11000, env.now.vis)), cloud: env.now.cloud * lerp(few, 1, smooth(0.55, 0.9, env.now.cloud)) }, u = this.u, alt = s.y; this.day = s.day;
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
-    const sand = env.now.sand ?? 0, white = smooth(1500, 350, w.vis) * smooth(0.1, 0.5, w.snow ?? 0); u.uStars.value = STARS(env.map.region); u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
+    const sand = env.now.sand ?? 0, white = smooth(1500, 350, w.vis) * smooth(0.1, 0.5, w.snow ?? 0); u.uStars.value = mix(STARS); u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
     // They flare up and die down over minutes, and are at their best in the dark season.
-    const au = (LOOKS as Partial<Record<RegionId, Look>>)[env.map.region]?.aurora, K = au ? au[0] * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.05, au?.[1] ?? 0); if (K > 0 || (au && !this.lights)) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
+    const polar = (r: RegionId) => (LOOKS as Partial<Record<RegionId, Look>>)[r]?.aurora, au = polar(R) ?? (to ? polar(to.region) : undefined), K = au ? mix((r) => polar(r)?.[0] ?? 0) * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.05, au?.[1] ?? 0); if (K > 0 || (au && !this.lights)) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
     const key = `${K.toFixed(1)}|${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}|${sand.toFixed(2)}|${white.toFixed(2)}`;
     if (key !== this.lightKey) {
       this.lightKey = key; const d = new THREE.Vector3(), sum = [0, 0, 0], rim = [0, 0, 0];
@@ -167,7 +170,7 @@ export class Atmosphere {
       if (white > 0) { const D = C(l0 * 0.66, l0 * 0.7, l0 * 0.75); u.uSand.value.set(D.r, D.g, D.b, white); this.rim.lerp(D, white); this.skyMean.lerp(D, white); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, white); u.uAmbLow.value.lerp(D, white); u.uSunCol.value.multiplyScalar(1 - 0.9 * white); }
       if (sand > 0) { const k = smooth(0, 0.8, sand), D = C(l0 * 1.02, l0 * 0.57, l0 * 0.25); this.rim.lerp(D, k); this.skyMean.lerp(D, k); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, k); u.uAmbLow.value.lerp(D, k); u.uSunCol.value.multiply(C(1 - 0.93 * k, 1 - 0.965 * k, 1 - 0.99 * k)); }
     }
-    u.uCloudOff.value.set(this.flown.x - env.driftX * 0.0013, this.flown.y - env.driftZ * 0.0013);
+    u.uCloudOff.value.set(this.flown.x - (env.driftX + env.rushX) * 0.0013, this.flown.y - (env.driftZ + env.rushZ) * 0.0013);
     this.cover = w.cloud; const murk = u.uMurk.value = smooth(820, 1080, this.high + 60 * Math.sin(this.flown.x * 5.1 + env.t * 0.06) + 40 * Math.sin(this.flown.y * 8.3)) * smooth(0.78, 0.92, w.cloud); u.uFogDensity.value = lerp((1.5 / w.vis) * this.thin, 0.006, murk * murk); u.uFogCol.value.copy(this.rim);
     this.fog.color.copy(this.rim); this.fog.density = u.uFogDensity.value;
     u.uTime.value = env.t;
@@ -213,10 +216,10 @@ export class Atmosphere {
 export function hazed<M extends THREE.Material>(m: M, atm: Atmosphere): M {
   const old = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
-    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uRing = atm.u.uRing; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
+    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uRing = atm.u.uRing; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uVeil = atm.u.uVeil; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL} uniform sampler2D uShade; uniform vec3 uShadeK;
       // The lamp is dimmed for the boats' place already; this trades their shade for the mountain shade right here.
-      float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return texture2D(uShade, p * uShadeK.xz + 0.5).r / uShadeK.y; }`)
+      float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return shadeAt(uShade, p * uShadeK.xz) / uShadeK.y; }`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= landSun();'))
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(inverseTransformDirection(-normalize(vViewPosition), viewMatrix)), fogAmount(length(vViewPosition)));')
       // Fog belongs before the tone curve.

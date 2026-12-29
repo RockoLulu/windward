@@ -79,6 +79,10 @@ The **Motor Glider** is a two-seater with 18 m of slender wing, 650 kg with both
 - **Staying up**: by day the air rises under the heaped clouds, best over land and under clouds with a clear edge, and sinks between them; the ones in rags carry nobody any more. It also rises where the wind blows against a slope. The variometer beeps when you go up and hums when you go down; you can switch the tone off in Settings. At night and in rain only the slopes are left.
 - **Landing**: wheel out, into the wind at about 55 knots, and hold the slope with the airbrakes; right out they work the wheel brake too. Landing in a meadow or on the water ends the flight, and one tap takes you back to the airfield.
 
+Waters are chosen on a globe: turn it, zoom, tap a landscape, or take the *List*. The chart zoomed out all the way becomes the same globe, with your position and the neighbouring coasts, their bearing and distance.
+
+**From coast to coast**: on a cruise nothing ends at the edge of the chart. The sea goes on, the coast sinks behind the horizon, and 10 to 20 km further on the next one comes up out of the haze, with its own wind, light and time of day. Tap a coast on the globe to sail for it; the arrow then leads there. Clear of land and ships *Time-lapse* appears (key P): the boat sails on through real waves at her real speed while the sea she is on carries her over the ground up to 120 times as fast, and the clock keeps up. With a coast set and *Hold* on the crew steers and trims meanwhile, in long tacks when the wind is ahead; a tall ship goes on under engine then. Land, ships, ice and squalls end it. A crossing takes two to six minutes, in an aircraft about two at up to four times real time. You can go round the world, and over the poles. The first call at a coast by sea earns credits, the first time round the world a good deal more. In a room the host's crossing takes everybody along, and the time-lapse waits until all are together.
+
 Mark a point on the chart and an arrow on the water shows the way, with distance and time. On a cruise, look out for birds, seals, dolphins and whales; which ones depends on the waters. Container ships, ferries and yachts keep to the waterways and do not give way; near the beaches people water-ski, windsurf and ride jet skis. *Feedback* in the menu opens a filled-in GitHub issue, which you check and send yourself.
 
 In a race the next buoy stands in a magenta light, and the chart shows the way round the course: where to tack or gybe and which side to leave each mark on. *Guide* draws the same way on the water, with an arrow for where to steer. It plans on the average wind and leaves out the other boats.
@@ -198,6 +202,8 @@ Wind, sails, whales and the open sea are synthesised while you play. Gulls, the 
 
 The trainer knows the wind to come from the same seed and clock. It searches the water for the fastest way in the manner of weather routing, in a worker, with the speed of each boat for every wind angle and strength, the cost of every tack and gybe, and the shallows. Those speeds come from the simulated boats: `node tools/bake/polars.ts [boat]` sails them in a tank and writes `src/sim/polars.ts`. Run it again after changes to a boat or to the physics. A boat without a table is measured roughly when the race begins.
 
+The globe (`src/render/planet.ts`) is one ball drawn pixel by pixel into the game's own canvas, and only when something on it has moved. Its landscapes are small pictures of the real height grids; after a change to the land run `node tools/bake/globe.ts`. From an aircraft the horizon bends (`src/render/bend.ts`): on the way to the screen everything sinks with the square of its distance, while the world underneath stays flat. The ways over the sea (`src/ui/seaway.ts`) are searched round the coasts on a coarse map of land and water, baked with those pictures.
+
 `tools/bake` turns the source assets into the files in `public/crew` and `public/nature`; the sources are not in the repository.
 
 ## Development
@@ -214,10 +220,12 @@ tools        polars, AI race runs, screenshots, browser test
 ```bash
 npm test           # physics, land, waterways, the Schlei, race route, trainer, radio and unit tests
 npm run test:e2e   # drives Chrome: races in all waters, capsize, a flight, a mission, two-player room
+npm run test:globe # choosing waters on the globe with a finger, the keyboard and the list; the chart that leads over to it
+npm run test:voyage # a dinghy sails and a seaplane flies from one region to the next
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run test:meet  # strangers in open water, over a local broker
-npm run test:rooms # getting into a room when lines break, motor boat races, two people flying, a mission for two
+npm run test:rooms # getting into a room when lines break, motor boat races, two people flying, a mission for two, a room crossing to the next region
 npm run build
 ```
 

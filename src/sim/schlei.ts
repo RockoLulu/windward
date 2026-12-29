@@ -55,6 +55,8 @@ const DEEP: [x: number, z: number, d: number][] = [[13577, -5321, 3.6], [14713, 
 
 /** What covers each cell: 0 open country, 1 wood, 2 built on, 3 marsh and reed, 4 beach. */
 export let ground = new Uint8Array(0);
+/** The same, worked out elsewhere. */
+export const layCover = (g: Uint8Array) => { ground = g as typeof ground; };
 export const groundAt = (x: number, z: number) => { const i = Math.floor((x + HALF_X) / CELL), j = Math.floor((z + HALF_Z) / CELL); return i >= 0 && j >= 0 && i < NX && j < NZ ? ground[j * NX + i] : 0; };
 
 export function schleiGrid(): Grid {
