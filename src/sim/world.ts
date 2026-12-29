@@ -1,5 +1,6 @@
 import { txt } from '../ui/lang.ts';
 import { AIRSTRIPS, broken, level, levelled, type Airstrip } from './airstrips.ts';
+import { layDesert } from './desertLand.ts';
 import { laid, madeOf } from './dunes.ts';
 import { EARTH } from './earth.ts';
 import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
@@ -8,7 +9,7 @@ import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
 import { isle as I, land as L, type Realm } from './realm.ts';
 import { REALMS, each, type RealmId } from './realms.ts';
 import { layBuoys, type Fairway, type Seamark } from './seamarks.ts';
-import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, moleHeight, places, schleiBerth, schleiGrid } from './schlei.ts';
+import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, ground as coverMap, layCover, moleHeight, places, schleiBerth, schleiGrid } from './schlei.ts';
 import { townHeight } from './schleswig.ts';
 import { SHORES } from './shores.ts';
 
@@ -228,6 +229,17 @@ export function setRegion(id: RegionId) {
   }
   LAND = b.land; BED = b.bed; RIM = LAND && rimOf(LAND, REGION.id, SEABED); [HARBOURS, LIGHTHOUSES, TREASURES, SEAMARKS, ROUTES] = b.places;
 }
+/** A region worked out by a worker (ahead.worker.ts), as bare data: its ground and places, what else its shape left behind, and the depth map. */
+export interface Blueprint { id: RegionId; made: NonNullable<ReturnType<typeof built.get>>; cover: Uint8Array | null; map: DepthMap }
+/** The present region as such data. */
+export const blueprint = (map: DepthMap): Blueprint => ({ id: REGION.id, made: built.get(REGION.id)!, cover: REGION.id === 'schlei' ? coverMap : null, map });
+/** From now on `setRegion` finds the region ready. */
+export function adopt(b: Blueprint): DepthMap {
+  for (const g of [b.made.land, b.made.bed]) if (g) Object.setPrototypeOf(g, Grid.prototype); if (b.cover) layCover(b.cover); if (b.id === 'desert') layDesert(b.made.land!);
+  for (const [k, v] of built) if (v.land && k !== REGION.id && k !== b.id) built.delete(k); built.set(b.id, b.made); return Object.setPrototypeOf(b.map, DepthMap.prototype) as DepthMap;
+}
+/** Is it there without a wait? */
+export const ready = (id: RegionId) => built.has(id);
 /** Two grids are plenty to keep on a phone. */
 function makeRoom() { for (const [k, v] of built) if (v.land && [...built.values()].filter((q) => q.land).length > 1) { built.delete(k); break; } }
 /** Drifting barrels; ids are unique across regions because the profile remembers them. */

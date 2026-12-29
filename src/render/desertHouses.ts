@@ -1,3 +1,4 @@
+import type { Steps } from './steps.ts';
 import { HARBOURS } from '../sim/world.ts';
 import { ASHARA, OASIS } from '../sim/desertLand.ts';
 import { BOARDS, Builder, CLAP, PLASTER, ROPE, STONE, THATCH, skin, type P3, type Skin } from './build.ts';
@@ -69,25 +70,25 @@ function tent(b: Builder, r: Rnd) {
 }
 const palms = (s: Site | Country, r: Rnd, x: number, z: number, n: number, spread: number) => { for (let i = 0; i < n; i++) s.bush('palm', x + (r() - 0.5) * spread, z + (r() - 0.5) * spread, 7 + r() * 5, r); };
 
-export function settle(s: Site) {
+export function* settle(s: Site): Steps {
   const { b, r, index, face, turn, spot, line, lots, front, moor, alongside, ux, uz, tx, tz } = s, town = index === 0 || index === 2, lagoon = index === 3, tones = index === 2 ? [...RED, ...EARTH] : index === 4 ? LIGHT : index === 1 ? [...EARTH, ...EARTH, ...LIGHT] : [...LIGHT, ...LIGHT, ...EARTH], wall = skin(index === 2 ? 0xd8b089 : 0xe4d6bb, STONE);
   if (town) {
-    s.quay(-62, 62, 1.4, wall, wall); const p = s.site(lots({ rows: 5, gap: 20, first: 30, deep: 15, reach: 80, thin: 0 }).filter((l) => Math.abs(l.k) > 0), 7, 7, 5, true); if (p) { s.land.take(p.x, p.z, 7); b.at(p.x, p.y, p.z, p.ry); lookout(b, p.foot, skin(tones[0], PLASTER), index ? 17 : 14); }
-    for (const [t, w] of [[-34, 26], [30, 21]]) { const q = line(t); if (q > -100) s.build({ ...spot(t, q - 13), ry: face + turn(t) }, w, 8, 4, (f) => arcade(b, r, f, w, skin(tones[1], PLASTER))); }
-    for (let i = 0; i < 8; i++) { const t = -56 + i * 16; if (Math.abs(t) > 9) palms(s, r, spot(t, line(t) - 5.5).x, spot(t, line(t) - 5.5).z, 1, 1); }
-    front(-58, 58, 9, (t, q) => { if (Math.abs(t) < 9 || r() < 0.45) return; const p = spot(t, q - 4.6), y = Math.max(1.4, s.ground(p.x, p.z)); if (!s.land.free(p.x, p.z, 2.4)) return; s.land.take(p.x, p.z, 2.4); b.at(p.x, y, p.z, face + turn(t)); if (r() > 0.4) { awning(b, 0, 0, 0, 3, 2.2, pick(r, [0xb5653f, 0xe8e0cc, 0x4f7f8a, 0xd8b25a, 0xd9c9a4]), r); b.box(0, 0, 0, 2.2, 0.8, 0.9, skin(TEAK, BOARDS), skin(pick(r, [0xc9803c, 0x9aa85a, 0xb0432f, 0xd9b45c]))); } else for (let i = 0; i < 4; i++) b.box((r() - 0.5) * 2, i > 2 ? 0.7 : 0, (r() - 0.5) * 1.6, 0.8, 0.7, 0.7, skin(pick(r, [0x9a7a52, 0x7f6644, 0xb0946a]), BOARDS), undefined, { ry: r() }); });
+    yield; s.quay(-62, 62, 1.4, wall, wall); const p = s.site(lots({ rows: 5, gap: 20, first: 30, deep: 15, reach: 80, thin: 0 }).filter((l) => Math.abs(l.k) > 0), 7, 7, 5, true); if (p) { s.land.take(p.x, p.z, 7); b.at(p.x, p.y, p.z, p.ry); lookout(b, p.foot, skin(tones[0], PLASTER), index ? 17 : 14); }
+    yield; for (const [t, w] of [[-34, 26], [30, 21]]) { const q = line(t); if (q > -100) s.build({ ...spot(t, q - 13), ry: face + turn(t) }, w, 8, 4, (f) => arcade(b, r, f, w, skin(tones[1], PLASTER))); }
+    yield; for (let i = 0; i < 8; i++) { const t = -56 + i * 16; if (Math.abs(t) > 9) palms(s, r, spot(t, line(t) - 5.5).x, spot(t, line(t) - 5.5).z, 1, 1); }
+    yield; front(-58, 58, 9, (t, q) => { if (Math.abs(t) < 9 || r() < 0.45) return; const p = spot(t, q - 4.6), y = Math.max(1.4, s.ground(p.x, p.z)); if (!s.land.free(p.x, p.z, 2.4)) return; s.land.take(p.x, p.z, 2.4); b.at(p.x, y, p.z, face + turn(t)); if (r() > 0.4) { awning(b, 0, 0, 0, 3, 2.2, pick(r, [0xb5653f, 0xe8e0cc, 0x4f7f8a, 0xd8b25a, 0xd9c9a4]), r); b.box(0, 0, 0, 2.2, 0.8, 0.9, skin(TEAK, BOARDS), skin(pick(r, [0xc9803c, 0x9aa85a, 0xb0432f, 0xd9b45c]))); } else for (let i = 0; i < 4; i++) b.box((r() - 0.5) * 2, i > 2 ? 0.7 : 0, (r() - 0.5) * 1.6, 0.8, 0.7, 0.7, skin(pick(r, [0x9a7a52, 0x7f6644, 0xb0946a]), BOARDS), undefined, { ry: r() }); });
   } else front(-85, 85, 11, (t, q) => { if (Math.abs(t) < 8 || r() < 0.4) return; const p = spot(t, q - 6 - r() * 5), y = s.ground(p.x, p.z); if (y < 0.7 || y > 4.5 || !s.land.free(p.x, p.z, 3)) return; s.land.take(p.x, p.z, 3.4); b.at(p.x, y, p.z, face + turn(t)); if (r() > 0.45) shade(b, r); else b.at2(-Math.PI / 2 + r() * 0.5, () => { s.craft('pointu'); }); });
   // The lanes behind: house by house, close together because shade is worth more than a view.
   const rows = town ? 8 : lagoon ? 4 : 5; for (const l of lots({ rows, gap: town ? 12.2 : 14.5, first: town ? 24 : 21, deep: town ? 12.5 : 15, reach: town ? 128 : 90, thin: town ? 0.95 : 0.85 })) if (s.build(l, 8.5, 7.5, 4.8, (f) => flat(b, r, f, tones, { rich: town && l.row < 3 && r() > 0.7 })) && r() > 0.66) palms(s, r, l.x + ux * 7 + tx * 5, l.z + uz * 7 + tz * 5, 1, 3);
-  palms(s, r, spot(-60, line(-60) - 20).x, spot(-60, line(-60) - 20).z, town ? 9 : 14, 60); palms(s, r, spot(55, line(55) - 16).x, spot(55, line(55) - 16).z, town ? 6 : 12, 50);
-  moor(['pointu', 'pointu', 'pointu', 'skiff', 'pointu'], [...alongside, [44, 58, false], [60, -64, false], [36, 80, false], [52, -84, false]]);
+  yield; palms(s, r, spot(-60, line(-60) - 20).x, spot(-60, line(-60) - 20).z, town ? 9 : 14, 60); palms(s, r, spot(55, line(55) - 16).x, spot(55, line(55) - 16).z, town ? 6 : 12, 50);
+  yield; moor(['pointu', 'pointu', 'pointu', 'skiff', 'pointu'], [...alongside, [44, 58, false], [60, -64, false], [36, 80, false], [52, -84, false]]);
 }
 /** The oasis and its houses, tents by the tracks, and a guard hut at each airfield. */
-export function wild(c: Country) {
+export function* wild(c: Country): Steps {
   const { r } = c, O = OASIS, to = Math.atan2(ASHARA.x - O.x, ASHARA.z - O.z), village = (n: number, a0: number, spread: number, r0: number, r1: number) => { for (let i = 0, k = 0; i < n * 9 && k < n; i++) { const a = a0 + (r() - 0.5) * spread, q = r0 + r() ** 1.3 * (r1 - r0), x = O.x + Math.sin(a) * q, z = O.z + Math.cos(a) * q; if (c.place(x, z, a + Math.PI + Math.round((r() - 0.5) * 2.4) * 1.57 + (r() - 0.5) * 0.2, 8.5, 7.5, 3.4, (b, f) => flat(b, r, f, [...EARTH, ...EARTH, ...EARTH, 0xeee6d6], { rich: r() > 0.9 }), 1)) { k++; if (r() > 0.6) palms(c, r, x + 6, z + 5, 2, 7); } } };
-  village(46, to, 1.5, 205, 330); village(14, to + 2.6, 0.9, 215, 300);
-  c.place(O.x + Math.sin(to - 0.5) * 235, O.z + Math.cos(to - 0.5) * 235, to, 7, 7, 4, (b, f) => lookout(b, f, skin(EARTH[2], PLASTER), 13), 1);
-  c.tries(5000, 22, (x, z, h, s, d) => h > 1.6 && h < 30 && s < 0.1 && d > 60 && d < 1500 && HARBOURS.every((q) => Math.hypot(q.x - x, q.z - z) > 260), (x, z) => { const a = r() * 6.28; let ok = false; for (let i = 0; i < 1 + r() * 3; i++) ok = c.place(x + i * 13 * Math.cos(a), z - i * 13 * Math.sin(a), a + (r() - 0.5) * 0.5, 10, 6, 2.2, (b) => tent(b, r), 1.2) || ok; if (ok && r() > 0.5) palms(c, r, x + 12, z + 12, 3, 16); return ok; });
-  c.shoreline(r, 16, (x, z, ry) => { const p = { x: x - Math.sin(ry) * 13, z: z - Math.cos(ry) * 13 }, y = c.ground(p.x, p.z); if (y < 0.9 || y > 4) return; const b = c.square(p.x, p.z); b.at(p.x, y, p.z, ry); shade(b, r); });
+  yield; village(46, to, 1.5, 205, 330); village(14, to + 2.6, 0.9, 215, 300);
+  yield; c.place(O.x + Math.sin(to - 0.5) * 235, O.z + Math.cos(to - 0.5) * 235, to, 7, 7, 4, (b, f) => lookout(b, f, skin(EARTH[2], PLASTER), 13), 1);
+  yield; c.tries(5000, 22, (x, z, h, s, d) => h > 1.6 && h < 30 && s < 0.1 && d > 60 && d < 1500 && HARBOURS.every((q) => Math.hypot(q.x - x, q.z - z) > 260), (x, z) => { const a = r() * 6.28; let ok = false; for (let i = 0; i < 1 + r() * 3; i++) ok = c.place(x + i * 13 * Math.cos(a), z - i * 13 * Math.sin(a), a + (r() - 0.5) * 0.5, 10, 6, 2.2, (b) => tent(b, r), 1.2) || ok; if (ok && r() > 0.5) palms(c, r, x + 12, z + 12, 3, 16); return ok; });
+  yield; c.shoreline(r, 16, (x, z, ry) => { const p = { x: x - Math.sin(ry) * 13, z: z - Math.cos(ry) * 13 }, y = c.ground(p.x, p.z); if (y < 0.9 || y > 4) return; const b = c.square(p.x, p.z); b.at(p.x, y, p.z, ry); shade(b, r); });
 }
 

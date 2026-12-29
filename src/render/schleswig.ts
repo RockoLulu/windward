@@ -1,3 +1,4 @@
+import type { Steps } from './steps.ts';
 import * as THREE from 'three';
 import type { Tops } from './tops.ts';
 import { mulberry } from '../sim/math.ts';
@@ -226,11 +227,11 @@ export class Town {
 }
 
 /** What has to be there from the start: room kept clear for the yards, and their trees and reeds among the other plants. */
-export function furnishTown(q: Site) {
+export function* furnishTown(q: Site): Steps {
   const r = mulberry(5151), tree = (x: number, z: number, s: number, k: 'beech' | 'thorn' = 'beech') => { const h = terrainHeight(x, z); if (h > 0.4) q.plants.add(k, x, h - 0.15, z, s, 0.9 + r() * 0.3, r() * 6.28, r()); };
-  for (const y of YARDS) { const xs = y.l.map((p) => p[0]), zs = y.l.map((p) => p[1]); for (let x = Math.min(...xs); x <= Math.max(...xs); x += 8) for (let z = Math.min(...zs); z <= Math.max(...zs); z += 8) if (inYard(x, z)) q.land.take(x, z, 7); }
+  yield; for (const y of YARDS) { const xs = y.l.map((p) => p[0]), zs = y.l.map((p) => p[1]); for (let x = Math.min(...xs); x <= Math.max(...xs); x += 8) for (let z = Math.min(...zs); z <= Math.max(...zs); z += 8) if (inYard(x, z)) q.land.take(x, z, 7); }
   // Oaks along the lane behind the clubs, limes on the promenade, a few of each on the plots.
-  for (let x = -17386; x < -16910; x += 13) { const z = 8034 + ((x + 17386) / 483) * 9 + (r() - 0.5) * 2; tree(x, z, 11 + r() * 5); q.land.take(x, z, 3); } for (let i = 0; i < 11; i++) { const t = (12 + i * 14.5) / 181; tree(-16494 - 180 * t + 11 * 0.105, 8208 - 19 * t - 11, 6.5 + r() * 1.5); }
-  for (const [x, z, s] of [[-18092, 8590, 12], [-18097, 8606, 10], [-18040, 8557, 9], [-18062, 8559, 11], [-18014, 8648, 7], [-17986, 8573, 6], [-18102, 8660, 12], [-18103, 8702, 13], [-18086, 8740, 12], [-17406, 8180, 11], [-17409, 8164, 12], [-17398, 8200, 10], [-17447, 8182, 9], [-17440, 8176, 8], [-17434, 8205, 10], [-17356, 8200, 9], [-17353, 8214, 7], [-17410, 7995, 13], [-17414, 8012, 12], [-17425, 7990, 14], [-17502, 7992, 11], [-17512, 8001, 9], [-17526, 7993, 13], [-17497, 7989, 10], [-16770, 8135, 10], [-16776, 8160, 9], [-16772, 8186, 7], [-16706, 8147, 7], [-16740, 8130, 9]]) tree(x, z, s);
-  for (const [a, c, n] of [[[-17535, 8018], [-17496, 8014], 26], [[-17449, 8024], [-17434, 8042], 14], [[-17484, 8234], [-17472, 8231], 5], [[-18098, 8509], [-18030, 8532], 26], [[-17421, 8242], [-17405, 8241], 7], [[-17360, 8236], [-17345, 8231], 8], [[-16780, 8205], [-16734, 8201], 24]] as [P, P, number][]) for (let i = 0; i < n; i++) { const p = on(a, c, r() * span(a, c), -r() * 4 - 0.4), h = terrainHeight(p[0], p[1]); if (h > -1.2) q.plants.add('reeds', p[0], Math.min(0, h) - 0.1, p[1], 0.8 + r() * 0.35, 1, r() * 6.28, r()); }
+  yield; for (let x = -17386; x < -16910; x += 13) { const z = 8034 + ((x + 17386) / 483) * 9 + (r() - 0.5) * 2; tree(x, z, 11 + r() * 5); q.land.take(x, z, 3); } for (let i = 0; i < 11; i++) { const t = (12 + i * 14.5) / 181; tree(-16494 - 180 * t + 11 * 0.105, 8208 - 19 * t - 11, 6.5 + r() * 1.5); }
+  yield; for (const [x, z, s] of [[-18092, 8590, 12], [-18097, 8606, 10], [-18040, 8557, 9], [-18062, 8559, 11], [-18014, 8648, 7], [-17986, 8573, 6], [-18102, 8660, 12], [-18103, 8702, 13], [-18086, 8740, 12], [-17406, 8180, 11], [-17409, 8164, 12], [-17398, 8200, 10], [-17447, 8182, 9], [-17440, 8176, 8], [-17434, 8205, 10], [-17356, 8200, 9], [-17353, 8214, 7], [-17410, 7995, 13], [-17414, 8012, 12], [-17425, 7990, 14], [-17502, 7992, 11], [-17512, 8001, 9], [-17526, 7993, 13], [-17497, 7989, 10], [-16770, 8135, 10], [-16776, 8160, 9], [-16772, 8186, 7], [-16706, 8147, 7], [-16740, 8130, 9]]) tree(x, z, s);
+  yield; for (const [a, c, n] of [[[-17535, 8018], [-17496, 8014], 26], [[-17449, 8024], [-17434, 8042], 14], [[-17484, 8234], [-17472, 8231], 5], [[-18098, 8509], [-18030, 8532], 26], [[-17421, 8242], [-17405, 8241], 7], [[-17360, 8236], [-17345, 8231], 8], [[-16780, 8205], [-16734, 8201], 24]] as [P, P, number][]) for (let i = 0; i < n; i++) { const p = on(a, c, r() * span(a, c), -r() * 4 - 0.4), h = terrainHeight(p[0], p[1]); if (h > -1.2) q.plants.add('reeds', p[0], Math.min(0, h) - 0.1, p[1], 0.8 + r() * 0.35, 1, r() * 6.28, r()); }
 }

@@ -8,12 +8,23 @@ export type P3 = [number, number, number];
 export interface Skin { c: number; m: number }
 export const skin = (c: number, m = PAINT): Skin => ({ c, m });
 
+const tints = new Map<number, [number, number, number]>(), dye = new THREE.Color();
+const tintOf = (c: number) => { let t = tints.get(c); if (!t) { dye.setHex(c); tints.set(c, t = [dye.r * 255, dye.g * 255, dye.b * 255]); } return t; };
+
 /**
  * Collects walls, roofs and planks as quads with their own metric texture coordinates and writes them into one mesh.
  * Each corner also knows how far it is below the eaves and above the ground, for the shade and dirt that make a house sit in its place.
  */
+/** List of numbers in the form the graphics card takes them. */
+class Bin<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
+  a: T; length = 0; constructor(a: T) { this.a = a; }
+  private room(k: number) { const n = this.length + k, l = this.a.length; if (n > l) { const b = new (this.a.constructor as new (n: number) => T)(Math.max(n, l * 2)); b.set(this.a); this.a = b; } }
+  push(x: number, y: number, z?: number, w?: number) { const k = w !== undefined ? 4 : z !== undefined ? 3 : 2; this.room(k); const { a } = this; let n = this.length; a[n++] = x; a[n++] = y; if (k > 2) a[n++] = z!; if (k > 3) a[n++] = w!; this.length = n; }
+  /** What is in it, as a list of its own. */
+  take() { const b = this.a.slice(0, this.length) as T; this.a = this.a.slice(0, 0) as T; this.length = 0; return b; }
+}
 export class Builder {
-  private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private uv: number[] = []; private sh: number[] = []; private idx: number[] = [];
+  private readonly pos = new Bin(new Float32Array(192)); private readonly nor = new Bin(new Int8Array(256)); private readonly col = new Bin(new Uint8Array(256)); private readonly uv = new Bin(new Float32Array(128)); private readonly sh = new Bin(new Float32Array(128)); private readonly idx = new Bin(new Uint32Array(96));
   private ox = 0; private oy = 0; private oz = 0; private c = 1; private s = 0; private readonly tint = new THREE.Color(); seed = 0;
   get quads() { return this.idx.length / 6; }
   /** Local frame: x along the front, z out of the front, turned by `ry`. */
@@ -25,15 +36,17 @@ export class Builder {
   world(p: P3): P3 { return [this.ox + this.c * p[0] + this.s * p[2], this.oy + p[1], this.oz - this.s * p[0] + this.c * p[2]]; }
   /** Corners counter-clockwise seen from outside; texture u runs a to b, v runs a to d. */
   quad(a: P3, b: P3, c: P3, d: P3, k: Skin, shade: [number, number][] | null = null, uv: [number, number][] | null = null) {
-    const n = this.pos.length / 3, e1: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2: P3 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], e3: P3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    let nx = e1[1] * e3[2] - e1[2] * e3[1], ny = e1[2] * e3[0] - e1[0] * e3[2], nz = e1[0] * e3[1] - e1[1] * e3[0]; const l = Math.hypot(nx, ny, nz); if (l < 1e-7) { nx = e3[1] * e2[2] - e3[2] * e2[1]; ny = e3[2] * e2[0] - e3[0] * e2[2]; nz = e3[0] * e2[1] - e3[1] * e2[0]; } const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
-    const lu = Math.hypot(...e1) || 1, ux = e1[0] / lu, uy = e1[1] / lu, uz = e1[2] / lu, vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux, wx = this.c * nx + this.s * nz, wz = -this.s * nx + this.c * nz; this.tint.setHex(k.c);
-    [a, b, c, d].forEach((p, i) => {
-      const q: P3 = [p[0] - a[0], p[1] - a[1], p[2] - a[2]]; this.pos.push(...this.world(p)); this.nor.push(wx * 127, ny * 127, wz * 127, 0); this.col.push(this.tint.r * 255, this.tint.g * 255, this.tint.b * 255, k.m);
-      if (uv) this.uv.push(...uv[i]); else this.uv.push(q[0] * ux + q[1] * uy + q[2] * uz + this.seed * 7 + (a[0] - a[2]) * 0.37, q[0] * vx + q[1] * vy + q[2] * vz + a[1]);
-      this.sh.push(...(shade ? shade[i] : [9, 9]));
-    });
-    this.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    // Without a single list of its own: a town has a hundred thousand of these.
+    const { pos, nor, col, sh, idx, seed } = this, ax = a[0], ay = a[1], az = a[2], n = pos.length / 3, x1 = b[0] - ax, y1 = b[1] - ay, z1 = b[2] - az, x2 = d[0] - ax, y2 = d[1] - ay, z2 = d[2] - az, x3 = c[0] - ax, y3 = c[1] - ay, z3 = c[2] - az;
+    let nx = y1 * z3 - z1 * y3, ny = z1 * x3 - x1 * z3, nz = x1 * y3 - y1 * x3; const l = Math.hypot(nx, ny, nz); if (l < 1e-7) { nx = y3 * z2 - z3 * y2; ny = z3 * x2 - x3 * z2; nz = x3 * y2 - y3 * x2; } const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+    const lu = Math.hypot(x1, y1, z1) || 1, ux = x1 / lu, uy = y1 / lu, uz = z1 / lu, vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux, wx = (this.c * nx + this.s * nz) * 127, wy = ny * 127, wz = (-this.s * nx + this.c * nz) * 127, T = tintOf(k.c), u0 = (ax - az) * 0.37;
+    for (let i = 0; i < 4; i++) {
+      const p = i === 0 ? a : i === 1 ? b : i === 2 ? c : d, px = p[0], py = p[1], pz = p[2], qx = px - ax, qy = py - ay, qz = pz - az;
+      pos.push(this.ox + this.c * px + this.s * pz, this.oy + py, this.oz - this.s * px + this.c * pz); nor.push(wx, wy, wz, 0); col.push(T[0], T[1], T[2], k.m);
+      if (uv) this.uv.push(uv[i][0], uv[i][1]); else this.uv.push(qx * ux + qy * uy + qz * uz + seed * 7 + u0, qx * vx + qy * vy + qz * vz + ay);
+      if (shade) sh.push(shade[i][0], shade[i][1]); else sh.push(9, 9);
+    }
+    idx.push(n, n + 1, n + 2); idx.push(n, n + 2, n + 3);
   }
   tri(a: P3, b: P3, c: P3, k: Skin, shade: [number, number][] | null = null) { this.quad(a, b, c, c, k, shade ? [...shade, shade[2]] : null); }
   /** Upright wall from a to b (seen from outside, left to right) with height h. `eave` metres of roof shade start at the top. */
@@ -56,14 +69,14 @@ export class Builder {
     for (let i = 0; i < rings.length - 1; i++) {
       const [r0, y0] = rings[i], [r1, y1] = rings[i + 1], q = typeof k === 'function' ? k(i) : k, sl = Math.hypot(r1 - r0, y1 - y0) || 1, ny = (r0 - r1) / sl, nh = (y1 - y0) / sl; this.tint.setHex(q.c);
       for (let j = 0; j <= seg; j++) { const a = (j / seg) * N, c = Math.cos(a), s = Math.sin(a), wx = this.c * c + this.s * s, wz = -this.s * c + this.c * s; for (const [r, h] of [[r0, y0], [r1, y1]]) { this.pos.push(...this.world([x + c * r, y + h, z + s * r])); this.nor.push(wx * nh * 127, ny * 127, wz * nh * 127, 0); this.col.push(this.tint.r * 255, this.tint.g * 255, this.tint.b * 255, q.m); this.uv.push(-a * Math.max(r0, r1), h); this.sh.push(9, y + h < 0 ? 0 : y + h); } }
-      for (let j = 0; j < seg; j++) { const a = m + row + j * 2; this.idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } row += (seg + 1) * 2;
+      for (let j = 0; j < seg; j++) { const a = m + row + j * 2; this.idx.push(a, a + 1, a + 2); this.idx.push(a + 1, a + 3, a + 2); } row += (seg + 1) * 2;
     }
   }
   /** Smooth skin over a grid of points; `flip` when the outside is on the other hand. */
   patch(rows: P3[][], k: Skin | ((i: number, j: number) => Skin), flip = false) {
     const m = this.pos.length / 3, R = rows.length, C = rows[0].length;
     for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) { const p = rows[i][j], a = rows[Math.min(R - 1, i + 1)][j], b = rows[Math.max(0, i - 1)][j], c = rows[i][Math.min(C - 1, j + 1)], d = rows[i][Math.max(0, j - 1)], ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2], vx = c[0] - d[0], vy = c[1] - d[1], vz = c[2] - d[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = (Math.hypot(nx, ny, nz) || 1) * (flip ? -1 : 1); nx /= l; ny /= l; nz /= l; const q = typeof k === 'function' ? k(i, j) : k; this.tint.setHex(q.c); this.pos.push(...this.world(p)); this.nor.push((this.c * nx + this.s * nz) * 127, ny * 127, (-this.s * nx + this.c * nz) * 127, 0); this.col.push(this.tint.r * 255, this.tint.g * 255, this.tint.b * 255, q.m); this.uv.push(p[0] + p[2], p[1]); this.sh.push(9, 9); }
-    for (let i = 0; i < R - 1; i++) for (let j = 0; j < C - 1; j++) { const a = m + i * C + j, b = a + C; if (flip) this.idx.push(a, a + 1, b, b, a + 1, b + 1); else this.idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    for (let i = 0; i < R - 1; i++) for (let j = 0; j < C - 1; j++) { const a = m + i * C + j, b = a + C; if (flip) { this.idx.push(a, a + 1, b); this.idx.push(b, a + 1, b + 1); } else { this.idx.push(a, b, a + 1); this.idx.push(b, b + 1, a + 1); } }
   }
   post(x: number, y: number, z: number, h: number, r: number, k: Skin, seg = 6) { this.lathe(x, y, z, [[r, 0], [r, h], [0, h + 0.001]], k, seg); }
   /** One pane-divided window, all in the shader: `nu` by `nv` panes in a frame of the given colour. */
@@ -73,8 +86,9 @@ export class Builder {
   }
   mesh(m: THREE.Material): THREE.Mesh | null {
     if (!this.idx.length) return null; const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.nor), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(this.col), 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2)); g.setAttribute('aSh', new THREE.BufferAttribute(new Float32Array(this.sh), 2));
-    g.setIndex(this.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.idx), 1) : new THREE.BufferAttribute(new Uint16Array(this.idx), 1)); this.pos = this.nor = this.col = this.uv = this.sh = this.idx = []; return new THREE.Mesh(g, m);
+const far = this.pos.length / 3 > 65535, idx = this.idx.take();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.take(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.take(), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(this.col.take(), 4)); g.setAttribute('uv', new THREE.BufferAttribute(this.uv.take(), 2)); g.setAttribute('aSh', new THREE.BufferAttribute(this.sh.take(), 2));
+    g.setIndex(new THREE.BufferAttribute(far ? idx : new Uint16Array(idx), 1)); return new THREE.Mesh(g, m);
   }
 }
 

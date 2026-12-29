@@ -1,3 +1,4 @@
+import type { Steps } from './steps.ts';
 import type { RealmId } from '../sim/realms.ts';
 import type * as THREE from 'three';
 import type { Env } from '../sim/weather.ts';
@@ -35,7 +36,7 @@ export interface Look {
   /** Boulders along the shore. */ boulders: number;
   pods: [SwimmerKind, number, number, boolean][]; whales: WhaleKind[]; seals?: true; birds: [BirdKind, number, Habit][]; /** Bird that shows thermals. */ soarer: BirdKind;
   /** Chart: three depth contours with a blue of their own, one that is a mere line, metres between height contours. */ bands: [number, number, number, number, number];
-  /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void; wild?: (c: Country) => void;
+  /** Houses and boats of one harbour, and whatever is built out in the country. */ settle?: (s: Site) => void | Steps; wild?: (c: Country) => void | Steps;
   /** Crews in summer clothes, and with sun hats aboard keelboats and motor boats. */ warm?: true; hats?: true | 'wool';
 }
 /** Filled by realms.ts, and empty here so that the files the regions build on (the sky, houses, ships) can ask without importing them. */

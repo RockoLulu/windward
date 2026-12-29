@@ -24,7 +24,7 @@ const PERIOD = 12288, HALF = PERIOD / 2, LAYERS = [{ kind: FLOE, cell: 96, lo: 1
 /** Large floes, growlers, bergs, small floes. */
 export type Layer = 0 | 1 | 2 | 3; const ALL: readonly Layer[] = [0, 1, 2, 3], /** What a piece makes way for. */ OVER: readonly (readonly Layer[])[] = [[2], [2, 0, 3], [], [2, 0]];
 const CELL = 80, W = 160, EDGE = (W * CELL) / 2;
-interface Zones { floes: Float32Array; growlers: Float32Array; bergs: Float32Array }
+export interface Zones { floes: Float32Array; growlers: Float32Array; bergs: Float32Array }
 const maps = new Map<RegionId, Zones>();
 export const driftOf = (id: RegionId): Drift | null => REALMS[id as RealmId]?.ice ?? null;
 
@@ -49,6 +49,9 @@ function zones(): Zones | null {
   }
   maps.set(REGION.id, z); return z;
 }
+/** Where the ice of a region lies, worked out elsewhere. */
+export const layIce = (id: RegionId, z: Zones) => { maps.set(id, z); seen = ''; };
+export const iceHere = () => zones();
 function read(a: Float32Array, x: number, z: number) { const u = (x + EDGE) / CELL - 0.5, v = (z + EDGE) / CELL - 0.5; if (u < 0 || v < 0 || u >= W - 1 || v >= W - 1) return 0; const i = u | 0, j = v | 0, f = u - i, g = v - j, k = j * W + i; return (a[k] * (1 - f) + a[k + 1] * f) * (1 - g) + (a[k + W] * (1 - f) + a[k + W + 1] * f) * g; }
 /** How much ice there may be about a place in the region being sailed: 0 where it is always open water. The same whatever the wind and the hour. */
 export function iceAt(x: number, z: number): number { const m = zones(); if (!m) return 0; for (const [a, b, r] of driftOf(REGION.id)!.aground) if ((x - a) ** 2 + (z - b) ** 2 < (r + 60) ** 2) return 1; return Math.max(read(m.floes, x, z), read(m.growlers, x, z), read(m.bergs, x, z)); }

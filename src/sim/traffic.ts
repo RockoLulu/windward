@@ -103,7 +103,9 @@ export interface Horn { x: number; z: number; notes: number[]; blasts: number }
 export class Traffic {
   readonly ships: Ship[] = []; readonly landings: Landing[] = []; readonly wash = new Wash(); readonly horns: Horn[] = [];
   private readonly near: { s: Ship | null; d: number }[] = Array.from({ length: WASHES }, () => ({ s: null, d: 0 }));
-  constructor(seed: number, plan: Plan | undefined = TRAFFIC[REGION.id]) {
+  /** `made`: the same ships, worked out elsewhere. */
+  constructor(seed: number, plan: Plan | undefined = TRAFFIC[REGION.id], made: Pick<Traffic, 'ships' | 'landings'> | null = null) {
+    if (made) { this.landings.push(...made.landings); for (const q of made.ships) { const s = new Ship(q.id, q.kind, q.look, q.anchor); s.legs.push(...q.legs); this.ships.push(s); } return; }
     if (!plan) return; const rnd = mulberry(seed + 401), ways = WATERWAYS[REGION.id].fairways, cache = new Map<string, { t: ReturnType<typeof track>; s: Float32Array }>();
     const lay = (w: Way) => w.flatMap((p): [number, number, number][] => { if (typeof p !== 'string') return [[p[0], p[1], p[2] ?? 260]]; const back = p[0] === '-', f = ways.find((q) => q.name === (back ? p.slice(1) : p)); if (!f) throw new Error(`No waterway ${p}`); const l = f.pts.map((q): [number, number, number] => [q[0], q[1], q[2]]); return back ? l.reverse() : l; });
     const leg = (key: string, pts: () => [number, number, number][], spec: ShipSpec, start: number, gear: 1 | -1, stop: boolean): Leg => { let c = cache.get(key); if (!c) { const t = track(pts(), spec.loa); cache.set(key, c = { t, s: pace(t, spec, stop) }); } return { x: c.t.x, z: c.t.z, s: c.s, start, dur: (c.s.length - 1) * TICK, gear }; };
