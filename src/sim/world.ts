@@ -1,6 +1,7 @@
 import { txt } from '../ui/lang.ts';
 import { AIRSTRIPS, broken, level, levelled, type Airstrip } from './airstrips.ts';
 import { laid, madeOf } from './dunes.ts';
+import { EARTH } from './earth.ts';
 import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
@@ -61,9 +62,25 @@ function gridHeight(g: Grid, x: number, z: number): number {
   return h + REGION.rough * broken(AIRFIELDS, x, z) * (0.12 + Math.min(1.4, Math.sqrt(gx * gx + gz * gz))) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3));
 }
 
+/** Land past the region's edge ends in the sea: from where on, and where it is over, towards west, east, north and south. */
+export interface Rim { from: [number, number, number, number]; to: [number, number, number, number]; /** Height of the sea bed out there. */ bed: number }
+export let RIM: Rim | null = null;
+function rimOf(g: Grid, id: RegionId, bed: number): Rim { const p = EARTH[id], half = [p.half[0], p.half[0], p.half[1], p.half[1]], far = [g.half, g.half, g.halfZ, g.halfZ]; return { from: [...'wens'].map((s, i) => (p.open.includes(s) ? Math.min(half[i] + 260, far[i]) : far[i])) as Rim['from'], to: p.land, bed }; }
+/** Share of the land's height that is left at a place, 1 in the region itself. The same sum is in RIM_GLSL. */
+function ending(r: Rim, x: number, z: number): number {
+  const [w, e, n, s] = r.from; if (x > -w && x < e && z > -n && z < s) return 1; const o = 240 * dots(x / 1700, z / 1700, 21) + 110 * dots(x / 410, z / 410, 22), t = r.to;
+  return smooth(t[0] + o, w, -x) * smooth(t[1] + o, e, x) * smooth(t[2] + o, n, -z) * smooth(t[3] + o, s, z);
+}
+export const RIM_GLSL = /* glsl */ `uniform vec4 uRimA, uRimB; uniform float uRimY;
+float ending(vec2 p) {
+  vec4 q = vec4(-p.x, p.x, -p.y, p.y); if (all(lessThan(q, uRimA))) return 1.0; float o = 240.0 * dots(p / 1700.0, 21.0) + 110.0 * dots(p / 410.0, 22.0);
+  vec4 k = clamp((q - uRimB - o) / (uRimA - uRimB - o), 0.0, 1.0); k = k * k * (3.0 - 2.0 * k); return k.x * k.y * k.z * k.w;
+}`;
+
 /** Terrain elevation in metres relative to mean sea level (negative = depth). */
 export function terrainHeight(x: number, z: number): number {
   let h = LAND ? gridHeight(LAND, x, z) : SEABED;
+  if (RIM) { const k = ending(RIM, x, z); if (k < 1) h = lerp(RIM.bed, h, k); }
   for (const i of HUMPS) {
     const v = islandHeight(i, x, z);
     if (v > h) h = v;
@@ -192,7 +209,7 @@ let HUMPS: Island[] = [];
 
 const built = new Map<RegionId, { land: Grid | null; bed: Grid | null; places: [Harbour[], Lighthouse[], Treasure[], Seamark[], Fairway['pts'][]] }>();
 export function setRegion(id: RegionId) {
-  REGION = REGIONS[id] ?? REGIONS.sweden; const real = REGION.id === 'schlei'; HALF_X = real ? SCHLEI_X : WORLD_HALF; HALF_Z = real ? SCHLEI_Z : WORLD_HALF; SEABED = REGION.seabed; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land); AIRFIELDS = AIRSTRIPS[REGION.id];
+  REGION = REGIONS[id] ?? REGIONS.sweden; const real = REGION.id === 'schlei'; HALF_X = real ? SCHLEI_X : WORLD_HALF; HALF_Z = real ? SCHLEI_Z : WORLD_HALF; SEABED = REGION.seabed; RIM = null; ISLANDS = REGION.islands; HUMPS = ISLANDS.filter((i) => !i.land); AIRFIELDS = AIRSTRIPS[REGION.id];
   let b = built.get(REGION.id);
   if (!b && real) { BED = null; LAND = REGION.shape!(); b = { land: LAND, bed: null, places: places(terrainHeight, REGION_IDS.indexOf(REGION.id) * 100) }; level(LAND, AIRFIELDS); makeRoom(); built.set(REGION.id, b); }
   if (!b) {
@@ -209,7 +226,7 @@ export function setRegion(id: RegionId) {
     if (LAND) { level(LAND, AIRFIELDS); makeRoom(); }
     built.set(REGION.id, b);
   }
-  LAND = b.land; BED = b.bed; [HARBOURS, LIGHTHOUSES, TREASURES, SEAMARKS, ROUTES] = b.places;
+  LAND = b.land; BED = b.bed; RIM = LAND && rimOf(LAND, REGION.id, SEABED); [HARBOURS, LIGHTHOUSES, TREASURES, SEAMARKS, ROUTES] = b.places;
 }
 /** Two grids are plenty to keep on a phone. */
 function makeRoom() { for (const [k, v] of built) if (v.land && [...built.values()].filter((q) => q.land).length > 1) { built.delete(k); break; } }
@@ -300,7 +317,10 @@ export class DepthMap {
     return lerp(lerp(a[k], a[k + 1], fu), lerp(a[k + N], a[k + N + 1], fu), fv);
   }
   shelterAt(x: number, z: number) { return this.bilinear(this.shelter, x, z, 1); }
-  heightAt(x: number, z: number) { return this.bilinear(this.depth, x, z, SEABED); }
+  /** Height as charted; deep water off the chart. */
+  known(x: number, z: number) { return this.bilinear(this.depth, x, z, SEABED); }
+  /** The same, and off the chart what is really there. */
+  heightAt(x: number, z: number) { return Math.abs(x) < this.halfX - this.texel && Math.abs(z) < this.halfZ - this.texel ? this.bilinear(this.depth, x, z, SEABED) : RIM ? terrainHeight(x, z) : SEABED; }
 
   /** Wind lost behind land, 0..0.75, from the skyline upwind. */
   windShadow(x: number, z: number, windFrom: number) {
@@ -308,7 +328,7 @@ export class DepthMap {
     // Over a mountain the wind drops down again and curls: behind 800 m of rock it is gusty, not dead.
     const tall = this.region !== 'sweden'; let s = 0;
     for (const d of [25, 60, 110, 180, 280, 420, 620]) {
-      const h = this.heightAt(x + ux * d, z + uz * d);
+      const h = this.known(x + ux * d, z + uz * d);
       if (h > 0) s = Math.max(s, clamp(((tall ? 26 * (1 - Math.exp(-h / 26)) : h) * 7) / d, 0, 1));
     }
     return s * (tall ? 0.5 : 0.72);

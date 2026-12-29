@@ -48,7 +48,7 @@ export class Atmosphere {
     uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null }, uRing: { value: null as THREE.Texture | null },
     uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** 1 for a glider: overhead there are only the clouds that have a place, because she looks for the lift under them. */ uSoar: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
     /** Light of the sand in the air, and how much of it there is. */ uSand: { value: new THREE.Vector4() }, /** How many more stars the dry air lets through. */ uStars: { value: 0 }, /** Polar lights as a panorama; how bright, and 1 in the south. */ uAurora: { value: null as THREE.Texture | null }, uAurK: { value: new THREE.Vector2() },
-    uFogDensity: { value: 0.0001 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
+    uFogDensity: { value: 0.0001 }, uVeil: { value: 0 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
     uAmp: { value: new Array(WAVES).fill(0) as number[] },
     uTime: { value: 0 }, uHsea: { value: 0.5 },
@@ -167,7 +167,7 @@ export class Atmosphere {
       if (white > 0) { const D = C(l0 * 0.66, l0 * 0.7, l0 * 0.75); u.uSand.value.set(D.r, D.g, D.b, white); this.rim.lerp(D, white); this.skyMean.lerp(D, white); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, white); u.uAmbLow.value.lerp(D, white); u.uSunCol.value.multiplyScalar(1 - 0.9 * white); }
       if (sand > 0) { const k = smooth(0, 0.8, sand), D = C(l0 * 1.02, l0 * 0.57, l0 * 0.25); this.rim.lerp(D, k); this.skyMean.lerp(D, k); u.uSkyLight.value.copy(this.skyMean); u.uAmbTop.value.lerp(D, k); u.uAmbLow.value.lerp(D, k); u.uSunCol.value.multiply(C(1 - 0.93 * k, 1 - 0.965 * k, 1 - 0.99 * k)); }
     }
-    u.uCloudOff.value.set(this.flown.x - env.driftX * 0.0013, this.flown.y - env.driftZ * 0.0013);
+    u.uCloudOff.value.set(this.flown.x - (env.driftX + env.rushX) * 0.0013, this.flown.y - (env.driftZ + env.rushZ) * 0.0013);
     this.cover = w.cloud; const murk = u.uMurk.value = smooth(820, 1080, this.high + 60 * Math.sin(this.flown.x * 5.1 + env.t * 0.06) + 40 * Math.sin(this.flown.y * 8.3)) * smooth(0.78, 0.92, w.cloud); u.uFogDensity.value = lerp((1.5 / w.vis) * this.thin, 0.006, murk * murk); u.uFogCol.value.copy(this.rim);
     this.fog.color.copy(this.rim); this.fog.density = u.uFogDensity.value;
     u.uTime.value = env.t;
@@ -213,10 +213,10 @@ export class Atmosphere {
 export function hazed<M extends THREE.Material>(m: M, atm: Atmosphere): M {
   const old = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
-    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uRing = atm.u.uRing; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
+    old(s, r); s.uniforms.uPano = atm.u.uPano; s.uniforms.uRing = atm.u.uRing; s.uniforms.uFogCol = atm.u.uFogCol; s.uniforms.uFogDensity = atm.u.uFogDensity; s.uniforms.uVeil = atm.u.uVeil; s.uniforms.uShade = atm.u.uShade; s.uniforms.uShadeK = atm.u.uShadeK;
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', `${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL} uniform sampler2D uShade; uniform vec3 uShadeK;
       // The lamp is dimmed for the boats' place already; this trades their shade for the mountain shade right here.
-      float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return texture2D(uShade, p * uShadeK.xz + 0.5).r / uShadeK.y; }`)
+      float landSun() { if (uShadeK.y <= 0.0) return 1.0; vec2 p = cameraPosition.xz + (vec4(-vViewPosition, 0.0) * viewMatrix).xz; return shadeAt(uShade, p * uShadeK.xz) / uShadeK.y; }`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= landSun();'))
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(inverseTransformDirection(-normalize(vViewPosition), viewMatrix)), fogAmount(length(vViewPosition)));')
       // Fog belongs before the tone curve.

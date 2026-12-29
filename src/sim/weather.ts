@@ -2,6 +2,7 @@ import { txt } from '../ui/lang.ts';
 import { DEG, NoiseTile, TAU, bearingVec, clamp, lerp, mulberry, smooth, vecBearing, wrap } from './math.ts';
 import { DRY, SKY, coverOf, fed, thermals, type Cumulus, type Thermal } from './cumuli.ts';
 import { DepthMap, REGIONS, terrainHeight, type RegionId } from './world.ts';
+import { EARTH } from './earth.ts';
 import type { Front } from './glacier.ts';
 import type { Realm } from './realm.ts';
 import { REALMS } from './realms.ts';
@@ -74,16 +75,22 @@ const realm = (r: RegionId) => (REALMS as Partial<Record<RegionId, Realm>>)[r];
 export class Env {
   readonly cfg: EnvConfig;
   readonly gusts: NoiseTile;
-  readonly map: DepthMap;
+  map: DepthMap;
   readonly waves: WaveField;
   t = 0;
   now: Weather;
   hour: number;
   /** Current mean direction, including the slow oscillation. */
   meanFrom: number;
-  private readonly cold: boolean; /** Glaciers that cold air pours down. */ private readonly falls: Front[]; private readonly fell: [number, number, number] = [0, 0, 0];
-  /** Displacement of the gust pattern. */
-  driftX = 0; driftZ = 0;
+  /** Glaciers that cold air pours down. */ private falls: Front[] = []; private readonly fell: [number, number, number] = [0, 0, 0];
+  /** Displacement of the gust pattern on the water, and of the squares the clouds stand in. */
+  driftX = 0; driftZ = 0; airX = 0; airZ = 0;
+  /** Place on the water of the origin of the region's coordinates: both slide over each other on a crossing. `sx` is -1 after a pole. */
+  ox = 0; oz = 0; sx = 1;
+  /** On the way to another region: its climate, how much of it is felt already, and its frame turned round when a pole lies between. */
+  next: { region: RegionId; k: number; turned: boolean } | null = null;
+  /** Metres that clouds have been driven on by a time-lapse. */
+  rushX = 0; rushZ = 0;
   shadowers: Shadower[] = [];
   /** Waves of passing ships. */
   wash: Wash | null = null;
@@ -92,7 +99,7 @@ export class Env {
 
   constructor(cfg: EnvConfig, map = new DepthMap(cfg.windFrom)) {
     this.cfg = cfg;
-    this.map = map; const R = realm(map.region); this.cold = !!R?.cold; this.falls = (this.cold && R?.ice?.fronts) || [];
+    this.map = map; this.arrive();
     this.gusts = new NoiseTile(cfg.seed);
     this.waves = new WaveField(cfg.seed, cfg.windFrom);
     const r = mulberry(cfg.seed + 99);
@@ -104,13 +111,28 @@ export class Env {
     this.setTime(0);
   }
 
-  weatherAt(t: number): Weather {
-    const w = this.forecast(t), breeze = realm(this.map.region)?.breeze; if (!breeze) return w; const calm = (1 - smooth(9.7, 13, w.wind)) * (1 - (w.sand ?? 0));
-    return { ...w, wind: w.wind * lerp(1, breeze((this.cfg.hour + t * this.cfg.dayRate) % 24), calm) };
+  private arrive() { const R = realm(this.map.region); this.falls = (R?.cold && R.ice?.fronts) || []; }
+  /** Everything on the water has been moved by this much: the water goes with it. */
+  slide(dx: number, dz: number) { this.ox -= this.sx * dx; this.oz -= this.sx * dz; this.waves.moor(this.ox, this.oz, this.sx); this.airX = this.driftX * SKY - this.ox; this.airZ = this.driftZ * SKY - this.oz; }
+  /** From now on in the coordinates of another region, whose middle lies at `mid` in those of this one. */
+  enter(map: DepthMap, mid: { x: number; z: number }, turned = false) {
+    const from = this.map.region; this.map = map; this.cfg.region = map.region; this.cfg.hour += this.apart(from, map.region); this.arrive(); this.next = { region: from, k: 1 - (this.next?.k ?? 0.5), turned };
+    this.ox += this.sx * mid.x; this.oz += this.sx * mid.z; if (turned) { this.sx = -this.sx; this.cfg.windFrom = wrap(this.cfg.windFrom + Math.PI); } this.waves.moor(this.ox, this.oz, this.sx); this.setTime(this.t);
   }
-  private forecast(t: number): Weather { const w = this.outlook(t); return this.cold && w.rain ? { ...w, snow: Math.max(w.snow ?? 0, 0.85 * w.rain), rain: 0, vis: w.vis * 0.75 } : w; }
-  private outlook(t: number): Weather {
-    if (this.cfg.weather !== 'dynamic') return WEATHER[this.cfg.weather]; const DYN = realm(this.map.region)?.cycle ?? COMMON;
+  /** How many hours later it is by the sun in region `b` than in `a`. */
+  private apart(a: RegionId, b: RegionId) { return (wrap((EARTH[b].lon - EARTH[a].lon) * DEG) / TAU) * 24; }
+
+  weatherAt(t: number): Weather {
+    const w = this.over(this.map.region, t), n = this.next; if (!n || n.k <= 0) return w; const b = this.over(n.region, t), o = { ...w }; for (const k of ['wind', 'gust', 'cloud', 'rain', 'storm', 'swell'] as const) o[k] = lerp(w[k], b[k], n.k);
+    o.vis = w.vis * (b.vis / w.vis) ** n.k; if (w.snow || b.snow) o.snow = lerp(w.snow ?? 0, b.snow ?? 0, n.k); if (w.sand || b.sand) o.sand = lerp(w.sand ?? 0, b.sand ?? 0, n.k); return o;
+  }
+  private over(r: RegionId, t: number): Weather {
+    const w = this.forecast(r, t), breeze = realm(r)?.breeze; if (!breeze) return w; const calm = (1 - smooth(9.7, 13, w.wind)) * (1 - (w.sand ?? 0));
+    return { ...w, wind: w.wind * lerp(1, breeze((((this.cfg.hour + t * this.cfg.dayRate) % 24) + 24) % 24), calm) };
+  }
+  private forecast(r: RegionId, t: number): Weather { const w = this.outlook(r, t); return realm(r)?.cold && w.rain ? { ...w, snow: Math.max(w.snow ?? 0, 0.85 * w.rain), rain: 0, vis: w.vis * 0.75 } : w; }
+  private outlook(r: RegionId, t: number): Weather {
+    if (this.cfg.weather !== 'dynamic') return WEATHER[offered(r, this.cfg.weather) ? this.cfg.weather : 'fair']; const DYN = realm(r)?.cycle ?? COMMON;
     const s = t / DYN_LEN + Math.floor(this.ph[3]);
     // Always begin a session in fair weather.
     const at = (i: number) => (i <= Math.floor(this.ph[3]) ? WEATHER.fair : WEATHER[DYN[i % DYN.length]]);
@@ -124,26 +146,30 @@ export class Env {
   setTime(t: number) {
     this.t = t;
     this.now = this.weatherAt(t);
-    this.hour = (this.cfg.hour + t * this.cfg.dayRate) % 24;
+    this.hour = (this.cfg.hour + t * this.cfg.dayRate) % 24; if (this.next) this.hour += this.next.k * this.apart(this.map.region, this.next.region); if (this.hour < 0 || this.hour >= 24) this.hour = ((this.hour % 24) + 24) % 24;
     // Oscillating shifts are what make windward legs tactical.
     const osc = 5.5 * Math.sin((t / 210) * TAU + this.ph[0]) + 3.5 * Math.sin((t / 83) * TAU + this.ph[1]);
     const slow = this.cfg.weather === 'dynamic' ? 16 * Math.sin((t / 1900) * TAU + this.ph[2]) - 16 * Math.sin(this.ph[2]) : 0;
     this.meanFrom = this.cfg.windFrom + (osc + slow) * DEG; if (this.now.sand) this.meanFrom += wrap(SAND_FROM - this.meanFrom) * smooth(0, 0.5, this.now.sand);
     this.driftX = -this.dir0[0] * 6.5 * t;
     this.driftZ = -this.dir0[1] * 6.5 * t;
+    this.airX = this.driftX * SKY - this.ox; this.airZ = this.driftZ * SKY - this.oz;
     this.waves.update(t, this.now.wind, this.meanFrom, this.now.swell);
   }
 
   /** Relative gust strength, roughly -1..1. */
   gustAt(x: number, z: number) {
+    x = this.sx * x + this.ox; z = this.sx * z + this.oz;
     const X = x - this.driftX, Z = z - this.driftZ;
     return 0.62 * this.gusts.sample(X / 1100, Z / 1100) + 0.38 * this.gusts.sample((x - this.driftX * 1.25) / 370 + 0.37, (z - this.driftZ * 1.25) / 370 + 0.11);
   }
 
+  /** How far the wind is turned from the mean at a place. */
+  private veer(x: number, z: number) { return this.gusts.sample((this.sx * x + this.ox - this.driftX * 0.8) / 1900 + 0.5, (this.sx * z + this.oz - this.driftZ * 0.8) / 1900) * 13 * DEG; }
   /** Wind at 10 m height. */
   wind(x: number, z: number, out: WindSample, selfId = ''): WindSample {
     const g = this.gustAt(x, z) * 1.5;
-    let from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG;
+    let from = this.meanFrom + this.veer(x, z);
     from += this.map.windTurn(x, z, from);
     let v = this.now.wind * Math.max(0.25, 1 + this.now.gust * g);
     v *= 1 - this.map.windShadow(x, z, from); let fx = 0, fz = 0; if (this.falls.length) { const q = this.falling(x, z); fx = q[0]; fz = q[1]; }
@@ -177,22 +203,22 @@ export class Env {
    * rough in the lee, over rough water and under squalls. `ex`, `ez` point along the starboard wing. `out` is in m/s, `w` the level part of it.
    */
   air(x: number, h: number, z: number, out: Air, w: WindSample, ex = 0, ez = 0, soar = 0): Air {
-    if (soar === 1) return this.lifting(x, h, z, out, w, ex, ez); const now = this.now, g = this.gustAt(x, z) * 1.5, turn = this.map.windTurn(x, z, this.meanFrom), low = Math.exp(-h / 120), from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG + turn * low;
+    if (soar === 1) return this.lifting(x, h, z, out, w, ex, ez); const now = this.now, g = this.gustAt(x, z) * 1.5, turn = this.map.windTurn(x, z, this.meanFrom), low = Math.exp(-h / 120), from = this.meanFrom + this.veer(x, z) + turn * low;
     const sx = Math.sin(from), sz = -Math.cos(from); let hill = 0; if (h < 600) for (const d of [60, 180, 420]) hill = Math.max(hill, terrainHeight(x + sx * d, z + sz * d));
     const under = h < 600 ? 1 - smooth(0.7 * hill, 1.5 * hill + 25, h) : 0, shade = under > 0 ? this.map.windShadow(x, z, from) * under : 0, tall = Math.pow(clamp(h, 1, 400) / 10, 0.12);
     const v = now.wind * tall * Math.max(0.25, 1 + now.gust * g * (0.45 + 0.55 * Math.exp(-h / 250))) * (1 - shade);
     // Eddies drift along with the wind; the smallest are a few wing spans long.
-    const rough = v * (0.035 + 0.05 * Math.exp(-h / 90)) + now.wind * (0.32 * shade + 0.1 * now.rain * now.gust * 2 * (1 - smooth(500, 1300, h))), X = x + sx * now.wind * this.t, Z = z + sz * now.wind * this.t, n = (dx: number, k: number, s: number) => this.gusts.sample((X + ex * dx) / k + s, (Z + ez * dx) / k + h / k + s * 0.7), up = (dx: number) => (n(dx, 900, 0.13) + 0.6 * n(dx, 310, 0.57)) * rough;
+    const rough = v * (0.035 + 0.05 * Math.exp(-h / 90)) + now.wind * (0.32 * shade + 0.1 * now.rain * now.gust * 2 * (1 - smooth(500, 1300, h))), X = this.sx * x + this.ox + sx * now.wind * this.t, Z = this.sx * z + this.oz + sz * now.wind * this.t, n = (dx: number, k: number, s: number) => this.gusts.sample((X + ex * dx) / k + s, (Z + ez * dx) / k + h / k + s * 0.7), up = (dx: number) => (n(dx, 900, 0.13) + 0.6 * n(dx, 310, 0.57)) * rough;
     // Air has to follow the ground: up the weather side of a hill, down the lee side.
     let rise = 0; if (h < 500 && hill + terrainHeight(x, z) > 2) { const e = 45, q = Math.exp(-Math.max(0, h - Math.max(0, terrainHeight(x, z))) / 90), a = Math.max(0, terrainHeight(x - sx * e, z - sz * e)), b = Math.max(0, terrainHeight(x + sx * e, z + sz * e)); rise = clamp((a - b) / (2 * e), -0.5, 0.5) * now.wind * tall * q * 0.7; }
     const s = up(6), p = up(-6), side = n(0, 640, 0.31) * rough, along = n(0, 780, 0.83) * rough; out.y = clamp((s + p) / 2 + rise, -9, 9) * smooth(0, 14, h); out.roll = ((s - p) / 2) * smooth(0, 14, h); if (soar) out.y += this.thermal(x, h, z).up * soar;
     out.x = -sx * (v + along) - sz * side; out.z = -sz * (v + along) + sx * side; if (this.falls.length && h < 400) { const q = this.falling(x, z), k = Math.exp(-h / 110); out.x += q[0] * k; out.z += q[1] * k; out.y -= 0.12 * Math.hypot(q[0], q[1]) * k * smooth(4, 40, h); } w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
   }
 
-  private readonly warm: Thermal = { up: 0, inside: 0 }; private heat = 0; private heated = -1; private readonly dry = (x: number, z: number) => smooth(-1.5, 1.5, this.map.heightAt(x, z));
+  private readonly warm: Thermal = { up: 0, inside: 0 }; private heat = 0; private heated = -1; private readonly dry = (x: number, z: number) => smooth(-1.5, 1.5, this.map.known(x, z));
   /** Rising and sinking air under and between the clouds: by day, over land, in fair weather. */
   thermal(x: number, h: number, z: number, above = h): Thermal {
-    this.heating(); const dry = realm(this.map.region)?.dry, cover = coverOf(this.now.cloud), o = thermals(x, h, above, z, this.driftX * SKY, this.driftZ * SKY, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, dry ? Math.max(DRY, cover) : cover, this.heat, this.dry, this.warm, this.t); if (dry) o.up *= dry; return o;
+    this.heating(); const dry = realm(this.map.region)?.dry, cover = coverOf(this.now.cloud), o = thermals(x, h, above, z, this.airX, this.airZ, -this.sx * this.dir0[0] * 6.5 * SKY, -this.sx * this.dir0[1] * 6.5 * SKY, dry ? Math.max(DRY, cover) : cover, this.heat, this.dry, this.warm, this.t); if (dry) o.up *= dry; return o;
   }
   /** How strongly the sun warms the ground, 0..1. */
   heating() {
@@ -200,31 +226,35 @@ export class Env {
     return this.heat;
   }
   /** How well a cloud is fed by the land it came over. */
-  feeds(c: Cumulus) { return fed(c, -this.dir0[0] * 6.5 * SKY, -this.dir0[1] * 6.5 * SKY, this.dry); }
+  feeds(c: Cumulus) { return fed(c, -this.sx * this.dir0[0] * 6.5 * SKY, -this.sx * this.dir0[1] * 6.5 * SKY, this.dry); }
   /**
    * The same air for a glider, who lives on it: heights count from the ground below, a slope lifts as far up as it is tall and out in front of it,
    * and the air under a cloud travels with the cloud.
    */
   private lifting(x: number, h: number, z: number, out: Air, w: WindSample, ex: number, ez: number): Air {
-    const now = this.now, m = this.map, land = (a: number, b: number) => Math.max(0, m.heightAt(a, b)), up = Math.max(0, h - land(x, z)), g = this.gustAt(x, z) * 1.5, turn = m.windTurn(x, z, this.meanFrom), low = Math.exp(-up / 120), from = this.meanFrom + this.gusts.sample((x - this.driftX * 0.8) / 1900 + 0.5, (z - this.driftZ * 0.8) / 1900) * 13 * DEG + turn * low;
+    const now = this.now, m = this.map, land = (a: number, b: number) => Math.max(0, m.known(a, b)), up = Math.max(0, h - land(x, z)), g = this.gustAt(x, z) * 1.5, turn = m.windTurn(x, z, this.meanFrom), low = Math.exp(-up / 120), from = this.meanFrom + this.veer(x, z) + turn * low;
     const sx = Math.sin(from), sz = -Math.cos(from), here = land(x, z); let hill = 0, crest = 0; for (const d of [60, 180, 420]) { hill = Math.max(hill, land(x + sx * d, z + sz * d) - here); crest = Math.max(crest, land(x - sx * d, z - sz * d)); }
     const under = hill > 0 ? 1 - smooth(0.7 * hill, 1.5 * hill + 25, up) : 0, shade = under * smooth(4, 60, hill) * 0.6, tall = Math.pow(clamp(up, 1, 400) / 10, 0.12), v = now.wind * tall * Math.max(0.25, 1 + now.gust * g * (0.45 + 0.55 * Math.exp(-up / 250))) * (1 - shade);
-    const rough = v * (0.03 + 0.045 * Math.exp(-up / 90)) + now.wind * (0.3 * shade + 0.1 * now.rain * now.gust * 2 * (1 - smooth(500, 1300, h))), X = x + sx * now.wind * this.t, Z = z + sz * now.wind * this.t, n = (dx: number, k: number, s: number) => this.gusts.sample((X + ex * dx) / k + s, (Z + ez * dx) / k + h / k + s * 0.7), bump = (dx: number) => (n(dx, 900, 0.13) + 0.6 * n(dx, 310, 0.57)) * rough;
+    const rough = v * (0.03 + 0.045 * Math.exp(-up / 90)) + now.wind * (0.3 * shade + 0.1 * now.rain * now.gust * 2 * (1 - smooth(500, 1300, h))), X = this.sx * x + this.ox + sx * now.wind * this.t, Z = this.sx * z + this.oz + sz * now.wind * this.t, n = (dx: number, k: number, s: number) => this.gusts.sample((X + ex * dx) / k + s, (Z + ez * dx) / k + h / k + s * 0.7), bump = (dx: number) => (n(dx, 900, 0.13) + 0.6 * n(dx, 310, 0.57)) * rough;
     let slope = 0; for (const [d, k] of AHEAD) slope += k * clamp((land(x - sx * (d + 70), z - sz * (d + 70)) - land(x - sx * (d - 70), z - sz * (d - 70))) / 140, -0.6, 0.6); const over = Math.max(0, h - Math.max(crest, here)), rise = slope * now.wind * tall * Math.exp(-over / (70 + 0.35 * Math.max(0, crest)));
     const t = this.thermal(x, h, z, up), base = clamp(rise, -4, 6) + t.up, s = bump(8), p = bump(-8), e = 25, tilt = (this.thermal(x + ex * e, h, z + ez * e, up).up - this.thermal(x - ex * e, h, z - ez * e, up).up) * (9 / (2 * e)), inside = this.thermal(x, h, z, up).inside, f = smooth(0, 14, up);
     out.y = clamp((s + p) / 2 + base, -9, 9) * f; out.roll = ((s - p) / 2 + tilt) * f; const side = n(0, 640, 0.31) * rough, along = n(0, 780, 0.83) * rough, go = 6.5 * SKY, j = inside * 0.9;
-    out.x = lerp(-sx * (v + along) - sz * side, -this.dir0[0] * go, j); out.z = lerp(-sz * (v + along) + sx * side, -this.dir0[1] * go, j); w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
+    out.x = lerp(-sx * (v + along) - sz * side, -this.sx * this.dir0[0] * go, j); out.z = lerp(-sz * (v + along) + sx * side, -this.sx * this.dir0[1] * go, j); w.x = out.x; w.z = out.z; w.speed = Math.sqrt(out.x * out.x + out.z * out.z); w.from = w.speed > 0.05 ? vecBearing(-out.x, -out.z) : wrap(from); if (w.from > Math.PI) w.from -= TAU; return out;
   }
 
   /** Sun direction (towards the sun) and altitude-derived daylight 0..1. */
   sun() {
-    const place = REGIONS[this.map.region].sun;
+    const n = this.next, h = this.hour; if (!n || n.k <= 0) return this.sunOver(this.map.region, h); const d = this.apart(this.map.region, n.region), a = this.sunOver(this.map.region, h - n.k * d), b = this.sunOver(n.region, h + (1 - n.k) * d), f = (n.turned ? -1 : 1) * n.k;
+    const x = a.x * (1 - n.k) + b.x * f, y = lerp(a.y, b.y, n.k), z = a.z * (1 - n.k) + b.z * f, l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l, day: clamp(smooth(-0.1, 0.22, y / l), 0, 1) };
+  }
+  private sunOver(r: RegionId, hour: number) {
+    const place = REGIONS[r].sun;
     if (place) {
-      const [lat, dec] = [place[0] * DEG, ((this.cfg.dark && realm(this.map.region)?.dark) || place[1]) * DEG], H = ((this.hour - place[2]) / 24) * TAU, y = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H);
+      const [lat, dec] = [place[0] * DEG, ((this.cfg.dark && realm(r)?.dark) || place[1]) * DEG], H = ((hour - place[2]) / 24) * TAU, y = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H);
       const x = -Math.cos(dec) * Math.sin(H), n = Math.sin(dec) * Math.cos(lat) - Math.cos(dec) * Math.cos(H) * Math.sin(lat); return { x, y, z: -n, day: clamp(smooth(-0.1, 0.22, y), 0, 1) };
     }
     // Nordic summer: sunrise about 05, noon at 13, sunset about 21.
-    const d = ((this.hour - 13 + 36) % 24) - 12;
+    const d = ((((hour % 24) + 24) % 24 - 13 + 36) % 24) - 12;
     const alt = Math.cos((d / 16) * Math.PI) * 50 * DEG + 2 * DEG;
     const az = (d / 12) * Math.PI + Math.PI;
     const [bx, bz] = bearingVec(az);

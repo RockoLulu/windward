@@ -24,7 +24,7 @@ export const EARTH: Record<RegionId, Place> = {
   denmark: at(-10, 22, 55.8, 10.8, 'nes', [8000, 6500, 7000, 7000]),
   caribbean: at(-28, 8, 14.8, -61, 'nesw', [6400, 6600, 7900, 7800]),
   mediterranean: at(8, 74, 38, 19.5, 'esw', [6400, 7400, 8000, 7400]),
-  schlei: at(-26.5, 54, 54.6, 9.8, 'e', [20600, 19400, 14200, 14200], [19200, 12800]),
+  schlei: at(-26.5, 54, 54.6, 9.8, 'e', [20600, 20400, 14200, 14200], [19200, 12800]),
   arctic: at(0, -24, 78.4, 15, 'w', [6500, 8000, 8000, 8000]),
   antarctic: at(9, 104, -68.6, 1, 'nw', [6500, 8000, 6500, 8000]),
   desert: at(31, 88, 24, 37, 'sw', [6500, 8000, 8000, 6600]),
@@ -75,7 +75,7 @@ export interface Crossing {
 const WAYS: [RegionId, Point2, RegionId, Point2][] = [
   ['norway', [-7.6, -1.6], 'arctic', [-7.6, 3.6]], ['norway', [-7.6, 2.4], 'denmark', [2.6, -7.9]], ['norway', [-7.6, 1.2], 'caribbean', [6.6, -5.4]],
   ['denmark', [6.8, -1.6], 'sweden', [-5.6, 0.6]], ['denmark', [0.4, 7.9], 'schlei', [16.6, -13.4]], ['caribbean', [-7, 1.8], 'sweden', [5.8, -2.6]],
-  ['schlei', [19.6, 1.2], 'mediterranean', [-7, -0.8]], ['mediterranean', [7.4, 0.4], 'desert', [-7, -1]], ['mediterranean', [1.6, 7.8], 'antarctic', [-0.6, -7.4]],
+  ['schlei', [20.6, 1.2], 'mediterranean', [-7, -0.8]], ['mediterranean', [7.4, 0.4], 'desert', [-7, -1]], ['mediterranean', [1.6, 7.8], 'antarctic', [-0.6, -7.4]],
   ['desert', [-2.4, 7.4], 'antarctic', [2.2, -7.4]],
 ];
 type Point2 = [x: number, z: number];

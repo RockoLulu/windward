@@ -473,6 +473,13 @@ export class BoatSim {
     this.telemetry();
     this.capsizeLogic();
   }
+  /** The same place on the water, now with other coordinates. */
+  shift(dx: number, dz: number) { this.x += dx; this.z += dz; this.lastX = this.x; this.lastZ = this.z; }
+  /** The same boat in a frame that is turned round about half a circle, with its middle at (mx, mz) in this one: the other side of a pole. */
+  about(mx: number, mz: number) {
+    this.x = mx - this.x; this.z = mz - this.z; this.lastX = this.x; this.lastZ = this.z; this.vx = -this.vx; this.vz = -this.vz; const { qx, qy, qz, qw } = this; this.qx = qz; this.qy = qw; this.qz = -qx; this.qw = -qy;
+    this.wind.x = -this.wind.x; this.wind.z = -this.wind.z; this.wind.from = wrap(this.wind.from + Math.PI); this.updateRot(); this.telemetry();
+  }
   private lastX = 0; private lastZ = 0; private hikeI = 0; private tick = 0;
 
   /** Surface height, reusing the trochoid shift found at the hull centre (accurate at hull scale). */

@@ -4,7 +4,7 @@ import { DOTS_GLSL, DUNE, DUNES_GLSL } from '../sim/dunes.ts';
 import { clamp, smooth } from '../sim/math.ts';
 import { ground } from '../sim/schlei.ts';
 import { STRIP_GLSL, stripUniforms } from '../sim/airstrips.ts';
-import { AIRFIELDS, terrainHeight, type RegionId } from '../sim/world.ts';
+import { AIRFIELDS, RIM, RIM_GLSL, terrainHeight, type RegionId } from '../sim/world.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL } from './glsl.ts';
 import type { GroundMaterials } from './ground.ts';
 import { seen } from './realms.ts';
@@ -16,14 +16,16 @@ export const landGlsl = (made: boolean) => /* glsl */ `
 precision highp sampler2D; uniform sampler2D uGrid, uDots; uniform vec4 uLand; uniform vec3 uLandH; ${STRIP_GLSL}
 ${DOTS_GLSL}
 ${made ? DUNES_GLSL + '\n/** Slope and make-up of the ground under the sand, and how far it is left to itself. */ vec4 gLand = vec4(0.0);' : ''}
-float landHeight(vec2 p) {
+float gridHeight(vec2 p) {
   vec2 n = vec2(uLand.x, uLandH.y * 2.0 / uLand.y), u = (p + uLandH.xy) / uLand.y; if (uLandH.z < 0.5) u.x = min(u.x, n.x); u -= floor(u / (2.0 * n)) * 2.0 * n; u = n - abs(n - u);
   ivec2 N = ivec2(n + 0.5) - 1, i = clamp(ivec2(floor(u)), ivec2(0), N); vec2 f = u - vec2(i) - 0.5, q0 = 0.5 * (0.5 - f) * (0.5 - f), q1 = 0.75 - f * f, q2 = 0.5 * (0.5 + f) * (0.5 + f), d0 = f - 0.5, d1 = -2.0 * f, d2 = f + 0.5;
   float h = 0.0${made ? ', m = 0.0' : ''}; vec2 g = vec2(0.0); for (int b = -1; b <= 1; b++) { float wy = b < 0 ? q0.y : b == 0 ? q1.y : q2.y, dy = b < 0 ? d0.y : b == 0 ? d1.y : d2.y; for (int a = -1; a <= 1; a++) { float wx = a < 0 ? q0.x : a == 0 ? q1.x : q2.x, dx = a < 0 ? d0.x : a == 0 ? d1.x : d2.x, v = texelFetch(uGrid, clamp(i + ivec2(a, b), ivec2(0), N), 0).r; ${made ? 'm += texelFetch(uGrid, clamp(i + ivec2(a, b), ivec2(0), N), 0).g * wx * wy; ' : ''}h += v * wx * wy; g += v * vec2(dx * wy, wx * dy); } }
   if (h < -3.0) return h; float s = length(g) / uLand.y;
   ${made ? `float calm = broken(p), l = laid(p, h, m, s, calm); gLand = vec4(g / uLand.y, m, calm); h += l; if (m >= 0.0) return h; h -= l; return h + l + uLand.w * -m * calm * (0.12 + min(1.4, s)) * smoothstep(-3.0, 3.0, h) * (5.0 * dots(p / 43.0, 1.0) + 2.3 * dots(p / 17.0, 2.0) + 0.9 * dots(p / 6.7, 3.0));` : ''}
   return h + uLand.w * broken(p) * (0.12 + min(1.4, s)) * smoothstep(-3.0, 3.0, h) * (5.0 * dots(p / 43.0, 1.0) + 2.3 * dots(p / 17.0, 2.0) + 0.9 * dots(p / 6.7, 3.0));
-}`;
+}
+${RIM_GLSL}
+float landHeight(vec2 p) { float h = gridHeight(p), k = ending(p); return k < 1.0 ? mix(uRimY, h, k) : h; }`;
 /** A square tile from the shared patch, sliding onto the next coarser raster before it is swapped for it. */
 const tileGlsl = (made: boolean) => /* glsl */ `attribute vec4 aTile; uniform float uM; uniform vec3 uEye; ${made ? 'varying vec4 vLand;' : ''} ${landGlsl(made)}`;
 const tileVert = (made: boolean) => /* glsl */ `
@@ -45,10 +47,10 @@ export class Land {
   readonly mirror = new THREE.Scene();
   private readonly geo = new THREE.InstancedBufferGeometry(); private readonly tiles: THREE.InstancedBufferAttribute; private readonly max: Float32Array[] = []; private readonly min: Float32Array[] = []; private readonly cols: number; private readonly rows: number;
   private readonly range: number[]; private readonly u; private readonly macro: THREE.WebGLRenderTarget; private readonly soft: THREE.WebGLRenderTarget; private readonly shade: THREE.WebGLRenderTarget; private readonly shadeMat: THREE.ShaderMaterial; private readonly quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera();
-  private readonly mask: THREE.DataTexture | null = null; private readonly lit = new THREE.Vector3(9, 9, 9); private readonly tex: THREE.DataTexture; private readonly frustum = new THREE.Frustum(); private readonly box = new THREE.Box3(); private readonly m4 = new THREE.Matrix4(); private count = 0; private focusSun = 1; private clock = 0; private readonly grid: Grid; private readonly atm: Atmosphere;
+  private readonly mask: THREE.DataTexture | null = null; private readonly lit = new THREE.Vector3(9, 9, 9); private readonly tex: THREE.DataTexture; private readonly frustum = new THREE.Frustum(); private readonly box = new THREE.Box3(); private readonly m4 = new THREE.Matrix4(); private count = 0; private focusSun = 1; private clock = 0; private readonly grid: Grid; private readonly ends: readonly number[]; private readonly atm: Atmosphere;
 
   constructor(grid: Grid, rough: number, region: RegionId, high: boolean, r: THREE.WebGLRenderer, atm: Atmosphere, mats: GroundMaterials) {
-    this.grid = grid; this.atm = atm; const made = grid.made, LAND_GLSL = landGlsl(made), TILE_GLSL = tileGlsl(made), TILE_VERT = tileVert(made), n = grid.n, m = grid.rows, M = high ? 32 : 18, wide = n > m; this.cols = wide ? 3 : 1; this.rows = wide ? 2 : 1;
+    this.grid = grid; this.atm = atm; const rim = RIM!; this.ends = rim.to; const made = grid.made, LAND_GLSL = landGlsl(made), TILE_GLSL = tileGlsl(made), TILE_VERT = tileVert(made), n = grid.n, m = grid.rows, M = high ? 32 : 18, wide = n > m; this.cols = wide ? 3 : 1; this.rows = wide ? 2 : 1;
     dotsTex ??= (() => { const t = new THREE.DataTexture(DOTS, 256, 256, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; })();
     // Half the bytes will do for a wide, low country.
     const half = THREE.DataUtils.toHalfFloat, d = wide ? new Uint16Array(n * m * 2) : new Float32Array(n * m * 2); for (let i = 0; i < n * m; i++) { const f = made ? grid.flow[i] : clamp(grid.flow[i] / 620, 0, 1); d[i * 2] = wide ? half(grid.h[i]) : grid.h[i]; d[i * 2 + 1] = wide ? half(f) : f; }
@@ -58,7 +60,7 @@ export class Land {
     this.soft = new THREE.WebGLRenderTarget(n, m, { ...tile, type: THREE.HalfFloatType, format: THREE.RGFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.macro = new THREE.WebGLRenderTarget(S, T, { ...tile, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: high ? 8 : 4 });
     this.shade = new THREE.WebGLRenderTarget(S >> 1, T >> 1, { ...tile, format: THREE.RedFormat, minFilter: THREE.LinearFilter });
-    const base = { ...stripUniforms(AIRFIELDS), uGrid: { value: this.tex }, uDots: { value: dotsTex }, uLand: { value: new THREE.Vector4(n, grid.cell, grid.half, rough) }, uLandH: { value: new THREE.Vector3(grid.half, grid.halfZ, grid.open ? 0 : 1) } }, mk = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; ${fragmentShader}` });
+    const base = { ...stripUniforms(AIRFIELDS), uGrid: { value: this.tex }, uDots: { value: dotsTex }, uLand: { value: new THREE.Vector4(n, grid.cell, grid.half, rough) }, uLandH: { value: new THREE.Vector3(grid.half, grid.halfZ, grid.open ? 0 : 1) }, uRimA: { value: new THREE.Vector4(...rim.from) }, uRimB: { value: new THREE.Vector4(...rim.to) }, uRimY: { value: rim.bed } }, mk = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, vertexShader: QUAD, fragmentShader: `precision highp float; varying vec2 vUv; ${fragmentShader}` });
     const copy = mk(base, made ? `${LAND_GLSL} void main(){ vec2 p = (vUv * 2.0 - 1.0) * uLandH.xy; gl_FragColor = vec4(landHeight(p), texelFetch(uGrid, ivec2(gl_FragCoord.xy), 0).g, 0.0, 1.0); }` : 'precision highp sampler2D; uniform sampler2D uGrid; void main(){ gl_FragColor = vec4(texelFetch(uGrid, ivec2(gl_FragCoord.xy), 0).rg, 0.0, 1.0); }'); this.pass(r, copy, this.soft); copy.dispose();
     // Once: slope, how much of the sky each spot sees, and where water gathers.
     const bake = mk({ ...base, uSoft: { value: this.soft.texture } }, `${LAND_GLSL} uniform sampler2D uSoft; void main(){ vec2 p = (vUv * 2.0 - 1.0) * uLandH.xy; float e = ${((grid.half * 2) / S).toFixed(3)}, h = landHeight(p); vec2 g = vec2(landHeight(p + vec2(e, 0.0)) - landHeight(p - vec2(e, 0.0)), landHeight(p + vec2(0.0, e)) - landHeight(p - vec2(0.0, e))) / (2.0 * e); vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
@@ -85,10 +87,10 @@ export class Land {
     this.u = { ...base, uMask: { value: this.mask }, uM: { value: M }, uEye: { value: new THREE.Vector3() }, uMacro: { value: this.macro.texture } };
     this.mesh = new THREE.Mesh(this.geo, mats.land(this.u, TILE_GLSL, TILE_VERT)); this.mesh.frustumCulled = false; this.mesh.receiveShadow = high; this.mesh.matrixAutoUpdate = false;
     const F = FAR[region], col = (k: number) => { const q = new THREE.Color(F[k]); return `vec3(${q.r.toFixed(4)}, ${q.g.toFixed(4)}, ${q.b.toFixed(4)})`; };
-    const far = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ uniforms: { ...this.u, ...atm.u }, vertexShader: `varying vec3 vWp; ${TILE_GLSL} void main(){ ${TILE_VERT} gl_Position = projectionMatrix * viewMatrix * vec4(vWp, 1.0); }`, fragmentShader: `varying vec3 vWp; uniform sampler2D uMacro, uShade; uniform vec3 uLandH, uSunCol, uSunDir, uSkyLight; uniform float uCover; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+    const far = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ uniforms: { ...this.u, ...atm.u }, vertexShader: `varying vec3 vWp; ${TILE_GLSL} void main(){ ${TILE_VERT} gl_Position = projectionMatrix * viewMatrix * vec4(vWp, 1.0); }`, fragmentShader: `varying vec3 vWp; uniform sampler2D uMacro, uShade; uniform vec3 uShadeK, uLandH, uSunCol, uSunDir, uSkyLight; uniform float uCover; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
       void main(){ if (vWp.y < 0.0) discard; vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); if (uLandH.z < 0.5) mu.x = min(mu.x, 0.9999); vec4 M = texture2D(uMacro, mu); vec2 g = (M.xy * 2.0 - 1.0) * (1.0 - 2.0 * mod(floor(mu), 2.0)); vec3 N = vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y); float sl = length(g) / N.y;
         vec3 c = mix(${col(0)}, ${col(1)}, smoothstep(1.3, 0.8, sl)); c = mix(c, ${col(2)}, smoothstep(1.8, 1.2, sl) * smoothstep(${(F[4] + 80).toFixed(1)}, ${(F[4] - 80).toFixed(1)}, vWp.y)); c = mix(c, ${col(3)}, smoothstep(${(F[5] - 60).toFixed(1)}, ${(F[5] + 100).toFixed(1)}, vWp.y) * smoothstep(1.4, 0.8, sl));
-        c *= uSunCol * 0.318 * max(0.0, dot(N, uSunDir)) * texture2D(uShade, mu).r * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight * M.z; vec3 V = vWp - cameraPosition; gl_FragColor = vec4(mix(c, hazeAt(normalize(V)), fogAmount(length(V))), 1.0); }` })); far.frustumCulled = false; this.mirror.add(far);
+        c *= uSunCol * 0.318 * max(0.0, dot(N, uSunDir)) * shadeAt(uShade, vWp.xz * uShadeK.xz) * (1.0 - 0.95 * smoothstep(0.55, 1.0, uCover)) + uSkyLight * M.z; vec3 V = vWp - cameraPosition; gl_FragColor = vec4(mix(c, hazeAt(normalize(V)), fogAmount(length(V))), 1.0); }` })); far.frustumCulled = false; this.mirror.add(far);
     atm.u.uShade.value = this.shade.texture; atm.u.uShadeK.value.set(1 / (2 * grid.half), 1, 1 / (2 * grid.halfZ)); atm.farLand = this.mirror;
   }
   private pass(r: THREE.WebGLRenderer, m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) { const old = r.getRenderTarget(); this.quad.material = m; r.setRenderTarget(to); r.render(this.scene, this.cam); r.setRenderTarget(old); }
@@ -96,7 +98,7 @@ export class Land {
   private pick(level: number, i: number, j: number) {
     // Tiles past the edge are mirror images of those inside.
     const c = (LEAF >> level) * this.cols, e0 = (LEAF >> level) * this.rows, { grid } = this, wrap = (k: number, c: number) => { const q = ((k % (2 * c)) + 2 * c) % (2 * c); return q < c ? q : 2 * c - 1 - q; }, k = wrap(j, e0) * c + wrap(grid.open ? Math.min(i, c - 1) : i, c), hi = this.max[level][k] + 12; if (hi < 8.5) return;
-    const s = (grid.half * 2) / c, x = i * s - grid.half, z = j * s - grid.halfZ, e = this.u.uEye.value, dx = Math.max(x - e.x, 0, e.x - x - s), dz = Math.max(z - e.z, 0, e.z - z - s), d = Math.sqrt(dx * dx + dz * dz + e.y * e.y);
+    const s = (grid.half * 2) / c, x = i * s - grid.half, z = j * s - grid.halfZ, [W, E, N, S] = this.ends; if (x + s < -W - 350 || x > E + 350 || z + s < -N - 350 || z > S + 350) return; const e = this.u.uEye.value, dx = Math.max(x - e.x, 0, e.x - x - s), dz = Math.max(z - e.z, 0, e.z - z - s), d = Math.sqrt(dx * dx + dz * dz + e.y * e.y);
     this.box.min.set(x, -hi, z); this.box.max.set(x + s, hi, z + s); if (!this.frustum.intersectsBox(this.box)) return;
     if (level > 0 && d < this.range[level - 1]) { for (let q = 0; q < 4; q++) this.pick(level - 1, i * 2 + (q & 1), j * 2 + (q >> 1)); return; }
     if (this.count < 1400) (this.tiles.array as Float32Array).set([x, z, s, this.range[level]], this.count++ * 4);
@@ -114,7 +116,7 @@ export class Land {
   /** Share of the sun that gets past the mountains at a point on the water. */
   sunAt(x: number, z: number): number {
     const s = this.atm.u.uSunDir.value, l = Math.max(1e-3, Math.hypot(s.x, s.z)), o: Sample = { h: 0, gx: 0, gz: 0 }; let clear = 1;
-    for (let d = 25; d < 7000; d *= 1.09) { const y = 3 + (d * s.y) / l; if (y > 1300) break; clear = Math.min(clear, (y - (this.grid.made ? terrainHeight(x + (s.x / l) * d, z + (s.z / l) * d) : this.grid.at(x + (s.x / l) * d, z + (s.z / l) * d, o).h)) / (3 + d * 0.022)); }
+    for (let d = 25; d < 7000; d *= 1.09) { const y = 3 + (d * s.y) / l; if (y > 1300 || Math.abs(x + (s.x / l) * d) > this.grid.half || Math.abs(z + (s.z / l) * d) > this.grid.halfZ) break; clear = Math.min(clear, (y - (this.grid.made ? terrainHeight(x + (s.x / l) * d, z + (s.z / l) * d) : this.grid.at(x + (s.x / l) * d, z + (s.z / l) * d, o).h)) / (3 + d * 0.022)); }
     return smooth(-0.6, 0.9, clear);
   }
   get triangles() { return (this.count * this.geo.index!.count) / 3; }

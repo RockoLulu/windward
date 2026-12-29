@@ -20,7 +20,6 @@ import { Cumuli } from './cumulus.ts';
 import { throwShade } from './landShade.ts';
 import { Kettle } from './kettle.ts';
 import { columns, isDry } from '../sim/devils.ts';
-import { SKY } from '../sim/cumuli.ts';
 import { AirCam } from './aircam.ts';
 import { GliderModel } from './glider.ts';
 import { RacerModel } from './racer.ts';
@@ -162,7 +161,7 @@ export class View {
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
-    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, isDry(REGION.id) ? (WHEELS(player.spec.id) ? columns(env, this.camera.position.x, this.camera.position.z, 2000) : []) : this.cumuli.young, this.camera.position, env.t, env.driftX * SKY, env.driftZ * SKY, terrainHeight);
+    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, isDry(REGION.id) ? (WHEELS(player.spec.id) ? columns(env, this.camera.position.x, this.camera.position.z, 2000) : []) : this.cumuli.young, this.camera.position, env.t, env.airX, env.airZ, terrainHeight);
     this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
