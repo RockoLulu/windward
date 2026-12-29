@@ -141,7 +141,7 @@ export class Offing {
   /** What keeps the clock at its real pace; empty when nothing does. */
   get why(): string {
     const { s } = this, p = s.player, w = s.env.now, h = this.heading ?? p.heading; if (p.capsized || p.aground || p.engine && 'mishap' in p.engine && p.engine.mishap) return ' ';
-    if (this.beset(900)) return tr('A ship is near'); if (w.storm > 0.3 || w.wind > 16) return tr('Heavy weather needs you'); if ((w.sand ?? 0) > 0.3) return tr('Heavy weather needs you');
+    if (!p.engine?.airborne && this.beset(900)) return tr('A ship is near'); if (w.storm > 0.3 || w.wind > 16) return tr('Heavy weather needs you'); if ((w.sand ?? 0) > 0.3) return tr('Heavy weather needs you');
     if (!p.engine?.airborne) for (let d = 0; d <= 900; d += 300) if (iceAt(p.x + Math.sin(h) * d, p.z - Math.cos(h) * d) > 0.03) return tr('Ice ahead'); return s.held();
   }
   /** With a coast to sail for the crew takes the helm while time runs fast, and beats to windward if it must. How far she is from her course, 0..1, for time to run slower while she turns. */
@@ -177,7 +177,7 @@ export class Offing {
   /** The time-lapse: she sails on as always, through the same waves, and the sea she sails on slides over the ground. */
   private rush(dt: number) {
     const { s } = this, p = s.player, E = p.engine, air = !!E?.airborne, near = this.stale ? 1e5 : Math.min(this.shore, landfall(REGION.id, p.x, p.z, REGION.id).d), f = Math.min(1, dt / 2); this.vx += (p.vx - this.vx) * f; this.vz += (p.vz - this.vz) * f;
-    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : this.manned ? DASH / this.boards.gain ** 1.6 : DASH, Math.max(0, room / 9), Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
+    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : this.manned ? DASH / this.boards.gain ** 1.6 : DASH, Math.max(0, room / 9), air ? 1e9 : Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
     this.rest = this.fast ? 6 : this.rest - dt; this.offer = !this.fast && this.rest <= 0 && !why && this.away && near > NEAR * 1.7 && (v > 0.8 && goal > 1.6 || !!this.bound && !E);
     if (this.fast) {
       if (why || !this.away || near < NEAR * 1.15 || !air && s.hold === null) { this.fast = false; if (why.trim()) s.toast(tr('{why}: back to real time', { why })); else if (near < NEAR * 1.15) s.toast(tr('Land ahead: back to real time')); }
