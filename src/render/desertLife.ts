@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import { member, trails, type Step, type Trail } from '../sim/caravans.ts';
 import { OASIS } from '../sim/desertLand.ts';
@@ -55,7 +56,7 @@ export function walking(atm: Atmosphere, bounce = 'vec3(0.5, 0.33, 0.19)', coat:
 }
 /** Their shadows: the same shapes laid down on the ground along the sun. */
 export function shade(atm: Atmosphere) {
-  return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform sampler2D uShade; uniform vec3 uShadeK; varying float vLit; uniform vec3 uSunDir; ${STRIDE} varying float vD; void main() { vec3 p = position, n = normal; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); vec2 g = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz; vLit = uShadeK.y > 0.0 ? textureLod(uShade, g * uShadeK.xz + 0.5, 0.0).r : 1.0; gl_Position = projectionMatrix * q; }`,
+  return new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: `uniform sampler2D uShade; uniform vec3 uShadeK; varying float vLit; uniform vec3 uSunDir; ${STRIDE} varying float vD; void main() { vec3 p = position, n = normal; stride(p, n); vTone = 1.0; mat3 M = mat3(instanceMatrix); vec3 s = uSunDir * M; p.y = max(p.y, 0.0); p = p - s * (p.y / max(0.12, s.y)) + vec3(0.0, 0.05, 0.0); vec4 q = viewMatrix * instanceMatrix * vec4(p, 1.0); vD = length(q.xyz); vec2 g = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz; vLit = uShadeK.y > 0.0 ? textureLod(uShade, g * uShadeK.xz + 0.5, 0.0).r : 1.0; ${bendView('q')} gl_Position = projectionMatrix * q; }`,
     fragmentShader: `uniform float uCover; uniform vec3 uSunDir; uniform vec4 uSand; uniform float uFogDensity; varying float vD, vLit; void main() { gl_FragColor = vec4(0.05, 0.035, 0.03, 0.5 * vLit * smoothstep(0.03, 0.14, uSunDir.y) * (1.0 - smoothstep(0.5, 0.95, uCover)) * (1.0 - uSand.a) * exp(-vD * uFogDensity)); }` });
 }
 export class Herd {

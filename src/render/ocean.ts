@@ -6,6 +6,7 @@ import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
+import { BEND_GLSL } from './bend.ts';
 import { patchTexture } from './patches.ts';
 import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
@@ -98,7 +99,7 @@ class Mirror {
   private aim(cam: THREE.PerspectiveCamera, y: number) {
     const v = this.cam, h = Math.round(this.w / Math.max(0.5, cam.aspect)); if (this.rt.height !== h) this.rt.setSize(this.w, h);
     cam.updateMatrixWorld(); const e = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld), f = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(cam.matrixWorld);
-    v.position.set(e.x, 2 * y - e.y, e.z); v.up.set(up.x, -up.y, up.z); v.lookAt(e.x + f.x, 2 * y - e.y - f.y, e.z + f.z); v.updateMatrixWorld(); v.projectionMatrix.copy(cam.projectionMatrix);
+    v.position.set(e.x, 2 * y - e.y, e.z); v.up.set(up.x, -up.y, up.z); v.lookAt(e.x + f.x, 2 * y - e.y - f.y, e.z + f.z); v.updateMatrixWorld(); v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrix.elements[15] = 0; // the picture in the water is that of the flat world
     this.m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
   }
   /** Mountains: far away, so the sharp horizon at sea level is all the clipping they need. */
@@ -169,6 +170,7 @@ export class Ocean {
         varying vec3 vW; varying vec2 vQ; varying vec2 vS; varying vec2 vMap; varying vec2 vIn; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
         ${WASH_GLSL}
+        ${BEND_GLSL}
         void main(){
           vec2 p = position.xz;
           vMap = (p + uOrigin) * uMapK + 0.5;
@@ -186,7 +188,7 @@ export class Ocean {
           for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; vVar += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * fine); }
           vec3 w = vec3(p.x + d.x + uOrigin.x, d.y, p.y + d.z + uOrigin.y); if (uWashN > 0) w.y += washAt(w.xz, cell).x;
           vW = w;
-          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+          w.y -= sunk(w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
         uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform vec4 uNearAt, uWideAt; uniform float uReflY, uFarOn, uSeabed; uniform vec3 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec2 uTurn[3]; uniform vec3 uShadeK;

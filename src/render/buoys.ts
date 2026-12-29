@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smooth } from '../sim/math.ts';
@@ -110,7 +111,7 @@ export class Buoys {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aL', new THREE.BufferAttribute(this.lit, 2).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aC', new THREE.BufferAttribute(col, 3));
     this.lights = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uK: this.uK, uH: this.uH, uFogDensity: atm.u.uFogDensity },
       vertexShader: `attribute vec2 aL; attribute vec3 aC; uniform float uK, uH, uFogDensity; varying vec3 vC; varying float vR; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); float d = length(q.xyz), f = d * uFogDensity * 0.45; vR = aL.y; vC = aC * aL.x * uK * exp(-f * f - f * 0.18); q.xyz *= 1.0 - 0.6 / max(1.2, d);
-        gl_Position = projectionMatrix * q; gl_PointSize = clamp((vR > 0.5 ? 2.6 : 2.2) * projectionMatrix[1][1] * uH * 0.5 / d, uH * (vR > 0.5 ? 0.019 : 0.016), uH * 0.12); if (aL.x < 0.004) gl_Position = vec4(2.0); }`,
+        ${bendView('q')} gl_Position = projectionMatrix * q; gl_PointSize = clamp((vR > 0.5 ? 2.6 : 2.2) * projectionMatrix[1][1] * uH * 0.5 / d, uH * (vR > 0.5 ? 0.019 : 0.016), uH * 0.12); if (aL.x < 0.004) gl_Position = vec4(2.0); }`,
       fragmentShader: `varying vec3 vC; varying float vR; void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; if (vR > 0.5) c.x *= 4.5; float d = dot(c, c); if (d > 1.0) discard; float h = 1.0 - d; vec3 k = vC * (h * h * h * 0.55) + (vR > 0.5 ? vec3(0.0) : (vC * 1.6 + vec3(0.5) * max(vC.r, vC.g)) * smoothstep(0.09, 0.02, d)); gl_FragColor = vec4(k, 1.0); }` }));
     this.lights.frustumCulled = false; this.lights.renderOrder = 23; this.lights.visible = false; this.lights.onBeforeRender = (r) => { this.uH.value = r.getDrawingBufferSize(size).y; }; this.root.add(this.lights);
   }

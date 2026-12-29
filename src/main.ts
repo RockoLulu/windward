@@ -13,7 +13,8 @@ import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
 import { BOATS, FLIES, noUpgrades } from './sim/boats.ts';
-import { REGION_IDS } from './sim/world.ts';
+import { REGION, REGION_IDS } from './sim/world.ts';
+import { spotIn } from './ui/globe.ts';
 import { DEG, clamp } from './sim/math.ts';
 import { hasDark, type WeatherId } from './sim/weather.ts';
 import { Hud } from './ui/hud.ts';
@@ -73,6 +74,8 @@ export class App {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now;
     if (dt <= 0) return;
+    // Behind the globe a boat on show waits; a room or a trip goes on unseen.
+    if (this.menus.globe.on) { this.menus.globe.frame(dt); if (!this.sailing) return; }
     this.hud.update(dt); this.session.frame(dt); this.hud.guide();
   };
   private begin(cfg: SessionConfig, t = 0) {
@@ -90,6 +93,7 @@ export class App {
   }
   /** Boat sailing behind the menus. In a harbour or lobby this also previews changes. */
   showBoat() {
+    if (this.session && this.sailing) this.menus.here = spotIn(REGION.id, this.session.player.x, this.session.player.z);
     const p = this.profile, yaw = this.view.yaw;
     this.begin({ mode: 'show', env: { seed: 7, region: p.region, weather: 'fair', windFrom: 200 * DEG, hour: 16.5, dayRate: 0 }, boat: p.boat, upgrades: p.upgrades[p.boat] }); this.view.yaw = yaw || 2.4;
     this.panelMoved();
@@ -98,7 +102,7 @@ export class App {
   panelMoved() {
     const el = this.menus.root.querySelector('.panel') as HTMLElement, open = !this.menus.root.hidden && (!this.sailing || this.menus.page === 'harbour'), r = el.getBoundingClientRect(), side = innerWidth > innerHeight || innerWidth > 760;
     this.view.inset = open ? (side ? { left: r.right, bottom: 0 } : { left: 0, bottom: innerHeight - r.top }) : { left: 0, bottom: this.sailing && !side ? 170 : 0 };
-    this.view.resize();
+    this.view.resize(); this.menus.placed(); this.menus.globe.layout(...this.menus.free());
   }
 
   startRace(r: RaceSetup) {
@@ -122,7 +126,7 @@ export class App {
 
   pause() { if (!this.sailing || this.menus.page) return; this.session.paused = true; this.menus.pause(); }
   resume() { this.menus.hide(); this.session.paused = false; }
-  private openChart() { if (this.menus.page === 'chart') this.resume(); else if (!this.menus.page) { this.session.paused = true; this.menus.chart(); } }
+  private openChart() { if (this.menus.page === 'chart' || this.menus.page === 'world') this.resume(); else if (!this.menus.page) { this.session.paused = true; this.menus.chart(); } }
   again() { const c = this.session.cfg; if (c.race) { const seed = rand(); this.begin({ ...c, env: { ...c.env, seed, windFrom: (seed % 360) * DEG } }); } }
   quit() {
     if (this.room) { if (this.room.host) { this.room.backToLobby(); this.toLobby(); } else this.leaveRoom(); return; }

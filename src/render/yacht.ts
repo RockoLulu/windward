@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import type { Mate } from '../game/company.ts';
 import type { BoatSim } from '../sim/boat.ts';
@@ -19,7 +20,7 @@ import { yachtParts } from './yachtParts.ts';
 /** Light of the lamps under the platform, spreading through the water astern. */
 let pool: { g: THREE.BufferGeometry; m: THREE.ShaderMaterial } | null = null;
 const glowPool = () => pool ??= { g: new THREE.PlaneGeometry(16, 13).rotateX(-Math.PI / 2), m: new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -200, uniforms: { uK: { value: 0 }, uT: { value: 0 } },
-  vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; vec4 e = modelViewMatrix * vec4(position, 1.0); ' + bendView('e') + ' gl_Position = projectionMatrix * e; }',
   fragmentShader: `uniform float uK, uT; varying vec2 vP; void main(){ vec2 p = vP - vec2(4.6, 0.0); p += 0.3 * sin(p.yx * 1.7 + uT * vec2(0.9, 1.2)) + 0.14 * sin(p.yx * 4.3 - uT * vec2(1.6, 1.1)) + 0.05 * sin(p.yx * 11.0 + uT * 2.3); float a = 0.0; for (int i = 0; i < 4; i++) { vec2 d = p - vec2(0.0, -2.1 + 1.4 * float(i)); float r = length(d * vec2(d.x > 0.0 ? 1.6 : 0.55, 1.0)); a += exp(-r * 1.15) + 0.8 * exp(-r * 3.4); } a *= 0.75 + 0.35 * sin(p.x * 5.0 + 2.0 * sin(p.y * 3.0 + uT)) * sin(p.y * 6.0 - uT * 1.4);
     float e = smoothstep(8.0, 4.5, abs(vP.x)) * smoothstep(6.5, 4.0, abs(vP.y)); gl_FragColor = vec4(vec3(0.05, 0.55, 1.0) * a * e * uK, 1.0);
     #include <tonemapping_fragment>

@@ -101,8 +101,8 @@ export function nearest(r: RegionId, x: number, z: number, course: number | null
  * here they are spread out, so that every crossing still leaves and arrives in about its true direction. `size`: half the width of the region, degrees.
  */
 export const GLOBE: Record<RegionId, LatLon & { size: number }> = {
-  sweden: { lat: 15, lon: 126, size: 10 }, norway: { lat: 52, lon: -5, size: 10 }, denmark: { lat: 26, lon: -2, size: 10 }, caribbean: { lat: 36, lon: -118, size: 10 }, mediterranean: { lat: -17, lon: 17, size: 10 },
-  schlei: { lat: -5, lon: -20, size: 13.5 }, arctic: { lat: 77, lon: 15, size: 10 }, antarctic: { lat: -69, lon: 22, size: 10 }, desert: { lat: -36, lon: 60, size: 10 },
+  sweden: { lat: 8, lon: 132, size: 10 }, norway: { lat: 51, lon: 11, size: 10 }, denmark: { lat: 21, lon: -6, size: 10 }, caribbean: { lat: 40, lon: -120, size: 10 }, mediterranean: { lat: -17, lon: 14, size: 10 },
+  schlei: { lat: -6, lon: -17, size: 13.5 }, arctic: { lat: 77, lon: 20, size: 10 }, antarctic: { lat: -67, lon: 18, size: 10 }, desert: { lat: -38, lon: 56, size: 10 },
 };
 const RAD = Math.PI / 180;
 /** Point of a region on that globe, also far out at sea: where the picture of the region has it, and between the regions drawn towards all of them. */

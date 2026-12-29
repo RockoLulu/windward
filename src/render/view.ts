@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import { FLIES, WHEELS, type Upgrades } from '../sim/boats.ts';
 import type { Env } from '../sim/weather.ts';
-import { clamp, lerp, smooth, wrap } from '../sim/math.ts';
-import { REGION, terrainHeight } from '../sim/world.ts';
+import { DEG, clamp, lerp, smooth, wrap } from '../sim/math.ts';
+import { REGION, REGION_IDS, terrainHeight } from '../sim/world.ts';
 import type { Course } from '../sim/race.ts';
 import type { Guide } from '../sim/route.ts';
 import { BoatModel, type BoatView } from './boatModel.ts';
@@ -40,6 +40,10 @@ import { CourseProps, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
 import { World } from './terrain.ts';
+import { Planet } from './planet.ts';
+import { REACH } from './globeMap.ts';
+import { GLOBE } from '../sim/earth.ts';
+import { bendAt, dip, setBend } from './bend.ts';
 import { Post } from './post.ts';
 import { quality as q, setGlow } from './assets.ts';
 import { AFLOAT } from '../sim/workboats.ts';
@@ -104,10 +108,14 @@ export class View {
     this.post = this.high ? new Post() : null;
     this.resize(); addEventListener('resize', () => this.resize());
   }
+  /** The earth has the canvas: nothing else is drawn meanwhile. */
+  veiled = false; /** Counts how often the canvas was wiped. */ sized = 0; private ball: Planet | null = null;
+  /** The earth from outside, made when it is first asked for. */
+  get planet() { return (this.ball ??= new Planet(this.renderer, this.high, REGION_IDS.map((id) => ({ at: GLOBE[id], size: GLOBE[id].size * DEG * REACH })))); }
   resize() {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = innerHeight; this.sized++;
     // Four million pixels, multisampled, is plenty on any screen.
-    this.renderer.setPixelRatio(Math.min(this.ratio, Math.sqrt(4e6 / (w * h)))); this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(Math.min(this.veiled ? Math.min(devicePixelRatio, 2.5) : this.ratio, Math.sqrt(4e6 / (w * h)))); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.fov = w > h ? 52 : 68;
     if (this.inset.left || this.inset.bottom) this.camera.setViewOffset(w, h, -this.inset.left / 2, this.inset.bottom / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
@@ -135,7 +143,7 @@ export class View {
 
   /** Draw a frame. `alpha` extrapolates poses between physics steps. */
   draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean, way: Guide | null = null, best = false) {
-    const L = player.spec.hull.loa;
+    if (this.veiled) return; const L = player.spec.hull.loa;
     // A ship and the road behind her need a wider window on the water.
     this.wake.size = L > 40 ? 340 : 180;
     // First of all, because a new size wipes the canvas.
@@ -259,8 +267,9 @@ export class View {
     const up = plane ? smooth(8, 60, c.y) : 0; this.camera.near = this.inside ? lerp(0.5, 2, up) : helm ? 0.12 : lerp(lerp(0.3, 1, clamp(L / 20, 0, 1)), clamp(0.12 * c.distanceTo(l), 0.6, 4), up); this.camera.far = up > 0 ? 120000 : 24000;
     // A wider look at very high speed: more of what is about to pass.
     { const w = portrait > 1 ? 68 : 52, f = this.camera.fov, swift = b.spec.id === 'racer' && !this.showroom && this.mode !== 'bird'; this.camera.fov = swift ? f + (w + 9 * smooth(70, 200, b.sog) - f) * k : w; }
-    this.camera.updateProjectionMatrix();
+    this.camera.updateProjectionMatrix(); { const on = plane && !this.showroom && this.curved; if (on) setBend(this.camera, bendAt(c.y)); this.atm.u.uDip.value = on ? dip(c.y) : 0; }
   }
+  /** The horizon bends as one climbs. */ curved = true;
 
   /** Trade resolution for frame rate on slower GPUs. */
   private adapt() {

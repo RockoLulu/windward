@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { DEG } from '../sim/math.ts';
-import type { RegionId } from '../sim/world.ts';
 import { EYE, unit, type Orb, type Spot } from '../ui/orb.ts';
 import { asset } from './assets.ts';
 import { TOWNS } from './globeData.ts';
@@ -25,19 +24,23 @@ const AIR = /* glsl */ `precision highp float; varying vec2 vUv;
     float c = max(deck * (0.55 + 0.6 * fine), max(puffs, high)) * (1.0 - 0.8 * eye);
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), fbm(p * 6.0 + 21.0, 7), fbm(p * 2.2 + 2.6 * vec3(vn(p * 3.0), vn(p * 3.0 + 7.0), vn(p * 3.0 + 13.0)), 7), fbm(p * 40.0, 4)); }`;
 
+let blobs: Promise<Blob[]> | null = null;
+/** The pictures of the landscapes; asked for early they are there when the globe is. */
+export function pictures(): Promise<Blob[]> { return (blobs ??= Promise.all(['color', 'height'].map(async (f) => { const r = await fetch(asset(`globe/${f}.webp`)); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.blob(); })).catch((e) => { blobs = null; throw e; })); }
+
 /**
  * The earth from outside, drawn into the canvas of the game: one ray per pixel against a ball, so that its rim is smooth at any size
  * and nothing has to be kept in memory but the pictures of the landscapes. Nobody draws it unless something has changed.
  */
 export class Planet {
   private readonly r: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera(); private readonly quad: THREE.Mesh; private readonly mat: THREE.ShaderMaterial; private air: THREE.WebGLRenderTarget;
-  private readonly ids: RegionId[]; private tex: THREE.DataArrayTexture[] = [];
+  private tex: THREE.DataArrayTexture[] = [];
   /** Settled once the landscapes are on it, or will never be. */
   readonly ready: Promise<boolean>;
   private readonly u;
 
-  constructor(renderer: THREE.WebGLRenderer, high: boolean, lands: { id: RegionId; at: Spot; /** Half the width of its picture, as an angle, radians. */ size: number; turn?: number }[]) {
-    this.r = renderer; this.ids = lands.map((l) => l.id); const n = lands.length, frame = lands.map((l) => { const c = new THREE.Vector3(...unit(l.at)), e = new THREE.Vector3(-Math.sin(l.at.lon * DEG), 0, -Math.cos(l.at.lon * DEG)), s = new THREE.Vector3().crossVectors(e, c); return { c, e, s: s.multiplyScalar(s.y > 0 ? -1 : 1) }; });
+  constructor(renderer: THREE.WebGLRenderer, high: boolean, /** In the order of the pictures. */ lands: { at: Spot; /** Half the width of its picture, as an angle, radians. */ size: number }[]) {
+    this.r = renderer; const n = lands.length, frame = lands.map((l) => { const c = new THREE.Vector3(...unit(l.at)), e = new THREE.Vector3(-Math.sin(l.at.lon * DEG), 0, -Math.cos(l.at.lon * DEG)), s = new THREE.Vector3().crossVectors(e, c); return { c, e, s: s.multiplyScalar(s.y > 0 ? -1 : 1) }; });
     const blank = new THREE.DataArrayTexture(new Uint8Array(4 * n), 1, 1, n); blank.needsUpdate = true;
     this.u = {
       uMid: { value: new THREE.Vector2() }, uFocal: { value: 1 }, uAxes: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3() }, uPx: { value: 1 }, uOn: { value: 0 }, uAir: { value: null as THREE.Texture | null }, uCol: { value: blank as THREE.Texture }, uHei: { value: blank as THREE.Texture },
@@ -51,8 +54,7 @@ export class Planet {
   }
 
   private async load(n: number) {
-    const get = async (f: string) => { const r = await fetch(asset(`globe/${f}.webp`)); if (!r.ok) throw new Error(`${f}: ${r.status}`); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); };
-    const [a, b] = await Promise.all([get('color'), get('height')]), S = TILE, cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true })!; cv.width = cv.height = S;
+    const [a, b] = await Promise.all((await pictures()).map((q) => createImageBitmap(q, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))), S = TILE, cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true })!; cv.width = cv.height = S;
     const col = new Uint8Array(S * S * 4 * n), hei = new Uint8Array(S * S * n), lamps = new Uint8Array(S * S);
     for (let k = 0; k < n; k++) {
       const x = (k % 3) * S, y = ((k / 3) | 0) * S; g.drawImage(a, x, y, S, S, 0, 0, S, S); const c = g.getImageData(0, 0, S, S).data; g.drawImage(b, x, y, S, S, 0, 0, S, S); const h = g.getImageData(0, 0, S, S).data;

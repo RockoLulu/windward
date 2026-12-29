@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { coverAt, type Ground } from '../../src/sim/cover.ts';
 import { driftOf, iceAt } from '../../src/sim/ice.ts';
 import { NoiseTile, clamp, lerp, smooth } from '../../src/sim/math.ts';
-import { HALF_X, HALF_Z, HARBOURS, LAND, REGION, REGION_IDS, setRegion, terrainHeight, type RegionId } from '../../src/sim/world.ts';
+import { HALF_X, HALF_Z, HARBOURS, LAND, REGION, REGION_IDS, setRegion, type RegionId } from '../../src/sim/world.ts';
 import { REACH, encode } from '../../src/render/globeMap.ts';
 
 type C = [number, number, number];

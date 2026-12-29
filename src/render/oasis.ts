@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import { OASIS } from '../sim/desertLand.ts';
 import { hash2, lerp, smooth, vnoise } from '../sim/math.ts';
@@ -42,7 +43,7 @@ function pool(atm: Atmosphere): THREE.Mesh {
   const R = 118, N = 59, pos: number[] = [], d: number[] = [], idx: number[] = []; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = OASIS.x + ((i / N) * 2 - 1) * R, z = OASIS.z + ((j / N) * 2 - 1) * R; pos.push(x, 0.12, z); d.push(deep(x, z)); }
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + N + 1; if (Math.max(d[a], d[a + 1], d[b], d[b + 1]) > -0.4) idx.push(a, b, a + 1, a + 1, b, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(d, 1)); g.setIndex(idx); g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, vertexShader: 'attribute float aD; varying float vDeep; varying vec3 vW; void main() { vDeep = aD; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: atm.u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, vertexShader: 'attribute float aD; varying float vDeep; varying vec3 vW; void main() { vDeep = aD; vW = position; vec4 e = viewMatrix * vec4(position, 1.0); ' + bendView('e') + ' gl_Position = projectionMatrix * e; }',
     fragmentShader: `uniform vec3 uSunCol, uSunDir, uSkyLight, uShadeK; uniform sampler2D uShade; uniform float uTime; varying float vDeep; varying vec3 vW; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
       float h(vec2 p) { p = fract(p * vec2(0.1031, 0.113)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       float ripple(vec2 q, float px) { mat2 r = mat2(0.8, 0.6, -0.6, 0.8); float a = 0.0; if (px < 1.6) a += n(q * 0.55 + uTime * 0.17) * 0.09 * smoothstep(1.6, 0.5, px); if (px < 0.5) a += n(r * q * 1.9 - uTime * 0.31) * 0.03 * smoothstep(0.5, 0.15, px); if (px < 0.18) a += n(r * r * q * 5.3 + uTime * 0.6) * 0.009 * smoothstep(0.18, 0.05, px); return a; }
