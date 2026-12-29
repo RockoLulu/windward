@@ -6,6 +6,7 @@ import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
+import { BEND_GLSL, bendOf, setBend } from './bend.ts';
 import { patchTexture } from './patches.ts';
 import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
@@ -99,12 +100,12 @@ class Mirror {
   private aim(cam: THREE.PerspectiveCamera, y: number) {
     const v = this.cam, h = Math.round(this.w / Math.max(0.5, cam.aspect)); if (this.rt.height !== h) this.rt.setSize(this.w, h);
     cam.updateMatrixWorld(); const e = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld), f = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(cam.matrixWorld);
-    v.position.set(e.x, 2 * y - e.y, e.z); v.up.set(up.x, -up.y, up.z); v.lookAt(e.x + f.x, 2 * y - e.y - f.y, e.z + f.z); v.updateMatrixWorld(); v.projectionMatrix.copy(cam.projectionMatrix);
+    v.position.set(e.x, 2 * y - e.y, e.z); v.up.set(up.x, -up.y, up.z); v.lookAt(e.x + f.x, 2 * y - e.y - f.y, e.z + f.z); v.updateMatrixWorld(); v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrix.elements[15] = 0; // the picture in the water is that of the flat world
     this.m.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
   }
   /** Mountains: far away, so the sharp horizon at sea level is all the clipping they need. */
   renderFar(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-    const near = cam.near; cam.near = 4; cam.updateProjectionMatrix(); this.aim(cam, 0); cam.near = near; cam.updateProjectionMatrix();
+    const near = cam.near, k = bendOf(cam); cam.near = 4; cam.updateProjectionMatrix(); this.aim(cam, 0); cam.near = near; cam.updateProjectionMatrix(); setBend(cam, k);
     const old = r.getRenderTarget(), ca = r.getClearAlpha(); r.setRenderTarget(this.rt); r.setClearAlpha(0); r.clear(); r.render(scene, this.cam); r.setRenderTarget(old); r.setClearAlpha(ca);
   }
   render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, y: number, keep: Set<THREE.Object3D>) {
@@ -119,17 +120,19 @@ class Mirror {
 }
 
 export class Ocean {
+  /** The mesh for a bent sea, or the usual one. */ bend: (on: boolean) => void = () => {};
   readonly mesh: THREE.Mesh;
   private readonly u; private readonly ripples: Ripples; private readonly sea: SeaMap; private readonly mirror: Mirror; private readonly far: Mirror; private readonly atm: Atmosphere;
   constructor(renderer: THREE.WebGLRenderer, atm: Atmosphere, wake: Wake, high: boolean) {
     this.ripples = new Ripples(high); this.mirror = new Mirror(high); this.far = new Mirror(high, high ? 768 : 320); this.atm = atm;
     const rings = high ? 230 : 150, seg = high ? 256 : 168, R0 = 0.35, R1 = 15000, OUT = [30000, 60000, 118000]; // the last few only show from the air
-    const all = rings + OUT.length, pos = new Float32Array((all * seg + 1) * 3), cell = new Float32Array(all * seg + 1), idx: number[] = [];
+    // Where the sea bends the wide steps of the outer rings would cut through it like a chord: finer ones take their place there.
+    const BENT = 36, all = rings + OUT.length, pos = new Float32Array(((all + BENT) * seg + 1) * 3), cell = new Float32Array((all + BENT) * seg + 1), idx: number[] = []; let inner = 0, flat = 0;
     // Even spacing near the boat, then geometric growth to the horizon.
     let r = R0; const grow = (rr: number) => Math.max(high ? 0.28 : 0.42, rr * ((Math.PI * 2) / seg) * (rr > 900 ? 3.2 : 1.1));
     cell[0] = R0;
     for (let i = 0; i < all; i++) {
-      const step = grow(r);
+      const step = grow(r); if (i === rings - 2) inner = r; if (i === rings - 1) flat = idx.length;
       if (i >= rings - 1) r = i < rings ? R1 : OUT[i - rings];
       for (let j = 0; j < seg; j++) {
         const a = ((j + (i % 2) * 0.5) / seg) * Math.PI * 2, k = 1 + i * seg + j;
@@ -144,10 +147,18 @@ export class Ocean {
       }
       r += step;
     }
+    const bent = idx.slice(0, flat);
+    for (let i = 0; i < BENT; i++) {
+      const t = (i + 1) / BENT, q = inner * (118000 / inner) ** (t ** 1.7), was = i ? 1 + (all + i - 1) * seg : 1 + (rings - 2) * seg, now = 1 + (all + i) * seg, odd = (rings - 1 + i) % 2;
+      for (let j = 0; j < seg; j++) {
+        const a = ((j + odd * 0.5) / seg) * Math.PI * 2, k = now + j, j1 = (j + 1) % seg; pos[k * 3] = Math.cos(a) * q; pos[k * 3 + 2] = Math.sin(a) * q; cell[k] = Math.max(q - inner, (q * Math.PI * 2) / seg);
+        if (odd) bent.push(was + j, was + j1, k, was + j1, now + j1, k); else bent.push(was + j, now + j1, k, was + j, was + j1, now + j1);
+      }
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('cell', new THREE.BufferAttribute(cell, 1));
-    g.setIndex(idx);
+    g.setIndex(idx); const plain = g.index!, curved = new THREE.BufferAttribute(new Uint32Array(bent), 1); this.bend = (on) => { const want = on ? curved : plain; if (g.index !== want) g.setIndex(want); };
     this.u = {
       ...atm.u, ...washUniforms, /* A coast goes into the haze, not the water. */ uVeil: { value: 0 },
       uOrigin: { value: new THREE.Vector2() },
@@ -170,6 +181,7 @@ export class Ocean {
         varying vec3 vW; varying vec2 vQ; varying vec2 vS; varying vec2 vMap; varying vec2 vIn; varying float vAtt; varying float vY; varying float vVar;
         ${WAVE_GLSL}
         ${WASH_GLSL}
+        ${BEND_GLSL}
         void main(){
           vec2 p = position.xz;
           vMap = (p + uOrigin) * uMapK + 0.5;
@@ -187,7 +199,7 @@ export class Ocean {
           for (int i = 2; i < NW; i++) { float a = uAmp[i] * uWave[i].z * vAtt; vVar += 0.5 * a * a * smoothstep(0.9, 2.1, uWave[i].z * fine); }
           vec3 w = vec3(p.x + d.x + uOrigin.x, d.y, p.y + d.z + uOrigin.y); if (uWashN > 0) w.y += washAt(w.xz, cell).x;
           vW = w;
-          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+          w.y -= sunk(w); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uSea; uniform vec2 uOrigin, uDrift, uDrift2, uWakeO, uWindDir; uniform float uTime, uWakeS, uWind, uGust, uRain, uHs, uReflOn, uCover, uDay; uniform vec3 uSunDir, uSunCol, uSkyLight; uniform mat4 uReflM, uFarM; uniform vec4 uNearAt, uWideAt; uniform float uReflY, uFarOn, uSeabed; uniform vec3 uSurf; uniform vec3 uFade, uDeep, uShoal, uBed, uWeed, uGlow; uniform vec2 uTurn[3]; uniform vec3 uShadeK;

@@ -104,3 +104,25 @@ export function landfall(r: RegionId, x: number, z: number, but: RegionId | null
 export const overPole = (r: RegionId, x: number, z: number): Point | null => { const c = EARTH[r].z + z, p = c < POLE_N ? POLE_N : c > POLE_S ? POLE_S : null; return p === null ? null : { x: x + round(x + ROUND / 2), z: 2 * (p - EARTH[r].z) }; };
 /** The gate to a region's waters nearest to a point, both in its own coordinates. */
 export const gate = (r: RegionId, x: number, z: number): Point => CROSSINGS_FROM[r].reduce((a, c) => (Math.hypot(c.out.x - x, c.out.z - z) < Math.hypot(a.x - x, a.z - z) ? c.out : a), CROSSINGS_FROM[r][0].out);
+
+// ------------------------------------------------------------ the picture of it
+/**
+ * Where the regions stand on the globe one turns in the menu and on the chart. At their real places five of them would lie on top of each other, and much too small for a thumb:
+ * here they are spread out, so that every crossing still leaves and arrives in about its true direction. `size`: half the width of the region, degrees.
+ */
+export const GLOBE: Record<RegionId, LatLon & { size: number }> = {
+  sweden: { lat: 8, lon: 132, size: 10 }, norway: { lat: 51, lon: 11, size: 10 }, denmark: { lat: 21, lon: -6, size: 10 }, caribbean: { lat: 40, lon: -120, size: 10 }, mediterranean: { lat: -17, lon: 14, size: 10 },
+  schlei: { lat: -6, lon: -17, size: 13.5 }, arctic: { lat: 77, lon: 20, size: 10 }, antarctic: { lat: -67, lon: 18, size: 10 }, desert: { lat: -38, lon: 56, size: 10 },
+};
+const RAD = Math.PI / 180;
+/** Point of a region on that globe, also far out at sea: where the picture of the region has it, and between the regions drawn towards all of them. */
+export function onGlobe(r: RegionId, x: number, z: number): LatLon {
+  const cx = EARTH[r].x + x, cz = EARTH[r].z + z, q = [0, 0, 0];
+  for (const id of IDS) {
+    // Past its edge a region's own scale is far too large for the shrunken sea: it goes on at a quarter of it.
+    const p = EARTH[id], g = GLOBE[id], [a, b] = p.half, k = (g.size * RAD) / a, dx = round(cx - p.x), dz = cz - p.z, d = outside(id, dx, dz), u0 = clamp(dx, -a, a), v0 = clamp(dz, -b, b), u = (u0 + (dx - u0) * 0.25) * k, v = (v0 + (dz - v0) * 0.25) * k, up = Math.sqrt(Math.max(0.05, 1 - u * u - v * v));
+    const s = Math.sin(g.lat * RAD), c = Math.cos(g.lat * RAD), S = Math.sin(g.lon * RAD), C = Math.cos(g.lon * RAD), e = u, f = -v, w = 1 / (d * d * d + 1), V = [c * C * up - S * e - s * C * f, s * up + c * f, -c * S * up - C * e + s * S * f];
+    if (d === 0) { q[0] = V[0]; q[1] = V[1]; q[2] = V[2]; break; } for (let i = 0; i < 3; i++) q[i] += V[i] * w;
+  }
+  return { lat: Math.atan2(q[1], Math.hypot(q[0], q[2])) / RAD, lon: Math.atan2(-q[2], q[0]) / RAD };
+}

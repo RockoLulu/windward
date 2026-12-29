@@ -1,3 +1,4 @@
+import { bendOf } from '../render/bend.ts';
 import { Flags } from './strangers.ts';
 import { Vector3 } from 'three';
 import type { Session } from '../game/session.ts';
@@ -296,7 +297,7 @@ export class Hud {
     }
     if (r && !s.me) { const rt = s.raceT; put(this.clock, rt < 0 ? `−${fmtTime(Math.ceil(-rt))}` : fmtTime(rt)); put(this.leg, s.player.spec.id === 'rib' ? t('You are the coach') : t('You are watching')); }
     const el = this.mini, w = el.clientWidth, g = fit(el, w, w);
-    drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / (this.plane?.airborne ? 5200 : 2600) }, false, this.profile.found);
+    drawChart(g, w, w, s, r ? this.raceFrame(w) : { x: p.x, z: p.z, k: w / Math.max(this.plane?.airborne ? 5200 : 2600, Math.min(30000, (s.offing?.away ? s.offing.gap : 0) * 2.6 + 2600)) }, false, this.profile.found);
   }
   private figures(s: Session) {
     const T = s.tutor!, l = T.lesson, p = s.player, U = this.units, n = l?.lost === null || !l ? null : Math.round(l.lost);
@@ -313,7 +314,7 @@ export class Hud {
 
   /** Where a spot in the picture lies on the screen; null while it is out of view. */
   private onScreen(x: number, y: number, z: number): [number, number] | null {
-    const q = this.proj.set(x, y, z).project(this.s!.view.camera); return q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1 ? [((q.x + 1) * innerWidth) / 2, ((1 - q.y) * innerHeight) / 2] : null;
+    const cam = this.s!.view.camera, q = this.proj.set(x, y - bendOf(cam) * ((x - cam.position.x) ** 2 + (z - cam.position.z) ** 2), z).project(cam); return q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1 ? [((q.x + 1) * innerWidth) / 2, ((1 - q.y) * innerHeight) / 2] : null;
   }
   private stick3d(el: HTMLElement, at: [number, number] | null) { el.hidden = !at; if (at) el.style.transform = `translate(${at[0]}px, ${at[1]}px)`; }
   private far(d: number) { return show(this.units, 'dist', d); }

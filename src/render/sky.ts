@@ -46,7 +46,7 @@ export class Atmosphere {
     uCloudSun: { value: C(1, 1, 1) }, uAmbTop: { value: C(1, 1, 1) }, uAmbLow: { value: C(1, 1, 1) },
     uCover: { value: 0 }, uStorm: { value: 0 }, uHaze: { value: 1 }, uVisKm: { value: 40 }, uDay: { value: 1 }, uFlash: { value: 0 },
     uNoise: { value: null as THREE.Texture | null }, uPano: { value: null as THREE.Texture | null }, uRing: { value: null as THREE.Texture | null },
-    uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** 1 for a glider: overhead there are only the clouds that have a place, because she looks for the lift under them. */ uSoar: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
+    uCloudOff: { value: new THREE.Vector2() }, /** Height of the eye of somebody who flies, kilometres. */ uEyeKm: { value: 0 }, /** How far below the level the horizon lies, as a slope. */ uDip: { value: 0 }, /** 1 for a glider: overhead there are only the clouds that have a place, because she looks for the lift under them. */ uSoar: { value: 0 }, /** In the middle of a closed deck: 1, and there is nothing but grey. */ uMurk: { value: 0 },
     /** Light of the sand in the air, and how much of it there is. */ uSand: { value: new THREE.Vector4() }, /** How many more stars the dry air lets through. */ uStars: { value: 0 }, /** Polar lights as a panorama; how bright, and 1 in the south. */ uAurora: { value: null as THREE.Texture | null }, uAurK: { value: new THREE.Vector2() },
     uFogDensity: { value: 0.0001 }, uVeil: { value: 0 }, uFogCol: { value: C(0.5, 0.6, 0.7) },
     uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
@@ -78,11 +78,14 @@ export class Atmosphere {
     const vertexShader = 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }';
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.pano.u }, side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, vertexShader,
-      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform sampler2D uAurora, uNoise; uniform vec2 uAurK; uniform float uTime, uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec4 uSand; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
+      fragmentShader: `varying vec3 vD; uniform sampler2D uA, uB; uniform sampler2D uAurora, uNoise; uniform vec2 uAurK; uniform float uDip, uTime, uMix, uStars, uDay, uFlash, uCover, uVisKm, uMurk; uniform vec4 uSand; uniform vec3 uSunDir, uSunCol; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         ${high ? AURORA_GLSL : ''}
         float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
-          vec3 d = normalize(vD); vec2 q = panoUv(d); q.y = clamp(q.y, 0.002, 0.998);
+          vec3 d = normalize(vD), b = d;
+          // The low sky comes down with the horizon, the high one stays.
+          if (uDip > 0.0) { float l = max(length(d.xz), 1e-4); b = normalize(vec3(d.x, d.y + l * uDip * exp(-3.0 * max(0.0, d.y / l + uDip)), d.z)); }
+          vec2 q = panoUv(b); q.y = clamp(q.y, 0.002, 0.998);
           vec2 px = 0.8 / vec2(textureSize(uA, 0)); vec4 s = vec4(0.0);
           for (int i = 0; i < 4; i++) { vec2 o = vec2(0.92, 0.38); if (i == 1) o = vec2(0.38, -0.92); if (i == 2) o = vec2(-0.92, -0.38); if (i == 3) o = vec2(-0.38, 0.92); vec2 r = vec2(q.x, clamp(q.y + o.y * px.y, 0.002, 0.998)) + vec2(o.x * px.x, 0.0); s += 0.25 * mix(textureLod(uA, r, 0.0), textureLod(uB, r, 0.0), uMix); }
           vec3 c = s.rgb;
@@ -106,7 +109,7 @@ export class Atmosphere {
           c += vec3(0.55, 0.62, 0.9) * uFlash * (1.0 - s.a * 0.8) * 0.5;
           float up = smoothstep(60.0, 400.0, cameraPosition.y), thick = 1.0 - smoothstep(6.0, 16.0, uVisKm);
           // Rain hangs from the deck to the sea: whoever flies in it sees no clear strip above the haze.
-          c = mix(c, hazeAt(d), max(uMurk, exp(-max(d.y, 0.0) * mix(mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 5.0, uSand.a), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
+          c = mix(c, hazeAt(d), max(uMurk, exp(-max(b.y, 0.0) * mix(mix(mix(26.0, 90.0, smoothstep(3.0, 14.0, uVisKm)), 5.0, uSand.a), 1.6, up * thick)) * mix(0.9, 1.0, up * thick)));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

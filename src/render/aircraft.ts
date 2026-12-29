@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../sim/math.ts';
 import { V } from './boatParts.ts';
@@ -52,14 +53,14 @@ export function clearGlass() {
   m.customProgramCacheKey = () => 'clearpane'; return m;
 }
 /** What the eye sees of a turning propeller: a faint disc, denser where the blades are broad, with their yellow tips drawn out into a ring and a shimmer that drifts round. */
-export const discMaterial = (blades: number, dense = 1) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOn: { value: 0 }, uTurn: { value: 0 }, uSun: { value: new THREE.Color() }, uGlow: { value: 1 } }, vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+export const discMaterial = (blades: number, dense = 1) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOn: { value: 0 }, uTurn: { value: 0 }, uSun: { value: new THREE.Color() }, uGlow: { value: 1 } }, vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; vec4 e = modelViewMatrix * vec4(position, 1.0); ' + bendView('e') + ' gl_Position = projectionMatrix * e; }',
   fragmentShader: `varying vec2 vP; uniform float uOn, uTurn, uGlow; uniform vec3 uSun; void main(){ float r = length(vP); if (r > 1.0 || r < 0.08) discard; float a = atan(vP.y, vP.x), w = 0.5 + 0.5 * cos(a * ${blades}.0 - uTurn); w = 0.55 + 0.45 * w * w; float solid = smoothstep(0.08, 0.3, r) * mix(0.21, 0.07, smoothstep(0.25, 0.95, r)), tip = smoothstep(0.905, 0.92, r) * smoothstep(1.0, 0.985, r);
     vec3 c = mix(vec3(0.16), vec3(0.75, 0.5, 0.05), tip) * uSun; float al = (solid * 0.8 + 0.025 * tip) * ${dense.toFixed(2)} * w * uOn; gl_FragColor = vec4(c, al);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
 /** A lamp one sees from far off: a soft point that keeps its size on the screen. */
-export const starMaterial = (c: number) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color(c) }, uK: { value: 0 } }, vertexShader: 'uniform float uK; varying vec2 vP; void main(){ vP = position.xy; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); float d = -p.z; p.xy += position.xy * (0.07 + 0.0075 * d) * (0.6 + 0.4 * uK); p.z += min(0.3, d * 0.3); gl_Position = projectionMatrix * p; }',
+export const starMaterial = (c: number) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color(c) }, uK: { value: 0 } }, vertexShader: 'uniform float uK; varying vec2 vP; void main(){ vP = position.xy; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); float d = -p.z; p.xy += position.xy * (0.07 + 0.0075 * d) * (0.6 + 0.4 * uK); p.z += min(0.3, d * 0.3); ' + bendView('p') + ' gl_Position = projectionMatrix * p; }',
   fragmentShader: 'uniform vec3 uC; uniform float uK; varying vec2 vP; void main(){ float r = length(vP); if (r > 1.0) discard; float a = exp(-r * r * 9.0) + 0.6 * exp(-r * r * 70.0); gl_FragColor = vec4((uC + 0.5 * exp(-r * r * 70.0)) * a * uK * (1.0 - r), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
 
 /** How far into the beam of a lamp that shines forward the eye stands. */

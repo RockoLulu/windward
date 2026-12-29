@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import { clamp, smooth, wrap } from '../sim/math.ts';
 import type { Ship, Traffic } from '../sim/traffic.ts';
@@ -57,7 +58,7 @@ export class Lights {
     const g = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', this.at, 3], ['aL', this.lit, 2], ['aC', this.col, 3]] as const) g.setAttribute(name, new THREE.BufferAttribute(a, size).setUsage(THREE.DynamicDrawUsage));
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.u,
       vertexShader: `attribute vec2 aL; attribute vec3 aC; uniform float uK, uH, uFogDensity, uVeil; varying vec3 vC; varying float vR; void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); float d = length(q.xyz), f = d * uFogDensity * 0.45; vR = aL.y; vC = aC * aL.x * uK * exp(-f * f - f * 0.18) * (1.0 - uVeil * smoothstep(1600.0, 3300.0, d)); q.xyz *= 1.0 - 1.2 / max(2.4, d);
-        gl_Position = projectionMatrix * q; gl_PointSize = clamp((vR > 0.5 ? 2.8 : 2.0) * projectionMatrix[1][1] * uH * 0.5 / d, uH * (vR > 0.5 ? 0.017 : 0.012), uH * 0.09); }`,
+        ${bendView('q')} gl_Position = projectionMatrix * q; gl_PointSize = clamp((vR > 0.5 ? 2.8 : 2.0) * projectionMatrix[1][1] * uH * 0.5 / d, uH * (vR > 0.5 ? 0.017 : 0.012), uH * 0.09); }`,
       fragmentShader: `varying vec3 vC; varying float vR; void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; if (vR > 0.5) c.x *= 4.5; float d = dot(c, c); if (d > 1.0) discard; float h = 1.0 - d; vec3 k = vC * (h * h * h * 0.5) + (vR > 0.5 ? vec3(0.0) : (vC * 1.6 + vec3(0.5) * max(vC.r, vC.g)) * smoothstep(0.09, 0.02, d)); gl_FragColor = vec4(k, 1.0); }` }));
     this.points.frustumCulled = false; this.points.renderOrder = 23; this.points.onBeforeRender = (r) => { this.u.uH.value = r.getDrawingBufferSize(size).y; };
   }

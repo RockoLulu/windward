@@ -1,3 +1,4 @@
+import { bendView } from './bend.ts';
 import * as THREE from 'three';
 import type { BoatSim } from '../sim/boat.ts';
 import type { Env } from '../sim/weather.ts';
@@ -21,7 +22,7 @@ class Mist {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aA', new THREE.BufferAttribute(this.a, 3).setUsage(THREE.DynamicDrawUsage));
     const h = { value: 800 }, size = new THREE.Vector2();
     this.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { ...atm.u, uH: h }, transparent: true, depthWrite: false,
-      vertexShader: 'attribute vec3 aA; uniform float uH; varying vec3 vA, vV; varying float vD; void main(){ vA = aA; vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; vV = normalize(position - cameraPosition); gl_PointSize = clamp(aA.y * projectionMatrix[1][1] * uH / max(0.5, vD), 0.0, 400.0); gl_Position = projectionMatrix * q; }',
+      vertexShader: 'attribute vec3 aA; uniform float uH; varying vec3 vA, vV; varying float vD; void main(){ vA = aA; vec4 q = modelViewMatrix * vec4(position, 1.0); vD = -q.z; vV = normalize(position - cameraPosition); gl_PointSize = clamp(aA.y * projectionMatrix[1][1] * uH / max(0.5, vD), 0.0, 400.0); ' + bendView('q') + ' gl_Position = projectionMatrix * q; }',
       fragmentShader: `${LIGHT} varying vec3 vA, vV; varying float vD; ${PANO_GLSL} ${FOG_GLSL} ${HAZE_GLSL}
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + vA.z * 40.0) * 43758.5453); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }

@@ -17,9 +17,13 @@ import { describe } from '../sim/route.ts';
 import type { Split } from '../sim/trainer.ts';
 import { speedPage } from './speeds.ts';
 import { drawChart, fit, frameOf } from './chart.ts';
+import { bound, coasts, drawWays, route, sailFor, say as sayCoast } from './worldChart.ts';
 import { AIRFIELDS } from '../sim/world.ts';
 import { jobPage } from './jobs.ts';
 import { h, icon, put } from './dom.ts';
+import { Globe, spotIn } from './globe.ts';
+import { NEAR, type Spot } from './orb.ts';
+import { GLOBE } from '../sim/earth.ts';
 import { clockTime, company } from './strangers.ts';
 import { commonHour } from '../net/openwater.ts';
 import { show } from './units.ts';
@@ -53,6 +57,10 @@ export const specs = (id: BoatId, engine: number) => { const s = BOATS[id]; retu
 export class Menus {
   readonly root = h('div.menu');
   private readonly panel = h('section.panel');
+  /** The earth in the free part of the screen, on the pages where waters are chosen; the boat has it otherwise. */
+  readonly globe: Globe; private stage: 'earth' | 'boat' = 'earth'; private readonly swap = h('button.stage', { type: 'button', onclick: () => { this.stage = this.stage === 'earth' ? 'boat' : 'earth'; this.staged(); } });
+  /** Where the player sailed last, for the mark on the globe. */
+  here: Spot; private listed = false;
   private readonly app: App;
   page = '';
   race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club', trainer: false, alone: false };
@@ -66,19 +74,34 @@ export class Menus {
   private awakeLine: HTMLElement | null = null;
 
   constructor(app: App) {
-    this.app = app; this.root.append(this.panel); this.root.hidden = true;
+    this.app = app; this.globe = new Globe(app.view); this.here = spotIn(app.profile.region); this.globe.onFail = () => { const p = this.page; if (p === 'explore') this.explore(); else if (p === 'race') this.raceSetup(); else if (p === 'shores') this.lobby(); else if (p === 'world') this.chart(); }; this.root.append(this.globe.root, this.panel, this.swap); this.root.hidden = true;
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.root.hidden) this.app.pause(); else this.back(); } });
   }
-  hide() { this.root.hidden = true; this.page = ''; clearInterval(this.timer); this.app.panelMoved(); }
+  private warmed = 0;
+  hide() { clearTimeout(this.warmed); this.root.hidden = true; this.page = ''; document.body.classList.remove('orbit'); clearInterval(this.timer); this.globe.drop(); this.globe.hide(); this.app.panelMoved(); }
+  /** Pages with the globe beside the panel. */
+  private get worldly() { return ['explore', 'race', 'shores'].includes(this.page) && this.globe.works; }
+  private chosen(): RegionId { return this.page === 'shores' && this.app.room ? this.app.room.rules.region : this.app.profile.region; }
+  /** Earth or boat, whichever the page wants beside it. */
+  private staged() {
+    const on = this.worldly && this.stage === 'earth', G = this.globe; this.root.classList.toggle('globed', this.worldly); this.swap.hidden = !this.worldly || this.page === 'shores'; put(this.swap, this.stage === 'earth' ? t('Show the boat') : t('Show the globe'));
+    if (!on) { if (G.on && this.page !== 'world') { G.flush(); G.hide(); } this.app.panelMoved(); return; }
+    if (!G.on) G.orb.face(GLOBE[this.chosen()], 1, true); G.show({ chosen: this.chosen(), here: this.here, pick: (id) => this.pickLand(id) }); this.app.panelMoved();
+  }
+  /** What the page does with a landscape that was tapped; set while its row is made. */
+  private pickLand: (id: RegionId) => void = () => {};
+  /** The button that changes between boat and globe stands in the corner of what the panel leaves free. */
+  placed() { this.swap.style.bottom = `${this.app.view.inset.bottom + 10}px`; }
   private show(page: string, title: string, back: (() => void) | null, body: (Node | null | false)[], foot: (Node | null | false)[] = [], wide = false) {
     clearInterval(this.timer);
-    const same = this.page === page, top = this.panel.querySelector('.body')?.scrollTop ?? 0;
+    if (this.page !== page) this.stage = 'earth'; const same = this.page === page, held = same ? (document.activeElement as HTMLElement | null)?.dataset?.region : undefined, top = this.panel.querySelector('.body')?.scrollTop ?? 0;
     this.page = page; this.back = back ?? (() => {}); this.root.hidden = false; this.root.className = `menu ${page}${wide ? ' wide' : ''}`;
     this.panel.replaceChildren(
       h('header', null, back && h('button.icon', { type: 'button', 'aria-label': t('Back'), onclick: back }, icon('back')), h('h1', null, title), h('span.credits', null, cr(this.app.profile.credits))),
       h('div.body', null, ...body.filter(Boolean) as Node[]), ...(foot.some(Boolean) ? [h('footer', null, ...foot.filter(Boolean) as Node[])] : []));
-    if (same) this.panel.querySelector('.body')!.scrollTop = top;
-    this.app.panelMoved();
+    if (same) this.panel.querySelector('.body')!.scrollTop = top; if (held) (this.panel.querySelector(`[data-region=${held}]`) as HTMLElement | null)?.focus({ preventScroll: true });
+    clearTimeout(this.warmed); this.warmed = window.setTimeout(() => this.globe.warm(), 1500);
+    this.staged(); document.body.classList.toggle('orbit', page === 'world');
   }
   private pick<T extends string | number | boolean | null>(label: string, opts: [T, string][], val: T, set: (v: T) => void, off = false) {
     return h('fieldset', { disabled: off }, h('legend', null, label), h('div.seg', null, ...opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: () => set(v) }, t))));
@@ -181,18 +204,34 @@ export class Menus {
       h('div.colors', null, ...COLORS.map((c) => h('button', { type: 'button', style: `background:${c}`, 'aria-label': t('Colour {c}', { c }), 'aria-pressed': String(c === P.color), onclick: () => { P.color = c; this.app.save(); this.app.showBoat(); this.boats(back); } })))]);
   }
   /** `list`: what is on offer here. */
-  private boatRow(again: () => void, list = BOAT_IDS) { const P = this.app.profile; return h('fieldset', null, h('legend', null, t('Boat')), h('div.seg', null, ...list.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.app.showBoat(); again(); } }, t(BOATS[id].name)))), specs(P.boat, P.upgrades[P.boat].sails)); }
+  private boatRow(again: () => void, list = BOAT_IDS) { const P = this.app.profile; return h('fieldset', null, h('legend', null, t('Boat')), h('div.seg', null, ...list.map((id) => h('button', { type: 'button', 'aria-pressed': String(id === P.boat), onclick: () => { P.boat = id; this.app.save(); this.stage = 'boat'; this.globe.drop(); this.app.showBoat(); again(); } }, t(BOATS[id].name)))), specs(P.boat, P.upgrades[P.boat].sails)); }
 
   /** Whose map the Schlei is made from; the licence asks for it wherever it is shown. */
   private credit(id: RegionId) { return id === 'schlei' ? h('p.note.credit', null, t('Map data') + ' ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap contributors')) : null; }
   /** A look at the waters on the chart. */
   private preview() {
+    if (REGION.id !== this.app.profile.region) return h('div.waters');
     const cv = h('canvas.waters', { 'aria-label': t('Chart of {region}', { region: t(REGION.name) }) });
     requestAnimationFrame(() => { const w = cv.clientWidth, hh = cv.clientHeight; if (w) drawChart(fit(cv, w, hh), w, hh, this.app.session, { x: 0, z: 0, k: Math.min(w / (2 * HALF_X), hh / (2 * HALF_Z)) }, false, this.app.profile.found); }); return cv;
   }
+  /** The waters chosen, in words, with the plain list of all of them for whoever would rather not turn a globe. */
+  private waters(now: RegionId, set: (v: RegionId) => void, again: () => void, off = false): (Node | null | false)[] {
+    const open = this.listed || !this.globe.works, list = open && h('div.seg', null, ...REGION_IDS.map((id) => h('button', { type: 'button', 'data-region': id, 'aria-pressed': String(id === now), onclick: () => { set(id); (this.panel.querySelector(`[data-region=${id}]`) as HTMLElement | null)?.focus(); } }, t(REGIONS[id].name))));
+    return [h('div.place', null, h('div', null, h('b', null, t(REGIONS[now].name)), h('p', null, t(REGIONS[now].blurb))), !off && this.globe.works && h('button.listed', { type: 'button', 'aria-expanded': String(open), onclick: () => { this.listed = !this.listed; again(); (this.panel.querySelector('.listed') as HTMLElement | null)?.focus(); } }, t('List'))), !off && list];
+  }
   private regionRow(again: () => void) {
-    const P = this.app.profile;
-    return h('div', null, this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; for (const q of [this.race, this.cruise]) if (q.weather !== 'dynamic' && !offered(v, q.weather)) q.weather = 'fair'; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, t(REGIONS[P.region].blurb)), this.credit(P.region), this.preview());
+    const P = this.app.profile, G = this.globe, set = (v: RegionId) => {
+      if (G.works) { this.stage = 'earth'; if (G.on) G.orb.face(GLOBE[v]); G.tell(v); } if (v === P.region) { if (!G.on) again(); return; }
+      P.region = v; for (const q of [this.race, this.cruise]) if (q.weather !== 'dynamic' && !offered(v, q.weather)) q.weather = 'fair'; this.app.save();
+      // Making the region takes a moment, and the earth should not stumble while it turns.
+      const land = () => { this.app.showBoat(); this.cruise.from = HARBOURS[0].name; }, page = this.page; if (G.works) { G.later(() => { land(); if (this.page === page) again(); }); again(); } else { land(); again(); }
+    };
+    this.pickLand = set; return h('fieldset', null, h('legend', null, t('Waters')), ...this.waters(P.region, set, again), this.credit(P.region), this.preview());
+  }
+  /** For the host of a room: the globe on a page of its own, because the lobby needs all the space there is. */
+  private roomWaters() {
+    const R = this.app.room; if (!R?.host) return this.main(); const set = (v: RegionId) => { const r = R.rules; this.globe.orb.face(GLOBE[v]); this.globe.tell(v); R.setRules({ region: v, ...(r.weather !== 'dynamic' && !offered(v, r.weather) ? { weather: 'fair' as const } : {}) }); this.roomWaters(); };
+    this.pickLand = set; this.show('shores', t('Waters'), () => this.lobby(), [h('fieldset', null, ...this.waters(R.rules.region, set, () => this.roomWaters())), this.credit(R.rules.region)], [this.go(t('Sail here'), () => this.lobby())]);
   }
 
   /** An aircraft stays at its mooring when there is a race: back to a boat that may start. */
@@ -215,19 +254,19 @@ export class Menus {
   }
 
   explore() {
-    const c = this.cruise, P = this.app.profile, me = () => this.explore(); const wheels = WHEELS(P.boat), all: readonly { name: string }[] = wheels ? AIRFIELDS : HARBOURS; if (!all.some((q) => q.name === c.from)) c.from = all[0].name;
+    const c = this.cruise, P = this.app.profile, me = () => this.explore(); const wheels = WHEELS(P.boat), all: readonly { name: string }[] = wheels ? AIRFIELDS : HARBOURS; if (!all.some((q) => q.name === c.from)) c.from = all[0].name; const wait = REGION.id !== P.region;
     const ports = wheels ? AIRFIELDS : HARBOURS.filter((x, i) => i === 0 || P.visited.includes(x.name));
     this.show('explore', t('Explore'), () => this.main(), [
       this.regionRow(me),
       this.boatRow(me),
-      this.pick(t('Leave from'), ports.map((x) => [x.name, x.name] as [string, string]), c.from, (v) => { c.from = v; me(); }),
+      this.pick(t('Leave from'), wait ? [['', '…']] : ports.map((x) => [x.name, x.name] as [string, string]), wait ? '' : c.from, (v) => { c.from = v; me(); }, wait),
       P.settings.openWater === null ? null : this.toggle(t('Sail among other players'), t('Your name and your device\u2019s internet address become visible to them'), P.settings.openWater, (v) => { P.settings.openWater = v; this.app.save(); me(); }),
       ...(P.settings.openWater ? [h('p.note', null, t('Weather and time of day are the same for everyone here. It is {time} now, and the weather changes.', { time: clockTime(commonHour(P.region, Date.now())) }))] : [
         this.pick<W>(t('Weather'), [['dynamic', t('Changing')], ...weathers(P.region)], c.weather, (v) => { c.weather = v; me(); }),
         hasDark(P.region) ? this.pick<boolean>(t('Season'), seasons(), !!c.dark, (v) => { c.dark = v; me(); }) : null,
         this.pick(t('Time of day'), hours(), c.hour, (v) => { c.hour = v; me(); })]),
       h('p.note', null, wheels ? t('Fly past the lighthouses and land on the other airfields for credits.') : t('Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.'))],
-      [this.go(wheels ? t('To the airfield') : t('Cast off'), () => this.ask(me, () => this.app.startCruise(c)))]);
+      [this.go(wheels ? t('To the airfield') : t('Cast off'), () => { this.globe.flush(); this.ask(me, () => this.app.startCruise(c)); })]);
   }
   /** Once per player, before the first trip: nothing is connected unless the answer is yes. */
   private ask(back: () => void, on: () => void) {
@@ -270,7 +309,7 @@ export class Menus {
       r.mode === 'race' && BOATS[r.boat ?? R.me.boat].engine ? this.pick(t('In your motor boat'), [[false, t('Race')], [true, t('Only watch')]], !!R.me.watch, (v) => { R.setMe({ watch: v || undefined }); this.lobby(); }) : null,
       r.mode === 'race' && (!r.boat || BOATS[r.boat].engine) ? h('p.note', null, r.boat ? t('Between motor boats, whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.') : t('Motor boats can race too, or only come along to watch. Power gives way to sail.')) : null,
       this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, (v) => R.setRules({ mode: v, ...(v === 'race' && r.boat && FLIES(r.boat) ? { boat: null } : {}) }), !R.host),
-      this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), r.region, (v) => R.setRules({ region: v, ...(r.weather !== 'dynamic' && !offered(v, r.weather) ? { weather: 'fair' as const } : {}) }), !R.host), R.waters !== r.region ? h('p.note', null, t('Somebody here has an older version without {region}, so you all sail here instead: {other}.', { region: t(REGIONS[r.region].name), other: t(REGIONS[R.waters].name) })) : null, this.credit(R.waters),
+      h('fieldset', null, h('legend', null, t('Waters')), ...this.waters(r.region, (v) => { R.setRules({ region: v, ...(r.weather !== 'dynamic' && !offered(v, r.weather) ? { weather: 'fair' as const } : {}) }); }, () => this.lobby(), !R.host), R.host && this.globe.works && h('button.plain', { type: 'button', onclick: () => this.roomWaters() }, t('Choose on the globe'))), R.waters !== r.region ? h('p.note', null, t('Somebody here has an older version without {region}, so you all sail here instead: {other}.', { region: t(REGIONS[r.region].name), other: t(REGIONS[R.waters].name) })) : null, this.credit(R.waters),
       this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...ids.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host), r.boat && data(r.boat), r.mode === 'cruise' && [r.boat, ...R.members.map((m) => m.boat)].some((b) => b && !R.known(b)) ? h('p.note', null, t('Somebody here has an older version, sees another boat in place of your aircraft and cannot fly along.')) : null,
       this.pick(t('Equipment'), [['yes', t('One design')], ['no', t('Own upgrades')]], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course'), !R.host) : null,
@@ -418,14 +457,14 @@ export class Menus {
   }
   chart() {
     const s = this.app.session, cv = h('canvas.bigchart', { 'aria-label': t('Chart. Tap to set a waypoint.') });
-    const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0;
+    const p = s.player, f = { x: p.x, z: p.z, k: 0 }, pts = new Map<number, [number, number]>(); let moved = 0, span = 0, pull = 1;
     const clear = h('button.plain', { type: 'button', onclick: () => { s.waypoint = null; } }, t('Clear waypoint'));
     const say = h('p.note', { role: 'status' }), here = s.meet && h('button.here', { type: 'button', onclick: () => this.players() }), tell = () => { if (here && s.meet) put(here, company(s.meet)); put(say, s.guide ? describe(s.guide, p, s.me!.penalty > 0, (d) => show(this.app.profile.settings.units, 'dist', d)) + (s.tutor?.lesson ? ' ' + t('The yellow line is the fastest way from here.') : '') : ''); }; tell();
-    this.show('chart', s.race ? t('Course') : t(REGION.name), () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, t('Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.')), here, clear, s.trial && h('button.plain', { type: 'button', onclick: () => this.speeds(() => this.chart()) }, t('3 km speed course')), this.credit(REGION.id)], true);
+    this.show('chart', s.race ? t('Course') : t(REGION.name), () => this.app.resume(), [cv], s.race ? [say, this.credit(REGION.id)] : [h('p.note', null, t('Tap to set a waypoint: an arrow then points the way. Drag and pinch to move.')), here, clear, s.trial && h('button.plain', { type: 'button', onclick: () => this.speeds(() => this.chart()) }, t('3 km speed course')), this.globe.works && h('button.plain', { type: 'button', onclick: () => this.world() }, t('Globe')), this.credit(REGION.id)], true);
     const size = () => [cv.clientWidth, cv.clientHeight] as const;
     const [w0, h0] = size(); f.k = Math.min(w0, h0) / 4200;
     if (s.race) { const c = s.race.course; Object.assign(f, frameOf([p, c.pin, c.boat, ...c.marks], w0, h0, 44)); }
-    const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; f.k = clamp(f.k * k, Math.min(w / HALF_X, hh / HALF_Z, Math.min(w, hh) / WORLD_HALF) / 2.1, 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
+    const zoom = (k: number, x: number, y: number) => { const [w, hh] = size(), wx = f.x + (x - w / 2) / f.k, wz = f.z + (y - hh / 2) / f.k; const least = Math.min(w / HALF_X, hh / HALF_Z, Math.min(w, hh) / WORLD_HALF) / 2.1; if (f.k <= least * 1.001 && k < 1) { if ((pull *= k) < 0.8) { this.world(); return; } } else pull = 1; f.k = clamp(f.k * k, least, 1.5); f.x = wx - (x - w / 2) / f.k; f.z = wz - (y - hh / 2) / f.k; };
     cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); if (pts.size === 1) moved = 0; span = 0; });
     cv.addEventListener('pointermove', (e) => {
       const o = pts.get(e.pointerId); if (!o) return; const dx = e.offsetX - o[0], dy = e.offsetY - o[1]; moved += Math.hypot(dx, dy); pts.set(e.pointerId, [e.offsetX, e.offsetY]);
@@ -437,5 +476,29 @@ export class Menus {
     cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
     const draw = () => { tell(); const [w, hh] = size(); if (w) drawChart(fit(cv, w, hh), w, hh, s, f, true, this.app.profile.found); };
     draw(); this.timer = window.setInterval(draw, 50);
+  }
+  /** The chart zoomed out past its region: the earth, with the coasts one can sail to. */
+  world() {
+    const s = this.app.session, G = this.globe, U = this.app.profile.settings.units, dist = (m: number) => show(U, 'dist', m); if (s.race || !G.works) return;
+    const note = h('p.note', { role: 'status' }), list = h('div.coasts'), clear = h('button.plain', { type: 'button', onclick: () => choose(null) }, t('No destination')); let why = '', key = '', at = { x: 1e9, z: 0, h: 0 }, ways = coasts(s.player.x, s.player.z), long: Spot[] = [];
+    const choose = (id: RegionId | null) => { why = id && id === REGION.id ? t('You are here already.') : sailFor(s, id) ?? ''; at.x = 1e9; if (id) { const w = ways.find((c) => c.id === id); if (w && w.path.length) G.orb.face(w.path[w.path.length >> 1], Math.min(G.orb.zoom, 1.5)); } tick(); };
+    const tick = () => {
+      const p = s.player, to = bound(s); if (Math.hypot(p.x - at.x, p.z - at.z) > 60 || Math.abs(p.heading - at.h) > 0.05 || key !== `${to} ${REGION.id}`) {
+        at = { x: p.x, z: p.z, h: p.heading }; key = `${to} ${REGION.id}`; ways = coasts(p.x, p.z); long = to && to !== REGION.id ? route(p.x, p.z, to) : [];
+        const had = (document.activeElement as HTMLElement | null)?.dataset?.coast; list.replaceChildren(...ways.map((c) => h('button', { type: 'button', 'data-coast': c.id, 'aria-pressed': String(c.id === to), onclick: () => choose(c.id) }, sayCoast(c, dist)))); if (had) (list.querySelector(`[data-coast=${had}]`) as HTMLElement | null)?.focus();
+        clear.hidden = !to; G.show({ chosen: to, here: null, pick: choose, over: (g, o) => drawWays(g, o, s, ways, long), sub: (id) => { const c = ways.find((q) => q.id === id); return c ? dist(c.dist) : ''; }, close: () => this.chart() });
+      }
+      put(note, why || (to ? t('Bound for {name}.', { name: t(REGIONS[to].name) }) : t('Tap a coast to sail for it. Zoom in to go back to the chart.')));
+    };
+    // The chart shrinks into its place on the earth, which comes up under it.
+    const was = this.panel.querySelector('.bigchart') as HTMLCanvasElement | null, ghost = was && !matchMedia('(prefers-reduced-motion: reduce)').matches ? h('canvas.ghost', { 'aria-hidden': 'true' }) : null; if (ghost && was) { ghost.width = was.width; ghost.height = was.height; ghost.getContext('2d')!.drawImage(was, 0, 0); const b = was.getBoundingClientRect(); ghost.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.width}px;height:${b.height}px`; }
+    this.show('world', t('The earth'), () => this.chart(), [], [note, list, h('button.plain', { type: 'button', onclick: () => this.chart() }, t('Chart')), clear], true);
+    const here = spotIn(REGION.id, s.player.x, s.player.z), o = G.orb; if (!G.on) { o.face(here, NEAR, true); o.face({ lat: here.lat * 0.75, lon: here.lon }, 1); } tick(); this.app.panelMoved(); if (ghost) { this.root.append(ghost); requestAnimationFrame(() => requestAnimationFrame(() => ghost.classList.add('gone'))); setTimeout(() => ghost.remove(), 600); }
+    this.timer = window.setInterval(tick, 250);
+  }
+  /** What a panel leaves free for the globe, CSS px. */
+  free(): readonly [x: number, y: number, w: number, h: number] {
+    if (this.page === 'world') { const b = this.panel.querySelector('.body')!.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }
+    const r = this.panel.getBoundingClientRect(); return innerWidth > innerHeight || innerWidth > 760 ? [r.right, 0, innerWidth - r.right, innerHeight] : [0, 0, innerWidth, r.top];
   }
 }

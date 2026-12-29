@@ -1,3 +1,4 @@
+import { bendOf } from './bend.ts';
 import * as THREE from 'three';
 import { DOTS, type Grid, type Sample } from '../sim/landform.ts';
 import { DOTS_GLSL, DUNE, DUNES_GLSL } from '../sim/dunes.ts';
@@ -104,18 +105,19 @@ export class Land {
   }
   private pass(r: THREE.WebGLRenderer, m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) { const old = r.getRenderTarget(); this.quad.material = m; r.setRenderTarget(to); r.render(this.scene, this.cam); r.setRenderTarget(old); }
 
+  private bend = 0;
   private pick(level: number, i: number, j: number) {
     // Tiles past the edge are mirror images of those inside.
     const c = (LEAF >> level) * this.cols, e0 = (LEAF >> level) * this.rows, { grid } = this, wrap = (k: number, c: number) => { const q = ((k % (2 * c)) + 2 * c) % (2 * c); return q < c ? q : 2 * c - 1 - q; }, k = wrap(j, e0) * c + wrap(grid.open ? Math.min(i, c - 1) : i, c), hi = this.max[level][k] + 12; if (hi < 8.5) return;
     const s = (grid.half * 2) / c, x = i * s - grid.half, z = j * s - grid.halfZ, [W, E, N, S] = this.ends; if (x + s < -W - 350 || x > E + 350 || z + s < -N - 350 || z > S + 350) return; const e = this.u.uEye.value, dx = Math.max(x - e.x, 0, e.x - x - s), dz = Math.max(z - e.z, 0, e.z - z - s), d = Math.sqrt(dx * dx + dz * dz + e.y * e.y);
-    this.box.min.set(x, -hi, z); this.box.max.set(x + s, hi, z + s); if (!this.frustum.intersectsBox(this.box)) return;
+    { const f = dx + dz + s * 1.5; this.box.min.set(x, -hi - this.bend * f * f, z); } this.box.max.set(x + s, hi, z + s); if (!this.frustum.intersectsBox(this.box)) return;
     if (level > 0 && d < this.range[level - 1]) { for (let q = 0; q < 4; q++) this.pick(level - 1, i * 2 + (q & 1), j * 2 + (q >> 1)); return; }
     if (this.count < 1400) (this.tiles.array as Float32Array).set([x, z, s, this.range[level]], this.count++ * 4);
   }
   /** Choose the tiles for this view and follow the sun. */
   update(cam: THREE.PerspectiveCamera, r: THREE.WebGLRenderer) {
     cam.updateMatrixWorld(); this.u.uEye.value.setFromMatrixPosition(cam.matrixWorld); this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    this.count = 0; for (let j = -1; j <= this.rows; j++) for (let i = -1; i <= this.cols; i++) this.pick(LEVELS - 1, i, j);
+    this.bend = bendOf(cam); this.count = 0; for (let j = -1; j <= this.rows; j++) for (let i = -1; i <= this.cols; i++) this.pick(LEVELS - 1, i, j);
     this.geo.instanceCount = this.count; this.tiles.clearUpdateRanges(); this.tiles.addUpdateRange(0, this.count * 4); this.tiles.needsUpdate = true; this.mesh.visible = this.count > 0;
     const s = this.atm.u.uSunDir.value; if (this.lit.distanceToSquared(s) > 3e-5) { this.lit.copy(s); this.shadeMat.uniforms.uSun.value.copy(s); this.pass(r, this.shadeMat, this.shade); this.clock = 0; }
     // The boats' own light: is the sun behind a mountain where they are?
