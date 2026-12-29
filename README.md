@@ -225,7 +225,7 @@ npm run test:voyage # a dinghy sails and a seaplane flies from one region to the
 npm run test:radio # voice between three players, with a fake microphone
 npm run test:crew  # three players on one boat, over a slow and lossy connection
 npm run test:meet  # strangers in open water, over a local broker
-npm run test:rooms # getting into a room when lines break, motor boat races, two people flying, a mission for two
+npm run test:rooms # getting into a room when lines break, motor boat races, two people flying, a mission for two, a room crossing to the next region
 npm run build
 ```
 

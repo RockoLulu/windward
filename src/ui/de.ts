@@ -1270,6 +1270,8 @@ export const de: Record<string, string> = {
   'You are here already.': 'Hier bist du schon.',
   'Open sea. Next land: {place}, {way}': 'Offene See. Nächstes Land: {place}, {way}',
   'Open sea. {place} lies ahead, {way}': 'Offene See. Voraus liegt {place}, {way}',
+  'The host lets time fly': 'Der Gastgeber lässt die Zeit schneller laufen',
+  'The host lets time fly. Next land: {place}': 'Der Gastgeber lässt die Zeit schneller laufen. Nächstes Land: {place}',
   'Only sea out here until the host crosses it: the arrow leads back': 'Hier draußen ist nur Wasser, bis der Gastgeber hinüberfährt: Der Pfeil führt zurück',
   'Over the North Pole: from here every course is south': 'Über den Nordpol: Von hier geht jeder Kurs nach Süden',
   'Over the South Pole: from here every course is north': 'Über den Südpol: Von hier geht jeder Kurs nach Norden',

@@ -107,13 +107,13 @@ describe('a room at sea', () => {
     }
     const q = { r: 'norway', to: null, o: [0, 0, 1], v: [0, 0], n: 1, h: 0, t: 1 } as Leg; for (const w of [{ n: MOST + 1 }, { v: [SWEEP + 1, 0] }, { o: [FAR * 1.1, 0, 1] }, { t: 1e9 }, { h: 1e9 }]) expect(cleanLeg({ ...q, ...w })).toBeNull();
   });
-  it('stays inside with an older version on board', () => { const t = new Trip('norway', true); t.old = 'Kim has an older version'; expect(t.o.sailFor('denmark')).toBe(t.old); t.player.x = -9000; for (let i = 0; i < 300; i++) t.sail(1, 30, -1.57); expect(REGION.id).toBe('norway'); expect(t.turns).toEqual([]); expect(t.said).toEqual([t.old]); expect(t.o.mark).not.toBeNull(); });
+  it('stays inside with an older version on board', () => { const t = new Trip('norway', true); t.old = 'Kim has an older version'; expect(t.o.sailFor('denmark')).toBe(t.old); t.player.x = -9000; for (let i = 0; i < 300; i++) t.sail(1, 30, -1.57); expect(REGION.id).toBe('norway'); expect(t.turns).toEqual([]); expect(t.said).toEqual([t.old]); expect(t.o.mark).not.toBeNull(); expect(t.o.coast).toBe('norway'); });
   it.each([4, 0.8])('has the guests where the host is, water and all, at %d m/s', (v) => {
     // The host's way first, then the guest's with everything that was heard of it: two devices in one memory would build their regions over and over.
     const c = crossing('denmark', 'schlei')!, a = new Trip('denmark', true), heard: { leg: Leg | null; v: number[]; at: number[]; on: number[]; r: RegionId }[] = []; a.player.x = c.out.x; a.player.z = c.out.z; a.o.sailFor('schlei'); let top = 0;
     for (let i = 0; i < 60000 && !a.calls.length; i++) { a.env.t = i / 20; top = Math.max(top, a.o.n); a.sail(1 / 20, v); if (a.o.offer) a.o.toggle(); a.hold = a.player.heading; heard.push({ leg: i % 5 ? null : cleanLeg(JSON.parse(JSON.stringify(a.o.report()))), v: [a.player.vx, a.player.vz], at: [a.env.ox + a.player.x, a.env.oz + a.player.z], on: [a.player.x, a.player.z], r: REGION.id }); }
     const b = new Trip('denmark', true); b.leads = false; b.player.x = c.out.x + 80; b.player.z = c.out.z; expect(b.o.sailFor('schlei')).toContain('host'); let worst = 0;
     heard.forEach((q, i) => { b.env.t = i / 20; if (q.leg) b.o.leg = q.leg; b.sail(1 / 20, v, Math.atan2(q.v[0], -q.v[1])); if (REGION.id === q.r) worst = Math.max(worst, Math.hypot(b.player.x - q.on[0], b.player.z - q.on[1]), Math.hypot(b.env.ox + b.player.x - q.at[0], b.env.oz + b.player.z - q.at[1])); }); for (let i = 0; i < 200 && !b.calls.length; i++) b.sail(1 / 20, v, a.player.heading);
-    expect(worst).toBeLessThan(200); expect(top).toBeGreaterThan(v < 1 ? MOST - 5 : 20); expect(b.turns).toEqual(['denmark>schlei']); expect(Math.abs(b.env.cfg.hour - a.env.cfg.hour)).toBeLessThan(0.02); expect(REGION.id).toBe('schlei');
+    expect(worst).toBeLessThan(200); expect(top).toBeGreaterThan(v < 1 ? MOST - 5 : 20); expect(b.turns).toEqual(['denmark>schlei']); expect(b.said.filter((s) => /time fly\. Next land: /.test(s)).length).toBeGreaterThan(0); expect(Math.abs(b.env.cfg.hour - a.env.cfg.hour)).toBeLessThan(0.02); expect(REGION.id).toBe('schlei');
   }, 60000);
 });

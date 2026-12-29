@@ -44,7 +44,7 @@ export class Offing {
   /** Out at sea, clear of the region. */ away = false; /** Metres to the land of this region, and the coast on the other side. */ gap = 0; other: { id: RegionId; d: number; mid: Point } | null = null;
   /** Hours that the time-lapses have added to the clock. */ late = 0; /** The host's word, for a guest. */ leg: Leg | null = null;
   /** Metres made good to the east since the trip began, for whoever sails round the world. */ east = 0;
-  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = OUT; private shore = 1e6; private lee = 1e6; private looked = 0; private met: RegionId | null = null; private wait = 6;
+  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = OUT; private shore = 1e6; private lee = 1e6; private flies = false; private looked = 0; private met: RegionId | null = null; private wait = 6;
   constructor(s: Shore) { this.s = s; this.from = REGION.id; }
   dispose() { this.relieve(); this.stop?.(); this.stop = null; }
 
@@ -63,7 +63,7 @@ export class Offing {
       // Another coast on the way is called at first. The way out through the gate already counts as the way to it.
       const c = passage(R, this.bound)[0]; if (!c) return null; const dx = c.into.x - c.out.x, dz = c.into.z - c.out.z, on = ((p.x - c.out.x) * dx + (p.z - c.out.z) * dz) / (dx * dx + dz * dz); return { id: c.to, at: on > -0.02 && out > 0 || Math.hypot(p.x - c.out.x, p.z - c.out.z) < 500 ? c.into : c.out };
     }
-    if (out < 600) return null; if (this.bound) return home();
+    if (out < 600) return null; if (this.bound || this.s.stays()) return home();
     const q = this.other, h = this.heading; if (q && (this.stale || this.bearing(q.mid.x, q.mid.z, h) < this.bearing(0, 0, h) && q.d < this.gap * 3)) return { id: q.id, at: this.entry(q.id, q.mid) }; return this.stale ? null : home();
   }
   private entry(id: RegionId, mid: Point): Point { const { player: p } = this.s, was = id === REGION.id ? crossing(id, this.from) : crossing(id, REGION.id), g = was?.out ?? gate(id, p.x - mid.x, p.z - mid.z); return { x: g.x + mid.x, z: g.z + mid.z }; }
@@ -201,7 +201,7 @@ export class Offing {
   report(): Leg { const e = this.s.env, k = this.n - 1, r = (v: number) => Math.round(v * 100) / 100; return { r: REGION.id, to: this.away && this.other && !this.stale ? this.other.id : null, o: [r(e.ox), r(e.oz), e.sx], v: [r(-e.sx * this.vx * k), r(-e.sx * this.vz * k)], n: r(this.n), h: Math.round(this.late * 1e4) / 1e4, t: Math.round(e.t * 1000) / 1000 }; }
   /** A guest goes where the host is. */
   private follow() {
-    const L = this.leg, { s } = this, e = s.env; if (!L) return; if (L.to && L.to !== REGION.id && L.r === REGION.id) this.prepare(0.016, L.to); this.n = L.n; if (L.h !== this.late) this.clock(L.h - this.late);
+    const L = this.leg, { s } = this, e = s.env; if (!L) return; if (L.n < 1.01) this.flies = false; else if (!this.flies && L.n > 1.5) { this.flies = true; s.toast(L.to ? tr('The host lets time fly. Next land: {place}', { place: tr(REGIONS[L.to].name) }) : tr('The host lets time fly')); } if (L.to && L.to !== REGION.id && L.r === REGION.id) this.prepare(0.016, L.to); this.n = L.n; if (L.h !== this.late) this.clock(L.h - this.late);
     if (L.o[2] !== e.sx) { s.enter(null, { x: s.player.x * 2, z: s.player.z * 2 }, true); this.lastX = NaN; }
     if (L.r !== REGION.id) { this.prepare(9, L.r); if (this.parcel?.id === L.r && s.view.offing.veil > 0.999 && s.view.built) { this.pass(this.parcel, offset(REGION.id, L.r)); this.away = true; this.wide = true; } else return; }
     // The origin of the water where the host has it, now.
