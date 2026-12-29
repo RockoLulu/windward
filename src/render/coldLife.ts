@@ -1,23 +1,14 @@
 import * as THREE from 'three';
-import { clamp, hash2, smooth, vnoise } from '../sim/math.ts';
+import { hash2, smooth, vnoise } from '../sim/math.ts';
 import { bearAt, bears, colonies, member, type Stand } from '../sim/polarLife.ts';
 import { terrainHeight } from '../sim/world.ts';
-import { Shape, blend, hex, type Node, type Pin, type RGB } from './animalShapes.ts';
+import { Shape, blend, hex, type Node, type RGB } from './animalShapes.ts';
+import { bear } from './bear.ts';
 import { Herd, shade, walking } from './desertLife.ts';
 import type { Raft } from './ice.ts';
 import type { Atmosphere } from './sky.ts';
 
-const BLACK = hex(0x17181b), CREAM = hex(0xc4bca4), STRAW = hex(0xa18e64);
-/** Polar bear, 2.4 m long and 1.45 m at the shoulder: long neck, small ears, hind quarters higher than the back of the head. */
-function bear(high: boolean): THREE.BufferGeometry {
-  const g = new Shape(), R = (a: number, b: number) => (high ? a : b), coat = (s: number, c: number, x: number, y: number): RGB => blend(CREAM, STRAW, clamp(0.35 * -c + 0.35 * vnoise(x * 7, y * 7 + s * 3, 5) + 0.25, 0, 1));
-  g.loft([[-1.12, 0.92, 0.08, 0.08], [-1.05, 0.98, 0.26, 0.24], [-0.82, 1.03, 0.4, 0.36], [-0.45, 1.02, 0.43, 0.4], [0, 0.98, 0.42, 0.39], [0.4, 1.01, 0.42, 0.37], [0.68, 1.06, 0.36, 0.3], [0.92, 1.09, 0.265, 0.21], [1.16, 1.12, 0.205, 0.165], [1.34, 1.15, 0.175, 0.155], [1.46, 1.13, 0.15, 0.135], [1.58, 1.08, 0.1, 0.09], [1.71, 1.05, 0.08, 0.07], [1.76, 1.045, 0.04, 0.045]] as Node[], R(38, 18), R(16, 9), (s, c, x, y) => (x > 1.725 ? BLACK : x > 1.62 && c < -0.25 && c > -0.6 ? hex(0x4b423a) : coat(s, c, x, y)));
-  for (const q of [-1, 1]) {
-    for (const [i, x, h] of [[0, 0.6, 0.98], [1, -0.78, 1.0]] as const) { const pin = (): Pin => [1 + i + (q > 0 ? 2 : 0), x, h, 0.5], z = q * (i ? 0.21 : 0.2); g.loft(i ? [[x + 0.02, h + 0.2, 0.03, 0.02], [x + 0.02, h + 0.08, 0.27, 0.12], [x + 0.03, 0.74, 0.25, 0.16], [x - 0.02, 0.46, 0.15, 0.115], [x - 0.05, 0.24, 0.11, 0.1], [x - 0.02, 0.12, 0.105, 0.12], [x + 0.07, 0.075, 0.08, 0.14], [x + 0.19, 0.06, 0.06, 0.135], [x + 0.25, 0.045, 0.02, 0.08]] : [[x + 0.0, h + 0.22, 0.03, 0.02], [x + 0.01, h + 0.08, 0.2, 0.1], [x + 0.02, 0.76, 0.2, 0.145], [x, 0.48, 0.135, 0.12], [x - 0.02, 0.25, 0.115, 0.11], [x, 0.12, 0.11, 0.13], [x + 0.09, 0.08, 0.085, 0.155], [x + 0.21, 0.065, 0.06, 0.145], [x + 0.27, 0.045, 0.02, 0.085]], R(16, 8), R(11, 7), (s, c, a, y) => (a > x + 0.24 && y < 0.12 ? hex(0x3a332d) : coat(s, c, a, y)), { z: [z * 0.7, z * 0.85, z, z, z, z, z, z, z], pin }); }
-    g.loft([[1.27, 1.27, 0.025, 0.04], [1.265, 1.35, 0.055, 0.045], [1.26, 1.39, 0.025, 0.025]], R(6, 3), 8, (s) => blend(CREAM, hex(0x8d7f6a), 0.3 * s), { z: [q * 0.1, q * 0.115, q * 0.12] }); g.loft([[1.475, 1.185, 0.016, 0.01], [1.49, 1.185, 0.016, 0.01]], 2, 6, () => BLACK, { z: [q * 0.093, q * 0.09] });
-  }
-  g.loft([[-1.08, 1.03, 0.05, 0.05], [-1.17, 0.95, 0.05, 0.05], [-1.2, 0.86, 0.02, 0.02]], R(5, 3), 7, () => STRAW); return g.build();
-}
+const BLACK = hex(0x17181b);
 /** Walrus at rest, 3.2 m: rolls of skin, front quarters propped up, two tusks. */
 function walrus(high: boolean, up: boolean): THREE.BufferGeometry {
   const g = new Shape(), R = (a: number, b: number) => (high ? a : b), B = hex(0x705a4c), D = hex(0x43332a), P = hex(0x8c6d5e), hide = (s: number, c: number, x: number, y: number): RGB => blend(blend(B, P, 0.5 + 0.7 * vnoise(x * 3, y * 4, 9)), D, 0.35 * Math.max(0, Math.sin(x * 21 + 2 * vnoise(x * 3, c * 3, 4))) + 0.3 * smooth(0.2, 0.9, -c) + 0.1 * s);
@@ -50,14 +41,14 @@ function penguin(high: boolean, king: boolean): THREE.BufferGeometry {
 const O: Stand = { x: 0, z: 0, h: 0, walked: 0, moving: 0 };
 /** Bears, walrus, seals and penguins, on the shores and on the ice that drifts by. */
 export class ColdLife {
-  readonly root = new THREE.Group(); private readonly h: Record<'bear' | 'walrus' | 'lazy' | 'seal' | 'penguin' | 'king', Herd | null>; private readonly mats: THREE.Material[]; private readonly far: number; private readonly share: number; private leapAt = -1e9; private readonly leap = { x: 0, z: 0, h: 0, n: 0 };
+  readonly root = new THREE.Group(); private readonly h: Record<'bear' | 'walrus' | 'lazy' | 'seal' | 'penguin' | 'king', Herd | null>; private readonly mats: THREE.Material[]; private readonly far: number; private readonly near: number; private readonly eye = new THREE.Vector3(); private readonly share: number; private leapAt = -1e9; private readonly leap = { x: 0, z: 0, h: 0, n: 0 };
   constructor(atm: Atmosphere, high: boolean) {
-    const m = walking(atm, 'vec3(0.26, 0.27, 0.29)', true), k = shade(atm), all = colonies(), sum = (q: string) => all.reduce((a, c) => a + (c.kind === q ? c.n : 0), 0), herd = (g: THREE.BufferGeometry, n: number) => { const h = new Herd(g, m, k, n); h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); return h; }; this.mats = [m, k]; this.share = high ? 1 : 0.6; this.far = high ? 1500 : 900;
-    const cold = bears().length > 0; this.h = { bear: cold ? herd(bear(high), bears().length + 6) : null, walrus: cold ? herd(walrus(high, true), sum('walrus') + 40) : null, lazy: cold ? herd(walrus(high, false), sum('walrus') + 40) : null, seal: herd(seal(high, !cold), 40), penguin: cold ? null : herd(penguin(high, false), Math.min(high ? 520 : 260, sum('penguin') + 160)), king: cold ? null : herd(penguin(high, true), sum('king')) };
+    const m = walking(atm, 'vec3(0.26, 0.27, 0.29)', true), k = shade(atm), all = colonies(), sum = (q: string) => all.reduce((a, c) => a + (c.kind === q ? c.n : 0), 0), fur = walking(atm, 'vec3(0.26, 0.27, 0.29)', 'fur'), herd = (g: THREE.BufferGeometry, n: number, close?: THREE.BufferGeometry) => { const h = new Herd(g, m, k, n, close && { g: close, m: fur }); h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); if (h.fine) { h.fine.receiveShadow = high; this.root.add(h.fine); } return h; }; this.mats = [m, k, fur]; this.near = high ? 60 : 32; this.share = high ? 1 : 0.6; this.far = high ? 1500 : 900;
+    const cold = bears().length > 0; this.h = { bear: cold ? herd(bear(0), bears().length + 6, bear(high ? 2 : 1)) : null, walrus: cold ? herd(walrus(high, true), sum('walrus') + 40) : null, lazy: cold ? herd(walrus(high, false), sum('walrus') + 40) : null, seal: herd(seal(high, !cold), 40), penguin: cold ? null : herd(penguin(high, false), Math.min(high ? 520 : 260, sum('penguin') + 160)), king: cold ? null : herd(penguin(high, true), sum('king')) };
   }
-  private stand(h: Herd, x: number, z: number, y: number | null, head: number, scale: number, walked: number, moving: number, tone: number, reach = 0.6, roll = 0) { let pitch = 0, h0 = y; if (h0 === null) { const sx = Math.sin(head) * reach, sz = -Math.cos(head) * reach, a = terrainHeight(x + sx, z + sz), b = terrainHeight(x - sx, z - sz); h0 = (a + b) / 2 - 0.02; pitch = Math.atan2(a - b, 2 * reach) * 0.85; } h.add(x, h0, z, head + roll, pitch, scale, walked, moving, tone); }
+  private stand(h: Herd, x: number, z: number, y: number | null, head: number, scale: number, walked: number, moving: number, tone: number, reach = 0.6, roll = 0) { let pitch = 0, h0 = y; if (h0 === null) { const sx = Math.sin(head) * reach, sz = -Math.cos(head) * reach, a = terrainHeight(x + sx, z + sz), b = terrainHeight(x - sx, z - sz); h0 = (a + b) / 2 - 0.02; pitch = Math.atan2(a - b, 2 * reach) * 0.85; } h.add(x, h0, z, head + roll, pitch, scale, walked, moving, tone, (x - this.eye.x) ** 2 + (h0 - this.eye.y) ** 2 + (z - this.eye.z) ** 2 < this.near ** 2); }
   update(t: number, cam: THREE.Vector3, rafts: readonly Raft[]) {
-    const { h, far } = this, near = (x: number, z: number, d: number) => (x - cam.x) ** 2 + (z - cam.z) ** 2 < d * d;
+    const { h, far } = this; this.eye.copy(cam); const near = (x: number, z: number, d: number) => (x - cam.x) ** 2 + (z - cam.z) ** 2 < d * d;
     if (h.bear) for (const r of bears()) { bearAt(r, t, O); if (near(O.x, O.z, far * 1.4)) this.stand(h.bear, O.x, O.z, null, O.h, 0.92 + 0.13 * hash2(r.seed, 1, 971), O.walked * 1.45, O.moving, 0.92 + 0.12 * hash2(r.seed, 2, 971), 0.8); }
     for (const c of colonies()) {
       const upright = c.kind !== 'walrus', H = h[c.kind]; if (!H || !near(c.x, c.z, (upright ? 0.6 : 1) * far + c.r)) continue;
