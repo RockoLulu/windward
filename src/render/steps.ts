@@ -11,10 +11,25 @@ export const calm = { on: false, renderer: null as THREE.WebGLRenderer | null, q
 export const turn = () => new Promise<void>((f) => { if (calm.on) calm.queue.push(f); else f(); });
 /** Hand a texture to the graphics card in its own turn, an array layer by layer. */
 export async function upload(t: THREE.Texture, layers = 0) {
-  if (!calm.on || !calm.renderer) return; const a = t as THREE.DataArrayTexture;
+  if (!calm.on || !calm.renderer) return; const a = t as THREE.DataArrayTexture; if (!layers && t.image instanceof ImageBitmap && t.image.height > 1000) { await strips(calm.renderer, t, t.image); return; }
   // The smaller sizes are made once, after the last layer. three.js would throw the texture away if its own switch for that changed on the way.
   const gl = calm.renderer.getContext() as WebGL2RenderingContext, wait = () => {};
   for (let i = 0; i < Math.max(1, layers); i++) { await turn(); if (!calm.on || !calm.renderer) { t.needsUpdate = true; return; } if (layers) { a.addLayerUpdate(i); t.needsUpdate = true; if (i < layers - 1) gl.generateMipmap = wait; } try { calm.renderer.initTexture(t); } finally { delete (gl as Partial<WebGL2RenderingContext>).generateMipmap; } }
+}
+
+/** A large photo in strips: in one piece it holds the picture up for a tenth of a second. three.js makes room for it as always, but is kept from filling it. */
+async function strips(r: THREE.WebGLRenderer, t: THREE.Texture, img: ImageBitmap) {
+  const gl = r.getContext() as WebGL2RenderingContext, own = gl as Partial<WebGL2RenderingContext>, H = 256, wait = () => {}; await turn();
+  gl.texSubImage2D = gl.generateMipmap = wait; try { r.initTexture(t); } finally { delete own.texSubImage2D; delete own.generateMipmap; }
+  const tex = (r.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture; if (!tex) { t.needsUpdate = true; return; } const bind = () => r.state.bindTexture(gl.TEXTURE_2D, tex);
+  for (let y = 0; y < img.height; y += H) { const s = await createImageBitmap(img, 0, y, img.width, Math.min(H, img.height - y), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); await turn(); bind(); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, s); s.close(); }
+  await turn(); bind(); gl.generateMipmap(gl.TEXTURE_2D);
+}
+
+/** The large photos on something that is about to be drawn for the first time. */
+export function* photos(r: THREE.WebGLRenderer, o: THREE.Object3D): Steps {
+  const all = new Set<THREE.Texture>(); o.traverse((q) => { const m = (q as THREE.Mesh).material; for (const w of Array.isArray(m) ? m : m ? [m] : []) for (const t of Object.values(w)) if (t instanceof THREE.Texture && t.image instanceof ImageBitmap && !(r.properties.get(t) as { __webglTexture?: unknown }).__webglTexture) all.add(t); });
+  for (const t of all) { let done = false; void upload(t).finally(() => { done = true; }); while (!done) yield true; }
 }
 
 /** Have the shaders of a scene translated without holding up the picture, for the target they will be drawn to; `whole` holds the lights. */

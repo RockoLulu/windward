@@ -313,7 +313,8 @@ export class Session {
   private *settleIn(): Steps {
     const chart = plot(this.env.map); chart.next(); while (!this.view.built) yield; this.barrels(); yield* chart; yield; this.sports = new Watersports(this.env.cfg.seed); this.view.setBeach(this.sports); yield; this.course(); yield;
     if (!this.cfg.info) yield* this.fleet({ x: this.player.x, z: this.player.z });
-    for (let i = 0; i < 30; i++) yield; this.view.spill();
+    // Time for the photos of people and decks that are still on their way.
+    for (let i = 0; i < 240; i++) yield; this.view.spill();
   }
 
   frame(dt: number) {

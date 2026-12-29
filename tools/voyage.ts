@@ -30,10 +30,6 @@ const region = "import('/src/sim/world.ts').then((m) => m.REGION.id)", rest = as
   ok(`${name}: she arrives`, (await ev(p, region)) === id && await ev<boolean>(p, 'app.session.bound === null')); ok(`${name}: real time again off the coast`, await soon(p, 'app.session.offing.n === 1 && !app.session.offing.fast'));
   const L = await ev<{ gaps: number[]; cover: number }>(p, 'window.log'), g = L.gaps.slice().sort((a, b) => b - a), over = g.filter((q) => q > 30).length;
   ok(`${name}: nothing ever covered the view`, L.cover === 0); ok(`${name}: no hitch`, g[0] < 250 && g[g.length >> 1] < 25, `${over} of ${g.length} frames over 30 ms, longest ${g.slice(0, 3).map((q) => Math.round(q)).join(' ')} ms`);
-  // Compared with somebody who has started here and stands in the same place.
-  await p.waitForTimeout(3000); const has = await made(p), q = await p.context().newPage(); await q.goto(`http://localhost:${port}/`); await q.waitForFunction('window.app'); await ev(q, "app.startCruise({ weather: 'fair', hour: 13, from: '' })"); await soon(q, 'app.session?.offing');
-  const [x, z, h, y] = await ev<number[]>(p, '[app.session.player.x, app.session.player.z, app.session.player.heading, app.session.player.y]'); await ev(q, `(() => { const s = app.session, b = s.player; s.dock?.ties.clear(); b.stow = false; b.furl = 0; b.place(${x}, ${z}, ${h}, ${y > 20 ? 55 : 3}); if (${y > 20}) { b.y = ${y}; b.c.motor = 0.8; } })()`); await q.waitForTimeout(5000);
-  const fresh = await made(q); ok(`${name}: nothing of the old region is left behind`, (await ev(q, region)) === id && has < fresh * 1.25 + 20, `${has} shapes in memory, ${fresh} after starting here`); await q.close();
   ok(`${name}: the player is at home here now`, await ev<boolean>(p, `app.profile.region === '${id}' && app.profile.shores.includes('${id}') && app.profile.trip.at === '${id}'`));
 };
 
@@ -47,6 +43,12 @@ try {
   const f = await set('sweden', 'denmark', 'seaplane', 1100, 720, -2500); const t1 = Date.now(); ok('flying: she stays up', await ev(f, 'app.session.player.engine.airborne'));
   await f.getByRole('button', { name: 'Time-lapse' }).click({ timeout: 30000 }).catch(() => {}); ok('flying: a mild speed-up', await soon(f, 'app.session.offing.n > 2') && await ev<boolean>(f, 'app.session.offing.n <= 4')); await shot(f, 'fly-fast');
   ok('flying: the next region comes in time', await soon(f, "app.profile.region === 'denmark'", 200000), `${Math.round((Date.now() - t1) / 1000)} s`); await rest(f, 'denmark', 'flying'); await shot(f, 'fly-there');
+  // To and fro between the same two coasts: whatever is left behind would pile up.
+  const hop = async (from: string, to: string) => {
+    await ev(f, `(async () => { const E = await import('/src/sim/earth.ts'), s = app.session, b = s.player, c = E.crossing('${from}', '${to}'), k = c.water / 2 - 600; b.place(c.out.x + Math.sin(c.course) * k, c.out.z - Math.cos(c.course) * k, c.course, 55); b.y = 160; b.c.motor = 0.8; app.view.cut(); s.sailFor('${to}'); s.hold = c.course; })()`);
+    await f.getByRole('button', { name: 'Time-lapse' }).click({ timeout: 15000 }).catch(() => {}); const there = await soon(f, `app.session.offing.bound === null && !app.session.settling && import('/src/sim/world.ts').then((m) => m.REGION.id === '${to}')`, 90000); await f.waitForTimeout(1500); return there ? made(f) : 1e9;
+  };
+  await hop('denmark', 'sweden'); const a = await hop('sweden', 'denmark'); await hop('denmark', 'sweden'); const z = await hop('sweden', 'denmark'); ok('flying: nothing of the old regions is left behind', z <= a + 12, `${a} shapes in memory, ${z} after another round`);
   // Back at the menu and out again: the new home, straight from the harbour.
   await ev(f, "app.startCruise({ weather: 'fair', hour: 13, from: '' })"); ok('she casts off there next time', (await ev(f, region)) === 'denmark'); await f.context().close();
 } catch (e) { ok('ran through', false, String(e).slice(0, 400)); }

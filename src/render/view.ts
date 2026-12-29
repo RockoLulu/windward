@@ -38,7 +38,7 @@ import { clearance, deckOf } from '../game/deck.ts';
 import { CourseProps, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
-import { calm, compiled, finish, work, type Steps } from './steps.ts';
+import { calm, compiled, finish, photos, work, type Steps } from './steps.ts';
 import { World } from './terrain.ts';
 import { Planet } from './planet.ts';
 import { REACH } from './globeMap.ts';
@@ -132,7 +132,7 @@ export class View {
     this.rise = (function* (): Steps { yield* old; yield* sea.chart(env.map); yield* next.job; })();
   }
   /** Whatever was being built is given up. */
-  private settle() { if (!this.rise) return; if (this.leaving) finish(this.leaving); this.rise = this.leaving = null; calm.end(); }
+  private settle() { if (this.leaving) finish(this.leaving); this.rise = this.leaving = null; calm.end(); }
   setEnv(env: Env) {
     this.settle(); this.spill(); this.offing.sunk = this.offing.veil = 0; this.wildlife.offshore(false, false);
     if (this.world.region !== env.map.region || !this.world.ready) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
@@ -145,7 +145,7 @@ export class View {
   /** Bathers and the like, for a fleet that is out already. */
   setBeach(w: Watersports) { this.beach?.dispose(); this.beach = new Beach(w, this.atm, this.high); this.scene.add(this.beach.root); }
   /** A boat that is new here is drawn once her shaders are ready. */
-  *ready(id: string): Steps { const o = this.models.get(id)?.root; if (!o) return; this.scene.remove(o); yield* compiled(this.renderer, o, this.camera, this.post?.rt ?? null, this.scene); if (this.models.get(id)?.root === o) this.scene.add(o); }
+  *ready(id: string): Steps { const o = this.models.get(id)?.root; if (!o) return; this.scene.remove(o); yield true; yield* compiled(this.renderer, o, this.camera, this.post?.rt ?? null, this.scene); yield* photos(this.renderer, o); if (this.models.get(id)?.root === o) this.scene.add(o); }
   /** The mission of the session; its things are made when one begins. */
   setDeals(d: Smuggling | null) { this.goods?.dispose(); this.goods = null; this.deals = d; }
   private deals: Smuggling | null = null; private goods: Contraband | null = null;
@@ -157,7 +157,7 @@ export class View {
   private old: { dispose(): void }[] | null = null;
   private bin(o: { dispose(): void } | null) { if (this.old) { if (o) this.old.push(o); } else o?.dispose(); }
   hoard() { this.old ??= []; }
-  spill() { const l = this.old; this.old = null; l?.forEach((o) => o.dispose()); }
+  spill() { const l = this.old; this.old = null; if (!this.rise) calm.end(); l?.forEach((o) => o.dispose()); }
   clearBoats() { for (const id of [...this.models.keys()]) this.removeBoat(id); this.snap = true; }
   /** People to be seen on a boat, or null for her own crew. */
   cast(b: BoatSim, l: Mate[] | null, me: Mate | null = null, y = 0) { if (l && me) { const s = this.self ??= { id: me.id, x: 0, y: 0, z: 0, roams: false }; s.id = me.id; s.x = me.x; s.y = y; s.z = me.z; s.roams = me.at?.job !== 'helm'; } else if (!l && this.self) this.self = null; this.models.get(b.id)?.play?.(b, l); }
@@ -175,7 +175,7 @@ export class View {
     // A ship and the road behind her need a wider window on the water.
     this.wake.size = L > 40 ? 340 : 180;
     // First of all, because a new size wipes the canvas.
-    if (!this.rise) this.adapt(); else if (!calm.serve() && work(this.rise, 5)) { this.rise = this.leaving = null; calm.end(); }
+    if (!this.rise) { this.adapt(); if (calm.on) calm.serve(); } else if (!calm.serve() && work(this.rise, 5)) { this.rise = this.leaving = null; if (!this.old) calm.end(); }
     this.atsea(env);
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
