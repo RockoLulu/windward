@@ -13,6 +13,7 @@ const TRUNK: Bone[] = [
 ];
 const NECK = [TRUNK[3], TRUNK[4]];
 const HEAD: Bone[] = [[1.2, 1.12, 0, 0.152, 1.4, 1.135, 0, 0.122, 1.06, 0.06], [1.32, 1.085, 0.05, 0.095, 1.42, 1.07, 0.045, 0.08, 1, 0.05], [1.4, 1.115, 0, 0.1, 1.645, 1.068, 0, 0.056, 0.98, 0.06], [1.42, 1.045, 0, 0.066, 1.63, 1.018, 0, 0.031, 1.25, 0.022], [1.655, 1.078, 0, 0.044, 1.69, 1.076, 0, 0.034, 1.05, 0.02], [1.435, 1.172, 0.052, 0.034, 1.47, 1.16, 0.05, 0.026, 1, 0.035]];
+const BASE = [HEAD[0]];
 const EAR: Bone[] = [[1.262, 1.235, 0.098, 0.03, 1.255, 1.268, 0.112, 0.034, 1, 0.03]];
 const FORE: Bone[] = [[0.42, 1.12, 0.14, 0.19, 0.6, 0.86, 0.205, 0.185, 0.85, 0.12], [0.6, 0.86, 0.205, 0.178, 0.53, 0.52, 0.215, 0.13, 0.95, 0.1], [0.53, 0.52, 0.215, 0.13, 0.565, 0.17, 0.21, 0.098, 1.05, 0.07], [0.575, 0.1, 0.21, 0.092, 0.75, 0.065, 0.205, 0.075, 1.45, 0.05]];
 const HIND: Bone[] = [[-0.72, 1.0, 0.13, 0.25, -0.6, 0.68, 0.205, 0.2, 0.85, 0.12], [-0.6, 0.68, 0.205, 0.19, -0.7, 0.42, 0.21, 0.12, 0.92, 0.1], [-0.7, 0.42, 0.21, 0.12, -0.81, 0.21, 0.205, 0.088, 1, 0.07], [-0.81, 0.16, 0.205, 0.084, -0.78, 0.08, 0.205, 0.08, 1.1, 0.05], [-0.78, 0.075, 0.205, 0.074, -0.56, 0.062, 0.205, 0.07, 1.45, 0.05]];
@@ -25,7 +26,7 @@ const run = (l: Bone[], x: number, y: number, z: number, d: number) => { for (co
 /** Distance to the skin, z counted from the plane of symmetry; one surface from nose to claws, so there are no seams. */
 function skin(x: number, y: number, z: number): number {
   z = Math.abs(z); let d = 9; if (x > 1.1) return run(EAR, x, y, z, run(HEAD, x, y, z, run(NECK, x, y, z, d)));
-  d = run(TRUNK, x, y, z, d); d = run(x > -0.1 ? FORE : HIND, x, y, z, d); return y < 0.1 ? Math.max(d, 0.004 - y) : d;
+  d = run(TRUNK, x, y, z, d); if (x > 0.9) d = run(BASE, x, y, z, d); d = run(x > -0.1 ? FORE : HIND, x, y, z, d); return y < 0.1 ? Math.max(d, 0.004 - y) : d;
 }
 /** The surface inside a box, as quads about the size of the grid, set exactly onto the skin. Both halves are one computation. */
 function mesh(x0: number, x1: number, y0: number, y1: number, half: number, s: number, P: number[], I: number[], G: number[]) {
