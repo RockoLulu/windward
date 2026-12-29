@@ -5,6 +5,7 @@ import { AIRFIELDS, ISLANDS, REGION, terrainHeight } from '../sim/world.ts';
 import { spot } from '../sim/airstrips.ts';
 import type { Standing } from '../sim/standing.ts';
 import { V } from './boatParts.ts';
+import { Beam } from './beam.ts';
 import { Builder, buildingMaterial } from './build.ts';
 import { Flora, Planting } from './flora.ts';
 import { craft, millSails } from './houses.ts';
@@ -30,7 +31,7 @@ function keepClear(land: Relief) { for (const s of AIRFIELDS) for (let d = -650;
 /** Everything that stands on the land of the current region: trees, boulders, houses, harbours, lighthouses. */
 export class Props {
   readonly root = new THREE.Group(); /** What houses are made of, for others that build. */ readonly paint: THREE.Material;
-  private readonly beams: { beam: THREE.Mesh; lamp: THREE.Mesh; ph: number }[] = [];
+  private readonly beams: { beam: Beam; lamp: THREE.Mesh; ph: number }[] = [];
   /** The lights of the Schlei shine in fixed sectors, without a turning beam. */
   private readonly sweep = REGION.id !== 'schlei';
   private readonly spin: { mesh: THREE.Object3D; speed: number; ph: number }[] = [];
@@ -56,9 +57,7 @@ export class Props {
     }
     for (const l of built.lamps) {
       const lamp = new THREE.Mesh(new THREE.CylinderGeometry(l.r, l.r, l.h, 12), new THREE.MeshBasicMaterial({ color: 0xfff2c8 })); lamp.position.set(l.x, l.y, l.z);
-      const bg = new THREE.ConeGeometry(30, 520, 20, 1, true).translate(0, -260, 0).rotateZ(Math.PI / 2);
-      const beam = new THREE.Mesh(bg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying float vX; void main(){ vX = length(position) / 520.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float vX; uniform float uK; void main(){ gl_FragColor = vec4(vec3(1.0, 0.93, 0.72) * uK * 0.16 * pow(1.0 - vX, 2.2), 1.0); }' }));
-      beam.position.copy(lamp.position); beam.renderOrder = 21; this.root.add(lamp, beam); this.beams.push({ beam, lamp, ph: l.x });
+      const beam = new Beam(atm); beam.mesh.position.copy(lamp.position); this.root.add(lamp, beam.mesh); this.beams.push({ beam, lamp, ph: l.x });
     }
 
     this.strew(relief, high); const n = Math.max(1, this.rocks.length), mk = (d: number, c: number) => { const I = new THREE.InstancedMesh(boulder(d), land, c); I.count = 0; I.frustumCulled = false; this.root.add(I); return I; };
@@ -89,6 +88,6 @@ export class Props {
     const n = clamp(1 - day * 1.6, 0, 1) + smooth(5000, 2500, vis) * 0.4;
     this.glow.value = n * 0.75 * glow;
     for (const s of this.spin) s.mesh.rotation.z = -(t * s.speed + s.ph);
-    for (const b of this.beams) { b.beam.rotation.y = t * 0.62 + b.ph; b.beam.visible = n > 0.05 && this.sweep; (b.beam.material as THREE.ShaderMaterial).uniforms.uK.value = n * glow; (b.lamp.material as THREE.MeshBasicMaterial).color.setRGB(lerp(0.5, 2.4, n), lerp(0.5, 2.2, n), lerp(0.45, 1.5, n)).multiplyScalar(glow); }
+    for (const b of this.beams) { b.beam.update(t * 0.62 + b.ph, this.sweep ? n * glow : 0, vis); (b.lamp.material as THREE.MeshBasicMaterial).color.setRGB(lerp(0.5, 2.4, n), lerp(0.5, 2.2, n), lerp(0.45, 1.5, n)).multiplyScalar(glow); }
   }
 }

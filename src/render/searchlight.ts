@@ -4,7 +4,7 @@ import type { Env } from '../sim/weather.ts';
 
 const RINGS = 5, SPOKES = 20, X = new THREE.Vector3(1, 0, 0);
 /** Adds light without touching the alpha, which the mirror image of the water uses as a mask. */
-const ADD = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
+export const ADD = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 
 /** A narrow beam from the roof of a patrol boat down to the water: a bright patch where it lands, and hardly more than a hint of it in clean air. */
 export class Searchlight {
