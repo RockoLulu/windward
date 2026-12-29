@@ -10,13 +10,13 @@ export class Extra {
   private readonly seg: number; constructor(seg = 5) { this.seg = seg; }
   private vert(p: P3, c: RGB, w: Pin) { this.P.push(...p); this.k.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); this.C.push(this.k.r, this.k.g, this.k.b); this.W.push(...w); return this.P.length / 3 - 1; }
   /** A cord through these points; closed if the last is the first. */
-  cord(pts: P3[], r: number, c: RGB, seg = this.seg) {
+  cord(pts: P3[], r: number, c: RGB, seg = this.seg, pin: Pin = [0, 0, 0, 0]) {
     const n = pts.length, base = this.P.length / 3, ring = Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1], pts[0][2] - pts[n - 1][2]) < 1e-4, a = new THREE.Vector3(), t = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3();
-    for (let i = 0; i < n; i++) { const p = pts[i ? i - 1 : ring ? n - 2 : 0], q = pts[i < n - 1 ? i + 1 : ring ? 1 : i]; t.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize(); a.set(Math.abs(t.x) > 0.8 ? 0 : 1, Math.abs(t.x) > 0.8 ? 1 : 0, 0); u.crossVectors(t, a).normalize(); v.crossVectors(t, u); for (let k = 0; k < seg; k++) { const w = (k / seg) * 6.2832, x = Math.cos(w) * r, y = Math.sin(w) * r; this.vert([pts[i][0] + u.x * x + v.x * y, pts[i][1] + u.y * x + v.y * y, pts[i][2] + u.z * x + v.z * y], c, [0, 0, 0, 0]); } }
+    for (let i = 0; i < n; i++) { const p = pts[i ? i - 1 : ring ? n - 2 : 0], q = pts[i < n - 1 ? i + 1 : ring ? 1 : i]; t.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize(); a.set(Math.abs(t.x) > 0.8 ? 0 : 1, Math.abs(t.x) > 0.8 ? 1 : 0, 0); u.crossVectors(t, a).normalize(); v.crossVectors(t, u); for (let k = 0; k < seg; k++) { const w = (k / seg) * 6.2832, x = Math.cos(w) * r, y = Math.sin(w) * r; this.vert([pts[i][0] + u.x * x + v.x * y, pts[i][1] + u.y * x + v.y * y, pts[i][2] + u.z * x + v.z * y], c, pin); } }
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) { const p = base + i * seg + k, q = base + i * seg + ((k + 1) % seg); this.I.push(p, q, p + seg, q, q + seg, p + seg); } return this;
   }
-  grid(n: number, m: number, f: (u: number, v: number) => P3, c: (u: number, v: number) => RGB) {
-    const base = this.P.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) this.vert(f(i / n, j / m), c(i / n, j / m), [0, 0, 0, 0]);
+  grid(n: number, m: number, f: (u: number, v: number) => P3, c: (u: number, v: number) => RGB, pin: (u: number, v: number) => Pin = () => [0, 0, 0, 0]) {
+    const base = this.P.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) this.vert(f(i / n, j / m), c(i / n, j / m), pin(i / n, j / m));
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = base + i * (m + 1) + j, b = a + m + 1; this.I.push(a, a + 1, b, a + 1, b + 1, b); } return this;
   }
   /** One lock: root across `w`, falling by `d` and narrowing to nothing. */
