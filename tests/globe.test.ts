@@ -3,6 +3,7 @@ import { CROSSINGS_FROM, EARTH, GLOBE, onGlobe } from '../src/sim/earth.ts';
 import { DEG, wrap } from '../src/sim/math.ts';
 import { REGION_IDS } from '../src/sim/world.ts';
 import { facing, hit } from '../src/ui/globe.ts';
+import { bendAt, dip } from '../src/render/bend.ts';
 import { FAR, NEAR, Orb, apart, bearing, between, spot, unit } from '../src/ui/orb.ts';
 
 const orb = (lat = 20, lon = 0, zoom = 1, r = 150) => { const o = new Orb(); o.place(195, 180, r); o.look(lat, lon); o.zoom = zoom; return o; };
@@ -43,4 +44,10 @@ describe('the globe on the screen', () => {
   it('turns a landscape to the front by the shorter way, over the date line too', () => { const o = orb(0, 170); o.face(GLOBE.caribbean); let last = 170, way = 0; while (o.moving) { o.step(1 / 60); way += Math.abs(wrap((o.lon - last) * DEG)) / DEG; last = o.lon; } expect(facing(o)).toBe('caribbean'); expect(way).toBeLessThan(80); });
   it('never turns over a pole, however one pulls', () => { const o = orb(60, 0); for (let i = 0; i < 80; i++) o.drag(195, 100, 195, 180, 0.016); expect(o.lat).toBeLessThanOrEqual(80); expect(Number.isFinite(o.lon)).toBe(true); });
   it('zooms between its limits', () => { const o = orb(); o.zoomBy(100); expect(o.zoom).toBe(NEAR); o.zoomBy(0.001); expect(o.zoom).toBe(FAR); });
+});
+
+describe('the horizon from high up', () => {
+  it('is that of a flat sea for boats, and bends ever more on the way up', () => { for (const h of [0, 2, 30, 80]) expect(bendAt(h)).toBe(0); expect(dip(200) / DEG).toBeLessThan(0.6); let last = 0; for (let h = 100; h <= 1500; h += 50) { expect(dip(h)).toBeGreaterThan(last); last = dip(h); } expect(last / DEG).toBeCloseTo(12.6, 1); });
+  it('lies as deep as said, and nearer than the end of the sea', () => { for (const h of [200, 500, 1000, 1500]) { const k = bendAt(h); let top = -9; for (let d = 100; d < 118000; d *= 1.002) top = Math.max(top, (-h - k * d * d) / d); expect(-top).toBeCloseTo(dip(h), 4); expect(Math.sqrt(h / k)).toBeLessThan(118000); } });
+  it('hardly moves what is close: the aircraft itself and the ground under it', () => { expect(bendAt(1500) * 30 ** 2).toBeLessThan(0.01); expect(bendAt(1500) * 500 ** 2).toBeLessThan(2.5); });
 });

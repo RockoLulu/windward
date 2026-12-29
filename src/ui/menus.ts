@@ -94,12 +94,12 @@ export class Menus {
   placed() { this.swap.style.bottom = `${this.app.view.inset.bottom + 10}px`; }
   private show(page: string, title: string, back: (() => void) | null, body: (Node | null | false)[], foot: (Node | null | false)[] = [], wide = false) {
     clearInterval(this.timer);
-    if (this.page !== page) this.stage = 'earth'; const same = this.page === page, top = this.panel.querySelector('.body')?.scrollTop ?? 0;
+    if (this.page !== page) this.stage = 'earth'; const same = this.page === page, held = same ? (document.activeElement as HTMLElement | null)?.dataset?.region : undefined, top = this.panel.querySelector('.body')?.scrollTop ?? 0;
     this.page = page; this.back = back ?? (() => {}); this.root.hidden = false; this.root.className = `menu ${page}${wide ? ' wide' : ''}`;
     this.panel.replaceChildren(
       h('header', null, back && h('button.icon', { type: 'button', 'aria-label': t('Back'), onclick: back }, icon('back')), h('h1', null, title), h('span.credits', null, cr(this.app.profile.credits))),
       h('div.body', null, ...body.filter(Boolean) as Node[]), ...(foot.some(Boolean) ? [h('footer', null, ...foot.filter(Boolean) as Node[])] : []));
-    if (same) this.panel.querySelector('.body')!.scrollTop = top;
+    if (same) this.panel.querySelector('.body')!.scrollTop = top; if (held) (this.panel.querySelector(`[data-region=${held}]`) as HTMLElement | null)?.focus({ preventScroll: true });
     clearTimeout(this.warmed); this.warmed = window.setTimeout(() => this.globe.warm(), 1500);
     this.staged(); document.body.classList.toggle('orbit', page === 'world');
   }

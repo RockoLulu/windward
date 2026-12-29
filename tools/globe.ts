@@ -11,7 +11,7 @@ const soon = (p: Page, e: string) => p.waitForFunction(e, null, { timeout: 20000
 const open = async (width: number, height: number, broken = false) => {
   const phone = Math.min(width, height) < 600, c = await browser.newContext({ locale: 'en-US', viewport: { width, height }, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1 }), p = await c.newPage();
   if (broken) await p.route('**/globe/*.webp', (r) => r.abort()); else p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  p.on('pageerror', (e) => errors.push(e.message)); await p.goto(`http://localhost:${port}/`); await p.waitForFunction('window.app'); return p;
+  p.on('pageerror', (e) => errors.push(e.message)); await p.goto(`http://localhost:${port}/`); await p.waitForFunction('window.app'); await ev(p, 'app.profile.settings.openWater = false'); return p;
 };
 const RESTS = '!app.menus.globe.orb.moving', shot = async (p: Page, n: string) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
 /** Where a landscape stands on the screen, or null on the far side. */
