@@ -39,7 +39,7 @@ export class Offing {
   /** Out at sea, clear of the region. */ away = false; /** Metres to the land of this region, and the coast on the other side. */ gap = 0; other: { id: RegionId; d: number; mid: Point } | null = null;
   /** Hours that the time-lapses have added to the clock. */ late = 0; /** The host's word, for a guest. */ leg: Leg | null = null;
   /** Metres made good to the east since the trip began, for whoever sails round the world. */ east = 0;
-  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false;
+  private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = 700;
   constructor(s: Shore) { this.s = s; this.from = REGION.id; }
   dispose() { this.stop?.(); this.stop = null; }
 
@@ -61,6 +61,8 @@ export class Offing {
   /** Coast that the mark belongs to. */
   get coast(): RegionId { const m = this.mark, q = this.other; return m && q && Math.hypot(m.x - q.mid.x, m.z - q.mid.z) < Math.hypot(m.x, m.z) ? q.id : REGION.id; }
   private entry(id: RegionId, mid: Point): Point { const { player: p } = this.s, was = id === REGION.id ? crossing(id, this.from) : crossing(id, REGION.id), g = was?.out ?? gate(id, p.x - mid.x, p.z - mid.z); return { x: g.x + mid.x, z: g.z + mid.z }; }
+  /** The gates lie well off the land: whoever is there has arrived, and has to go further out again to leave. */
+  private atGate(r: RegionId) { const { x, z } = this.s.player, g = gate(r, x, z); return Math.hypot(g.x - x, g.z - z) < 500; }
   private bearing(x: number, z: number, h: number | null) { const { player: p } = this.s; return h === null ? 0 : Math.abs(wrap(Math.atan2(x - p.x, p.z - z) - h)); }
   private get heading() { const { player: p } = this.s; return Math.hypot(p.vx, p.vz) > 0.8 ? Math.atan2(p.vx, -p.vz) : null; }
 
@@ -70,8 +72,9 @@ export class Offing {
     const R = REGION.id, gap = this.gap = this.stale ? 1e6 : clear(R, p.x, p.z), out = outside(R, p.x, p.z), v = s.view.offing;
     if (!this.away && gap === 0 && !env.next && !v.veil && !v.sunk) { this.other = null; this.offer = this.fast = false; this.n = 1; return; }
     const other = this.other = this.ahead(gap), free = !s.stays();
-    if (!this.away && gap > 700 && out > 700) { this.away = true; if (free && s.leads) { this.from = R; s.leave(); s.toast(this.bound && this.bound !== R ? tr('Open sea. Next land: {place}, {way}', { place: tr(REGIONS[passage(R, this.bound)[0].to].name), way: this.way(other.d) }) : tr('Open sea. {place} lies ahead, {way}', { place: tr(REGIONS[other.id].name), way: this.way(other.d) })); } else if (!this.told) { this.told = true; s.toast(free ? tr('Only sea out here until the host crosses it: the arrow leads back') : s.stays()); } }
-    if (this.away && !this.stale && (out === 0 || gap === 0 && out < 300)) { this.away = this.told = false; if (R !== this.from) s.arrived(R, this.from); this.from = R; if (this.bound === R) this.bound = null; }
+    if (gap < 400) this.shy = 700;
+    if (!this.away && gap > this.shy && out > 700) { this.away = true; if (free && s.leads) { this.from = R; s.leave(); s.toast(this.bound && this.bound !== R ? tr('Open sea. Next land: {place}, {way}', { place: tr(REGIONS[passage(R, this.bound)[0].to].name), way: this.way(other.d) }) : tr('Open sea. {place} lies ahead, {way}', { place: tr(REGIONS[other.id].name), way: this.way(other.d) })); } else if (!this.told) { this.told = true; s.toast(free ? tr('Only sea out here until the host crosses it: the arrow leads back') : s.stays()); } }
+    if (this.away && !this.stale && (out === 0 || gap < 250 || R !== this.from && this.atGate(R))) { this.away = this.told = false; this.shy = Math.max(700, gap + 600); if (R !== this.from) s.arrived(R, this.from); this.from = R; if (this.bound === R) this.bound = null; }
     this.weather(dt, gap); this.haze(dt, gap, other.d);
     s.view.wildlife.offshore(gap > 2200, EARTH[R].z + p.z > 62000);
     if (free && s.leads) {
@@ -126,7 +129,7 @@ export class Offing {
     const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : DASH, Math.max(0, room / 9), Math.max(0, (this.ship - 1200) / 6)), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
     this.offer = !this.fast && !why && this.away && near > NEAR * 1.7 && v > 0.8 && goal > 1.6;
     if (this.fast) {
-      if (why || near < NEAR * 1.15 || !air && s.hold === null) { this.fast = false; if (why.trim()) s.toast(tr('{why}: back to real time', { why })); else if (near < NEAR * 1.15) s.toast(tr('Land ahead: back to real time')); }
+      if (why || !this.away || near < NEAR * 1.15 || !air && s.hold === null) { this.fast = false; if (why.trim()) s.toast(tr('{why}: back to real time', { why })); else if (near < NEAR * 1.15) s.toast(tr('Land ahead: back to real time')); }
     }
     this.n += ((this.fast ? goal : 1) - this.n) * Math.min(1, dt / (this.fast ? 1.4 : 0.35)); if (!this.fast && this.n < 1.02) this.n = 1; if (this.n > 1) this.drive(dt, this.n, this.vx, this.vz);
   }
