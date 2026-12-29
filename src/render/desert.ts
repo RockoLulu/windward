@@ -36,7 +36,7 @@ export const desert: Look = {
     vec3 M0 = G; float mk = wet * 2.0 - 1.0, lee = 0.0, near = smoothstep(mix(1000.0, 2600.0, HQ), mix(600.0, 1700.0, HQ), dd); wet = 0.0; vec2 p = vWp.xz; const vec2 D = ${v2(DRIFT)};
     if (vLand.z > 0.015 && near > 0.0 && y > -3.0) { vec4 du = dunes(p, vLand.z * vLand.w); vec2 gg = vLand.xy + du.xy; vec3 G1 = normalize(vec3(-gg.x, 1.0, -gg.y)); lee = du.w * near; G = normalize(mix(G, G1, near)); vWn = G; sl = length(G.xz) / max(G.y, 0.05); }
     else lee = smoothstep(0.42, 0.56, sl) * step(0.0, mk);
-    float rk = smoothstep(-0.22, -0.55, mk + 0.12 * pc), o = length(p - ${v2([OASIS.x, OASIS.z])}), green = o > ${OASIS.green + 80}.0 ? 0.0 : smoothstep(${OASIS.green + 25}.0, ${OASIS.green - 95}.0, o + 45.0 * pc + 55.0 * dots(p / 90.0, 20.0)) * smoothstep(0.08, 0.32, y + 0.2 * dots(p / 9.0, 29.0)), pan = smoothstep(1.1, 0.95, length((p - ${v2([SALT.x, SALT.z])}) / ${v2([SALT.rx, SALT.rz])}) + 0.16 * pd + 0.03 * pc) * smoothstep(1.9, 1.5, y);
+    float rk = smoothstep(-0.22, -0.55, mk + 0.12 * pc), o = length(p - ${v2([OASIS.x, OASIS.z])}), green = o > ${OASIS.green + 80}.0 ? 0.0 : smoothstep(${OASIS.green + 25}.0, ${OASIS.green - 95}.0, o + 45.0 * pc + 45.0 * dots(vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 95.0, 20.0) + 26.0 * dots(vec2(p.x + p.y, p.y - p.x) / 52.0, 30.0)) * smoothstep(0.08, 0.32, y + 0.2 * dots(p / 9.0, 29.0)), pan = smoothstep(1.1, 0.95, length((p - ${v2([SALT.x, SALT.z])}) / ${v2([SALT.rx, SALT.rz])}) + 0.16 * pd + 0.03 * pc) * smoothstep(1.9, 1.5, y);
     soft = 1.0;
     if (rk < 1.0) {
       // Sand: pale by the sea and in the hollows, redder up the slopes, streaked by the wind that sorts its grains.

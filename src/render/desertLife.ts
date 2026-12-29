@@ -24,13 +24,13 @@ const COAT = /* glsl */ `varying vec3 vB; float tuftH(vec3 p) { p = fract(p * ve
   float tuft(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0); return mix(mix(mix(tuftH(i), tuftH(i + e.yxx), f.x), mix(tuftH(i + e.xyx), tuftH(i + e.yyx), f.x), f.y), mix(mix(tuftH(i + e.xxy), tuftH(i + e.yxy), f.x), mix(tuftH(i + e.xyy), tuftH(i + e.yyy), f.x), f.y), f.z); }
 `;
 /** Every camel has her own colour, from cream to dark brown. */
-const OWN = 'float own = sin(vTone * 211.0); diffuseColor.rgb *= own > 0.0 ? mix(vec3(1.0), vec3(1.34, 1.42, 1.55), own * own * own) : mix(vec3(1.0), vec3(0.6, 0.5, 0.42), own * own);';
+const OWN = 'float own = sin(vTone * 211.0); diffuseColor.rgb *= own > 0.0 ? mix(vec3(1.0), vec3(1.42, 1.52, 1.72), own * own) : mix(vec3(1.0), vec3(0.5, 0.4, 0.33), own * own);';
 /** Close by: locks that hang where the wool is long (uv.x), short hair elsewhere. For cloth: weave, creases and dust. */
 const CLOSE = {
   hair: `float hw = vH, ck = 1.0 - smoothstep(0.004, 0.03, fwidth(vB.y) + fwidth(vB.x)), c0 = tuft(vB * vec3(11.0, 8.0, 11.0)), c1 = tuft(vec3(vB.x * 42.0 + 5.0 * c0, vB.y * 9.0 - vB.x * 4.0, vB.z * 42.0 + 4.0 * c0)), c2 = tuft(vec3(vB.x * 130.0 + 9.0 * c0, vB.y * 24.0, vB.z * 130.0)); ${OWN}
       diffuseColor.rgb *= 1.0 + mix(0.24, 0.5, hw) * (c1 - 0.5) + mix(0.26, 0.36, hw) * (c2 - 0.5) * ck + 0.26 * (c0 - 0.5); float bh = (mix(0.003, 0.013, hw) * c1 + mix(0.0014, 0.004, hw) * c2 * ck + 0.006 * c0);`,
   cloth: `float ck = 1.0 - smoothstep(0.0015, 0.005, fwidth(vB.y) + fwidth(vB.x)), c0 = tuft(vB * vec3(7.0, 9.0, 9.0)), c1 = tuft(vec3(vB.x * 15.0 + vB.y * 11.0, vB.y * 6.0 - vB.x * 5.0, vB.z * 12.0)), wv = sin(vB.x * 900.0) * sin((vB.y + vB.z) * 900.0);
-      diffuseColor.rgb *= 1.0 + 0.3 * (c0 - 0.5) + 0.34 * (c1 - 0.5) + 0.09 * wv * ck; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.29, 0.17), 0.16 * c0); float bh = 0.016 * c1 + 0.01 * c0 + 0.00022 * wv * ck;`,
+      diffuseColor.rgb *= 1.0 + 0.3 * (c0 - 0.5) + 0.5 * (c1 - 0.5) + 0.09 * wv * ck; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.29, 0.17), 0.16 * c0); float bh = 0.028 * c1 + 0.01 * c0 + 0.00022 * wv * ck;`,
 };
 const BUMP = '{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); normal = normalize(abs(det) * normal - sign(det) * (dFdx(bh) * a + dFdy(bh) * b)); }';
 /** Legs swing from the hip and fold at the knee. A camel moves both legs of one side together. aI: metres walked, how much it moves, tone. */
@@ -76,7 +76,7 @@ export class DesertLife {
     const m = walking(atm), k = shade(atm), hide = walking(atm, undefined, 'own'), hair = walking(atm, undefined, 'hair'), cloth = walking(atm, undefined, 'cloth'), F = high ? 2 : 1; this.mats = [m, k, hide, hair, cloth]; this.near = high ? 55 : 28; this.trails = trails(); this.far = high ? 1700 : 1100; const n = this.trails.reduce((a, q) => a + q.camels, 0);
     // Some stand about by the oasis and behind the town.
     for (const [x, z, r] of [[OASIS.x + 210, OASIS.z + 190, 60], [HARBOURS[0].x - 190, HARBOURS[0].z - 330, 50]]) for (let i = 0; i < 7; i++) { const a = i * 2.4 + 1, d = r * Math.sqrt((i + 0.5) / 7), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (terrainHeight(X, Z) > 1.2) this.still.push({ x: X, z: Z, h: hash2(i, Math.round(x), 5) * 6.28, k: 0.8 + 0.25 * hash2(i, 3, 9) }); }
-    this.camels = new Herd(camel(0), hide, k, n + this.still.length, { g: camel(F), m: hair }); this.loads = new Herd(load(0), m, k, n, { g: load(F), m: cloth }); this.people = new Herd(walker(high), m, k, this.trails.reduce((a, q) => a + q.walkers, 0)); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); if (h.fine) { h.fine.receiveShadow = high; this.root.add(h.fine); } }
+    this.camels = new Herd(camel(0), hide, k, n + this.still.length, { g: camel(F), m: hair }); this.loads = new Herd(load(0), m, k, n, { g: load(F), m: cloth }); this.people = new Herd(walker(high), m, k, this.trails.reduce((a, q) => a + q.walkers, 0), { g: walker(true), m: cloth }); for (const h of [this.camels, this.loads, this.people]) { h.mesh.receiveShadow = high; this.root.add(h.mesh, h.shade); if (h.fine) { h.fine.receiveShadow = high; this.root.add(h.fine); } }
     this.flocks = new Flamingos(atm, high); this.root.add(this.flocks.root); this.mats.push(this.flocks.mat);
   }
   private put(h: Herd, x: number, z: number, head: number, scale: number, walked: number, moving: number, tone: number) { const sx = Math.sin(head), sz = -Math.cos(head), a = terrainHeight(x + sx, z + sz), b = terrainHeight(x - sx, z - sz); h.add(x, (a + b) / 2 - 0.03, z, head, Math.atan2(a - b, 2) * 0.9, scale, walked, moving, tone, Math.hypot(x - this.eye.x, (a + b) / 2 + 1.5 - this.eye.y, z - this.eye.z) < this.near); }
