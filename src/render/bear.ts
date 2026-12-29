@@ -6,7 +6,7 @@ import { Extra, join } from './camels.ts';
 type P3 = [number, number, number];
 /** A cone with round ends: both centres and radii, how much wider than high, and how softly it grows out of what came before. */
 type Bone = [ax: number, ay: number, az: number, ar: number, bx: number, by: number, bz: number, br: number, wide: number, soft: number];
-const FUR = hex(0xd6cfbc), YELLOW = hex(0xa58e5e), SHADE = hex(0x7d6c4b), BLACK = hex(0x141416), LIP = hex(0x2a2625);
+const FUR = hex(0xcac0a8), YELLOW = hex(0xa58e5e), SHADE = hex(0x7d6c4b), BLACK = hex(0x141416), LIP = hex(0x2a2625);
 /** Rump and barrel, the heavy shoulders, the long neck that slopes down to a flat skull. */
 const TRUNK: Bone[] = [
   [-0.82, 0.99, 0, 0.315, -0.5, 0.985, 0, 0.375, 0.98, 0.1], [-0.5, 0.985, 0, 0.375, 0.1, 0.945, 0, 0.385, 1.02, 0.12], [0.1, 0.945, 0, 0.385, 0.5, 1.0, 0, 0.365, 1, 0.12], [0.5, 1.03, 0, 0.35, 0.74, 1.06, 0, 0.275, 0.98, 0.12], [0.74, 1.06, 0, 0.262, 1.22, 1.115, 0, 0.162, 0.95, 0.1], [-1.06, 1.02, 0, 0.075, -1.17, 0.93, 0, 0.045, 1, 0.07],
@@ -29,11 +29,11 @@ function skin(x: number, y: number, z: number): number {
   d = run(TRUNK, x, y, z, d); if (x > 0.9) d = run(BASE, x, y, z, d); d = run(x > -0.1 ? FORE : HIND, x, y, z, d); return y < 0.1 ? Math.max(d, 0.004 - y) : d;
 }
 /** The surface inside a box, as quads about the size of the grid, set exactly onto the skin. Both halves are one computation. */
-function mesh(x0: number, x1: number, y0: number, y1: number, half: number, s: number, P: number[], I: number[], G: number[]) {
+function* mesh(x0: number, x1: number, y0: number, y1: number, half: number, s: number, P: number[], I: number[], G: number[]) {
   const nx = Math.round((x1 - x0) / s), ny = Math.ceil((y1 - y0) / s), h = Math.ceil(half / s), nz = 2 * h + 1, X = nx + 1, Y = ny + 1, Z = nz + 1, F = new Float32Array(X * Y * Z), at = (i: number, j: number, k: number) => (i * Y + j) * Z + k, zk = (k: number) => (k - h - 0.5) * s, id = new Int32Array(X * Y * Z).fill(-1), sx = (x1 - x0) / nx;
-  for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) for (let k = 0; k <= h; k++) { const v = skin(x0 + i * sx, y0 + j * s, zk(k)); F[at(i, j, k)] = F[at(i, j, nz - k)] = v; if (v > 2.2 * s) { const jump = Math.min(h - k, Math.floor(v / s / 1.6) - 1); for (let q = 1; q <= jump; q++) F[at(i, j, k + q)] = F[at(i, j, nz - k - q)] = v - q * s * 1.5; if (jump > 0) k += jump; } }
+  for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) for (let k = 0; k <= h; k++) { const v = skin(x0 + i * sx, y0 + j * s, zk(k)); F[at(i, j, k)] = F[at(i, j, nz - k)] = v; if (v > 2.2 * s) { const jump = Math.min(h - k, Math.floor(v / s / 1.6) - 1); for (let q = 1; q <= jump; q++) F[at(i, j, k + q)] = F[at(i, j, nz - k - q)] = v - q * s * 1.5; if (jump > 0) k += jump; } if (!j && i % 4 === 3) yield; }
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
-    let a = 0, b = 0, c = 0, n = 0; const e = (i0: number, j0: number, k0: number, i1: number, j1: number, k1: number) => { const u = F[at(i + i0, j + j0, k + k0)], v = F[at(i + i1, j + j1, k + k1)]; if (u < 0 === v < 0) return; const t = u / (u - v); a += i0 + (i1 - i0) * t; b += j0 + (j1 - j0) * t; c += k0 + (k1 - k0) * t; n++; };
+    if (!j && !k && i % 3 === 2) yield; let a = 0, b = 0, c = 0, n = 0; const e = (i0: number, j0: number, k0: number, i1: number, j1: number, k1: number) => { const u = F[at(i + i0, j + j0, k + k0)], v = F[at(i + i1, j + j1, k + k1)]; if (u < 0 === v < 0) return; const t = u / (u - v); a += i0 + (i1 - i0) * t; b += j0 + (j1 - j0) * t; c += k0 + (k1 - k0) * t; n++; };
     e(0, 0, 0, 1, 0, 0); e(0, 1, 0, 1, 1, 0); e(0, 0, 1, 1, 0, 1); e(0, 1, 1, 1, 1, 1); e(0, 0, 0, 0, 1, 0); e(1, 0, 0, 1, 1, 0); e(0, 0, 1, 0, 1, 1); e(1, 0, 1, 1, 1, 1); e(0, 0, 0, 0, 0, 1); e(1, 0, 0, 1, 0, 1); e(0, 1, 0, 0, 1, 1); e(1, 1, 0, 1, 1, 1); if (!n) continue;
     let x = x0 + (i + a / n) * sx, y = y0 + (j + b / n) * s, z = zk(k + c / n); const N = grad(x, y, z), d = clamp(skin(x, y, z), -s, s); x -= N[0] * d; y -= N[1] * d; z -= N[2] * d; id[at(i, j, k)] = P.length / 3; P.push(x, y, z); G.push(...N);
   }
@@ -48,15 +48,17 @@ function limb(x: number, y: number, z: number): [number, number, number, number]
   const i = x > -0.1 ? 0 : 1, L = LEGS[i]; if (x > 0.95 || y > L.h + 0.15) return [0, 0, 0, 0]; const w = smooth(-0.11, 0.09, run(TRUNK, x, y, Math.abs(z), 9) - run(i ? HIND : FORE, x, y, Math.abs(z), 9)); return w < 0.01 ? [0, 0, 0, 0] : [1 + i + (z > 0 ? 2 : 0) + 0.98 * (1 - w), L.x, L.h, L.knee];
 }
 /** Polar bear, 2.8 m from nose to tail and 1.35 m at the shoulder. `fine`: 0 from afar, 1 and 2 for the one beside the boat. */
-export function bear(fine: number): THREE.BufferGeometry {
+export function bear(fine: number): THREE.BufferGeometry { const g = grown(fine); for (;;) { const q = g.next(); if (q.done) return q.value; } }
+/** The same in small steps, for a game that is already running. */
+export function* grown(fine: number): Generator<void, THREE.BufferGeometry, void> {
   const P: number[] = [], I: number[] = [], G: number[] = [], s = [0.078, 0.048, 0.035][fine];
-  if (fine) { mesh(-1.28, 1.12, 0.16, 1.44, 0.52, s, P, I, G); mesh(1.03, 1.76, 0.78, 1.42, 0.27, s * 0.46, P, I, G); mesh(0.4, 0.96, -0.02, 0.17, 0.42, s * 0.6, P, I, G); mesh(-0.96, -0.36, -0.02, 0.17, 0.42, s * 0.6, P, I, G); } else mesh(-1.3, 1.78, -0.03, 1.45, 0.52, s, P, I, G);
+  if (fine) { yield* mesh(-1.28, 1.12, 0.16, 1.44, 0.52, s, P, I, G); yield* mesh(1.03, 1.76, 0.78, 1.42, 0.27, s * 0.46, P, I, G); yield* mesh(0.4, 0.96, -0.02, 0.17, 0.42, s * 0.6, P, I, G); yield* mesh(-0.96, -0.36, -0.02, 0.17, 0.42, s * 0.6, P, I, G); } else yield* mesh(-1.3, 1.78, -0.03, 1.45, 0.52, s, P, I, G);
   const n = P.length / 3, C = new Float32Array(n * 3), N = new Float32Array(G), W = new Float32Array(n * 4), U = new Float32Array(n * 2), k = new THREE.Color();
   const long = (x: number, y: number, ny: number) => (x > 1.2 ? 0.1 : clamp(0.3 + 0.6 * smooth(0.1, -0.7, ny) * smooth(0.25, 0.5, y) + 0.3 * smooth(0.7, 1.0, x), 0, 1)) * smooth(0.05, 0.2, y);
   const coat = (x: number, y: number, z: number, ny: number, open: number): RGB => { const m = vnoise(x * 3.7, y * 4.1 + z * 3, 5) + 0.5 * vnoise(x * 11, y * 9 + z * 8, 6); let c = blend(FUR, YELLOW, clamp(0.12 + 0.22 * m + 0.38 * (1 - open) + 0.22 * smooth(0.1, -0.9, ny) + 0.2 * smooth(0.5, 0.1, y), 0, 0.85)); c = blend(c, SHADE, 0.55 * smooth(0.55, 0.05, open)); if (x > 1.45) c = blend(c, hex(0x8c8375), 0.45 * smooth(1.52, 1.64, x)); return c; };
   const eye = on(1.463, 1.16, 0.09);
   for (let i = 0; i < n; i++) {
-    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], g: P3 = [G[i * 3], G[i * 3 + 1], G[i * 3 + 2]], open = clamp(skin(x + g[0] * 0.13, y + g[1] * 0.13, z + g[2] * 0.13) / 0.13, 0, 1), az = Math.abs(z);
+    if (i % 200 === 199) yield; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], g: P3 = [G[i * 3], G[i * 3 + 1], G[i * 3 + 2]], open = clamp(skin(x + g[0] * 0.13, y + g[1] * 0.13, z + g[2] * 0.13) / 0.13, 0, 1), az = Math.abs(z);
     let c = coat(x, y, z, g[1], open); c = blend(c, BLACK, Math.max(smooth(1.672, 1.69, x) * smooth(1.035, 1.05, y), smooth(0.02, 0.008, y) * 0.8)); const lid = Math.hypot(x - eye[0], y - eye[1]); if (az > 0.05) c = blend(c, LIP, 0.75 * smooth(0.03, 0.014, lid)); if (x < 1.31 && y > 1.235) c = blend(c, SHADE, 0.5 * smooth(1.262, 1.29, x) * smooth(1.235, 1.255, y));
     k.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); C.set([k.r, k.g, k.b], i * 3); W.set(limb(x, y, z), i * 4); U.set([long(x, y, g[1]), 0], i * 2);
   }
@@ -70,10 +72,11 @@ export function bear(fine: number): THREE.BufferGeometry {
   }
   // Guard hairs: a short nap that breaks the outline, a fringe below the belly and behind the legs.
   const root: P3[] = [], many = fine > 1 ? 3000 : 900; for (let i = 0; i < many; i++) {
+    if (i % 100 === 99) yield;
     const v = Math.floor(r(i, 1) * n), x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], ny = N[v * 3 + 1]; if (x > 1.42 || y < 0.12 || ((x > 1.04 || y < 0.3) && r(i, 9) < 0.75)) continue; const nx = N[v * 3], nz = N[v * 3 + 2], under = smooth(-0.25, -0.75, ny) * smooth(0.35, 0.5, y), rear = smooth(-0.35, -0.8, nx) * smooth(0.2, 0.35, y) * smooth(1.0, 0.8, y), l = (0.032 + 0.03 * r(i, 2)) * (x > 1.1 ? 0.6 : 1) + (0.06 * under * (x > 0.9 ? 0.25 : 1) + 0.04 * rear) * r(i, 3);
     // Hair lies backwards and down; what is left of that along the skin, and a little outwards.
     const hang = Math.max(under, rear), hx = -0.75 * (1 - hang), hy = -0.5 - 0.6 * hang, dot = hx * nx + hy * ny, lift = 0.22 + 0.25 * r(i, 4) + 0.2 * hang; let d: P3 = [hx - nx * dot, hy - ny * dot, -nz * dot]; const m = Math.hypot(...d) || 1; d = [(d[0] / m + nx * lift - 0.15 * hang) * l, (d[1] / m + ny * lift - 0.8 * hang) * l, (d[2] / m + nz * lift) * l];
-    let w: P3 = [ny * d[2] - nz * d[1], nz * d[0] - nx * d[2], nx * d[1] - ny * d[0]]; const wl = Math.hypot(...w) || 1, wide = 0.006 + 0.007 * r(i, 5); w = [(w[0] / wl) * wide, (w[1] / wl) * wide, (w[2] / wl) * wide];
+    let w: P3 = [nz * d[1] - ny * d[2], nx * d[2] - nz * d[0], ny * d[0] - nx * d[1]]; const wl = Math.hypot(...w) || 1, wide = 0.006 + 0.007 * r(i, 5); w = [(w[0] / wl) * wide, (w[1] / wl) * wide, (w[2] / wl) * wide];
     const c = coat(x, y, z, ny, 0.8 + 0.2 * r(i, 6)); for (let q = 0; q < 5; q++) root.push([nx, ny, nz]); e.lock([x - nx * 0.004, y - ny * 0.004, z - nz * 0.004], w, d, c, blend(c, hex(0xefe8d6), 0.18), limb(x, y, z));
   }
   // They are lit like the skin they grow from.

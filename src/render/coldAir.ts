@@ -14,7 +14,7 @@ function cards(n: number) { const g = new THREE.InstancedBufferGeometry(); g.set
 
 /** Snow in the air: flakes near the eye, and in a storm veils that hide them. */
 class Snow {
-  readonly mesh: THREE.Mesh; private readonly off = new THREE.Vector3(); private last = 0; private readonly u;
+  readonly mesh: THREE.Mesh; private readonly off = new THREE.Vector3(); private last = 0; private warm = 4; private readonly u;
   constructor(atm: Atmosphere, high: boolean) {
     const g = cards(high ? 9000 : 3600); this.u = { ...atm.u, uOff: { value: this.off }, uK: { value: 0 }, uGo: { value: new THREE.Vector3() } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
@@ -24,11 +24,11 @@ class Snow {
       fragmentShader: `uniform vec3 uFogCol, uSkyLight; varying vec2 vQ; varying float vA; void main() { float d = 1.0 - dot(vQ, vQ); if (d <= 0.0) discard; gl_FragColor = vec4(mix(uFogCol, uSkyLight, 0.4) * 1.7, vA * smoothstep(0.0, 1.0, d)); ${OUT} }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 30;
   }
-  update(env: Env, t: number) { const dt = clamp(t - this.last, 0, 0.2), k = env.now.snow ?? 0, w = env.now.wind * 0.8, o = this.off; this.last = t; this.mesh.visible = k > 0.02; const x = -Math.sin(env.meanFrom) * w, z = Math.cos(env.meanFrom) * w; o.x = (o.x + x * dt) % 7200; o.y = (o.y - 1.3 * dt) % 4400; o.z = (o.z + z * dt) % 7200; this.u.uGo.value.set(x, -1.3, z); this.u.uK.value = smooth(0, 1, k); }
+  update(env: Env, t: number) { const dt = clamp(t - this.last, 0, 0.2), k = env.now.snow ?? 0, w = env.now.wind * 0.8, o = this.off; this.last = t; this.mesh.visible = k > 0.02 || this.warm-- > 0; const x = -Math.sin(env.meanFrom) * w, z = Math.cos(env.meanFrom) * w; o.x = (o.x + x * dt) % 7200; o.y = (o.y - 1.3 * dt) % 4400; o.z = (o.z + z * dt) % 7200; this.u.uGo.value.set(x, -1.3, z); this.u.uK.value = smooth(0, 1, k); }
 }
 /** Water warmer than the air over it: it smokes. And snow that the wind drags along over the ice. */
 class Smoke {
-  readonly mesh: THREE.Mesh; private readonly off = new THREE.Vector2(); private last = 0; private readonly u;
+  readonly mesh: THREE.Mesh; private readonly off = new THREE.Vector2(); private last = 0; private warm = 4; private readonly u;
   constructor(atm: Atmosphere, high: boolean) {
     this.u = { ...atm.u, uOff: { value: this.off }, uGo: { value: new THREE.Vector2(1, 0) }, uK: { value: new THREE.Vector2() }, uY: { value: 0 } };
     this.mesh = new THREE.Mesh(cards(high ? 340 : 150), new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
@@ -41,13 +41,13 @@ class Smoke {
   update(env: Env, t: number, cam: THREE.Vector3) {
     const dt = clamp(t - this.last, 0, 0.2), y = terrainHeight(cam.x, cam.z), w = env.now.wind, sea = y < 0; this.last = t; const from = env.meanFrom, v = w * (sea ? 0.45 : 1.05), x = -Math.sin(from), z = Math.cos(from); this.off.x = (this.off.x + x * v * dt) % 9200; this.off.y = (this.off.y + z * v * dt) % 9200;
     // Summer air is mild; only the breath of the glaciers makes the water smoke then.
-    const k = sea ? (env.cfg.dark ? 0.85 * smooth(11, 4, w) : 0.45 * env.falling(cam.x, cam.z)[2] * smooth(12, 6, w)) * smooth(40, 12, cam.y) : smooth(6.5, 12, w) * smooth(16, 6, cam.y - y) * 1.5; this.u.uK.value.set(k, sea ? 0 : 1); this.u.uY.value = Math.max(0, y); this.u.uGo.value.set(x, z); this.mesh.visible = k > 0.02;
+    const k = sea ? (env.cfg.dark ? 0.85 * smooth(11, 4, w) : 0.45 * env.falling(cam.x, cam.z)[2] * smooth(12, 6, w)) * smooth(40, 12, cam.y) : smooth(6.5, 12, w) * smooth(16, 6, cam.y - y) * 1.5; this.u.uK.value.set(k, sea ? 0 : 1); this.u.uY.value = Math.max(0, y); this.u.uGo.value.set(x, z); this.mesh.visible = k > 0.02 || this.warm-- > 0;
   }
 }
 /** What goes up where a tower of ice comes down. */
 const PUFFS = 90;
 class Plume {
-  readonly mesh: THREE.Mesh; private readonly u;
+  readonly mesh: THREE.Mesh; private readonly u; private warm = 4;
   constructor(atm: Atmosphere) {
     this.u = { ...atm.u, uAt: { value: new THREE.Vector4() }, uDirn: { value: new THREE.Vector3() }, uAge: { value: 99 } };
     this.mesh = new THREE.Mesh(cards(PUFFS), new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
@@ -57,7 +57,7 @@ class Plume {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 26; this.mesh.visible = false;
   }
   update(I: Ice | null, cam: THREE.Vector3) {
-    this.mesh.visible = false; if (!I) return; let best = 7000; I.drift.fronts.forEach((f, i) => { const c = I.calved(i); if (c.age > 18) return; const [x, z] = onWall(f, c.q, FACE + 5), d = Math.hypot(x - cam.x, z - cam.z); if (d > best) return; best = d; this.mesh.visible = true; this.u.uAt.value.set(x, 0, z, 0.55 + 0.7 * c.size); this.u.uDirn.value.set(f.ux, f.uz, 8 + 26 * c.size); this.u.uAge.value = c.age; });
+    this.mesh.visible = this.warm-- > 0; if (!I) return; let best = 7000; I.drift.fronts.forEach((f, i) => { const c = I.calved(i); if (c.age > 18) return; const [x, z] = onWall(f, c.q, FACE + 5), d = Math.hypot(x - cam.x, z - cam.z); if (d > best) return; best = d; this.mesh.visible = true; this.u.uAt.value.set(x, 0, z, 0.55 + 0.7 * c.size); this.u.uDirn.value.set(f.ux, f.uz, 8 + 26 * c.size); this.u.uAge.value = c.age; });
   }
 }
 /** Pieces of a tower that has come loose, t seconds after it broke: [x, y, z, size, form, turn], y the height of the water line in it. */

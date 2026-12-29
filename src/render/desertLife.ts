@@ -58,15 +58,17 @@ export function shade(atm: Atmosphere) {
 export class Herd {
   readonly mesh: THREE.InstancedMesh; readonly shade: THREE.InstancedMesh; private readonly a: THREE.InstancedBufferAttribute; n = 0;
   /** Those close by, in more detail; their shadows are laid by the plain ones. */
-  readonly fine: THREE.InstancedMesh | null = null; private readonly fa: THREE.InstancedBufferAttribute | null = null; private f = 0;
+  readonly fine: THREE.InstancedMesh | null = null; private readonly fa: THREE.InstancedBufferAttribute | null = null; private f = 0; /** Drawn empty at first, so that the shaders are ready before the first beast comes into sight. */ private warm = 4;
   constructor(g: THREE.BufferGeometry, m: THREE.Material, dark: THREE.Material, max: number, close?: { g: THREE.BufferGeometry; m: THREE.Material }) {
     const own = (q: THREE.BufferGeometry) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage); q.setAttribute('aI', a); return a; };
     this.a = own(g); this.mesh = new THREE.InstancedMesh(g, m, max); this.shade = new THREE.InstancedMesh(g, dark, max); this.shade.instanceMatrix = this.mesh.instanceMatrix; if (close) { this.fa = own(close.g); this.fine = new THREE.InstancedMesh(close.g, close.m, max); } for (const q of [this.mesh, this.shade, this.fine]) if (q) { q.frustumCulled = false; q.count = 0; } this.shade.renderOrder = 3;
   }
   add(x: number, y: number, z: number, h: number, pitch: number, scale: number, walked: number, moving: number, tone: number, close = false) { if (this.n + this.f >= this.mesh.instanceMatrix.count) return; const near = close && this.fine && this.fa, i = near ? this.f++ : this.n++; pose((near ? this.fine! : this.mesh).instanceMatrix.array as Float32Array, i, x, y, z, h, pitch, 0, scale); (near ? this.fa! : this.a).setXYZ(i, walked, moving, tone); }
+  /** A better shape for those close by, once there was time to make it. */
+  refine(g: THREE.BufferGeometry) { if (!this.fine || !this.fa) return; g.setAttribute('aI', this.fa); this.fine.geometry.dispose(); this.fine.geometry = g; }
   flush() {
-    const { n, f, fine, fa } = this; if (fine && fa) { (this.mesh.instanceMatrix.array as Float32Array).set((fine.instanceMatrix.array as Float32Array).subarray(0, f * 16), n * 16); (this.a.array as Float32Array).set((fa.array as Float32Array).subarray(0, f * 3), n * 3); fine.count = f; fine.visible = f > 0; fine.instanceMatrix.needsUpdate = fa.needsUpdate = true; }
-    this.mesh.count = n; this.shade.count = n + f; this.mesh.visible = n > 0; this.shade.visible = n + f > 0; this.n = this.f = 0; this.mesh.instanceMatrix.needsUpdate = this.a.needsUpdate = true;
+    const { n, f, fine, fa } = this; if (fine && fa) { (this.mesh.instanceMatrix.array as Float32Array).set((fine.instanceMatrix.array as Float32Array).subarray(0, f * 16), n * 16); (this.a.array as Float32Array).set((fa.array as Float32Array).subarray(0, f * 3), n * 3); fine.count = f; fine.visible = f > 0 || this.warm > 0; fine.instanceMatrix.needsUpdate = fa.needsUpdate = true; }
+    this.mesh.count = n; this.shade.count = n + f; this.mesh.visible = n > 0 || this.warm > 0; this.shade.visible = n + f > 0 || this.warm > 0; this.warm--; this.n = this.f = 0; this.mesh.instanceMatrix.needsUpdate = this.a.needsUpdate = true;
   }
 }
 const O: Step = { x: 0, z: 0, h: 0, walked: 0, moving: 0 };
