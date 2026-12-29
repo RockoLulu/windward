@@ -1290,6 +1290,8 @@ export const de: Record<string, string> = {
   'Round the world once more': 'Noch einmal um die Welt',
   'Real time (now {n}×)': 'Echtzeit (jetzt {n}×)',
   'Time-lapse': 'Zeitraffer',
+  'Too close to the wind. Choose a coast on the chart, and in the time-lapse the crew beats up to it': 'Zu hoch am Wind. Wähle auf der Karte eine Küste, dann kreuzt die Crew im Zeitraffer dorthin auf',
+  'The crew sails her to {place}. Take the helm at any time': 'Die Crew segelt das Boot, Ziel: {place}. Du kannst jederzeit selbst steuern',
   "Globe with the landscapes. Arrow keys turn it, plus and minus zoom, Enter chooses the landscape in the middle.": "Globus mit den Landschaften. Mit den Pfeiltasten drehst du ihn, mit Plus und Minus zoomst du, Enter wählt die Landschaft in der Mitte.",
   "Show the boat": "Boot zeigen",
   "Show the globe": "Globus zeigen",

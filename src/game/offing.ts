@@ -1,9 +1,11 @@
 import type { Leg } from '../net/seaway.ts';
 import type { Order, Parcel } from '../sim/ahead.worker.ts';
-import type { BoatSim } from '../sim/boat.ts';
+import type { BoatSim, Controls } from '../sim/boat.ts';
 import { EARTH, ROUND, clear, crossing, gate, landfall, nearest, offset, outside, overPole, passage, type Point } from '../sim/earth.ts';
+import { Boards } from '../sim/boards.ts';
 import { iceAt } from '../sim/ice.ts';
 import { clamp, smooth, wrap } from '../sim/math.ts';
+import { crew as hands } from '../sim/tank.ts';
 import type { Env } from '../sim/weather.ts';
 import { REGION, REGIONS, terrainHeight, type RegionId } from '../sim/world.ts';
 import { t as tr } from '../ui/lang.ts';
@@ -12,7 +14,7 @@ import { show, type Units } from '../ui/units.ts';
 /** Radius of this earth for the eye, metres: a coast of a hundred metres is gone after six kilometres. */
 const CURVE = 150000;
 /** Metres a second over the ground in a time-lapse, on the water and in the air; at most so many times as fast as real. */
-const DASH = 78, SOAR = 170, MOST = 40;
+const DASH = 110, SOAR = 170, MOST = 120;
 /** So near to land the time-lapse ends. */
 const NEAR = 450;
 /** So far past the edge of a region one is out at sea. */
@@ -44,7 +46,7 @@ export class Offing {
   /** Metres made good to the east since the trip began, for whoever sails round the world. */ east = 0;
   private readonly s: Shore; private parcel: Parcel | null = null; private asked: { id: RegionId; wind: number } | null = null; private stop: (() => void) | null = null; private from: RegionId; private vx = 0; private vz = 0; private lastX = NaN; private stale = false; private settled = 0; private likely: RegionId | null = null; private told = false; private wide = false; private shy = OUT; private shore = 1e6; private looked = 0; private met: RegionId | null = null; private wait = 6;
   constructor(s: Shore) { this.s = s; this.from = REGION.id; }
-  dispose() { this.stop?.(); this.stop = null; }
+  dispose() { this.relieve(); this.stop?.(); this.stop = null; }
 
   /** Choose a coast, or none; the reason when that cannot be. */
   sailFor(id: RegionId | null): string | null {
@@ -65,13 +67,13 @@ export class Offing {
     const q = this.other, h = this.heading; if (q && (this.stale || this.bearing(q.mid.x, q.mid.z, h) < this.bearing(0, 0, h) && q.d < this.gap * 3)) return { id: q.id, at: this.entry(q.id, q.mid) }; return this.stale ? null : home();
   }
   private entry(id: RegionId, mid: Point): Point { const { player: p } = this.s, was = id === REGION.id ? crossing(id, this.from) : crossing(id, REGION.id), g = was?.out ?? gate(id, p.x - mid.x, p.z - mid.z); return { x: g.x + mid.x, z: g.z + mid.z }; }
-  /** Metres to dry land or shoals: the rectangle around a region's land is only a rough guess of it, so close up one looks. */
+  /** Metres to dry land or shoals: the rectangle around a region's land is only a rough guess of it, so close up one looks. What lies astern counts as further off than what lies ahead. */
   private look(dt: number, gap: number) {
     if (this.stale || gap > 1400) { this.shore = this.stale ? 1e6 : gap; this.looked = 0; return; } if ((this.looked -= dt) > 0) return; this.looked = 0.2;
-    const { x, z } = this.s.player; this.shore = 1400; for (let r = 100; r < 1400; r += 100) for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; if (terrainHeight(x + Math.sin(a) * r, z - Math.cos(a) * r) > -1.5) { this.shore = Math.max(gap, r); return; } }
+    const { x, z, heading } = this.s.player; let d = 1400; for (let i = 0; i < 16; i++) { const a = heading + (i / 16) * Math.PI * 2, k = 2.2 - 1.2 * Math.cos(a - heading); for (let r = 100; r * k < d; r += 100) if (terrainHeight(x + Math.sin(a) * r, z - Math.cos(a) * r) > -1.5) d = r * k; } this.shore = Math.max(gap, d);
   }
   /** The gates lie well off the land: whoever is there has arrived, and has to go further out again to leave. */
-  private atGate(r: RegionId) { const { x, z } = this.s.player, g = gate(r, x, z); return Math.hypot(g.x - x, g.z - z) < 500; }
+  private atGate(r: RegionId) { const { x, z } = this.s.player, g = gate(r, x, z); return Math.hypot(g.x - x, g.z - z) < 900; }
   private bearing(x: number, z: number, h: number | null) { const { player: p } = this.s; return h === null ? 0 : Math.abs(wrap(Math.atan2(x - p.x, p.z - z) - h)); }
   private get heading() { const { player: p } = this.s; return Math.hypot(p.vx, p.vz) > 0.8 ? Math.atan2(p.vx, -p.vz) : null; }
 
@@ -79,9 +81,10 @@ export class Offing {
   update(dt: number) {
     const { s } = this, p = s.player, env = s.env; if (s.leads) this.over(); this.trip(); if (!s.leads) this.follow();
     const R = REGION.id, gap = this.gap = this.stale ? 1e6 : clear(R, p.x, p.z), out = outside(R, p.x, p.z), v = s.view.offing;
-    if (!this.away && gap === 0 && !env.next && !v.veil && !v.sunk) { this.other = null; this.offer = this.fast = false; this.n = 1; return; }
+    if (out < 300) this.shy = OUT;
+    if (!this.away && gap === 0 && out < 300 && !env.next && !v.veil && !v.sunk) { this.other = null; this.offer = this.fast = false; this.n = 1; return; }
     const other = this.other = this.ahead(gap), free = !s.stays();
-    this.look(dt, gap); if (out < 300) this.shy = OUT;
+    this.look(dt, gap); 
     if (!this.away && out > this.shy && this.shore > 700) { this.away = true; if (free && s.leads) { this.from = R; s.leave(); s.toast(this.bound && this.bound !== R ? tr('Open sea. Next land: {place}, {way}', { place: tr(REGIONS[passage(R, this.bound)[0].to].name), way: this.way(other.d) }) : tr('Open sea. {place} lies ahead, {way}', { place: tr(REGIONS[other.id].name), way: this.way(other.d) })); } else if (!this.told) { this.told = true; s.toast(free ? tr('Only sea out here until the host crosses it: the arrow leads back') : s.stays()); } }
     if (this.away && !this.stale && (out === 0 || this.shore < 300 || R !== this.from && this.atGate(R))) { this.away = this.told = false; this.shy = Math.max(OUT, out + 600); if (R !== this.from) s.arrived(R, this.from); this.from = R; this.met = null; if (this.bound === R) this.bound = null; }
     this.weather(dt, gap); this.haze(dt, gap, other.d); this.company(dt);
@@ -139,23 +142,50 @@ export class Offing {
   get why(): string {
     const { s } = this, p = s.player, w = s.env.now, h = this.heading ?? p.heading; if (p.capsized || p.aground || p.engine && 'mishap' in p.engine && p.engine.mishap) return ' ';
     if (this.beset(900)) return tr('A ship is near'); if (w.storm > 0.3 || w.wind > 16) return tr('Heavy weather needs you'); if ((w.sand ?? 0) > 0.3) return tr('Heavy weather needs you');
-    if (!p.engine?.airborne) for (let d = 0; d <= 1500; d += 300) if (iceAt(p.x + Math.sin(h) * d, p.z - Math.cos(h) * d) > 0.03) return tr('Ice ahead'); return s.held();
+    if (!p.engine?.airborne) for (let d = 0; d <= 900; d += 300) if (iceAt(p.x + Math.sin(h) * d, p.z - Math.cos(h) * d) > 0.03) return tr('Ice ahead'); return s.held();
   }
+  /** With a coast to sail for the crew takes the helm while time runs fast, and beats to windward if it must. How far she is from her course, 0..1, for time to run slower while she turns. */
+  private crew(dt: number): number {
+    const { s } = this, p = s.player, E = p.engine, to = this.bound && s.hold !== null ? this.mark : null; this.far = 1e6; if (!to) return 0;
+    const far = this.far = Math.hypot(to.x - p.x, to.z - p.z), brg = Math.atan2(to.x - p.x, p.z - to.z); if (E) { if (far > 700) s.hold = brg; return 0; }
+    // The helmsman goes by the mean of the last while, not by every gust.
+    this.wind += wrap(p.wind.from - this.wind) * (this.manned ? Math.min(1, dt / 15) : 1); if (!this.manned) { const { autoTrim, autoHike, board, reef, kite, flat, sheet, motor } = p.c; this.manned = { autoTrim, autoHike, board, reef, kite, flat, sheet, motor }; this.boards = new Boards(); }
+    hands(p, this.watch, dt, false); p.c.flat = Math.abs(p.twa) < 1.1 && p.tws > 7.5 ? 1 : 0;
+    s.hold = this.boards.steer(p, brg, far, this.wind, Math.hypot(this.vx, this.vz) * dt * this.n, (h) => this.room(h, far < 2500)); 
+    // Lying too close to the wind without way, she bears off with loose sheets and a push from the engine if she has one.
+    const off = Math.abs(p.twa), up = p.spec.upTwa * Math.PI / 180; this.luffed = off < up - (this.luffed ? 0.02 : 0.2) && Math.abs(wrap(s.hold - this.wind)) > off + 0.1 && p.stw < 1.8 && !p.spec.square; p.c.motor = this.luffed && p.spec.hull.loa > 5 ? 1 : 0; if (this.luffed) { p.c.autoTrim = false; p.c.sheet = 1; }
+    // What counts is where she goes, not where she points: after a tack a small boat slides along for a while before she has way again. A ship turns too slowly for that.
+    return p.spec.square ? smooth(0.12, 0.45, Math.abs(wrap(s.hold - p.heading))) : smooth(0.6, 1.2, Math.abs(wrap(s.hold - Math.atan2(this.vx, -this.vz))));
+  }
+  /** Metres of clear water on a heading. Far from the mark one keeps out of a region's land altogether; `close` to it the real shore counts. */
+  private room(h: number, close: boolean): number {
+    const { x, z } = this.s.player, R = REGION.id, u = Math.sin(h), v = -Math.cos(h), own = clear(R, x, z), wet = (X: number, Z: number) => terrainHeight(X, Z) < -2.5;
+    for (let d = 200; d < 2600; d += 200) {
+      const X = x + u * d, Z = z + v * d; if (landfall(R, X, Z, R).d < 400) return d; if (this.stale) continue; const c = clear(R, X, Z);
+      // Whoever is bound elsewhere does not go back in.
+      if (this.bound !== R && outside(R, X, Z) < 400 || !close && c < 150 && c < own || iceAt(X + u * 500, Z + v * 500) > 0.02 || c < 1000 && !(wet(X + u * NEAR, Z + v * NEAR) && wet(X - v * 420, Z + u * 420) && wet(X + v * 420, Z - u * 420))) return d;
+    } return 2600;
+  }
+  private wind = 0; private stuck = 0; private rest = 0; private far = 1e6; private luffed = false; private boards = new Boards(); private manned: Pick<Controls, 'autoTrim' | 'autoHike' | 'board' | 'reef' | 'kite' | 'flat' | 'sheet' | 'motor'> | null = null; private readonly watch = { heel: 0, clock: 0 };
+  /** The player has the boat back as it was. */
+  private relieve() { if (!this.manned) return; Object.assign(this.s.player.c, this.manned); this.manned = null; }
   /** The time-lapse: she sails on as always, through the same waves, and the sea she sails on slides over the ground. */
   private rush(dt: number) {
     const { s } = this, p = s.player, E = p.engine, air = !!E?.airborne, near = this.stale ? 1e5 : Math.min(this.shore, landfall(REGION.id, p.x, p.z, REGION.id).d), f = Math.min(1, dt / 2); this.vx += (p.vx - this.vx) * f; this.vz += (p.vz - this.vz) * f;
-    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : DASH, Math.max(0, room / 9), Math.max(0, (this.ship - 800) / 6)), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
-    this.offer = !this.fast && !why && this.away && near > NEAR * 1.7 && v > 0.8 && goal > 1.6;
+    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : this.manned ? DASH / this.boards.gain : DASH, Math.max(0, room / 9), Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
+    this.rest = this.fast ? 6 : this.rest - dt; this.offer = !this.fast && this.rest <= 0 && !why && this.away && near > NEAR * 1.7 && (v > 0.8 && goal > 1.6 || !!this.bound && !E);
     if (this.fast) {
       if (why || !this.away || near < NEAR * 1.15 || !air && s.hold === null) { this.fast = false; if (why.trim()) s.toast(tr('{why}: back to real time', { why })); else if (near < NEAR * 1.15) s.toast(tr('Land ahead: back to real time')); }
     }
-    this.n += ((this.fast ? goal : 1) - this.n) * Math.min(1, dt / (this.fast ? 1.4 : 0.35)); if (!this.fast && this.n < 1.02) this.n = 1; if (this.n > 1) this.drive(dt, this.n, this.vx, this.vz);
+    const turning = this.fast ? this.crew(dt) : 0; if (!this.fast) this.far = 1e6; if (!this.fast) this.relieve();
+    this.stuck = this.fast && !this.bound && !E && v < 0.7 && Math.abs(p.twa) < 0.7 ? this.stuck + dt : 0; if (this.stuck > 6) { this.fast = false; s.toast(tr('Too close to the wind. Choose a coast on the chart, and in the time-lapse the crew beats up to it')); }
+    this.n += ((this.fast ? goal + (Math.min(goal, 6) - goal) * turning : 1) - this.n) * Math.min(1, dt / (this.fast ? 1.4 : 0.35)); if (!this.fast && this.n < 1.02) this.n = 1; if (this.n > 1) this.drive(dt, this.n, this.vx, this.vz);
   }
   private drive(dt: number, n: number, vx: number, vz: number) { const k = (n - 1) * dt; this.s.slide(vx * k, vz * k); this.clock(k / 3600); this.sky(vx * k, vz * k, k); }
   private clock(h: number) { this.late += h; this.s.env.cfg.hour += h; }
   private sky(dx: number, dz: number, k: number) { const e = this.s.env, w = e.cfg.windFrom; e.rushX += -Math.sin(w) * 2 * k - dx; e.rushZ += Math.cos(w) * 2 * k - dz; }
   /** The button: on and off. */
-  toggle() { const { s } = this; if (this.fast) { this.fast = false; return; } if (!this.offer) return; this.fast = true; if (s.hold === null && !s.player.engine?.airborne) s.hold = s.player.heading; }
+  toggle() { const { s } = this; if (this.fast) { this.fast = false; return; } if (!this.offer) return; this.fast = true; if (s.hold === null && !s.player.engine?.airborne) s.hold = s.player.heading; if (this.bound && !s.player.engine) s.toast(tr('The crew sails her to {place}. Take the helm at any time', { place: tr(REGIONS[this.bound].name) })); }
 
   /** The word for the others in the room. */
   report(): Leg { const e = this.s.env, k = this.n - 1, r = (v: number) => Math.round(v * 100) / 100; return { r: REGION.id, to: this.away && this.other && !this.stale ? this.other.id : null, o: [r(e.ox), r(e.oz), e.sx], v: [r(-e.sx * this.vx * k), r(-e.sx * this.vz * k)], n: r(this.n), h: Math.round(this.late * 1e4) / 1e4, t: Math.round(e.t * 1000) / 1000 }; }
