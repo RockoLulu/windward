@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { upload } from './steps.ts';
 import { asset, quality } from './assets.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
@@ -86,7 +87,7 @@ export class Builder {
   }
   mesh(m: THREE.Material): THREE.Mesh | null {
     if (!this.idx.length) return null; const g = new THREE.BufferGeometry();
-const far = this.pos.length / 3 > 65535, idx = this.idx.take();
+    const far = this.pos.length / 3 > 65535, idx = this.idx.take();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.take(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.take(), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(this.col.take(), 4)); g.setAttribute('uv', new THREE.BufferAttribute(this.uv.take(), 2)); g.setAttribute('aSh', new THREE.BufferAttribute(this.sh.take(), 2));
     g.setIndex(new THREE.BufferAttribute(far ? idx : new Uint16Array(idx), 1)); return new THREE.Mesh(g, m);
   }
@@ -97,7 +98,7 @@ async function sheet(name: string, srgb: boolean): Promise<THREE.DataArrayTextur
   const r = await fetch(asset(`nature/${name}${quality.high ? '' : '-s'}.webp`)); if (!r.ok) throw new Error(`${name}: ${r.status}`);
   const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, img.width, img.height), t = new THREE.DataArrayTexture(new Uint8Array(d.data.buffer), img.width, img.width, LAYERS); img.close();
-  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality.aniso; t.needsUpdate = true; return t;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality.aniso; t.needsUpdate = true; await upload(t, LAYERS); return t;
 }
 
 /** One material for everything that people built. `glow` lights the windows at night. */

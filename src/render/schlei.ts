@@ -62,7 +62,7 @@ export function* furnishSchlei(q: Site): Steps {
   // Haithabu: seven houses down to the noor, and the landing stage.
   for (let i = 0; i < 7; i++) { const x = HAITHABU.x - 20 + (i % 3) * 20 - (i > 4 ? 14 : 0), z = HAITHABU.z - 22 + Math.floor(i / 3) * 20 + (i % 3) * 3; put(x, z, 78 + (i % 3) * 9, 13, 5, (b, f) => L.longhouse(b, f, 9 + (i % 4) * 2.4, 4.4 + (i % 3) * 0.5, i % 2 === 0)); }
 
-  yield; yield* furnishTown(q); yield; yield* quays(q); yield; piers(q, r); yield; for (const p of ports()) { drawPort((x, z) => q.square(x, z), p, 0.98); yield; } olpenitz(put, r); yield;
+  yield; yield* furnishTown(q); yield; yield* quays(q); yield; yield* piers(q, r); yield; for (const p of ports()) { drawPort((x, z) => q.square(x, z), p, 0.98); yield; } olpenitz(put, r); yield;
   // Pilot island: the pilots' house, a restaurant and sheds among a few wind-bent trees.
   put(13345, -9905, 20, 15, 7, (b, f) => L.pilotHouse(b, f, r)); put(13310, -9935, 100, 11, 7, (b, f) => daneHouse(b, r, f, { w: 11, thatch: false, frame: false })); for (let i = 0; i < 14; i++) tree('thorn', 13330 + (r() - 0.5) * 110, -9930 + (r() - 0.5) * 90, 3 + r() * 3);
 
@@ -104,14 +104,14 @@ function* quays(q: Site): Steps {
     }
   }
 }
-function piers(q: Site, r: Rnd) {
+function* piers(q: Site, r: Rnd): Steps {
   const { high } = q; for (const [x, z] of quayLamps()) { const b = q.square(x, z); b.at(0, 0, 0); lampPost(b, x, 1.55, z, 3.6, 0x33393b); } for (const [x, z] of pierLamps(high)) { const b = q.square(x, z); b.at(0, 0, 0); lampPost(b, x, 0.95, z, 2.1, 0x4a4f4e); }
   const m = schleiMap(), taken = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(x / 8) * 8192 + Math.floor(z / 8), hit = (x: number, z: number, R: number) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const t = taken.get(key(x + i * 8, z + j * 8)); if (t) for (let k = 0; k < t.length; k += 2) if ((t[k] - x) ** 2 + (t[k + 1] - z) ** 2 < R * R) return true; } return false; }, add = (x: number, z: number) => { const k = key(x, z), t = taken.get(k); if (t) t.push(x, z); else taken.set(k, [x, z]); };
   const deck = skin(0x9a8f7d, BOARDS), pile = skin(0x5f574c), rim = skin(0x746b5c), way = m.way.filter(([x]) => x > -17000);
   const wayGap = (x: number, z: number) => { let d = 1e9; for (let i = 1; i < way.length; i++) { const [a, b] = [way[i - 1], way[i]], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t)); } return d; };
   for (const p of m.piers) if (!(p.kind & 3)) for (let i = 1; i < p.l.length; i++) { const [a, b] = [p.l[i - 1], p.l[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.5); for (let k = 0; k <= n; k++) add(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n); }
   for (const p of m.piers) {
-    if (townPier(p.l)) continue;
+    yield; if (townPier(p.l)) continue;
     const l = p.l, kind = p.kind & 3; let wet = 0, len = 0; for (let i = 0; i < l.length; i++) { if (terrainHeight(l[i][0], l[i][1]) < 0.3 || kind) wet++; if (i) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); } if (!wet) continue; const b = q.square(l[0][0], l[0][1]); b.at(0, 0, 0);
     if (kind) { mole(b, l, kind === 1, p.kind > 3); continue; }
     if (p.kind > 3) { // A platform or broad quay, drawn from its outline.
@@ -119,7 +119,7 @@ function piers(q: Site, r: Rnd) {
     }
     const W = len > 45 ? 1.15 : 0.85, y = 0.95; 
     for (let i = 1; i < l.length; i++) {
-      const [a, c] = [l[i - 1], l[i]], S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (S < 0.5) continue; const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * W, nz = ux * W, at = (t: number, s: number, h = y): P3 => [a[0] + ux * t + nx * s, h, a[1] + uz * t + nz * s], up = Math.max(0, terrainHeight(a[0], a[1]) - y + 0.1);
+      yield; const [a, c] = [l[i - 1], l[i]], S = Math.hypot(c[0] - a[0], c[1] - a[1]); if (S < 0.5) continue; const ux = (c[0] - a[0]) / S, uz = (c[1] - a[1]) / S, nx = -uz * W, nz = ux * W, at = (t: number, s: number, h = y): P3 => [a[0] + ux * t + nx * s, h, a[1] + uz * t + nz * s], up = Math.max(0, terrainHeight(a[0], a[1]) - y + 0.1);
       b.quad(at(0, 1, y + up), at(S, 1), at(S, -1), at(0, -1, y + up), deck, null, [[0, 0], [0, S], [W * 2, S], [W * 2, 0]].map(([u, v]) => [v, u]) as [number, number][]); for (const s of [-1, 1]) { const [f, e] = s < 0 ? [0, S] : [S, 0]; b.quad(at(f, s, y - 0.26), at(e, s, y - 0.26), at(e, s), at(f, s), rim); }
       for (let t = 2; t < S; t += high ? 7 : 14) for (const s of [-1, 1]) { const o = at(t, s, 0), g = terrainHeight(o[0], o[2]); if (g < 0.4) b.lathe(o[0], Math.max(-3.5, g - 0.5), o[2], [[0.13, 0], [0.12, y + 0.35 - Math.max(-3.5, g - 0.5)], [0, y + 0.4 - Math.max(-3.5, g - 0.5)]], pile, high ? 5 : 4); }
       // Boxes between posts, a yacht in most of them.

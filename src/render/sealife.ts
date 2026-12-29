@@ -20,6 +20,8 @@ const WHALES: Record<RegionId, WhaleKind[]> = {
   caribbean: [HUMP], mediterranean: [{ ...HUMP, kind: 'fin', odds: 0.55, v: 3, hole: 0.17, blow: [5.2, 1.3, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', odds: 0.45, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }],
   ...seen('whales'),
 };
+/** Out of sight of land. */
+const OFFING: { pods: (typeof PODS)[RegionId]; whales: WhaleKind[] } = { pods: [['common', 5, 9, true], ['striped', 4, 8, true]], whales: [{ ...HUMP, odds: 0.4 }, { ...HUMP, kind: 'fin', odds: 0.35, v: 3, hole: 0.17, blow: [5.2, 1.3, 0], fluke: false, breach: 0, gap: 11 }, { ...HUMP, kind: 'sperm', odds: 0.25, v: 1.5, hole: 0.03, blow: [2.6, 0.8, 1], breach: 0.1, breaths: [5, 8], gap: 8 }] };
 const TURTLES: Partial<Record<RegionId, true>> = { caribbean: true, ...seen('turtles') };
 const RAYS: Partial<Record<RegionId, true>> = seen('rays');
 const SEALS: Partial<Record<RegionId, true>> = { sweden: true, denmark: true, norway: true, ...seen('seals') };
@@ -53,19 +55,22 @@ export class Sealife {
   constructor(atm: Atmosphere, c: Habitat) { this.atm = atm; this.c = c; for (let i = 0; i < 9; i++) this.pod.push(this.fresh(null!)); this.w = this.fresh(null!); this.turtle = this.fresh(null!); for (let i = 0; i < 7; i++) this.seals.push({ s: this.fresh(null!), mode: 'off', clock: 0, y: 0, pitch: 0, lift: 0 }); }
   private fresh(s: School): Swimmer { return { s, on: false, x: 0, z: 0, vx: 0, vz: 0, h: 0, dh: 0, v: 0, D: 1, tau: 3, a: 9, top: 0, next: 0, blown: true, out: false, y: -2, roll: 0, rollTo: 0, ph: rnd(6), beat: 0, scale: 1, sl: 0, sb: 0, seed: rnd(6.28) }; }
   private school(k: SwimmerKind, max: number) { let s = this.schools.get(k); if (!s) { s = new School(k, this.atm, max); this.schools.set(k, s); this.root.add(s.body, s.under); } return s; }
+  shift(dx: number, dz: number) { for (const s of [...this.pod, this.w, this.turtle, ...this.seals.map((q) => q.s)]) { s.x += dx; s.z += dz; } }
+  private get pods() { return this.c.sea ? OFFING.pods : PODS[REGION.id]; }
+  private get whales() { return this.c.sea ? OFFING.whales : WHALES[REGION.id]; }
   reset() {
-    const R = REGION.id;
-    if (this.region !== R) {
-      this.region = R; for (const s of this.schools.values()) s.dispose(); this.schools.clear(); this.ledges = [];
-      for (const p of PODS[R]) this.school(p[0], 9); for (const w of WHALES[R]) this.school(w.kind, w.kind === 'orca' ? 9 : 1); if (WHALES[R].some((w) => w.kind === 'orca')) this.school('orcaCow', 9); if (TURTLES[R]) this.turtle.s = this.school('turtle', 1); if (RAYS[R]) this.school('ray', 1);
-      if (SEALS[R]) { const s = this.school('seal', this.seals.length); for (const q of this.seals) q.s.s = s; ISLANDS.forEach((i, rock) => { if (i.r > 90) return; for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, ux = Math.sin(a), uz = -Math.cos(a); for (let d = i.r * i.asp * 1.5; d > 2; d -= 1) { const x = i.x + ux * d, z = i.z + uz * d, y = terrainHeight(x, z); if (y > 0.32) { if (y < 0.8 && terrainHeight(x + ux * 6, z + uz * 6) < -0.4) this.ledges.push({ x, z, y, h: a, rock }); break; } } } }); }
+    const R = REGION.id, sea = this.c.sea;
+    if (this.region !== (sea ? 'sea' : R)) {
+      this.region = sea ? 'sea' : R; for (const s of this.schools.values()) s.dispose(); this.schools.clear(); this.ledges = [];
+      for (const p of this.pods) this.school(p[0], 9); for (const w of this.whales) this.school(w.kind, w.kind === 'orca' ? 9 : 1); if (this.whales.some((w) => w.kind === 'orca')) this.school('orcaCow', 9); if (!sea && TURTLES[R]) this.turtle.s = this.school('turtle', 1); if (!sea && RAYS[R]) this.school('ray', 1);
+      if (!sea && SEALS[R]) { const s = this.school('seal', this.seals.length); for (const q of this.seals) q.s.s = s; ISLANDS.forEach((i, rock) => { if (i.r > 90) return; for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, ux = Math.sin(a), uz = -Math.cos(a); for (let d = i.r * i.asp * 1.5; d > 2; d -= 1) { const x = i.x + ux * d, z = i.z + uz * d, y = terrainHeight(x, z); if (y > 0.32) { if (y < 0.8 && terrainHeight(x + ux * 6, z + uz * 6) < -0.4) this.ledges.push({ x, z, y, h: a, rock }); break; } } } }); }
     }
-    this.mode = 'off'; this.act = 'off'; this.podAt = rnd(45, 105); this.whaleAt = rnd(80, 230); this.turtle.on = false; this.turtleAt = rnd(25, 80); this.sealAt = 1; this.rock.id = -1; for (const q of this.seals) q.mode = 'off';
+    this.mode = 'off'; this.act = 'off'; this.podAt = sea ? rnd(20, 60) : rnd(45, 105); this.whaleAt = sea ? rnd(40, 110) : rnd(80, 230); this.turtle.on = false; this.turtleAt = rnd(25, 80); this.sealAt = 1; this.rock.id = -1; for (const q of this.seals) q.mode = 'off';
   }
 
   // ---------------------------------------------------------------- pods
   private startPod(near = false, orcas = false) {
-    const c = this.c, P = PODS[REGION.id], p = P[Math.floor(rnd(P.length))]; if (!p) return; this.orcas = orcas; this.podKind = p;
+    const c = this.c, P = this.pods, p = P[Math.floor(rnd(P.length))]; if (!p) return; this.orcas = orcas; this.podKind = p;
     const lo = orcas ? 3 : p[1], hi = orcas ? 5 : p[2], shy = orcas || !p[3], slow = c.speed < 2.06, ride = !shy && !slow && c.speed < 11, n = Math.round(rnd(lo - 0.4, hi + 0.4) * (c.race && !shy ? 0.6 : 1)), depth = orcas ? 13 : shy ? 4 : 5;
     for (let i = 0; i < 12; i++) {
       const side = Math.random() < 0.5 ? -1 : 1, r = near ? 30 : ride ? rnd(75, 125) : orcas ? rnd(65, 120) : shy ? rnd(28, 62) : rnd(28, 55), a = c.view + (ride && !near ? rnd(-0.9, 0.9) : rnd(-0.55, 0.55) * c.half), ahead = near ? 0 : 7, mx = c.p.x + c.p.vx * ahead + Math.sin(a) * r, mz = c.p.z + c.p.vz * ahead - Math.cos(a) * r;
@@ -149,7 +154,7 @@ export class Sealife {
 
   // ---------------------------------------------------------------- whales
   private startWhale(only?: SwimmerKind, dist = 0) {
-    const c = this.c, W = WHALES[REGION.id]; let q = Math.random(), k: WhaleKind | null = null; for (const w of W) { if (only ? w.kind === only : q < w.odds) { k = w; break; } q -= w.odds; } if (!k) return false;
+    const c = this.c, W = this.whales; let q = Math.random(), k: WhaleKind | null = null; for (const w of W) { if (only ? w.kind === only : q < w.odds) { k = w; break; } q -= w.odds; } if (!k) return false;
     if (k.kind === 'orca') { if (this.mode !== 'off') return false; return this.startPod(false, true); }
     for (let i = 0; i < 16; i++) {
       const r = dist || rnd(c.race ? 170 : 115, 290), a = c.view + rnd(-0.8, 0.8) * c.half, x = c.p.x + c.p.vx * 10 + Math.sin(a) * r, z = c.p.z + c.p.vz * 10 - Math.cos(a) * r, h = c.view + (Math.random() < 0.5 ? -1 : 1) * rnd(0.9, 1.75), ex = x + Math.sin(h) * 130, ez = z - Math.cos(h) * 130;
@@ -233,7 +238,7 @@ export class Sealife {
     }
   }
   private turtleStep() {
-    const c = this.c, s = this.turtle, dt = c.dt; if (!TURTLES[REGION.id]) return;
+    const c = this.c, s = this.turtle, dt = c.dt; if (c.sea || !TURTLES[REGION.id]) return;
     if (!s.on) {
       this.turtleAt -= dt; if (this.turtleAt > 0 || c.showroom) return; this.turtleAt = 4; const r = rnd(26, 45), a = c.view + rnd(-0.6, 0.6) * c.half, x = c.p.x + c.p.vx * 4 + Math.sin(a) * r, z = c.p.z + c.p.vz * 4 - Math.cos(a) * r; if (c.ground(x, z) > -3 || c.boatGap(x, z) < 14) return;
       if (RAYS[REGION.id]) s.s = this.school(this.fancy ?? (Math.random() < 0.55 ? 'ray' : 'turtle'), 1);
@@ -249,8 +254,8 @@ export class Sealife {
     const c = this.c, dt = c.dt, day = c.day > 0.12;
     if (this.mode !== 'off') this.podStep(); else { this.podAt -= dt; if (this.podAt <= 0) { this.podAt = 4; if (day && c.env.now.storm < 0.7) this.startPod(); } }
     if (!c.showroom) {
-      if (this.act !== 'off') this.whaleStep(); else { this.whaleAt -= dt; if (this.whaleAt <= 0) { this.whaleAt = 5; if (day && c.env.now.storm < 0.7 && WHALES[REGION.id].length) { const got = this.startWhale(); if (!got && REGION.id === 'denmark' && Math.random() < 0.5) this.whaleAt = 240; if (got && this.orcas) this.whaleAt = 1e9; } } }
-      if (SEALS[REGION.id]) this.sealStep(); this.turtleStep();
+      if (this.act !== 'off') this.whaleStep(); else { this.whaleAt -= dt; if (this.whaleAt <= 0) { this.whaleAt = 5; if (day && c.env.now.storm < 0.7 && this.whales.length) { const got = this.startWhale(); if (!got && !c.sea && REGION.id === 'denmark' && Math.random() < 0.5) this.whaleAt = 240; if (got && this.orcas) this.whaleAt = 1e9; } } }
+      if (!c.sea && SEALS[REGION.id]) this.sealStep(); this.turtleStep();
     }
     for (const s of this.schools.values()) s.flush();
   }
@@ -258,7 +263,7 @@ export class Sealife {
   show(kind: string) {
     if (kind === 'dolphins') { this.mode = 'off'; this.startPod(true); } else if (kind === 'orca') { this.mode = 'off'; this.startPod(false, true); this.whaleAt = 1e9; }
     else if (kind === 'turtle' || kind === 'ray') { this.fancy = kind; this.turtle.on = false; this.turtleAt = 0; } else if (kind === 'seal') this.sealAt = 0;
-    else if (kind === 'breach' || kind === 'fluke') { for (let i = 0; i < 20 && !this.startWhale(WHALES[REGION.id].find((w) => kind === 'breach' ? w.breach : w.fluke)?.kind, 75); i++); if (this.act === 'off') return; if (kind === 'breach') { this.leaps = 3; this.act = 'down'; this.T = -0.5; } else this.left = 0; }
+    else if (kind === 'breach' || kind === 'fluke') { for (let i = 0; i < 20 && !this.startWhale(this.whales.find((w) => kind === 'breach' ? w.breach : w.fluke)?.kind, 75); i++); if (this.act === 'off') return; if (kind === 'breach') { this.leaps = 3; this.act = 'down'; this.T = -0.5; } else this.left = 0; }
     else for (let i = 0; i < 20 && !this.startWhale(kind as SwimmerKind, 80); i++);
   }
 }

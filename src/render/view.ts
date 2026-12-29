@@ -38,6 +38,7 @@ import { clearance, deckOf } from '../game/deck.ts';
 import { CourseProps, Rain, Spray } from './fx.ts';
 import { Ocean } from './ocean.ts';
 import { Atmosphere } from './sky.ts';
+import { calm, finish, work, type Steps } from './steps.ts';
 import { World } from './terrain.ts';
 import { Post } from './post.ts';
 import { quality as q, setGlow } from './assets.ts';
@@ -111,8 +112,22 @@ export class View {
     if (this.inset.left || this.inset.bottom) this.camera.setViewOffset(w, h, -this.inset.left / 2, this.inset.bottom / 2, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
+  /** Out at sea: metres the coast has gone down behind the horizon, and how much of it the haze has taken. */
+  readonly offing = { sunk: 0, veil: 0 }; private rise: Steps | null = null; private leaving: Steps | null = null;
+  /** The coast is there and drawn. */
+  get built() { return !this.rise; }
+  /** Everything afloat gets other coordinates, and nobody shall see it. */
+  shift(dx: number, dz: number) { this.camera.position.x += dx; this.camera.position.z += dz; this.last.x += dx; this.last.y += dz; this.was.x += dx; this.was.y += dz; this.ride.x += dx; this.ride.z += dz; this.wake.shift(dx, dz); this.spray.shift(dx, dz); this.wildlife.shift(dx, dz); }
+  /** In the haze between two coasts: the one astern is cleared away and the next one built, a little with every picture. */
+  passOver(env: Env) {
+    this.settle(); calm.on = true; calm.renderer = this.renderer; const old = this.world.free(), next = this.world = new World(this.high, this.renderer, this.atm, { scene: this.scene, cam: this.camera, to: this.post?.rt ?? null }), sea = this.ocean; this.leaving = old; this.scene.add(next.root); sea.blank();
+    this.rise = (function* (): Steps { yield* old; yield* sea.chart(env.map); yield* next.job; })();
+  }
+  /** Whatever was being built is given up. */
+  private settle() { if (!this.rise) return; if (this.leaving) finish(this.leaving); this.rise = this.leaving = null; calm.end(); }
   setEnv(env: Env) {
-    if (this.world.region !== env.map.region) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
+    this.settle(); this.offing.sunk = this.offing.veil = 0; this.wildlife.offshore(false, false);
+    if (this.world.region !== env.map.region || !this.world.ready) { this.world.dispose(); this.world = new World(this.high, this.renderer, this.atm); this.scene.add(this.world.root); }
     this.atm.setNoise(env); this.ocean.setMap(env.map); this.wake.clear(); this.wildlife.reset(); this.snap = true; }
   setCourse(c: Course | null) { this.course?.dispose(); this.course = c ? new CourseProps(c) : null; if (this.course) this.scene.add(this.course.root); }
   setTraffic(t: Traffic | null, w: Watersports | null) {
@@ -132,13 +147,19 @@ export class View {
   cut() { this.snap = true; }
   jolt(k: number) { this.shake = Math.min(1, this.shake + k); }
 
+  private atsea(env: Env) {
+    const { sunk, veil } = this.offing, W = this.world.root, n = env.next; this.atm.u.uVeil.value = veil; W.position.y = -sunk; if (!this.rise) W.visible = veil < 0.999; if (this.fleet) this.fleet.root.position.y = -sunk; if (this.beach) this.beach.root.position.y = -sunk;
+    this.ocean.coast = Math.max(0, 1 - sunk / 40) * (1 - veil); if (n || this.tinted) this.ocean.tint(env.map.region, n?.region ?? null, n?.k ?? 0); this.tinted = !!n;
+  }
+  private tinted = false;
   /** Draw a frame. `alpha` extrapolates poses between physics steps. */
   draw(env: Env, boats: Iterable<BoatSim>, player: BoatSim, dt: number, t: number, target: { x: number; z: number } | null, showLine: boolean, way: Guide | null = null, best = false) {
-    const L = player.spec.hull.loa;
+    const L = player.spec.hull.loa, W = this.world;
     // A ship and the road behind her need a wider window on the water.
     this.wake.size = L > 40 ? 340 : 180;
     // First of all, because a new size wipes the canvas.
-    this.adapt();
+    if (!this.rise) this.adapt(); else if (!calm.serve() && work(this.rise, 5)) { this.rise = this.leaving = null; calm.end(); }
+    this.atsea(env);
     this.moveCamera(env, player, dt, t);
     this.wildlife.update(env, player, t, dt, this.camera.position, { spray: this.spray, wake: this.wake, showroom: this.showroom, day: this.atm.day, race: !!this.course, boats });
     this.focus.set(player.x, 0, player.z);
@@ -162,12 +183,12 @@ export class View {
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
     this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, isDry(REGION.id) ? (WHEELS(player.spec.id) ? columns(env, this.camera.position.x, this.camera.position.z, 2000) : []) : this.cumuli.young, this.camera.position, env.t, env.airX, env.airZ, terrainHeight);
-    this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
+    if (W.root.visible || this.rise) W.aim(this.camera); W.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); W.buoys?.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
     this.course?.way.update(env, t, best ? null : way, player, this.camera.position); this.course?.best.update(env, best ? way : null, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && !(FLIES(b.spec.id) && (b.engine as Aircraft).agl > 40) && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
-    if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
+    if (this.high && W.buoys && W.buoys.nearest < 160) near.add(W.buoys.root);
     const floes = this.world.scene?.close?.(); if (floes && this.high && floes.nearest < 110) near.add(floes.root);
     if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     if (this.beach && this.high && this.beach.nearest < 120) near.add(this.beach.root);

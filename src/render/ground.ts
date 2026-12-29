@@ -7,6 +7,7 @@ import { patchTexture } from './patches.ts';
 import { look, type GroundLook, type RGB } from './realm.ts';
 import { seen } from './realms.ts';
 import { hazed, type Atmosphere } from './sky.ts';
+import { calm, turn, upload } from './steps.ts';
 
 const W: RGB = [1, 1, 1];
 export const LOOK: Record<RegionId, GroundLook> = {
@@ -24,9 +25,9 @@ async function load(l: GroundLook): Promise<[THREE.DataArrayTexture, THREE.DataA
   const S = quality.high ? 1024 : 512, n = l.layers.length, col = new Uint8Array(S * S * 4 * n), nr = new Uint8Array(S * S * 4 * n), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!; c.width = S; c.height = S * 2; g.imageSmoothingQuality = 'high';
   const imgs = new Map(await Promise.all([...new Set(l.layers)].map(async (k) => { const r = await fetch(asset(`nature/ground/${k}${quality.high ? '' : '-s'}.webp`)); if (!r.ok) throw new Error(`${k}: ${r.status}`); return [k, await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })] as const; })));
   // Read back a layer at a time, so a phone does not hold them all twice.
-  for (const [i, k] of l.layers.entries()) { const o = l.layers.indexOf(k); if (o < i) { col.copyWithin(i * S * S * 4, o * S * S * 4, (o + 1) * S * S * 4); nr.copyWithin(i * S * S * 4, o * S * S * 4, (o + 1) * S * S * 4); continue; } const img = imgs.get(k)!; g.drawImage(img, 0, 0, S, S * 2); img.close(); col.set(g.getImageData(0, 0, S, S).data, i * S * S * 4); nr.set(g.getImageData(0, S, S, S).data, i * S * S * 4); }
+  for (const [i, k] of l.layers.entries()) { const o = l.layers.indexOf(k); if (o < i) { col.copyWithin(i * S * S * 4, o * S * S * 4, (o + 1) * S * S * 4); nr.copyWithin(i * S * S * 4, o * S * S * 4, (o + 1) * S * S * 4); continue; } if (calm.on) await turn(); const img = imgs.get(k)!; g.drawImage(img, 0, 0, S, S * 2); img.close(); col.set(g.getImageData(0, 0, S, S).data, i * S * S * 4); if (calm.on) await turn(); nr.set(g.getImageData(0, S, S, S).data, i * S * S * 4); }
   const mk = (d: Uint8Array, srgb: boolean) => { const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, S, S, n); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality.aniso; t.needsUpdate = true; return t; };
-  return [mk(col, true), mk(nr, false)];
+  const a = mk(col, true), b = mk(nr, false); await upload(a, n); await upload(b, n); return [a, b];
 }
 /** Pictures of the region sailed last stay on the graphics card, so that another start there has them at once. */
 interface Kept { key: string; tex: Promise<[THREE.DataArrayTexture, THREE.DataArrayTexture]>; users: number }

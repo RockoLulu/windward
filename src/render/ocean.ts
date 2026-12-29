@@ -9,6 +9,7 @@ import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
 import { patchTexture } from './patches.ts';
 import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
+import { finish, type Steps } from './steps.ts';
 import { WASH_GLSL, washUniforms } from './wash.ts';
 import type { Wake } from './wake.ts';
 import { LOOKS, seen } from './realms.ts';
@@ -148,7 +149,7 @@ export class Ocean {
     g.setAttribute('cell', new THREE.BufferAttribute(cell, 1));
     g.setIndex(idx);
     this.u = {
-      ...atm.u, ...washUniforms,
+      ...atm.u, ...washUniforms, /* A coast goes into the haze, not the water. */ uVeil: { value: 0 },
       uOrigin: { value: new THREE.Vector2() },
       uRipA: { value: this.ripples.rt[0].texture }, uRipB: { value: this.ripples.rt[1].texture }, uRipC: { value: this.ripples.rt[2].texture }, uFoam: { value: foamTexture(renderer, high ? 1024 : 512) },
       uRefl: { value: this.mirror.rt.texture }, uReflM: { value: this.mirror.m }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFar: { value: this.far.rt.texture }, uFarM: { value: this.far.m }, uFarOn: { value: 0 },
@@ -249,7 +250,7 @@ export class Ocean {
           float lit = uShadeK.y > 0.0 ? shadeAt(uShade, vW.xz * uShadeK.xz) : 1.0;
           if (uFarOn > 0.0) {
             vec4 acc = vec4(0.0); float lod = clamp(log2(1.0 + sg * 30.0), 0.0, 4.0); for (int i = 0; i < 3; i++) { vec3 q3 = normalize(Rf + vec3(0.0, (float(i) - 1.0) * sg * 0.5, 0.0)); vec4 q = uFarM * vec4(vW + q3 * 900.0, 1.0); vec2 r = q.xy / q.w, in2 = smoothstep(vec2(-0.12), vec2(0.0), r) * smoothstep(vec2(-0.12), vec2(0.0), 1.0 - r); acc += textureLod(uFar, clamp(r, 0.004, 0.996), lod) * (q.w > 0.0 ? in2.x * in2.y : 0.0); }
-            acc /= 3.0; sky = sky * (1.0 - acc.a) + acc.rgb;
+            acc /= 3.0; sky = sky * (1.0 - acc.a * uFarOn) + acc.rgb * uFarOn;
           }
           if (uReflOn > 0.0) {
             // The picture stretches down the wave faces the way real reflections do.
@@ -303,21 +304,30 @@ export class Ocean {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 10;
   }
 
-  setMap(map: DepthMap) {
-    const N = map.nx, n = N * map.nz, d = new Float32Array(n * 4); this.u.uMapK.value.set(1 / (N * map.texel), 1 / (map.nz * map.texel));
-    for (let i = 0; i < n; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); d[i * 4 + 3] = map.region === 'schlei' ? silt(((i % N) + 0.5) * map.texel - HALF_X, (((i / N) | 0) + 0.5) * map.texel - HALF_Z) : 0; }
-    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf, map.region === 'schlei' || map.region === 'desert' ? 1 : 0);
+  setMap(map: DepthMap) { finish(this.chart(map)); this.tint(map.region, null, 0); }
+  /** Out at sea between two charts: deep water everywhere. */
+  /** How much of the coast's mirror image is left. */ coast = 1;
+  blank() { const t = new THREE.DataTexture(new Uint16Array([-60, 1, 0, 0].map((v) => THREE.DataUtils.toHalfFloat(v))), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; this.u.uDepth.value?.dispose(); this.u.uDepth.value = t; }
+  /** Colours of the water, on the way to those of region `b`. */
+  tint(a: RegionId, b: RegionId | null, k: number) {
+    const A = WATER[a], B = b ? WATER[b] : A, u = this.u, v = this.other; if (!b) k = 0; for (const [c, p, q] of [[u.uFade, A.fade, B.fade], [u.uDeep, A.deep, B.deep], [u.uShoal, A.shoal, B.shoal], [u.uBed, A.bed, B.bed], [u.uWeed, A.weed, B.weed], [u.uGlow, A.glow, B.glow]] as const) c.value.set(...p).lerp(v.set(...q), k);
+    u.uSeabed.value = A.depth + (B.depth - A.depth) * k; u.uSurf.value.set(...A.surf, a === 'schlei' || a === 'desert' ? 1 : 0);
+  }
+  private readonly other = new THREE.Vector3();
+  *chart(map: DepthMap): Steps {
+    const N = map.nx, n = N * map.nz, d = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { if (!(i & 8191)) yield; d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); d[i * 4 + 3] = map.region === 'schlei' ? silt(((i % N) + 0.5) * map.texel - HALF_X, (((i / N) | 0) + 0.5) * map.texel - HALF_Z) : 0; }
     // Half floats filter linearly on every WebGL2 device.
-    const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
+    const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) { if (!(i & 131071)) yield; h[i] = THREE.DataUtils.toHalfFloat(d[i]); }
     const t = new THREE.DataTexture(h, N, map.nz, THREE.RGBAFormat, THREE.HalfFloatType);
     t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-    this.u.uDepth.value?.dispose(); this.u.uDepth.value = t;
+    yield; this.u.uMapK.value.set(1 / (N * map.texel), 1 / (map.nz * map.texel)); this.u.uDepth.value?.dispose(); this.u.uDepth.value = t;
   }
 
   /** Mirror the given boats in a surface at height y. */
   reflect(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, y: number, keep: Set<THREE.Object3D>) {
     const on = keep.size > 0 && cam.position.y > y + 0.2; this.u.uReflOn.value = on ? 1 : 0; this.u.uReflY.value = y; if (on) this.mirror.render(r, scene, cam, y, keep);
-    const land = this.atm.farLand; this.u.uFarOn.value = land && cam.position.y > 0 ? 1 : 0; if (land && cam.position.y > 0) this.far.renderFar(r, land, cam);
+    const land = this.atm.farLand; this.u.uFarOn.value = land && cam.position.y > 0 ? this.coast : 0; if (this.u.uFarOn.value > 0 && land) this.far.renderFar(r, land, cam);
   }
 
   update(r: THREE.WebGLRenderer, env: Env, focus: THREE.Vector3) {

@@ -67,6 +67,7 @@ export class Spray {
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 22;
   }
+  shift(dx: number, dz: number) { for (let i = 0; i < this.p.length; i += 3) { this.p[i] += dx; this.p[i + 2] += dz; } }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
     const i = this.i; this.i = (i + 1) % this.N;
     this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = life; this.a[i * 2] = 0.8; this.a[i * 2 + 1] = size;

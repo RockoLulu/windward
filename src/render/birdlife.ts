@@ -30,6 +30,9 @@ const CAST: Record<RegionId, [BirdKind, number, Habit][]> = {
   ...seen('birds'),
 };
 
+/** Who follows a ship out of sight of land, in the north and in the south. */
+const OFFING: [BirdKind, number, Habit][][] = [[['fulmar', 5, 'skim'], ['shearwater', 5, 'skim'], ['herring', 3, 'roam']], [['albatross', 2, 'skim'], ['petrel', 5, 'skim'], ['shearwater', 4, 'skim']]];
+
 interface Bird {
   k: Flight; kind: BirdKind; fly: Flock; sit: Flock | null; g: Group; i: number; mode: Mode; x: number; y: number; z: number; h: number; v: number; vy: number; turn: number; bank: number; pitch: number;
   ph: number; amp: number; beat: number; flapping: boolean; tx: number; ty: number; tz: number; clock: number; circ: number; size: number; scale: number; look: number; lookAt: number; ox: number; oz: number; dry: boolean; gx: number; gz: number; seed: number;
@@ -42,15 +45,16 @@ export class Birdlife {
   private callAt = 3; private again: Bird | null = null; private readonly c: Habitat; private readonly at = { x: 0, z: 0 }; private readonly high: boolean;
   constructor(atm: Atmosphere, c: Habitat, high: boolean) { this.mat = birdMaterial(atm); this.c = c; this.high = high; }
 
+  shift(dx: number, dz: number) { for (const g of this.groups) { g.x += dx; g.z += dz; for (const b of g.birds) { b.x += dx; b.z += dz; b.tx += dx; b.tz += dz; } } }
   reset() {
-    if (this.region !== REGION.id) this.cast();
+    if (this.region !== (this.c.sea ? 'sea' : REGION.id)) this.cast();
     this.callAt = rnd(2, 5); this.fresh = true;
     for (const g of this.groups) { g.live = false; g.clock = 0; g.site = -1; for (const b of g.birds) b.mode = 'off'; }
   }
   private fresh = true;
   private cast() {
-    this.region = REGION.id; for (const f of this.flocks) { f.mesh.removeFromParent(); f.mesh.dispose(); } this.flocks = []; this.groups = [];
-    const list = CAST[REGION.id], pool = new Map<string, Flock>(), sum = new Map<BirdKind, number>(); for (const [k, n] of list) sum.set(k, (sum.get(k) ?? 0) + n);
+    const sea = this.c.sea; this.region = sea ? 'sea' : REGION.id; for (const f of this.flocks) { f.mesh.removeFromParent(); f.mesh.dispose(); } this.flocks = []; this.groups = [];
+    const list = sea ? OFFING[this.c.south ? 1 : 0] : CAST[REGION.id], pool = new Map<string, Flock>(), sum = new Map<BirdKind, number>(); for (const [k, n] of list) sum.set(k, (sum.get(k) ?? 0) + n);
     const flock = (k: BirdKind, s: boolean) => { const key = k + s; let f = pool.get(key); if (!f) { f = new Flock(k, s, this.mat, sum.get(k)!); pool.set(key, f); this.flocks.push(f); this.root.add(f.mesh); } return f; };
     for (const [kind, n0, habit] of list) {
       const g: Group = { habit, kind, birds: [], x: 0, z: 0, h: 0, clock: 0, live: false, site: -1 }, n = this.high || n0 < 4 ? n0 : Math.ceil(n0 * 0.75);
@@ -58,7 +62,7 @@ export class Birdlife {
       this.groups.push(g);
     }
     // Low rock just above the splash zone, where birds like to rest.
-    this.sites = [];
+    this.sites = []; if (sea) return;
     ISLANDS.forEach((s, rock) => {
       const n = s.r < 90 ? 12 : 8;
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd(0.3), ux = Math.sin(a), uz = -Math.cos(a), far = s.r * s.asp * 1.5; for (let d = far; d > 2; d -= 1.5) { const h = terrainHeight(s.x + ux * d, s.z + uz * d); if (h > 0.62) { if (h < 1.5) this.sites.push({ x: s.x + ux * d, y: h, z: s.z + uz * d, h: a, rock }); break; } } }

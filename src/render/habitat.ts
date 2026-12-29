@@ -32,6 +32,7 @@ class Mist {
         }` }));
     this.mesh.onBeforeRender = (r) => { h.value = r.getDrawingBufferSize(size).y; }; this.mesh.frustumCulled = false; this.mesh.renderOrder = 21;
   }
+  shift(dx: number, dz: number) { for (let j = 0; j < this.p.length; j += 3) { this.p[j] += dx; this.p[j + 2] += dz; } }
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, alpha: number) {
     const i = this.i, j = i * 3; this.i = (i + 1) % this.N; this.p[j] = x; this.p[j + 1] = y; this.p[j + 2] = z; this.v[j] = vx; this.v[j + 1] = vy; this.v[j + 2] = vz;
     this.q[i * 4] = life; this.q[i * 4 + 1] = life; this.q[i * 4 + 2] = alpha; this.q[i * 4 + 3] = size; this.a[j + 2] = Math.random(); this.live = Math.max(this.live, life);
@@ -66,6 +67,7 @@ class Patches {
           #include <colorspace_fragment>
         }` }), this.N); this.mesh.frustumCulled = false; this.mesh.renderOrder = 13; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   }
+  shift(dx: number, dz: number) { for (let o = 0; o < this.q.length; o += 6) { this.q[o] += dx; this.q[o + 1] += dz; } }
   add(x: number, z: number, r: number, life: number) { const o = this.i * 6; this.a[this.i * 2 + 1] = Math.random(); this.i = (this.i + 1) % this.N; this.q[o] = x; this.q[o + 1] = z; this.q[o + 2] = r; this.q[o + 3] = life; this.q[o + 4] = life; this.live = Math.max(this.live, life); }
   update(dt: number, surf: (x: number, z: number) => number) {
     this.mesh.visible = this.live > 0; if (this.live <= 0) return; this.live -= dt; const m = this.mesh.instanceMatrix.array as Float32Array;
@@ -77,7 +79,7 @@ class Patches {
 /** What an animal needs to know about the world this frame, and the marks it can leave in it. */
 export class Habitat {
   env!: Env; p!: BoatSim; spray!: Spray; wake!: Wake; readonly boats: BoatSim[] = []; readonly cam = new THREE.Vector3();
-  t = 0; dt = 0; day = 1; showroom = false; race = false;
+  t = 0; dt = 0; day = 1; showroom = false; race = false; /** Out of sight of land: other animals, and no edge. */ sea = false; /** South of the line. */ south = false;
   /** Unit vector the player looks along, on the water plane, its bearing, and half the width of the picture. */
   vx = 0; vz = -1; view = 0; half = 0.4; private chase = false;
   /** Wind, m/s. */
@@ -105,7 +107,7 @@ export class Habitat {
   /** Height of the ground, negative under water. */
   ground(x: number, z: number) { return this.env.map.heightAt(x, z); }
   /** True when the whole stretch is at least `d` metres deep. */
-  deep(x: number, z: number, d: number, tx = x, tz = z) { const n = 1 + Math.ceil(Math.hypot(tx - x, tz - z) / 25); for (let i = 0; i <= n; i++) if (this.ground(x + ((tx - x) * i) / n, z + ((tz - z) * i) / n) > -d) return false; return Math.abs(x) < HALF_X - 120 && Math.abs(z) < HALF_Z - 120; }
+  deep(x: number, z: number, d: number, tx = x, tz = z) { const n = 1 + Math.ceil(Math.hypot(tx - x, tz - z) / 25); for (let i = 0; i <= n; i++) if (this.ground(x + ((tx - x) * i) / n, z + ((tz - z) * i) / n) > -d) return false; return this.sea || Math.abs(x) < HALF_X - 120 && Math.abs(z) < HALF_Z - 120; }
   range(x: number, z: number) { return Math.hypot(x - this.p.x, z - this.p.z); }
   inView(x: number, z: number, margin = 0.9) { const dx = x - this.cam.x, dz = z - this.cam.z; return Math.abs(wrap(Math.atan2(dx, -dz) - this.view)) < this.half * margin; }
   /** Worth drawing: false for what is well outside the picture, as far as the chase camera tells. */
