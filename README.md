@@ -100,7 +100,15 @@ Tap speed, wind, heading, depth or a distance to change its unit. Drag on the wa
 - **In the air** (seaplane or motor glider): three packages come on board while you stand still at a harbour or airfield, and their weight counts. The arrow leads to the mark; *Throw* lets one go. It keeps the speed of the plane, opens a small parachute, drifts with the wind and then floats, with smoke by day and a lamp by night. The nearer to the mark, the more it brings. From 100 m it falls for about 16 seconds and lands 40 to 80 m further on in still air, plus what the wind adds. Settings on the mission page can show a cross where it would land.
 - **On the water**: go alongside at less than 4 knots and wait a moment, then take the package to the quiet cove on the chart and stop there.
 - **Alone** the computer plays the other half. **In a room** set to *Sail together* everybody has the same mission, and everybody is paid in full.
-- **The coastguard** goes its rounds past harbours and fairways and notices what can be seen: parachutes, smoke, lamps, a boat that stops beside a package. The eye at the top fills as they grow suspicious. They are much faster than a sailing boat but need 1.6 m of water. Shallows, islands and the dark with your lights out help; so does a friend who draws them away, and nobody can step across to a boat that turns sharply. Heave to with cargo on board and it is gone, with a small fine; thrown overboard in time it only sinks.
+- **The coastguard** goes its rounds past harbours and fairways and notices what can be seen: parachutes, smoke, lamps, a boat that stops beside a package. The eye at the top fills as they grow suspicious. They are much faster than a sailing boat but need 1.6 m of water. Shallows, islands and the dark with your lights out help; so does a friend who draws them away, and a boat that keeps turning sharply is hard to board. Heave to with cargo on board and it is gone, with a small fine; thrown overboard in time it only sinks. The mission page sets how keen they are; in a room the host chooses:
+
+| | Sleepy | Alert | Relentless |
+|---|---|---|---|
+| Patrol boats (with more than two players) | 1 (2) | 2 (3) | 3 (4) |
+| Flat out | 23 kn | 27 kn | 37 kn |
+| Sharp turns | shake them off | buy about two minutes | buy little |
+| Work together | no | against fast boats | always: one follows, another cuts the way off |
+| Fine, pay | half, 80 % | as usual | double, 150 % |
 
 ### Docking
 

@@ -134,7 +134,7 @@ export class App {
     const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1, soar: 1, swift: 1, run: 1 }, cancel, tell, key);
     this.room = room; this.radio.attach(room);
     this.saved = { code: room.code, host: room.host, key: room.proof }; keepRoom(this.saved);
-    room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); };
+    room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); else if (this.menus.page === 'job') this.menus.rejob(); };
     room.onStart = (i) => this.netStart(i);
     room.onLobby = () => this.toLobby();
     room.onLeave = (id, name) => { if (this.session.cfg.room) { this.session.drop(id); this.hud.toast(tr('{name} left', { name })); } };
@@ -144,7 +144,7 @@ export class App {
       const page = this.menus.page; this.menus.notice = why;
       if (page === 'main') this.menus.main(); else if (['boats', 'settings', 'help', 'feedback', 'profiles'].includes(page)) return; else { this.showBoat(); this.menus.friends(why); }
     };
-    if (room.host) room.rules.region = p.region;
+    if (room.host) { room.rules.region = p.region; room.rules.guard = p.settings.guard; }
     history.replaceState(null, '', location.pathname);
     this.menus.lobby();
   }

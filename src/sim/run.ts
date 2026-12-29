@@ -1,5 +1,5 @@
 import { txt } from '../ui/lang.ts';
-import { Patrol, view, type Craft, type Flotsam, type Light, type Watch, type Word } from './coastguard.ts';
+import { LEVELS, Patrol, USUAL, levelOf, view, type Craft, type Flotsam, type Light, type Watch, type Word } from './coastguard.ts';
 import type { Mover } from './crossings.ts';
 import { TAU, clamp, mulberry, vecBearing } from './math.ts';
 import { reserved } from './ports.ts';
@@ -12,13 +12,13 @@ import { AIRFIELDS, HARBOURS, LIGHTHOUSES, ROUTES, type DepthMap } from './world
 export const CARGO: Cargo[] = [{ name: txt('Rum'), mass: 34, pay: 110 }, { name: txt('Cigars'), mass: 22, pay: 130 }, { name: txt('Raw-milk cheese'), mass: 28, pay: 90 }, { name: txt('Not what you think'), mass: 31, pay: 160 }];
 export type At = 'quay' | 'aboard' | 'free' | 'home' | 'lost';
 export type Fate = '' | 'land' | 'sunk' | 'seized' | 'over';
-export const ATS: At[] = ['quay', 'aboard', 'free', 'home', 'lost'], FATES: Fate[] = ['', 'land', 'sunk', 'seized', 'over'], WORDS: Word[] = ['halt', 'low', 'caught', 'clean', 'lost', 'shoal', 'found', 'seized'];
+export const ATS: At[] = ['quay', 'aboard', 'free', 'home', 'lost'], FATES: Fate[] = ['', 'land', 'sunk', 'seized', 'over'], WORDS: Word[] = ['halt', 'low', 'caught', 'clean', 'lost', 'shoal', 'found', 'seized', 'tired'];
 export interface Parcel { id: number; kind: number; at: At; /** Boat or aircraft that has it. */ by: string; drop: Drop | null; /** Metres between mark and splash, height it was thrown from; null when the computer's pilot threw it. */ off: number | null; high: number; fate: Fate }
 /** A plane of the computer: over the mark at `t`, on heading `h`. */
 export interface Courier { t: number; x: number; z: number; h: number }
 export interface Call { n: number; word: Word; patrol: number; who: string }
 /** Everything there is to know about a run, as it travels. */
-export interface Log { n: number; t0: number; mark: Point; cove: Point; parcels: Parcel[]; courier: Courier | null; patrols: number[][]; eyes: Record<string, number>; calls: Call[]; pot: number; fines: Record<string, number>; dark: string[]; over: boolean }
+export interface Log { n: number; t0: number; mark: Point; cove: Point; parcels: Parcel[]; courier: Courier | null; patrols: number[][]; eyes: Record<string, number>; calls: Call[]; pot: number; fines: Record<string, number>; dark: string[]; over: boolean; /** How keen the coastguard is; versions before the levels leave it out. */ level?: number }
 export const COURIER = 'courier', RUNNER = 'runner';
 /** Seconds: to load one package, to lift one out of the water, to hand one over; until smoke and lamp are out, and until the last of them has sunk. */
 export const LOAD = 3, LIFT = 1.4, HAND = 2, SMOKE = 720, LAMP = 1800, SINK = 1800;
@@ -78,13 +78,13 @@ export function beats(map: DepthMap, rnd: () => number, mid: Point, n: number, m
   return out;
 }
 
-export interface Setting { n: number; seed: number; env: Env; /** Boats and aircraft of the players. */ craft: Craft[]; ships: () => Mover[]; buoys: Seamark[]; busy(x: number, z: number): boolean }
+export interface Setting { n: number; seed: number; env: Env; /** Boats and aircraft of the players. */ craft: Craft[]; ships: () => Mover[]; buoys: Seamark[]; busy(x: number, z: number): boolean; /** How keen the coastguard is, the usual when left out. */ level?: number }
 
 /** A run in progress. The device that owns it calls `update`; all others lay the log they are sent over their own with `adopt`. */
 export class Run {
-  readonly env: Env; readonly n: number; t0: number; mark: Point = { x: 0, z: 0 }; cove: Point = { x: 0, z: 0 }; parcels: Parcel[] = []; courier: Courier | null = null; patrols: Patrol[] = []; eyes: Record<string, number> = {}; calls: Call[] = []; pot = 0; fines: Record<string, number> = {}; dark: string[] = []; over = false;
+  readonly env: Env; readonly n: number; t0: number; mark: Point = { x: 0, z: 0 }; cove: Point = { x: 0, z: 0 }; parcels: Parcel[] = []; courier: Courier | null = null; patrols: Patrol[] = []; eyes: Record<string, number> = {}; calls: Call[] = []; pot = 0; fines: Record<string, number> = {}; dark: string[] = []; over = false; level = USUAL;
   light: Light; private craft: Craft[] = []; private readonly o: Setting | null; private readonly rnd: () => number; private readonly threw = new Map<string, number>(); private readonly work = new Map<string, number>(); private said = 0; private reports: number[][] = []; private heard = 0; private dawn = -9; private readonly spot: Spot = { x: 0, y: 0, z: 0, chute: 0, state: 'fall' };
-  private constructor(env: Env, n: number, o: Setting | null) { this.env = env; this.n = n; this.o = o; this.t0 = env.t; this.rnd = mulberry(o?.seed ?? 1); this.light = view(env); }
+  private constructor(env: Env, n: number, o: Setting | null) { this.env = env; this.n = n; this.o = o; this.t0 = env.t; this.level = levelOf(o?.level); this.rnd = mulberry(o?.seed ?? 1); this.light = view(env); }
 
   /** Lays out a new run, or null where no place for one is found. */
   static plan(o: Setting): Run | null {
@@ -93,7 +93,7 @@ export class Run {
     const s = boats.length ? sites(map, rnd, at, 480, 1050, draft, o.busy) : sites(map, rnd, at, 1700, 3200, 0, o.busy); if (!s) return null; r.mark = s.mark; r.cove = s.cove;
     r.parcels = Array.from({ length: 3 }, (_, i): Parcel => ({ id: i, kind: Math.floor(rnd() * CARGO.length), at: air ? 'quay' : 'aboard', by: air ? '' : COURIER, drop: null, off: null, high: 0, fate: '' }));
     const mid = { x: (s.mark.x + s.cove.x) / 2, z: (s.mark.z + s.cove.z) / 2 };
-    beats(map, rnd, mid, o.craft.length > 2 ? 3 : 2, s.mark).forEach((b, i) => { // They begin where nobody has them in sight.
+    beats(map, rnd, mid, LEVELS[r.level].boats[o.craft.length > 2 ? 1 : 0], s.mark).forEach((b, i) => { // They begin where nobody has them in sight.
       const far = (p: Point) => Math.min(...o.craft.map((c) => Math.hypot(c.x - p.x, c.z - p.z)), Math.hypot(s.mark.x - p.x, s.mark.z - p.z), ...r.patrols.map((q) => Math.hypot(q.x - p.x, q.z - p.z))); let k = 0; b.forEach((p, j) => { if (far(p) > far(b[k])) k = j; }); r.patrols.push(new Patrol(i, [...b.slice(k), ...b.slice(0, k)])); });
     return r;
   }
@@ -127,8 +127,8 @@ export class Run {
     this.fly(t, craft); this.handle(dt, t, craft);
     for (const c of craft) c.dark = this.dark.includes(c.id);
     const flotsam: Flotsam[] = []; for (const p of this.parcels) { const s = p.at === 'free' ? this.where(p) : null; if (!s) continue; if (s.state === 'land') { this.lose(p, 'land'); continue; } if (t - p.drop!.t > SINK) { this.lose(p, 'sunk'); continue; } flotsam.push({ id: p.id, x: s.x, y: s.y, z: s.z, falling: s.state === 'fall', lit: this.lit(p) }); }
-    const w: Watch = { t, env, light: this.light, craft, flotsam, held: (id) => this.held(id), threw: (id) => t - (this.threw.get(id) ?? -999), buoys: o.buoys, others: [...o.ships(), ...this.patrols], say: (word, p, who) => this.call(word, p, who),
-      seize: (_, id) => { const p = this.parcels.find((q) => q.id === id); if (p?.at === 'free') this.lose(p, 'seized'); }, caught: (_, id) => { const l = this.parcels.filter((p) => p.at === 'aboard' && p.by === id); this.fines[id] = (this.fines[id] ?? 0) + FINE[0] + FINE[1] * l.length; for (const p of l) this.lose(p, 'seized'); } };
+    const L = LEVELS[this.level], w: Watch = { t, env, level: L, light: this.light, craft, flotsam, held: (id) => this.held(id), threw: (id) => t - (this.threw.get(id) ?? -999), buoys: o.buoys, others: [...o.ships(), ...this.patrols], say: (word, p, who) => this.call(word, p, who),
+      seize: (_, id) => { const p = this.parcels.find((q) => q.id === id); if (p?.at === 'free') this.lose(p, 'seized'); }, caught: (_, id) => { const l = this.parcels.filter((p) => p.at === 'aboard' && p.by === id); this.fines[id] = (this.fines[id] ?? 0) + (FINE[0] + FINE[1] * l.length) * L.fine; for (const p of l) this.lose(p, 'seized'); } };
     this.eyes = {}; for (const p of this.patrols) { p.update(w, dt); for (const [id, e] of p.eyes) if (e.k > (this.eyes[id] ?? 0.04)) this.eyes[id] = Math.round(e.k * 100) / 100; }
     if (this.parcels.every((p) => p.at === 'home' || p.at === 'lost')) this.over = true;
   }
@@ -153,7 +153,7 @@ export class Run {
       if (c.flies || c.loads) { const p = c.loads && this.parcels.find((s) => s.at === 'quay'); if (p && c.sog < 1 && atQuay(c)) { on = true; if (busy(c.id, LOAD)) { p.at = 'aboard'; p.by = c.id; } } }
       else {
         if (c.over) { for (const p of this.parcels) if (p.at === 'aboard' && p.by === c.id) { this.free(p, { t: t - 1, x: c.x + (p.id - 1) * 1.6, y: 0, z: c.z + 1.2, vx: 0, vy: 0, vz: 0, ...this.wind(c) }); } this.work.delete(c.id); continue; }
-        if (this.held(c.id) && c.sog < SLOW && Math.hypot(this.cove.x - c.x, this.cove.z - c.z) < COVE + c.spec.hull.loa / 2) { on = true; if (busy(c.id, HAND)) { const p = this.parcels.find((s) => s.at === 'aboard' && s.by === c.id)!; p.at = 'home'; this.pot += worth(CARGO[p.kind], p.off, p.high, t - this.t0); } }
+        if (this.held(c.id) && c.sog < SLOW && Math.hypot(this.cove.x - c.x, this.cove.z - c.z) < COVE + c.spec.hull.loa / 2) { on = true; if (busy(c.id, HAND)) { const p = this.parcels.find((s) => s.at === 'aboard' && s.by === c.id)!; p.at = 'home'; this.pot += Math.round((worth(CARGO[p.kind], p.off, p.high, t - this.t0) * LEVELS[this.level].pay) / 5) * 5; } }
         else if (c.sog < SLOW) for (const p of this.parcels) { const s = p.at === 'free' ? this.where(p) : null; if (!s || s.state !== 'float' || Math.hypot(s.x - c.x, s.z - c.z) > reachOf(c)) continue; on = true; if (busy(c.id, LIFT)) { p.at = 'aboard'; p.by = c.id; p.drop = null; } break; }
       }
       if (!on) this.work.delete(c.id);
@@ -162,12 +162,12 @@ export class Run {
   /** Somebody has gone. What was on board drifts where the boat last was. */
   gone(id: string) { const c = this.craft.find((q) => q.id === id); for (const p of this.parcels) if (p.at === 'aboard' && p.by === id) { if (!c || c.flies) { this.lose(p, 'sunk'); continue; } this.free(p, { t: this.env.t - 1, x: c.x, y: 0, z: c.z, vx: 0, vy: 0, vz: 0, ...this.wind(c) }); } }
 
-  log(): Log { return { n: this.n, t0: this.t0, mark: this.mark, cove: this.cove, parcels: this.parcels, courier: this.courier, patrols: this.patrols.map((p) => p.report()), eyes: this.eyes, calls: this.calls, pot: this.pot, fines: this.fines, dark: this.dark, over: this.over }; }
+  log(): Log { return { n: this.n, t0: this.t0, mark: this.mark, cove: this.cove, parcels: this.parcels, courier: this.courier, patrols: this.patrols.map((p) => p.report()), eyes: this.eyes, calls: this.calls, pot: this.pot, fines: this.fines, dark: this.dark, over: this.over, level: this.level }; }
   static from(env: Env, l: Log, at: number) { const r = new Run(env, l.n, null); r.patrols = l.patrols.map((p, i) => { const q = new Patrol(i, [{ x: p[0], z: p[1] }]); q.heading = p[2]; return q; }); r.adopt(l, at); return r; }
   /** Takes over the newer log; drop records that have not changed stay the same objects, because their path hangs on them. */
   adopt(l: Log, at: number) {
     for (const p of l.parcels) { const was = this.parcels.find((q) => q.id === p.id); if (was?.drop && p.drop && Math.abs(was.drop.t - p.drop.t) < 1e-3) p.drop = was.drop; }
-    const { t0, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over } = l; Object.assign(this, { t0, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over }); this.reports = l.patrols; this.heard = at;
+    const { t0, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over } = l; Object.assign(this, { t0, mark, cove, parcels, courier, eyes, calls, pot, fines, dark, over, level: levelOf(l.level) }); this.reports = l.patrols; this.heard = at;
   }
 }
 /** Open sea, to aim over. */
