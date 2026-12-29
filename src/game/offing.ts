@@ -150,6 +150,11 @@ export class Offing {
     const far = this.far = Math.hypot(to.x - p.x, to.z - p.z), brg = Math.atan2(to.x - p.x, p.z - to.z); if (E) { if (far > 700) s.hold = brg; return 0; }
     // The helmsman goes by the mean of the last while, not by every gust.
     this.wind += wrap(p.wind.from - this.wind) * (this.manned ? Math.min(1, dt / 15) : 1); if (!this.manned) { const { autoTrim, autoHike, board, reef, kite, flat, sheet, motor } = p.c; this.manned = { autoTrim, autoHike, board, reef, kite, flat, sheet, motor }; this.boards = new Boards(); }
+    // A square-rigger cannot beat fifteen kilometres to windward, and none does: sails in and on under engine.
+    if (p.spec.square) {
+      const off = Math.abs(wrap(brg - this.wind)), up = p.spec.upTwa * Math.PI / 180; if (this.steams ? off > up + 0.3 : off < up + 0.17) { this.steams = !this.steams; p.stow = this.steams; p.c.motor = 0; if (this.steams) s.toast(tr('The wind is ahead: sails in, and on under engine')); }
+      if (this.steams) { p.c.motor = 1; s.hold = this.boards.straight(brg, (h) => this.room(h, far < 2500)); return smooth(0.12, 0.45, Math.abs(wrap(s.hold - p.heading))); }
+    }
     hands(p, this.watch, dt, false); p.c.flat = Math.abs(p.twa) < 1.1 && p.tws > 7.5 ? 1 : 0;
     s.hold = this.boards.steer(p, brg, far, this.wind, Math.hypot(this.vx, this.vz) * dt * this.n, (h) => this.room(h, far < 2500)); 
     // Lying too close to the wind without way, she bears off with loose sheets and a push from the engine if she has one.
@@ -166,13 +171,13 @@ export class Offing {
       if (this.bound !== R && outside(R, X, Z) < 400 || !close && c < 150 && c < own || iceAt(X + u * 500, Z + v * 500) > 0.02 || c < 1000 && !(wet(X + u * NEAR, Z + v * NEAR) && wet(X - v * 420, Z + u * 420) && wet(X + v * 420, Z - u * 420))) return d;
     } return 2600;
   }
-  private wind = 0; private stuck = 0; private rest = 0; private far = 1e6; private luffed = false; private boards = new Boards(); private manned: Pick<Controls, 'autoTrim' | 'autoHike' | 'board' | 'reef' | 'kite' | 'flat' | 'sheet' | 'motor'> | null = null; private readonly watch = { heel: 0, clock: 0 };
+  private wind = 0; private stuck = 0; private rest = 0; private far = 1e6; private luffed = false; private steams = false; private boards = new Boards(); private manned: Pick<Controls, 'autoTrim' | 'autoHike' | 'board' | 'reef' | 'kite' | 'flat' | 'sheet' | 'motor'> | null = null; private readonly watch = { heel: 0, clock: 0 };
   /** The player has the boat back as it was. */
-  private relieve() { if (!this.manned) return; Object.assign(this.s.player.c, this.manned); this.manned = null; }
+  private relieve() { if (!this.manned) return; const p = this.s.player; Object.assign(p.c, this.manned); if (this.steams) p.stow = this.steams = false; this.manned = null; }
   /** The time-lapse: she sails on as always, through the same waves, and the sea she sails on slides over the ground. */
   private rush(dt: number) {
     const { s } = this, p = s.player, E = p.engine, air = !!E?.airborne, near = this.stale ? 1e5 : Math.min(this.shore, landfall(REGION.id, p.x, p.z, REGION.id).d), f = Math.min(1, dt / 2); this.vx += (p.vx - this.vx) * f; this.vz += (p.vz - this.vz) * f;
-    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : this.manned ? DASH / this.boards.gain : DASH, Math.max(0, room / 9), Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
+    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : this.manned ? DASH / this.boards.gain ** 1.6 : DASH, Math.max(0, room / 9), Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
     this.rest = this.fast ? 6 : this.rest - dt; this.offer = !this.fast && this.rest <= 0 && !why && this.away && near > NEAR * 1.7 && (v > 0.8 && goal > 1.6 || !!this.bound && !E);
     if (this.fast) {
       if (why || !this.away || near < NEAR * 1.15 || !air && s.hold === null) { this.fast = false; if (why.trim()) s.toast(tr('{why}: back to real time', { why })); else if (near < NEAR * 1.15) s.toast(tr('Land ahead: back to real time')); }

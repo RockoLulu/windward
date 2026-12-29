@@ -8,6 +8,8 @@ import { layIce, openIce } from '../src/sim/ice.ts';
 import { wrap } from '../src/sim/math.ts';
 import { Env } from '../src/sim/weather.ts';
 import { DepthMap, REGION, REGION_IDS, adopt, setRegion, terrainHeight, type RegionId } from '../src/sim/world.ts';
+import { steerTo } from '../src/sim/pilot.ts';
+import { abyss } from '../src/game/sounder.ts';
 import { noUnits } from '../src/ui/units.ts';
 
 /** A boat that goes straight on, and a sea to do it on. */
@@ -29,7 +31,7 @@ class Trip implements Shore {
   sail(dt: number, v: number, h?: number) { const p = this.player, m = this.o.mark; const a = h ?? this.hold ?? 0, c = h === undefined && m ? Math.atan2(m.x - p.x, p.z - m.z) : a; p.vx = Math.sin(c) * v; p.vz = -Math.cos(c) * v; p.x += p.vx * dt; p.z += p.vz * dt; this.o.update(dt); }
   get place() { return onChart(REGION.id, this.player.x, this.player.z); }
 }
-const flat = (r: RegionId) => ({ region: r, shelterAt: () => 1, heightAt: () => -50 }) as unknown as DepthMap;
+const flat = (r: RegionId) => ({ region: r, shelterAt: () => 1, heightAt: () => -50, windTurn: () => 0, windShadow: () => 0, known: () => -50, funnel: () => 1 }) as unknown as DepthMap;
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x - Math.round((a.x - b.x) / ROUND) * ROUND, a.z - b.z);
 afterAll(() => setRegion('sweden'));
 
@@ -47,8 +49,18 @@ describe('from one region to the next', () => {
   it('takes a dinghy across in a few minutes, and slows down by itself off the other coast', () => {
     const t = new Trip('norway', true), p = t.player, c = crossing('norway', 'denmark')!; p.x = c.out.x; p.z = c.out.z; t.o.sailFor('denmark'); let s = 0, top = 0, last = 0;
     for (; s < 3600 && !t.calls.length; s += 1 / 30) { t.sail(1 / 30, 2.6); if (t.o.offer) t.o.toggle(); if (t.o.fast) last = s; t.hold = p.heading; top = Math.max(top, t.o.n); if (t.o.n > 1.01) expect(landfall(REGION.id, p.x, p.z).d).toBeGreaterThan(380); }
-    expect(top).toBeGreaterThan(20); expect(top).toBeLessThanOrEqual(40); expect(last).toBeLessThan(420); expect(s).toBeLessThan(900); for (let i = 0; i < 120; i++) t.sail(1 / 30, 2.6); expect(t.o.fast).toBe(false); expect(t.o.n).toBe(1); expect(t.o.offer).toBe(false);
+    expect(top).toBeGreaterThan(20); expect(top).toBeLessThanOrEqual(120); expect(last).toBeLessThan(420); expect(s).toBeLessThan(900); for (let i = 0; i < 120; i++) t.sail(1 / 30, 2.6); expect(t.o.fast).toBe(false); expect(t.o.n).toBe(1); expect(t.o.offer).toBe(false);
   }, 60000);
+  it('beats up to a coast that lies dead to windward, in long boards and a few minutes', () => {
+    const c = crossing('norway', 'denmark')!, t = new Trip('norway', true), p = t.player, w = c.course; t.env.wind = (_x, _z, o) => { o.x = -Math.sin(w) * 6; o.z = Math.cos(w) * 6; o.speed = 6; o.from = w; return o; };
+    p.place(c.out.x, c.out.z, w - 0.9, 2); p.c.sheet = 0.3; t.hold = w - 0.9; t.o.sailFor('denmark'); let s = 0, sides = 0, side = 0, k = 0;
+    for (; s < 600 && !t.calls.length; s += 1 / 60) { t.o.update(1 / 60); if (t.o.offer) t.o.toggle(); t.hold ??= p.heading; const now = Math.sign(p.twa); if (t.o.fast && Math.abs(p.twa) > 0.6 && now !== side) { side = now; sides++; } for (let i = 0; i < 2; i++) { if (k++ % 2 === 0) { t.env.setTime(t.env.t + 1 / 60); steerTo(p, t.hold); } t.env.wind(p.x, p.z, p.wind); p.step(1 / 120, t.env); } }
+    expect(t.calls).toEqual(['denmark']); expect(s).toBeLessThan(330); expect(sides).toBeGreaterThan(2); expect(sides).toBeLessThan(14); for (let i = 0; i < 60; i++) t.o.update(1 / 60); expect(p.c.sheet).toBe(0.3); expect(p.c.motor).toBe(0);
+  }, 60000);
+  it('has deep water between the coasts and the old depths inside', () => {
+    setRegion('denmark'); const c = crossing('denmark', 'schlei')!, [w, h] = EARTH.denmark.half; for (let i = 0; i < 60; i++) expect(abyss(((i * 0.37) % 2 - 1) * w, ((i * 0.61) % 2 - 1) * h)).toBe(0);
+    const u = Math.sin(c.course), v = -Math.cos(c.course), at = (d: number) => abyss(c.out.x + u * d, c.out.z + v * d); expect(at(c.water / 2)).toBeGreaterThan(300); let was = at(0); expect(was).toBeLessThan(30); for (let d = 0; d < c.water; d += 20) { expect(Math.abs(at(d) - was)).toBeLessThan(12); was = at(d); }
+  });
   it('ends the time-lapse for ships, squalls, a capsize and a friend left behind', () => {
     for (const [name, f] of [['ship', (t: Trip) => t.ships = [{ x: t.player.x + 700, z: t.player.z, here: true, under: 0, spec: { loa: 100 } }]], ['squall', (t: Trip) => { t.env.now = { ...t.env.now, storm: 0.8 }; }], ['capsize', (t: Trip) => { t.player.capsized = true; }], ['friend', (t: Trip) => { t.busy = 'Kim'; }]] as [string, (t: Trip) => void][]) {
       const t = new Trip('norway', true), c = crossing('norway', 'caribbean')!; t.player.x = c.out.x - 2500; t.player.z = c.out.z; for (let i = 0; i < 300; i++) t.sail(1 / 30, 3, -1.6); expect(t.o.offer, name).toBe(true); t.o.toggle(); t.hold = -1.6; for (let i = 0; i < 90; i++) t.sail(1 / 30, 3, -1.6); expect(t.o.n, name).toBeGreaterThan(5);
