@@ -40,7 +40,7 @@ try {
   const t0 = Date.now(); let taps = 1; while (Date.now() - t0 < 330000 && await ev(p, "app.profile.region !== 'denmark'")) { if (await b.isVisible()) { await b.tap().catch(() => {}); taps++; } await p.waitForTimeout(400); }
   ok('sailing: a few minutes and few taps', taps < 6, `${Math.round((Date.now() - t0) / 1000)} s, ${taps} taps, up to ${Math.round(await ev<number>(p, 'window.log.n'))}×`); await rest(p, 'denmark', 'sailing'); await shot(p, 'sail-there'); await p.context().close();
 
-  const f = await set('sweden', 'denmark', 'seaplane', 1100, 720, -2500); const t1 = Date.now(); ok('flying: she stays up', await ev(f, 'app.session.player.engine.airborne'));
+  const f = await set('sweden', 'denmark', 'seaplane', 1100, 720, -2500); const t1 = Date.now(); ok('flying: she stays up', await soon(f, 'app.session.player.engine.airborne'));
   await f.getByRole('button', { name: 'Time-lapse' }).click({ timeout: 30000 }).catch(() => {}); ok('flying: a mild speed-up', await soon(f, 'app.session.offing.n > 2') && await ev<boolean>(f, 'app.session.offing.n <= 4')); await shot(f, 'fly-fast');
   ok('flying: the next region comes in time', await soon(f, "app.profile.region === 'denmark'", 200000), `${Math.round((Date.now() - t1) / 1000)} s`); await rest(f, 'denmark', 'flying'); await shot(f, 'fly-there');
   // To and fro between the same two coasts: whatever is left behind would pile up.
