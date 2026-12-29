@@ -19,7 +19,7 @@ export class Fetcher {
     // Out of the boat, up to the knees in it, and pushed back to where she last floated.
     if (!b.aground) { this.stuck = Math.max(0, this.stuck - dt); if (-map.heightAt(b.x, b.z) > need) { this.afloat.x = b.x; this.afloat.z = b.z; } } else if ((this.stuck += dt) > 6) { const x = this.afloat.x - b.x, z = this.afloat.z - b.z, l = Math.hypot(x, z); if (l > 0.5) { b.x += x / l * 0.6 * dt; b.z += z / l * 0.6 * dt; } }
     if ((this.clock -= dt) > 0) { steerTo(b, this.want); return; } this.clock = 0.15;
-    const g = this.goal(r), after = r.held(RUNNER) ? patrols.find((p) => p.mode === 'chase' && p.target === RUNNER && Math.hypot(p.x - b.x, p.z - b.z) < 190) : undefined, d = Math.hypot(g.p.x - b.x, g.p.z - b.z), v = b.stw; let h: number, lever = 1;
+    const g = this.goal(r), far = (p: Patrol) => Math.hypot(p.x - b.x, p.z - b.z), after = r.held(RUNNER) ? patrols.filter((p) => p.mode === 'chase' && p.target === RUNNER && far(p) < 420).sort((p, q) => far(p) - far(q))[0] : undefined, d = Math.hypot(g.p.x - b.x, g.p.z - b.z), v = b.stw; let h: number, lever = 1;
     if (after) { // Away from them, and round towards the cove as far as that goes.
       const l = Math.hypot(b.x - after.x, b.z - after.z) || 1; h = vecBearing((b.x - after.x) / l * 1.2 + (g.p.x - b.x) / (d || 1), (b.z - after.z) / l * 1.2 + (g.p.z - b.z) / (d || 1)); }
     else {

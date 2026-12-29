@@ -15,12 +15,13 @@ export class PatrolSound {
   }
   update(l: Patrol[], me: string) {
     if (!l.length && !this.voices.length) return; const c = this.ready(); if (!c || c.currentTime < this.at) return; const now = this.at = c.currentTime + 0.08, ear = this.sound.ear;
-    l.slice(0, 3).forEach((p, i) => {
-      const dx = p.x - ear.x, dz = p.z - ear.z, d = Math.hypot(dx, dz), rev = clamp(Math.abs(p.sog) / 14, 0.12, 1), k = (0.36 * (0.3 + 0.7 * rev)) / (1 + (Math.max(0, d - 6) / 110) ** 1.6) * smooth(1500, 800, d); let v = this.voices[i]; if (!v) { if (k < 0.004) return; v = this.voices[i] = this.voice(c); }
+    // The three nearest are heard, each with her own voice, so that none changes over when they pass each other.
+    const far = (p: Patrol) => Math.hypot(p.x - ear.x, p.z - ear.z), near = [...l].sort((a, b) => far(a) - far(b)).slice(0, 3); near.forEach((p) => {
+      const i = p.id, dx = p.x - ear.x, dz = p.z - ear.z, d = Math.hypot(dx, dz), rev = clamp(Math.abs(p.sog) / 14, 0.12, 1), k = (0.36 * (0.3 + 0.7 * rev)) / (1 + (Math.max(0, d - 6) / 110) ** 1.6) * smooth(1500, 800, d); let v = this.voices[i]; if (!v) { if (k < 0.004) return; v = this.voices[i] = this.voice(c); }
       const hz = 34 + 42 * rev; v.o[0].frequency.setTargetAtTime(hz, now, 0.15); v.o[1].frequency.setTargetAtTime(hz * 1.017, now, 0.15); v.tone.frequency.setTargetAtTime((260 + 520 * rev) / (1 + d / 450), now, 0.15); v.foam.gain.setTargetAtTime(0.6 * rev, now, 0.15); v.vol.gain.setTargetAtTime(k, now, 0.15); v.pan.pan.setTargetAtTime(clamp(Math.sin(Math.atan2(dx, -dz) - ear.az) * 0.85, -1, 1) * smooth(2, 15, d), now, 0.1);
       if (p.blue && p.target === me && d < 500 && now > this.next) { this.next = now + 11; this.horn(c, p, 2); }
     });
-    /* A boat too far to be heard leaves a gap in the list. */ for (let i = l.length; i < this.voices.length; i++) this.voices[i]?.vol.gain.setTargetAtTime(0, now, 0.3);
+    /* A boat too far to be heard leaves a gap in the list. */ this.voices.forEach((v, i) => { if (!near.some((p) => p.id === i)) v.vol.gain.setTargetAtTime(0, now, 0.3); });
   }
   /** Two notes in turn, late by the way the sound has to come. */
   private horn(c: AudioContext, p: Patrol, n: number) {

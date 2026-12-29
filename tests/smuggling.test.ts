@@ -13,9 +13,9 @@ import { HARBOURS, setRegion } from '../src/sim/world.ts';
 setRegion('sweden'); const map = new DepthMap(3.6), DT = 1 / 60;
 const env = (hour = 14) => new Env({ seed: 7, region: 'sweden', weather: 'fair', windFrom: 3.6, hour, dayRate: 0 }, map);
 /** The game around the smugglers, without pictures: boats move only where the test puts them, but the computer's own. */
-function table(id: string, kind: BoatId, e = env(), room?: Den['room']) {
+function table(id: string, kind: BoatId, e = env(), room?: Den['room'], level?: () => number) {
   const player = new BoatSim(id, kind, noUpgrades()), boats = [player], says: string[] = []; let purse = 0; const h = HARBOURS[0]; player.place(h.x, h.z, 0, 0);
-  const mute = new Proxy({}, { get: (_, k) => (k === 'context' || k === 'out' ? null : () => {}) }) as Den['sound'], s = new Smuggling({ player, boats, env: e, sound: mute, room, ships: () => [], buoys: [], busy: () => false, aside: () => false, mine: () => true, name: (q) => q, enter: (b) => { boats.push(b); }, leave: (q) => { const i = boats.findIndex((b) => b.id === q); if (i >= 0) boats.splice(i, 1); }, toast: (t) => { says.push(t); }, reward: (n) => { purse += n; }, burst: () => {} });
+  const mute = new Proxy({}, { get: (_, k) => (k === 'context' || k === 'out' ? null : () => {}) }) as Den['sound'], s = new Smuggling({ level, player, boats, env: e, sound: mute, room, ships: () => [], buoys: [], busy: () => false, aside: () => false, mine: () => true, name: (q) => q, enter: (b) => { boats.push(b); }, leave: (q) => { const i = boats.findIndex((b) => b.id === q); if (i >= 0) boats.splice(i, 1); }, toast: (t) => { says.push(t); }, reward: (n) => { purse += n; }, burst: () => {} });
   let n = 0; const tick = () => { s.fixed(DT); for (let i = 0; i < 2; i++) for (const b of [...boats]) if (b !== player) s.moves(b, DT / 2, !i); s.frame(DT); if (++n % 12 === 0) s.look(); };
   return { s, player, boats, says, e, tick, get purse() { return purse; }, put: (x: number, z: number, v = 0, hd = 0) => { player.place(x, z, hd, v); player.telemetry(); }, fly: (x: number, y: number, z: number, hd: number) => { player.place(x, z, hd, CRUISE); player.y = y; const E = player.engine as Plane; E.wet = 0; E.aloft = 1; E.agl = y; player.telemetry(); }, lie: (x: number, z: number) => { player.place(x, z, 0, 0); player.telemetry(); } };
 }
@@ -36,10 +36,10 @@ describe('alone', () => {
 });
 
 /** Two devices with a line between them that delays by up to `lag` seconds and loses a share of what goes over it. */
-function pair(hostBoat: BoatId, guestBoat: BoatId, lag: number, loss: number) {
+function pair(hostBoat: BoatId, guestBoat: BoatId, lag: number, loss: number, want = [1, 1]) {
   const rnd = mulberry(5), wire: { at: number; go: () => void }[] = []; let t = 0; const post = (go: () => void) => { if (rnd() >= loss) wire.push({ at: t + lag * (0.4 + rnd() * 0.6), go }); }, copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
   const members = [{ id: 'h', run: 1 }, { id: 'g', run: 1 }], base = { members, ships: [] }; const H = { ...base, host: true, me: members[0], onRun: (_: News) => {}, onAsk: (_f: string, _q: Ask) => {}, tellRun: (q: News) => { const c = copy(q); post(() => { const n = cleanNews(c); expect(n).not.toBeNull(); G.onRun(n!); }); }, ask: () => {} }, G = { ...base, host: false, me: members[1], onRun: (_: News) => {}, onAsk: () => {}, tellRun: () => {}, ask: (q: Ask) => { const c = copy(q); post(() => H.onAsk('g', cleanAsk(c)!)); } };
-  const a = table('h', hostBoat, env(), H as unknown as Den['room']), b = table('g', guestBoat, env(), G as unknown as Den['room']); a.e.t = b.e.t = 60; const other = [new BoatSim('g', guestBoat, noUpgrades()), new BoatSim('h', hostBoat, noUpgrades())]; a.boats.push(other[0]); b.boats.push(other[1]);
+  const a = table('h', hostBoat, env(), H as unknown as Den['room'], () => want[0]), b = table('g', guestBoat, env(), G as unknown as Den['room'], () => want[1]); a.e.t = b.e.t = 60; const other = [new BoatSim('g', guestBoat, noUpgrades()), new BoatSim('h', hostBoat, noUpgrades())]; a.boats.push(other[0]); b.boats.push(other[1]);
   const mirror = (from: BoatSim, to: BoatSim) => { to.x = from.x; to.y = from.y; to.z = from.z; to.vx = from.vx; to.vy = from.vy; to.vz = from.vz; to.sog = from.sog; if (from.engine && 'aloft' in from.engine) { const E = from.engine as Plane, F = to.engine as Plane; F.aloft = E.aloft; F.wet = E.wet; F.agl = E.agl; } };
   const run = (secs: number, act?: () => void) => { for (let i = 0; i < secs * 60; i++) { t += DT; a.e.t += DT; b.e.t += DT; act?.(); mirror(b.player, other[0]); mirror(a.player, other[1]); a.tick(); b.tick(); for (let k = wire.length; k--;) if (wire[k].at <= t) wire.splice(k, 1)[0].go(); } }; return { a, b, run };
 }
@@ -58,6 +58,7 @@ describe('together', () => {
     const at = (g: Table) => g.s.run!.parcels.map((p) => { const q = g.s.run!.where(p, a.e.t); return q && [q.x, q.y, q.z]; }); expect(at(a)).toEqual(at(b)); expect(at(a).every((q) => q)).toBe(true); expect(new Set(a.s.run!.parcels.map((p) => p.drop!.t)).size).toBe(3);
     run(420, () => { calm(); follow(sail); }); expect(a.purse).toBeGreaterThan(200); expect(b.purse).toBe(a.purse); expect(a.s.run).toBeNull(); expect(b.s.run).toBeNull();
   });
+  it('meets the coastguard the host has chosen, whoever starts', () => { const { a, b, run } = pair('laser', 'laser', 0.1, 0, [2, 0]); b.s.start(); run(2); expect(a.s.run!.level).toBe(2); expect(b.s.run!.level).toBe(2); expect(b.s.run!.patrols.length).toBe(a.s.run!.patrols.length); expect(a.s.run!.patrols.length).toBeGreaterThan(1); });
   it('counts on when a guest comes back, and tells a wish once however often it arrives', () => {
     const { a, b, run } = pair('laser', 'laser', 0.6, 0.4); b.s.start(); run(6); const n = a.s.run!.n; b.s.end(); run(6); expect(a.s.run!.over).toBe(true); b.s.start(); run(8); expect(a.s.run!.over).toBe(false); expect(a.s.run!.n).toBe(n + 1); expect(b.s.run!.n).toBe(n + 1);
   });
@@ -65,6 +66,7 @@ describe('together', () => {
 
 it('takes nothing from the net that does not look like a run', () => {
   const g = table('me', 'laser'); g.s.start(); const log = JSON.parse(JSON.stringify(g.s.run!.log())); expect(cleanNews({ log, done: { a: 3 } })).toEqual({ log, done: { a: 3 } }); expect(cleanNews({ log: null, done: {} })).toEqual({ log: null, done: {} });
+  const { level, ...old } = log; expect(level).toBe(1); expect(cleanNews({ log: old, done: {} })!.log!.level).toBe(1); for (const [q, n] of [[0, 0], [2, 2], [9, 1], ['x', 1]]) expect(cleanNews({ log: { ...log, level: q }, done: {} })!.log!.level).toBe(n);
   for (const bad of [null, 5, {}, { log: 3 }, { log: { ...log, mark: { x: NaN, z: 0 } } }, { log: { ...log, parcels: [{ ...log.parcels[0], kind: 99 }] } }, { log: { ...log, patrols: [[0, 0, 0, 1e9, 0, 0]] } }, { log: { ...log, pot: 1e9 } }]) expect(cleanNews(bad)).toBeNull();
   const d = { t: 5, x: 1, y: 60, z: 2, vx: 40, vy: 0, vz: 0, wx: 3, wz: 3 }; expect(cleanDrop(d)).toEqual(d); expect(cleanDrop({ ...d, vx: 900 })).toBeNull(); expect(cleanAsk({ n: 1, a: 'drop' })).toBeNull(); expect(cleanAsk({ n: 1, a: 'sink' })).toBeNull(); expect(cleanAsk({ n: 2, a: 'toss' })).toEqual({ n: 2, a: 'toss' });
 });

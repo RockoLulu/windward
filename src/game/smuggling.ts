@@ -20,7 +20,7 @@ import { flying } from './flight.ts';
 /** What the game lends to the smugglers. */
 export interface Den {
   player: BoatSim; boats: BoatSim[]; env: Env; sound: Sound; room?: Room; ships: () => Mover[]; buoys: Seamark[]; busy(x: number, z: number): boolean;
-  /** Computer yachts and strangers: they take no part. */ aside(id: string): boolean; name(id: string): string; mine(): boolean;
+  /** Computer yachts and strangers: they take no part. */ aside(id: string): boolean; name(id: string): string; mine(): boolean; /** How keen a coastguard is wanted: by the player, in a room by its host. */ level?(): number;
   /** Way from the player's berth to the quay, when she is moored. */ berth?(): { x: number; z: number } | null;
   enter(b: BoatSim, up: Upgrades, color: string, name: string): void; leave(id: string): void; toast(s: string, k?: 'info' | 'good' | 'bad' | 'radio'): void; reward(n: number, why: string): void; burst(x: number, y: number, z: number, n: number): void;
 }
@@ -78,7 +78,7 @@ export class Smuggling {
   }
   private begin(by: string) {
     const d = this.den, l = this.craft(); if (l.length && l.every((c) => c.flies && !c.loads)) { if (by === this.me) d.toast(tr('She has no room for packages. Take the seaplane, the motor glider or a boat.'), 'bad'); return; }
-    const seed = Math.floor(d.env.t * 997 + d.env.cfg.seed) % 1e6, near = l.sort((a, b) => +(b.id === by) - +(a.id === by)), r = Run.plan({ n: ++this.serial, seed, env: d.env, craft: near, ships: d.ships, buoys: d.buoys, busy: d.busy });
+    const seed = Math.floor(d.env.t * 997 + d.env.cfg.seed) % 1e6, near = l.sort((a, b) => +(b.id === by) - +(a.id === by)), r = Run.plan({ n: ++this.serial, seed, env: d.env, craft: near, ships: d.ships, buoys: d.buoys, busy: d.busy, level: d.level?.() });
     if (!r) { if (by === this.me) d.toast(tr('Too narrow here for a mission. Try it from somewhere else.'), 'bad'); return; } this.adopted(r); this.quiet = 3;
     if (l.every((c) => c.flies)) { const b = this.friend(), rnd = mulberry(seed), a = rnd() * 6.28; d.env.wind(r.mark.x, r.mark.z, b.wind); b.place(r.mark.x + Math.sin(a) * 40, r.mark.z + Math.cos(a) * 40, a, 0); this.fetcher = new Fetcher(b); }
   }
@@ -149,7 +149,7 @@ export class Smuggling {
     const mine = c.who === this.me, who = c.who === RUNNER ? tr('the RIB') : c.who === COURIER ? tr('the plane') : this.den.name(c.who); const S: Record<Word, string> = {
       halt: mine ? tr('Boat ahead, this is the coastguard. Heave to, we are coming alongside.') : tr('{who}, this is the coastguard. Heave to, we are coming alongside.', { who }), low: mine ? tr('Aircraft over us, you are flying rather low. Lost something?') : tr('There is an aircraft flying rather low. We are having a look.'),
       caught: mine ? tr('Well, well. That will stay with us. There is a small fine, and a good evening to you.') : tr('We have stopped {who} and taken the cargo.', { who }), clean: mine ? tr('Nothing on board? Then sorry to trouble you. Have a pleasant trip.') : tr('Nothing found on board of {who}.', { who }),
-      lost: tr('We have lost sight of them. Back to our round.'), shoal: tr('Too shallow for us there. Let them go.'), found: tr('Something is drifting there. We are having a look.'), seized: tr('One package fished out. It smells of cheese.') };
+      lost: tr('We have lost sight of them. Back to our round.'), shoal: tr('Too shallow for us there. Let them go.'), found: tr('Something is drifting there. We are having a look.'), seized: tr('One package fished out. It smells of cheese.'), tired: tr('Enough of this. Let them go, our coffee is getting cold.') };
     this.den.toast(tr('Coastguard: {text}', { text: S[c.word] }), 'radio'); this.noise.call(S[c.word].split(' ').length);
   }
 
