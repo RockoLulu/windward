@@ -53,7 +53,7 @@ export class Planet {
     this.r = renderer; const n = lands.length, frame = lands.map((l) => { const c = new THREE.Vector3(...unit(l.at)), e = new THREE.Vector3(-Math.sin(l.at.lon * DEG), 0, -Math.cos(l.at.lon * DEG)), s = new THREE.Vector3().crossVectors(e, c); return { c, e, s: s.multiplyScalar(s.y > 0 ? -1 : 1) }; });
     const blank = new THREE.DataArrayTexture(new Uint8Array(4 * n), 1, 1, n); blank.needsUpdate = true;
     this.u = {
-      uMid: { value: new THREE.Vector2() }, uFocal: { value: 1 }, uAxes: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3() }, uPx: { value: 1 }, uOn: { value: 0 }, uAir: { value: null as THREE.Texture | null }, uCol: { value: blank as THREE.Texture }, uHei: { value: blank as THREE.Texture },
+      uMid: { value: new THREE.Vector2() }, uFocal: { value: 1 }, uAxes: { value: new THREE.Matrix3() }, uSun: { value: new THREE.Vector3() }, uPx: { value: 1 }, uDpr: { value: 1 }, uOn: { value: 0 }, uAir: { value: null as THREE.Texture | null }, uCol: { value: blank as THREE.Texture }, uHei: { value: blank as THREE.Texture },
       uC: { value: frame.map((f) => f.c) }, uE: { value: frame.map((f) => f.e) }, uS: { value: frame.map((f) => f.s) }, uK: { value: lands.map((l) => l.size) },
     };
     this.air = new THREE.WebGLRenderTarget(high ? 2048 : 1536, high ? 1024 : 768, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, anisotropy: 4 }); this.u.uAir.value = this.air.texture;
@@ -90,15 +90,26 @@ export class Planet {
   /** `sun`: towards the sun as seen on the screen, right, up and towards the eye. */
   draw(orb: Orb, sun: THREE.Vector3Like = { x: -0.66, y: 0.42, z: 0.55 }) {
     if (!this.made) return false; const r = this.r, k = r.getPixelRatio(), h = r.domElement.height, [R, U, F] = orb.axes, u = this.u;
-    u.uMid.value.set(orb.x * k, h - orb.y * k); u.uFocal.value = orb.focal * k; u.uPx.value = orb.r * orb.zoom * k; u.uAxes.value.set(R[0], U[0], F[0], R[1], U[1], F[1], R[2], U[2], F[2]); u.uSun.value.copy(sun).normalize();
+    u.uMid.value.set(orb.x * k, h - orb.y * k); u.uFocal.value = orb.focal * k; u.uDpr.value = k; u.uPx.value = orb.r * orb.zoom * k; u.uAxes.value.set(R[0], U[0], F[0], R[1], U[1], F[1], R[2], U[2], F[2]); u.uSun.value.copy(sun).normalize();
     const old = r.getRenderTarget(); r.setRenderTarget(null); r.render(this.scene, this.cam); r.setRenderTarget(old); return true;
   }
   dispose() { this.air.dispose(); this.mat.dispose(); this.quad.geometry.dispose(); for (const t of this.tex) t.dispose(); }
 }
 
-const SHOW = (n: number) => /* glsl */ `precision highp sampler2DArray; uniform vec2 uMid; uniform float uFocal, uPx, uOn; uniform mat3 uAxes; uniform vec3 uSun; uniform sampler2D uAir; uniform sampler2DArray uCol, uHei; uniform vec3 uC[${n}], uE[${n}], uS[${n}]; uniform float uK[${n}];
+const SHOW = (n: number) => /* glsl */ `precision highp sampler2DArray; uniform vec2 uMid; uniform float uFocal, uPx, uOn, uDpr; uniform mat3 uAxes; uniform vec3 uSun; uniform sampler2D uAir; uniform sampler2DArray uCol, uHei; uniform vec3 uC[${n}], uE[${n}], uS[${n}]; uniform float uK[${n}];
   const float EYE = ${EYE.toFixed(2)};
   float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  uvec3 mixed(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
+  vec3 dice(ivec2 c, int n){ return vec3(mixed(uvec3(uint(c.x + 4096), uint(c.y + 4096), uint(n))) >> 8u) / 16777216.0; }
+  /** Many faint ones, some brighter, a few bright: each kind strewn on its own, anywhere in its square and not in every square. CSS pixels. */
+  vec3 stars(vec2 p){
+    vec3 c = vec3(0.0);
+    for (int k = 0; k < 3; k++) { float cell = k == 0 ? 19.0 : k == 1 ? 53.0 : 167.0; ivec2 at = ivec2(floor(p / cell - 0.5));
+      for (int i = 0; i < 4; i++) { ivec2 q = at + ivec2(i & 1, i >> 1); vec3 a = dice(q, k * 2), b = dice(q, k * 2 + 1); if (b.x > 0.62) continue;
+        float R = max((k == 0 ? 0.42 : k == 1 ? 0.55 : 0.8) * (0.85 + 0.4 * b.y), 0.62 / uDpr), d = length(p - (vec2(q) + a.xy) * cell), L = (k == 0 ? 0.13 : k == 1 ? 0.42 : 1.1) * (0.25 + 1.1 * b.y * b.y);
+        vec3 hue = a.z < 0.2 ? vec3(1.0, 0.74, 0.5) : a.z < 0.45 ? vec3(1.0, 0.93, 0.8) : a.z < 0.75 ? vec3(0.95, 0.97, 1.0) : vec3(0.66, 0.8, 1.0); c += hue * L * (exp(-d * d / (R * R)) + (k == 2 ? 0.05 * exp(-d / 1.6) : 0.0)); } }
+    return c;
+  }
   /** Clouds and noise over a place; the level by hand, because the map has a seam behind the date line. */
   vec4 airAt(vec3 p, float lod){ return textureLod(uAir, vec2(atan(-p.z, p.x) / 6.2831853 + 0.5, asin(clamp(p.y, -1.0, 1.0)) / 3.14159265 + 0.5), lod); }
   vec3 aces(vec3 x){ return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -108,7 +119,7 @@ const SHOW = (n: number) => /* glsl */ `precision highp sampler2DArray; uniform 
     // How deep the ray dips into the air, and how much light there is where it comes closest.
     vec3 near = vec3(0.0, 0.0, EYE) + dir * EYE * q, up = normalize(near); float day = dot(up, uSun);
     if (edge < 1.0) {
-      vec2 g = floor(gl_FragCoord.xy / 3.0); float s = hash(g); if (s > 0.9965) { vec2 f = fract(gl_FragCoord.xy / 3.0) - 0.5; c += mix(vec3(1.0, 0.86, 0.7), vec3(0.75, 0.86, 1.0), hash(g + 3.0)) * pow(fract(s * 713.0), 5.0) * 0.9 * smoothstep(0.7, 0.1, length(f)); }
+      c += stars(gl_FragCoord.xy / uDpr);
       float h = max(b - 1.0, 0.0), lit = smoothstep(-0.32, 0.5, day), dusk = exp(-pow((day + 0.02) / 0.16, 2.0));
       vec3 blue = vec3(0.13, 0.34, 0.95) * exp(-h / 0.012) + vec3(0.34, 0.5, 0.72) * 0.75 * exp(-h / 0.005); c += blue * lit * 0.85 + vec3(0.9, 0.34, 0.1) * dusk * 0.35 * exp(-h / 0.008);
     }

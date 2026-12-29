@@ -200,7 +200,7 @@ Wind, sails, whales and the open sea are synthesised while you play. Gulls, the 
 
 The trainer knows the wind to come from the same seed and clock. It searches the water for the fastest way in the manner of weather routing, in a worker, with the speed of each boat for every wind angle and strength, the cost of every tack and gybe, and the shallows. Those speeds come from the simulated boats: `node tools/bake/polars.ts [boat]` sails them in a tank and writes `src/sim/polars.ts`. Run it again after changes to a boat or to the physics. A boat without a table is measured roughly when the race begins.
 
-The globe (`src/render/planet.ts`) is one ball drawn pixel by pixel into the game's own canvas, and only when something on it has moved. Its landscapes are small pictures of the real height grids; after a change to the land run `node tools/bake/globe.ts`. From an aircraft the horizon bends (`src/render/bend.ts`): on the way to the screen everything sinks with the square of its distance, while the world underneath stays flat.
+The globe (`src/render/planet.ts`) is one ball drawn pixel by pixel into the game's own canvas, and only when something on it has moved. Its landscapes are small pictures of the real height grids; after a change to the land run `node tools/bake/globe.ts`. From an aircraft the horizon bends (`src/render/bend.ts`): on the way to the screen everything sinks with the square of its distance, while the world underneath stays flat. The ways over the sea (`src/ui/seaway.ts`) are searched round the coasts on a coarse map of land and water, baked with those pictures.
 
 `tools/bake` turns the source assets into the files in `public/crew` and `public/nature`; the sources are not in the repository.
 

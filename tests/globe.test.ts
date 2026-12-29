@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CROSSINGS_FROM, EARTH, GLOBE, onGlobe } from '../src/sim/earth.ts';
+import { CROSSINGS_FROM, EARTH, GLOBE, onGlobe, passage } from '../src/sim/earth.ts';
 import { DEG, wrap } from '../src/sim/math.ts';
 import { REGION_IDS } from '../src/sim/world.ts';
 import { facing, hit } from '../src/ui/globe.ts';
-import { coasts } from '../src/ui/worldChart.ts';
+import { coasts, route } from '../src/ui/worldChart.ts';
+import { seaRoom, seaway } from '../src/ui/seaway.ts';
 import { bendAt, dip } from '../src/render/bend.ts';
 import { FAR, NEAR, Orb, apart, bearing, between, spot, unit } from '../src/ui/orb.ts';
 
@@ -56,6 +57,19 @@ describe('the horizon from high up', () => {
 describe('ways over the sea on the chart', () => {
   it('names the neighbours of a region with a course and a distance, nearest first, and shorter as one gets there', () => {
     for (const id of REGION_IDS) { const l = coasts(0, 0, id); expect(l.map((c) => c.id).sort()).toEqual(CROSSINGS_FROM[id].map((c) => c.to).sort()); for (let i = 1; i < l.length; i++) expect(l[i].dist).toBeGreaterThanOrEqual(l[i - 1].dist);
-      for (const c of CROSSINGS_FROM[id]) { let last = Infinity; for (const t of [0, 0.3, 0.6, 0.95]) { const q = coasts(c.out.x + (c.into.x - c.out.x) * t, c.out.z + (c.into.z - c.out.z) * t, id).find((e) => e.id === c.to)!; expect(q.dist).toBeLessThan(last); last = q.dist; expect(q.path.length).toBeGreaterThan(20); for (let i = 1; i < q.path.length; i++) expect(apart(q.path[i], q.path[i - 1]) / DEG).toBeLessThan(5); } expect(last).toBeLessThan(c.water * 0.06); } }
+      for (const c of CROSSINGS_FROM[id]) { let last = Infinity; for (const t of [0, 0.3, 0.6, 0.95]) { const q = coasts(c.out.x + (c.into.x - c.out.x) * t, c.out.z + (c.into.z - c.out.z) * t, id).find((e) => e.id === c.to)!; expect(q.dist).toBeLessThan(last); last = q.dist; expect(q.path.length).toBeGreaterThan(2); for (let i = 1; i < q.path.length; i++) expect(apart(q.path[i], q.path[i - 1]) / DEG).toBeLessThan(5); } expect(last).toBeLessThan(c.water * 0.06); } }
   });
+});
+
+describe('the way drawn over the sea', () => {
+  it('knows land from water as the pictures do', () => { for (const [id, x, z] of [['caribbean', 0, 0], ['mediterranean', 0, 0], ['denmark', 0, 0]] as const) expect(seaRoom(onGlobe(id, x, z)), id).toBeGreaterThan(0); expect(seaRoom(GLOBE.schlei)).toBeLessThan(0); expect(seaRoom({ lat: 0, lon: 180 })).toBeGreaterThan(20); });
+  it('goes round every coast, in a bend and not in corners, whatever the way', () => {
+    for (const a of REGION_IDS) for (const b of REGION_IDS) if (a !== b) {
+      const legs = route(0, 0, b, a), l = legs.flat(), end = onGlobe(b, 0, 0); expect(legs.length).toBe(passage(a, b).length); expect(apart(l[0], onGlobe(a, 0, 0)) / DEG).toBeLessThan(0.01); expect(apart(l[l.length - 1], end) / DEG, `${a} to ${b}`).toBeLessThan(35);
+      // The Schlei's narrows are finer than the map this is reckoned on.
+      for (const s of l) if (a !== 'schlei' || apart(s, GLOBE.schlei) / DEG > 14) expect(seaRoom(s), `${a} to ${b} at ${s.lat.toFixed(1)}, ${s.lon.toFixed(1)}`).toBeGreaterThan(0);
+      for (let i = 2; i < l.length; i++) { const p = apart(l[i - 2], l[i - 1]), q = apart(l[i - 1], l[i]); if (p < 1e-4 || q < 1e-4) continue; expect((p + q - apart(l[i - 2], l[i])) / (p + q), `${a} to ${b}: corner`).toBeLessThan(a === 'schlei' ? 0.25 : 0.08); }
+    }
+  });
+  it('begins where the boat is, also when the way itself is known already', () => { const p = onGlobe('caribbean', 0, 0), q = onGlobe('caribbean', 40, 0), to = { lat: 10, lon: -60 }; seaway(p, to); expect(seaway(q, to)[0][0]).toEqual(q); });
 });

@@ -30,7 +30,7 @@ const PAL: Record<RegionId, Record<Ground | 'rock2', C>> = Object.fromEntries((O
 const SEA: Record<RegionId, [shoal: number, mid: number, fade: number]> = { sweden: [0x3f7f78, 0x14444f, 6], norway: [0x2d5f62, 0x0e3340, 12], denmark: [0x6f9c90, 0x1f5a66, 4], schlei: [0x5f7f6c, 0x24535a, 4], caribbean: [0x8fe0d0, 0x1a93a8, 8], mediterranean: [0x4fb8bc, 0x12608a, 10], arctic: [0x4b7f85, 0x153f50, 10], antarctic: [0x57909c, 0x123c50, 14], desert: [0x7fd0bc, 0x1b88a0, 8] };
 const mix = (a: C, b: C, t: number): C => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-const col: Record<string, string> = {}, hei: Record<string, string> = {}, towns: number[][][] = [], 
+const col: Record<string, string> = {}, hei: Record<string, string> = {}, towns: number[][][] = [], masks: string[] = [], M = 48, 
   /** -1..1 without a period, which would show as a pattern from up here. */ far = (x: number, z: number) => vnoise(x, z, 81), fbm = (x: number, z: number) => far(x, z) * 0.55 + far(x * 2.1 + 5, z * 2.1) * 0.29 + far(x * 4.3, z * 4.3 + 9) * 0.16;
 for (const id of REGION_IDS) {
   const t0 = Date.now(); setRegion(id); const P = PAL[id], [a, b, fade] = SEA[id], A = c(a), B = c(b), rx = HALF_X, rz = HALF_X, rgb = new Uint8Array(S * S * 4), hh = new Uint8Array(S * S * 4), cold = !!driftOf(id);
@@ -50,10 +50,12 @@ for (const id of REGION_IDS) {
     }
     const k = (j * S + i) * 4; for (let e = 0; e < 3; e++) rgb[k + e] = Math.round(srgb(sum[e])); rgb[k + 3] = 255; const v = Math.round(encode(h0 / SUB ** 2) * 255); hh[k] = hh[k + 1] = hh[k + 2] = v; hh[k + 3] = 255;
   }
+  // Where there is land, coarsely, for the ways over the sea on the chart.
+  { const m = new Uint8Array((M * M) / 8), q = S / M; for (let k = 0; k < M * M; k++) { let n = 0; for (let y = 0; y < q; y++) for (let x = 0; x < q; x++) if (hh[((((k / M) | 0) * q + y) * S + (k % M) * q + x) * 4] > 66) n++; if (n > 0.3 * q * q) m[k >> 3] |= 1 << (k & 7); } masks.push(Buffer.from(m).toString('base64')); }
   towns.push(HARBOURS.map((p) => [p.x / rx / REACH, p.z / rz / REACH].map((v) => Math.round(v * 1000) / 1000)));
   col[id] = Buffer.from(rgb).toString('base64'); hei[id] = Buffer.from(hh).toString('base64'); console.log(id, REGION.name, LAND?.n, `${Date.now() - t0} ms`);
 }
-writeFileSync(new URL('../../src/render/globeData.ts', import.meta.url), `/** Harbours of the regions, in the order of REGION_IDS: east and south, -1..1 across the picture of each on the globe. Written by tools/bake/globe.ts. */\nexport const TOWNS: [number, number][][] = ${JSON.stringify(towns)};\n`);
+writeFileSync(new URL('../../src/render/globeData.ts', import.meta.url), `/** Harbours of the regions, in the order of REGION_IDS: east and south, -1..1 across the picture of each on the globe. Written by tools/bake/globe.ts. */\nexport const TOWNS: [number, number][][] = ${JSON.stringify(towns)};\n/** Land in those pictures, 48 by 48 bits each from the north-west corner on, the lowest bit first. */\nexport const LAND: string[] = ${JSON.stringify(masks)};\n`);
 const browser = await chromium.launch({ channel: 'chrome' }), page = await browser.newPage(), OUT = new URL('../../public/globe/', import.meta.url).pathname; mkdirSync(OUT, { recursive: true });
 for (const [name, tiles, q] of [['color', col, 0.84], ['height', hei, 0.9]] as const) {
   const [webp, png] = await page.evaluate(async ({ tiles, S, q }) => {
