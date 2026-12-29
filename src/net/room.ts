@@ -9,6 +9,7 @@ import { BARE } from '../game/dock.ts';
 import { cleanUpgrades } from '../game/profile.ts';
 import { Air, Bucket, cleanAir, cleanCall, cleanChannel, type OnAir } from './air.ts';
 import { cleanShared, share, type Shared } from '../game/speeds.ts';
+import { cleanLeg, type Leg } from './seaway.ts';
 import { cleanAsk, cleanNews, type Ask, type News } from './runlink.ts';
 import { cleanDeck, cleanInput, cleanShips, knows, owns, settle, without, type CrewInput, type DeckState, type Ship } from './crewlink.ts';
 
@@ -16,7 +17,7 @@ import { cleanDeck, cleanInput, cleanShips, knows, owns, settle, without, type C
  * Peer-to-peer rooms over WebRTC. The host is the hub: guests talk to it and it relays.
  * Every device simulates only its own boat; wind and waves come from the shared seed and clock.
  */
-export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number; /** Member whose boat to sail on when exploring. */ with?: string; /** Set by versions that can share a boat. */ share?: number; /** Set by versions that know aircraft. */ fly?: number; /** Set by versions that know the motor glider. */ soar?: number; /** Set by versions that know the racing seaplane. */ swift?: number; /** Set by versions that know missions. */ run?: number; /** How many regions the version knows; six where it does not say. They are only ever added at the end. */ lands?: number; /** In the RIB: only come along to a race. Missing with whoever races, also in older versions. */ watch?: boolean }
+export interface Member { id: string; name: string; boat: BoatId; up: Upgrades; color: string; ready: boolean; /** VHF channel, 0 with the radio off. */ ch: number; /** Member whose boat to sail on when exploring. */ with?: string; /** Set by versions that can share a boat. */ share?: number; /** Set by versions that know aircraft. */ fly?: number; /** Set by versions that know the motor glider. */ soar?: number; /** Set by versions that know the racing seaplane. */ swift?: number; /** Set by versions that know missions. */ run?: number; /** How many regions the version knows; six where it does not say. They are only ever added at the end. */ lands?: number; /** Set by versions that can sail from one region to the next. */ sea?: number; /** In the RIB: only come along to a race. Missing with whoever races, also in older versions. */ watch?: boolean }
 export interface StartInfo { mode: 'race' | 'cruise'; env: EnvConfig; race: RaceConfig | null; oneDesign: boolean; boat: BoatId | null; at: number; entries: Member[]; /** Who is on which boat, when boats can be shared; `entries` then lists the skippers only. */ ships?: Ship[] }
 export interface BoatState { id: string; t: number; s: number[]; race?: [leg: number, finish: number | null, penalty: number, started: number]; /** People on deck of a shared boat. */ d?: DeckState; /** Made fast: berth number, at anchor, or sails down, see game/dock.ts. */ m?: number }
 export interface RoomRules { mode: 'race' | 'cruise'; region: RegionId; weather: EnvConfig['weather']; course: RaceConfig['course']; laps: number; oneDesign: boolean; boat: BoatId | null; share?: boolean; /** The dark half of the year. */ dark?: boolean; /** How keen the coastguard is in missions; hosts that know no levels leave it out. */ guard?: number }
@@ -27,7 +28,7 @@ export type Msg =
   | { k: 'cr'; b: string; f?: string; i: CrewInput } | { k: 'ships'; list: Ship[] }
   | { k: 'fast'; l: Shared[] }
   | { k: 'key'; on: boolean; ch: number } | { k: 'air'; on: OnAir[] } | { k: 'say'; id: string; c: number; ch: number }
-  | { k: 'run'; q: News } | { k: 'ask'; q: Ask };
+  | { k: 'voy'; q: Leg } | { k: 'run'; q: News } | { k: 'ask'; q: Ask };
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PREFIX = 'windward-v1-';
 export const MAX_PLAYERS = 6;
@@ -48,7 +49,7 @@ export function cleanMember(m: unknown, id: string): Member {
   const r = (m ?? {}) as Record<string, unknown>;
   return {
     id, name: String(r.name ?? 'Sailor').slice(0, 16) || 'Sailor', boat: BOAT_IDS.includes(r.boat as BoatId) ? (r.boat as BoatId) : 'laser',
-    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready, ch: cleanChannel(r.ch), ...(r.share === 1 ? { share: 1, with: typeof r.with === 'string' ? r.with.slice(0, 64) : undefined } : {}), ...(r.watch === true ? { watch: true } : {}), ...(r.fly === 1 ? { fly: 1 } : {}), ...(r.soar === 1 ? { soar: 1 } : {}), ...(r.swift === 1 ? { swift: 1 } : {}), ...(r.run === 1 ? { run: 1 } : {}), ...(Number.isInteger(r.lands) ? { lands: r.lands as number } : {}),
+    up: cleanUpgrades(r.up), color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : '#1f5fbf', ready: !!r.ready, ch: cleanChannel(r.ch), ...(r.share === 1 ? { share: 1, with: typeof r.with === 'string' ? r.with.slice(0, 64) : undefined } : {}), ...(r.watch === true ? { watch: true } : {}), ...(r.fly === 1 ? { fly: 1 } : {}), ...(r.soar === 1 ? { soar: 1 } : {}), ...(r.swift === 1 ? { swift: 1 } : {}), ...(r.run === 1 ? { run: 1 } : {}), ...(r.sea === 1 ? { sea: 1 } : {}), ...(Number.isInteger(r.lands) ? { lands: r.lands as number } : {}),
   };
 }
 /** Does this member take part in a race? Only the coach's boat can come along without. `one` is the class, null for any boat. */
@@ -113,6 +114,8 @@ export class Room {
   onClosed: (why: string) => void = () => {};
   /** Missions: the host's state of things, and for the host what somebody wants done. */
   onRun: (q: News) => void = () => {};
+  /** On a crossing: where the host has led the room. */
+  onLeg: (q: Leg) => void = () => {};
   onAsk: (from: string, q: Ask) => void = () => {};
   /** Radio: who is transmitting where, short calls, and voice connections from other members. */
   onAir: () => void = () => {};
@@ -298,6 +301,7 @@ export class Room {
     else if (m.k === 'lobby') { this.ships = []; this.onLobby(); }
     else if (m.k === 'air') { this.air = cleanAir(m.on, (id) => this.members.some((x) => x.id === id)); this.onAir(); }
     else if (m.k === 'say') { if (cleanCall(m.c) >= 0 && cleanChannel(m.ch) && this.members.some((x) => x.id === m.id && x.id !== this.me.id)) this.onSay(m.id, m.c, m.ch); }
+    else if (m.k === 'voy') { const q = cleanLeg(m.q); if (q) this.onLeg(q); }
     else if (m.k === 'run') { const q = cleanNews(m.q); if (q) this.onRun(q); }
     else if (m.k === 'bye') { const q = this.members.find((x) => x.id === m.id); this.onLeave(m.id, q?.name ?? t('A sailor')); }
   }
@@ -324,6 +328,8 @@ export class Room {
   say(c: number, ch: number) { if (this.host) this.said(this.me.id, c, ch); else if (this.hub?.open) this.hub.send({ k: 'say', id: this.me.id, c, ch } satisfies Msg); }
   /** Host: how the mission stands, to everybody who knows what that is. */
   tellRun(q: News) { for (const [id, c] of this.conns) if (c.open && this.members.find((m) => m.id === id)?.run) c.send({ k: 'run', q } satisfies Msg); }
+  /** Host: where the room is. */
+  tellLeg(q: Leg) { this.fan({ k: 'voy', q }); }
   ask(q: Ask) { if (this.hub?.open) this.hub.send({ k: 'ask', q } satisfies Msg); }
   /** Voice goes straight from one member to another; only the introduction passes through the broker. */
   call(id: string, voice: MediaStream): MediaConnection | undefined { return this.peer.disconnected || this.peer.destroyed ? undefined : this.peer.call(id, voice); }

@@ -14,9 +14,11 @@ import { NOTCHES } from '../sim/seaplane.ts';
 import type { Aircraft } from '../sim/wings.ts';
 import { LIMITS, WATER, type Racer } from '../sim/racer.ts';
 import { DEG, TAU, clamp, smooth, vecBearing, wrap } from '../sim/math.ts';
+import { REGIONS } from '../sim/world.ts';
 import { INK, MAGENTA, drawChart, fit, frameOf, type Frame } from './chart.ts';
 import { Dockbar } from './dockbar.ts';
 import { Runbar } from './runbar.ts';
+import { Seabar } from './seabar.ts';
 import { h, icon, put } from './dom.ts';
 import { L, low, t, txt } from './lang.ts';
 import { Trialbox } from './trialbox.ts';
@@ -47,7 +49,7 @@ export class Hud {
   /** What a hard turn takes from the pilot's sight. */ private readonly faint = h('div.faint', { hidden: true }); private dim = 0;
   private readonly coach = h('div.coach', { role: 'status' }); private readonly toasts = h('div.toasts', { role: 'status' });
   /** Everything the game tells or offers in passing: small, under the instruments, clear of the boat. */
-  readonly notices = h('div.notices', null, this.toasts); private readonly dock: Dockbar; private readonly job: Runbar; private readonly cross = h('div.cross', { hidden: true });
+  readonly notices = h('div.notices', null, this.toasts); private readonly dock: Dockbar; private readonly job: Runbar; private readonly sea = new Seabar(); private readonly cross = h('div.cross', { hidden: true });
   private readonly pad = h('div.tiller'); private readonly padLabel = h('span'); private readonly stick = h('i.stick'); private readonly knob = h('i.knob'); private readonly ghost = h('i.ghost');
   /** Sheet position against the best one, high on the screen where the thumb does not cover it. */
   private readonly trim = h('div.trim'); private readonly trimWord = h('b'); private readonly best = h('i.best'); private readonly now = h('i.now');
@@ -106,7 +108,7 @@ export class Hud {
       h('div.rightside', null, this.hike.root, this.board.root, this.sheet.root, this.throttle.root), b('cargo', txt('Throw'), 'cargo', () => this.job.press()), this.feet);
     this.mini.addEventListener('click', () => this.act.chart());
     this.bindPad(); this.bindFeet(); this.bindKeys();
-    this.dock = new Dockbar(act.ashore); this.job = new Runbar(this.btn.cargo, this.btn.lamps); this.notices.prepend(this.job.root, this.dock.root); this.root.hidden = true;
+    this.dock = new Dockbar(act.ashore); this.job = new Runbar(this.btn.cargo, this.btn.lamps); this.notices.prepend(this.job.root, this.dock.root, this.sea.root); this.root.hidden = true;
   }
 
   attach(s: Session | null) {
@@ -120,7 +122,7 @@ export class Hud {
     if (s.tutor) this.btn.guide.hidden = true; this.pace.hidden = !s.tutor; this.root.classList.toggle('coached', !!s.tutor); this.order.hidden = !!s.race && s.race.racers.length < 2;
     const helm = this.helm(); this.pad.classList.toggle('real', helm === 'tiller'); this.pad.classList.toggle('wheel', helm === 'wheel'); this.pad.classList.toggle('bar', helm === 'handlebar'); this.pad.classList.toggle('yoke', helm === 'stick');
     this.people.attach(s); this.labels();
-    this.dock.attach(s); this.job.attach(s); this.righting.attach(s); this.refresh();
+    this.dock.attach(s); this.job.attach(s); this.sea.attach(s); this.righting.attach(s); this.refresh();
   }
   /** The words that depend on the boat; run again when the language changes. */
   private labels() {
@@ -133,7 +135,7 @@ export class Hud {
     this.pad.setAttribute('aria-label', helm === 'tiller' ? t('Tiller: push it left to turn right, and right to turn left') : helm === 'handlebar' ? t('Handlebar: drag left or right to steer') : helm === 'stick' ? t('Stick: sideways banks and steers, up and down lowers and lifts the nose') : helm === 'wheel' ? t('Wheel: drag left or right to steer') : t('Drag left or right to steer'));
   }
   /** The language changed: everything that was written once is written again. */
-  relang() { this.labels(); this.people.relang(); this.righting.relang(); this.dock.relang(); this.job.relang(); for (const q of [this.sheet, this.board, this.hike, this.throttle]) q.relang(); this.post = ''; this.refresh(); this.slow = 0; }
+  relang() { this.labels(); this.people.relang(); this.righting.relang(); this.dock.relang(); this.job.relang(); this.sea.relang(); for (const q of [this.sheet, this.board, this.hike, this.throttle]) q.relang(); this.post = ''; this.refresh(); this.slow = 0; }
   toast(text: string, kind = 'info') {
     for (const o of [...this.toasts.children]) if (o.textContent === text) o.remove();
     const e = h(`div.toast.${kind === 'radio' ? 'call' : kind}`, null, text); this.toasts.append(e);
@@ -216,7 +218,7 @@ export class Hud {
       else if (k === 'x' && s.may('flat') && !s.player.spec.square) c.flat = c.flat > 0.5 ? 0 : 1;
       else if (k === 'v' && s.player.spec.reefs && s.may('reef')) this.reef();
       else if (k === 'c') this.camera(); else if (k === 'h' && s.may('steer')) this.toggleHold(); else if (k === 'm') this.act.chart(); else if (k === 'l' && s.race && !s.tutor) this.btn.guide.click();
-      else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === 'o') this.job.press(); else if (k === 'i') this.job.light(); else if (k === ' ') this.righting.press();
+      else if (k === 'n' && !s.race && s.may('motor')) this.ahead(); else if (k === 'j' && !s.race && s.may('motor')) this.astern(); else if (k === 'k') this.dock.press(); else if (k === 'o') this.job.press(); else if (k === 'p') this.sea.press(); else if (k === 'i') this.job.light(); else if (k === ' ') this.righting.press();
       this.refresh();
     });
     addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys.delete(k); if (k === ' ') this.righting.release(); });
@@ -229,7 +231,7 @@ export class Hud {
     const p = s.player, c = p.c, K = this.keys, has = (...k: string[]) => k.some((q) => K.has(q));
     const steers = s.may('steer'), sig = `${s.company?.station?.id ?? s.company?.me.id ?? ''}${[...'sheet head board kite reef flat motor steer hike'.split(' ')].map((q) => +s.may(q as Ctl)).join('')}${+(p.kiteUp > 0.5)}${+this.handy()}${+!!s.dock?.tie}${+p.stow}${this.glider ? `${c.engine}${+c.skegs}` : ''}`; if (sig !== this.post) { this.post = sig; if (this.glider) this.labels(); this.refresh(); if (this.pad.hidden) this.letGo(true); }
     const line = lineOf(s), trims = p.engine ? s.may('motor') && !s.dock?.tie : s.may('sheet') || s.may('head'), foot = !!s.company && s.company.station?.job !== 'helm', post = foot && trims;
-    this.dock.update(); this.job.update(); this.righting.update(dt); this.root.classList.toggle('swim', this.righting.open); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
+    this.dock.update(); this.job.update(); this.sea.update(); this.righting.update(dt); this.root.classList.toggle('swim', this.righting.open); this.people.update(dt, foot ? [(has('ArrowRight') || (!post && has('d')) ? 1 : 0) - (has('ArrowLeft') || (!post && has('a')) ? 1 : 0), (has('ArrowUp') || (!post && has('w')) ? 1 : 0) - (has('ArrowDown') || (!post && has('s')) ? 1 : 0)] : [0, 0]);
     const key = !steers ? 0 : (has('d', 'ArrowRight') ? 1 : 0) - (has('a', 'ArrowLeft') ? 1 : 0);
     if (this.padId === null) { // Keys ramp like a hand on the tiller.
       if (key) this.padSteer = clamp(this.padSteer + key * dt * (Math.sign(key) !== Math.sign(this.padSteer) ? 5 : 2.2), -1, 1);
@@ -330,7 +332,7 @@ export class Hud {
     const p = s.player, d = Math.hypot(w.x - p.x, w.z - p.z), brg = this.point(w);
     const speed = p.sog * Math.cos(wrap(p.course - brg)), sec = d / Math.max(0.1, speed), min = sec / 60, upwind = Math.abs(wrap(p.wind.from - brg)) < (p.spec.upTwa - 4) * DEG;
     this.navArrow.style.visibility = ''; put(this.navDist, this.far(d));
-    put(this.navHow, upwind ? t('upwind: tack') : speed > 0.4 && min < 100 ? sec < 59.5 ? t('{n} s', { n: Math.max(1, Math.round(sec)) }) : t('{n} min', { n: Math.max(1, Math.round(min)) }) : show(this.units, 'heading', brg));
+    const O = s.offing, coast = O && w !== s.waypoint && !s.deals?.next.at ? O.coast : null; put(this.navHow, coast && d > 400 ? t(REGIONS[coast].name) : upwind ? t('upwind: tack') : speed > 0.4 && min < 100 ? sec < 59.5 ? t('{n} s', { n: Math.max(1, Math.round(sec)) }) : t('{n} min', { n: Math.max(1, Math.round(min)) }) : show(this.units, 'heading', brg));
     this.stick3d(this.pin, this.onScreen(w.x, 1.5, w.z));
   }
   /** Pin on the next mark; with the race guide on also the big arrow, what to do next, and a pin on the mark after. */

@@ -9,7 +9,7 @@ import { type Aircraft, type Mishap } from '../sim/wings.ts';
 import type { Ship } from '../sim/traffic.ts';
 import type { Workboat } from '../sim/workboats.ts';
 import type { Env } from '../sim/weather.ts';
-import { HALF_X, HALF_Z, HARBOURS, TREASURES, berth, type Harbour } from '../sim/world.ts';
+import { HALF_X, HALF_Z, HARBOURS, TREASURES, berth, edge, type Harbour } from '../sim/world.ts';
 
 export interface FlightHost { readonly player: BoatSim; readonly boats: readonly BoatSim[]; readonly env: Env; readonly ships: readonly Ship[]; readonly craft: readonly Workboat[]; /** Wheel and autopilot. */ readonly helm: { hold: number | null; steer: number; stick: number }; toast(s: string, k?: 'info' | 'good' | 'bad'): void; cut(): void; /** Does this device work the aircraft's physics? */ mine(): boolean; found(id: number): boolean }
 
@@ -75,7 +75,7 @@ export abstract class Flying<T extends Aircraft = Aircraft> {
     if (E.stall > 0.3 && E.alpha > 9 * DEG) return way[1];
     if (E.horn) return way[0];
     if (E.astray) return tr('Edge of the chart: she is turned back');
-    if (Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) > -E.brink) return tr('The edge of the chart is close: turn round');
+    if (!edge.open && Math.max(Math.abs(b.x) - HALF_X, Math.abs(b.z) - HALF_Z) > -E.brink) return tr('The edge of the chart is close: turn round');
     if (E.agl > 12 && this.land) return tr('Land ahead: climb or turn away');
     if (Math.abs(b.heel) > this.steep * DEG && E.agl < 250) return tr('Level the wings');
     if (b.y > 1420) return tr('This is as high as she goes');
@@ -90,7 +90,7 @@ export class Flight<T extends Floatplane = Plane> extends Flying<T> {
   protected get stuck() { return this.s.player.aground && this.plane.wet < 0.5; }
   /** Back on water nearby where she can take off again. */
   override rescue() {
-    const { s } = this, b = s.player, env = s.env, near = (x: number, z: number) => runway(env.map, x, z, env.meanFrom, env.now.wind, undefined, this.run); let r = near(clamp(b.x, -HALF_X + 700, HALF_X - 700), clamp(b.z, -HALF_Z + 700, HALF_Z - 700));
+    const { s } = this, b = s.player, env = s.env, near = (x: number, z: number) => runway(env.map, x, z, env.meanFrom, env.now.wind, undefined, this.run); let r = edge.open ? near(b.x, b.z) : near(clamp(b.x, -HALF_X + 700, HALF_X - 700), clamp(b.z, -HALF_Z + 700, HALF_Z - 700));
     if (!r) { let best = 1e9, at = HARBOURS[0]; for (const h of HARBOURS) { const d = Math.hypot(h.x - b.x, h.z - b.z); if (d < best) { best = d; at = h; } } r = moor(env, at, 0, this.run); }
     this.settle(r); b.y += env.waves.height(r.x, r.z, env.map.shelterAt(r.x, r.z), 1); s.cut(); s.toast(tr('Back on the water, ready to go again'), 'good');
   }

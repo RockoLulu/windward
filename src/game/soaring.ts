@@ -5,7 +5,7 @@ import type { Runway } from '../sim/airfield.ts';
 import { ENGINE, SPEEDS, type Glider } from '../sim/glider.ts';
 import { DEG, KN } from '../sim/math.ts';
 import type { Env, WindSample } from '../sim/weather.ts';
-import { AIRFIELDS, HALF_X, HALF_Z } from '../sim/world.ts';
+import { AIRFIELDS, HALF_X, HALF_Z, edge } from '../sim/world.ts';
 import { Flying } from './flight.ts';
 
 /** What an airfield is called on the chart and in words. On the real Schlei there are none in these places, and it says so. */
@@ -25,7 +25,7 @@ export function reach(s: { player: BoatSim; env: Env; t?: number }): readonly [n
   const w: WindSample = b.wind, down = SINK + (E.out > 0.1 ? 0.6 * E.out : 0) + 0.08 * E.gear, V = SPEEDS.glide, y0 = b.y - b.cg0y;
   for (let k = 0; k < 40; k++) {
     const a = (k / 40) * Math.PI * 2, ux = Math.sin(a), uz = -Math.cos(a), along = w.x * ux + w.z * uz, off = w.x * uz - w.z * ux, v = Math.max(4, Math.sqrt(Math.max(0, V * V - off * off)) + along), fall = down / v; let d = 0;
-    for (; d < 30000; d += 90) { const x = b.x + ux * d, z = b.z + uz * d; if (Math.abs(x) > HALF_X || Math.abs(z) > HALF_Z || y0 - d * fall < Math.max(0, env.map.heightAt(x, z))) break; } ring.push([b.x + ux * d, b.z + uz * d]);
+    for (; d < 30000; d += 90) { const x = b.x + ux * d, z = b.z + uz * d; if (!edge.open && (Math.abs(x) > HALF_X || Math.abs(z) > HALF_Z) || y0 - d * fall < Math.max(0, env.map.heightAt(x, z))) break; } ring.push([b.x + ux * d, b.z + uz * d]);
   } return ring;
 }
 

@@ -148,7 +148,7 @@ export class View {
   jolt(k: number) { this.shake = Math.min(1, this.shake + k); }
 
   private atsea(env: Env) {
-    const { sunk, veil } = this.offing, W = this.world.root, n = env.next; this.atm.u.uVeil.value = veil; W.position.y = -sunk; if (!this.rise) W.visible = veil < 0.999; if (this.fleet) this.fleet.root.position.y = -sunk; if (this.beach) this.beach.root.position.y = -sunk;
+    const { sunk, veil } = this.offing, W = this.world.root, n = env.next; this.atm.u.uVeil.value = veil; W.position.y = -sunk; if (!this.rise) W.visible = veil < 0.999; if (this.beach) this.beach.root.position.y = -sunk;
     this.ocean.coast = Math.max(0, 1 - sunk / 40) * (1 - veil); if (n || this.tinted) this.ocean.tint(env.map.region, n?.region ?? null, n?.k ?? 0); this.tinted = !!n;
   }
   private tinted = false;

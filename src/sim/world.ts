@@ -254,6 +254,8 @@ function scatter(region: number): Treasure[] {
   return out;
 }
 setRegion('sweden');
+/** While exploring one may sail and fly on past the edge of a region, to the next. */
+export const edge = { open: false };
 
 /** Flat ice lies on the waves like a lid: how much of a place it covers, set by ice.ts. */
 export const sea: { lid: ((x: number, z: number) => number) | null } = { lid: null };

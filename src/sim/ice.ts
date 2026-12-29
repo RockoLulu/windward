@@ -45,7 +45,7 @@ function zones(): Zones | null {
   const floes = soft((x, y) => { const q = D.floes(x, y); return q <= 0 ? 0 : q * smooth(0.05, 0.16, Math.abs(vnoise(x / 900 + 0.25 * vnoise(x / 260, y / 260, 909), y / 620, 907))); }), growlers = soft(D.growlers), bergs = soft(D.bergs);
   for (let j = 0, k = 0; j < W; j++) for (let i = 0; i < W; i++, k++) {
     if (floes[k] + growlers[k] + bergs[k] <= 0) continue; const x = (i + 0.5) * CELL - EDGE, y = (j + 0.5) * CELL - EDGE; if (terrainHeight(x, y) > -2) continue; const g = gap(x, y) - 114; if (g <= 0) continue; const e = 60, deep = -Math.max(terrainHeight(x, y), terrainHeight(x + e, y), terrainHeight(x - e, y), terrainHeight(x, y + e), terrainHeight(x, y - e)); if (deep < 2) continue; let wall = 1e9; for (const f of D.fronts) { const [a, q] = local(f, x, y); if (Math.abs(q) < f.half) wall = Math.min(wall, a); }
-    const near = smooth(0, 260, g); z.floes[k] = floes[k] * near * smooth(2, 9, deep) * smooth(40, 200, wall); z.growlers[k] = growlers[k] * near * smooth(2, 6, deep) * smooth(10, 60, wall); z.bergs[k] = bergs[k] * smooth(40, 330, g) * smooth(24, 45, deep) * smooth(140, 320, wall);
+    /* Past the edge of the region it thins out towards the open sea. */ const thin = smooth(EDGE - 40, 5400, Math.max(Math.abs(x), Math.abs(y))), near = smooth(0, 260, g) * thin; z.floes[k] = floes[k] * near * smooth(2, 9, deep) * smooth(40, 200, wall); z.growlers[k] = growlers[k] * near * smooth(2, 6, deep) * smooth(10, 60, wall); z.bergs[k] = bergs[k] * thin * smooth(40, 330, g) * smooth(24, 45, deep) * smooth(140, 320, wall);
   }
   maps.set(REGION.id, z); return z;
 }

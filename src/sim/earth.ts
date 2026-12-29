@@ -94,3 +94,13 @@ export function nearest(r: RegionId, x: number, z: number, course: number | null
   for (const id of IDS) { if (id === but) continue; const o = offset(r, id), dx = round(x - o.x), dz = z - o.z, d = outside(id, dx, dz), off = course === null ? 0 : Math.abs(wrap(Math.atan2(-dx, dz) - course)), k = d * (1 + 0.9 * smooth(0.5, 2.2, off)); if (k < least) { least = k; best = { id, d, mid: { x: x - dx, z: z - dz } }; } }
   return best;
 }
+/** Metres from the land of a region, which on some sides goes on past its square; 0 within that. */
+export function clear(r: RegionId, x: number, z: number): number { const [w, e, n, s] = EARTH[r].land, u = Math.max(0, -x - w, x - e), v = Math.max(0, -z - n, z - s); return Math.sqrt(u * u + v * v); }
+/** The land nearest to a point, seen from region `r`, with its middle in the same coordinates; `but` one of them. */
+export function landfall(r: RegionId, x: number, z: number, but: RegionId | null = null): { id: RegionId; d: number; mid: Point } {
+  let best = { id: r, d: 1e9, mid: { x: 0, z: 0 } }; for (const id of IDS) { if (id === but) continue; const o = offset(r, id), dx = round(x - o.x), dz = z - o.z, d = clear(id, dx, dz); if (d < best.d) best = { id, d, mid: { x: x - dx, z: z - dz } }; } return best;
+}
+/** For somebody who has just passed a pole: they go on half way round the earth, heading the other way. The place, in the old coordinates, that the middle of the same region has in the new ones; null short of the poles. */
+export const overPole = (r: RegionId, x: number, z: number): Point | null => { const c = EARTH[r].z + z, p = c < POLE_N ? POLE_N : c > POLE_S ? POLE_S : null; return p === null ? null : { x: x + round(x + ROUND / 2), z: 2 * (p - EARTH[r].z) }; };
+/** The gate to a region's waters nearest to a point, both in its own coordinates. */
+export const gate = (r: RegionId, x: number, z: number): Point => CROSSINGS_FROM[r].reduce((a, c) => (Math.hypot(c.out.x - x, c.out.z - z) < Math.hypot(a.x - x, a.z - z) ? c.out : a), CROSSINGS_FROM[r][0].out);
