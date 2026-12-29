@@ -10,15 +10,17 @@ import { Cast } from './walker.ts';
 import { ride } from './ribCrew.ts';
 import { astride, lounge, remount } from './motorCrew.ts';
 import { aboard, headsetGeometry } from './seaplaneCrew.ts';
-import { recline, sunHat } from './gliderCrew.ts';
+import { recline, sunHat, woolHat } from './gliderCrew.ts';
 import { leatherHelmet, pilot } from './racerCrew.ts';
 import type { Mate } from '../game/company.ts';
 import { REGION, type RegionId } from '../sim/world.ts';
+import { seen } from './realms.ts';
 
 /** Sailors baked by tools/bake/crew.ts, and the same people in shorts (w). */
 type Base = 'd1' | 'd2' | 'd3' | 'k1' | 'k2' | 'k3' | 'k4';
 type Name = Base | `${Base}w`;
-const WARM = new Set<RegionId>(['caribbean', 'mediterranean']);
+const HATS: Partial<Record<RegionId, true | 'wool'>> = seen('hats');
+const WARM = new Set<RegionId>(['caribbean', 'mediterranean', ...Object.entries(seen('warm')).filter((q) => q[1]).map((q) => q[0] as RegionId)]);
 /** The sailor `n` as dressed in the region being sailed. */
 export const worn = (n: Base): Name => (WARM.has(REGION.id) ? `${n}w` : n);
 interface Kit { bones: string[]; groups: [number, number][]; J: Record<string, THREE.Vector3>; geo: THREE.BufferGeometry; /** Views of `geo` left by people who have gone. Disposing of one would take the buffers from everybody else. */ spare: THREE.BufferGeometry[]; maps: Record<'albedo' | 'normal' | 'orm', THREE.Texture> }
@@ -192,7 +194,7 @@ export class Crew {
   constructor(b: BoatSim, accent: number, n = b.spec.crew.n) {
     const s = b.spec, dinghy = s.board.type === 'daggerboard' || s.id === 'jetski'; this.n = n; this.ski = s.id === 'jetski'; this.flies = FLIES(s.id); this.soars = (s.id as string) === 'glider'; this.races = (s.id as string) === 'racer'; this.sits = this.ski || this.flies || s.id === 'yacht80'; this.side = new Float32Array(this.n); this.on = new Int8Array(this.n); this.walk = new Float32Array(this.n); this.u.uAccent.value.setHex(accent);
     const h = hash(b.id), D: Base[] = ['d1', 'd2', 'd3'], K: Base[] = ['k4', 'k2', 'k3', 'k1'], base = (i: number): Base => (dinghy ? D[(h + i) % 3] : s.flight ? 'd3' : i === 0 ? 'k1' : K[(h + i) % 3]), name = (i: number): Name => (this.soars ? `${(['k1', 'k2', 'k3', 'k4'] as const)[(h + i) % 4]}w` : worn(base(i))), m = new Map<Kit, THREE.MeshStandardMaterial[]>();
-    this.hire = (from, to) => { this.hired = to; void Promise.all(Array.from({ length: to - from }, (_, i) => kit(name(from + i)))).then((ks) => { if (this.dead) return; for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (this.flies) { const q = new THREE.Mesh(this.races ? leather ??= leatherHelmet() : this.soars ? cotton ??= sunHat() : headset ??= headsetGeometry(), headsetPaint ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })); q.userData.shared = true; q.castShadow = true; this.hats.push(q); this.root.add(q); } else if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e)); }; if (n) this.hire(0, n);
+    this.hire = (from, to) => { this.hired = to; void Promise.all(Array.from({ length: to - from }, (_, i) => kit(name(from + i)))).then((ks) => { if (this.dead) return; for (const k of ks) { let q = m.get(k); if (!q) m.set(k, q = [this.material(k, false), this.material(k, true)]); const S = new Sailor(k, q[0], q[1]); this.sailors.push(S); this.root.add(S.group); if (this.flies) { const q = new THREE.Mesh(this.races ? leather ??= leatherHelmet() : this.soars ? cotton ??= sunHat() : headset ??= headsetGeometry(), headsetPaint ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })); q.userData.shared = true; q.castShadow = true; this.hats.push(q); this.root.add(q); } else if (s.flight) { const q = new THREE.Mesh(helmetGeometry(), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.28, side: THREE.DoubleSide })); q.castShadow = q.receiveShadow = true; this.hats.push(q); this.root.add(q); } else if (HATS[REGION.id] && (!dinghy || HATS[REGION.id] === 'wool')) { const q = new THREE.Mesh(HATS[REGION.id] === 'wool' ? woolHat(h + this.hats.length) : cotton ??= sunHat(), headsetPaint ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })); q.userData.shared = true; q.castShadow = true; this.hats.push(q); this.root.add(q); } } }).catch((e: unknown) => console.warn('Crew could not be loaded', e)); }; if (n) this.hire(0, n);
   }
   /** Players on board. Each takes over from one of the crew. */
   play(b: BoatSim, l: Mate[] | null) { if (!l) { if (this.cast) for (const S of this.sailors) { S.group.visible = true; S.headless = S.arms = false; } this.cast = null; return; } this.cast ??= new Cast(b, this.n); this.cast.mates = l; if (this.cast.size > this.hired) this.hire(this.hired, this.cast.size); }

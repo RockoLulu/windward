@@ -13,8 +13,9 @@ import { shipOf, shipsOf } from './net/crewlink.ts';
 import { Room, cleanCode, newCode, type StartInfo } from './net/room.ts';
 import { View } from './render/view.ts';
 import { BOATS, FLIES, noUpgrades } from './sim/boats.ts';
+import { REGION_IDS } from './sim/world.ts';
 import { DEG, clamp } from './sim/math.ts';
-import type { WeatherId } from './sim/weather.ts';
+import { hasDark, type WeatherId } from './sim/weather.ts';
 import { Hud } from './ui/hud.ts';
 import { Menus, type RaceSetup } from './ui/menus.ts';
 import { Radio } from './ui/radio.ts';
@@ -104,9 +105,9 @@ export class App {
     const p = this.profile, motor = !!BOATS[p.boat].engine, trainer = r.trainer && !motor, alone = trainer && r.alone, n = r.format === 'match' || alone ? 2 : 6, seed = rand(); this.view.mode = 'chase';
     this.begin({ mode: 'race', env: { seed, region: p.region, weather: r.weather, windFrom: (seed % 360) * DEG, hour: 11 + (seed % 7), dayRate: 0 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] }, ai: alone ? 0 : n - 1, skill: r.skill, trainer, race: { course: r.course, laps: r.laps, length: 1, countdown: BOATS[p.boat].square ? 120 : BOATS[p.boat].hull.loa > 10 && !motor ? 90 : 60, match: r.format === 'match', entries: n } });
   }
-  startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string }) {
+  startCruise(c: { weather: WeatherId | 'dynamic'; hour: number; from: string; dark?: boolean }) {
     const p = this.profile, seed = rand(), sea = p.settings.openWater && !this.room ? openSea(peerBroker, p.region, p) : null; this.view.mode = 'chase';
-    this.begin({ mode: 'cruise', from: c.from, open: sea?.open, env: sea?.env ?? { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240 }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
+    this.begin({ mode: 'cruise', from: c.from, open: sea?.open, env: sea?.env ?? { seed, region: p.region, weather: c.weather, windFrom: (190 + (seed % 90)) * DEG, hour: c.hour, dayRate: 1 / 240, ...(c.dark && hasDark(p.region) ? { dark: true } : {}) }, boat: p.boat, upgrades: { ...p.upgrades[p.boat] } });
   }
   /** Harbour page. The boat stays in her berth; the world waits. */
   private enterHarbour() { const s = this.session, t = s.dock?.tie; if (!t || this.menus.page) return; const name = s.dock!.harbour; this.laid = { cfg: { ...s.cfg, from: name, berth: t.id }, t: s.env.t, name }; s.paused = true; this.menus.harbour(name); }
@@ -131,7 +132,7 @@ export class App {
   // ------------------------------------------------------------ friends
   inviteLink() { return `${location.origin}${location.pathname}?join=${this.room!.code}`; }
   async openRoom(code: string | null, cancel?: AbortSignal, host = code === null, tell?: (s: string) => void, key?: string) {
-    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1, soar: 1, swift: 1, run: 1 }, cancel, tell, key);
+    const p = this.profile, room = await Room.open(code ?? newCode(), host, { name: p.name, boat: p.boat, up: p.upgrades[p.boat], color: p.color, ready: false, ch: p.settings.radio ? HOME : 0, share: 1, fly: 1, soar: 1, swift: 1, run: 1, lands: REGION_IDS.length }, cancel, tell, key);
     this.room = room; this.radio.attach(room);
     this.saved = { code: room.code, host: room.host, key: room.proof }; keepRoom(this.saved);
     room.onChange = () => { this.radio.render(); if (this.menus.page === 'lobby') this.menus.lobby(); else if (this.menus.page === 'main') this.menus.main(); else if (this.menus.page === 'job') this.menus.rejob(); };
@@ -154,7 +155,7 @@ export class App {
     const R = this.room!, r = R.rules, racers = R.racers, seed = rand(), ids = r.boat ? [r.boat] : R.members.map((m) => m.boat), big = ids.some((b) => BOATS[b].hull.loa > 10), ship = ids.some((b) => BOATS[b].square), ships = r.mode === 'cruise' ? shipsOf(R.members) : undefined;
     if (r.mode === 'race' && !racers) return;
     R.start({ mode: r.mode, oneDesign: r.oneDesign, boat: r.boat, at: R.now() + 1200, ships, entries: R.members.filter((m) => !ships || ships.some((s) => s.id === m.id)).map((m) => ({ ...m, color: paint(m.color) })),
-      env: { seed, region: r.region, weather: r.mode === 'race' && r.weather === 'dynamic' ? 'fair' : r.weather, windFrom: (seed % 360) * DEG, hour: 14, dayRate: r.mode === 'cruise' ? 1 / 240 : 0 },
+      env: { seed, region: r.region, weather: r.mode === 'race' && r.weather === 'dynamic' ? 'fair' : r.weather, windFrom: (seed % 360) * DEG, hour: 14, dayRate: r.mode === 'cruise' ? 1 / 240 : 0, ...(r.dark && r.mode === 'cruise' && hasDark(r.region) ? { dark: true } : {}) },
       race: r.mode === 'race' ? { course: r.course, laps: r.laps, length: 1, countdown: ship ? 120 : big ? 90 : 60, match: racers === 2, entries: Math.max(2, racers) } : null });
   }
   private netStart(i: StartInfo) {

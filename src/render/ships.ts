@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clamp, smooth } from '../sim/math.ts';
+import { clamp, smooth, wrap } from '../sim/math.ts';
 import type { Ship, Traffic } from '../sim/traffic.ts';
 import type { Env } from '../sim/weather.ts';
 import type { Spray } from './fx.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 import { skin, Builder } from './build.ts';
-import { BOX, DECK, DOOR, GEL, GLASS, HATCH, PORT, RAIL, STEEL, TEAK, build, pier, type Lamps } from './shipyard.ts';
+import { BOX, DECK, DOOR, GEL, GLASS, HATCH, PORT, RAIL, STEEL, TEAK, build, pier, trimmed, type Lamps } from './shipyard.ts';
 
 /** Paint, plate, containers, glass and wire of every ship in one material. `glow` lights the windows at night. */
 export function shipMaterial(atm: Atmosphere): { material: THREE.MeshStandardMaterial; glow: { value: number } } {
@@ -84,13 +84,13 @@ export class Fleet {
   }
   /** Cable down to the anchor and the black ball that says so. */
   private chain(s: Ship) { const b = new Builder(), L = s.spec.loa, k = skin(0x3a3d3f); b.at(0, 0, 0); b.beam([L * 0.475, 2.9, 0], [L * 0.475 + 6, -2, 0], 0.12, k); b.beam([L * 0.4, 3, 0], [L * 0.4, 8.5, 0], 0.05, k); b.lathe(L * 0.4, 7.4, 0, Array.from({ length: 7 }, (_, i): [number, number] => [0.45 * Math.sin((i / 6) * Math.PI), -0.45 * Math.cos((i / 6) * Math.PI)]), skin(0x0c0d0e), 12); const m = b.mesh(this.paint.material)!; this.extra.push(m); return m; }
-  private shape(s: Ship, lod: number) { const k = `${s.kind}${s.look}${lod}`; let q = this.shapes.get(k); if (!q) { const t = performance.now(); if (this.spent > 5) return null; const { b, lamps } = build(s.kind, s.look, lod), m = b.mesh(this.paint.material)!; m.geometry.computeBoundingSphere(); this.shapes.set(k, q = { geo: m.geometry, lamps }); this.spent += performance.now() - t; } return q; }
+  private shape(s: Ship, lod: number, trim: number) { const k = `${s.kind}${s.look}${lod}${trim}`; let q = this.shapes.get(k); if (!q) { const t = performance.now(); if (this.spent > 5) return null; const { b, lamps } = build(s.kind, s.look, lod, trim), m = b.mesh(this.paint.material)!; m.geometry.computeBoundingSphere(); this.shapes.set(k, q = { geo: m.geometry, lamps }); this.spent += performance.now() - t; } return q; }
   update(env: Env, t: number, dt: number, cam: THREE.Vector3, day: number, glow: number, spray: Spray) {
     const night = clamp(1 - day * 1.6, 0, 1) + smooth(5000, 2500, env.now.vis) * 0.5; this.paint.glow.value = night * 0.75 * glow; this.lights.begin(night * 1.9 * glow); this.spent = 0; this.nearest = 1e9;
     for (const h of this.hulls) {
       const s = h.s, m = h.mesh, L = s.spec.loa, B = s.spec.beam, dx = s.x - cam.x, dz = s.z - cam.z, d = Math.sqrt(dx * dx + dz * dz); if (!s.here || s.under > 0.98 || d > env.now.vis * 1.25 + 500) { m.visible = false; continue; }
       const along = clamp(-(dx * s.hx + dz * s.hz), -L / 2, L / 2), off = Math.hypot(dx + s.hx * along, dz + s.hz * along) - B / 2; this.nearest = Math.min(this.nearest, off); const K = this.high ? 2 : 1, near = 45 + L * 0.6, lod = off < near * K ? 2 : off < near * 5 * K ? 1 : 0;
-      const key = s.look * 3 + lod; if (key !== h.key) { const q = this.shape(s, lod); if (q) { m.geometry = q.geo; h.lamps = q.lamps; h.key = key; } } if (!h.lamps) { m.visible = false; continue; }
+      const trim = s.kind === 'dhow' || s.kind === 'fisher' ? trimmed(wrap(env.meanFrom - Math.atan2(s.hx, -s.hz))) : 0, key = (s.look * 3 + lod) * 5 + trim; if (key !== h.key) { const q = this.shape(s, lod, trim); if (q) { m.geometry = q.geo; h.lamps = q.lamps; h.key = key; } } if (!h.lamps) { m.visible = false; continue; }
       m.visible = true; m.castShadow = this.high && off < 120; m.receiveShadow = this.high && off < 60;
       // A long hull lies across several waves at once and hardly moves; a short one goes with them.
       if (d < 1600) { const a = env.map.shelterAt(s.x, s.z), cut = 9 / L, q = L * 0.32, bow = env.waves.height(s.x + s.hx * q, s.z + s.hz * q, a, cut), aft = env.waves.height(s.x - s.hx * q, s.z - s.hz * q, a, cut), r = B * 0.3, port = L < 100 ? env.waves.height(s.x + s.hz * r, s.z - s.hx * r, a, cut) - env.waves.height(s.x - s.hz * r, s.z + s.hx * r, a, cut) : 0, f = 1 - Math.exp(-dt * 2.4); h.heave += ((bow + aft) / 2 - h.heave) * f; h.pitch += ((bow - aft) / (2 * q) - h.pitch) * f; h.roll += ((port / (2 * r)) * 0.8 + Math.sin(t * 0.55 + L) * 0.004 - h.roll) * f; }

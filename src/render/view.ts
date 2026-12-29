@@ -19,6 +19,7 @@ import { SeaplaneModel } from './seaplane.ts';
 import { Cumuli } from './cumulus.ts';
 import { throwShade } from './landShade.ts';
 import { Kettle } from './kettle.ts';
+import { columns, isDry } from '../sim/devils.ts';
 import { SKY } from '../sim/cumuli.ts';
 import { AirCam } from './aircam.ts';
 import { GliderModel } from './glider.ts';
@@ -161,13 +162,14 @@ export class View {
     ghosts(player.waterY, t, this.glimmer.copy(this.atm.u.uSunCol.value).multiplyScalar(0.318 * Math.max(0, this.atm.u.uSunDir.value.y)).add(this.atm.u.uSkyLight.value));
     this.spray.update(dt, player.wind.x, player.wind.z, innerHeight * this.ratio * 0.9);
     this.wake.render(this.renderer, dt, player.x, player.z);
-    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, this.cumuli.young, this.camera.position, env.t, env.driftX * SKY, env.driftZ * SKY, terrainHeight);
+    this.ocean.update(this.renderer, env, this.focus); this.rain.update(env); this.cumuli.update(env, this.camera.position, env.now.cloud, WHEELS(player.spec.id) ? 1 : smooth(0.12, 0.45, this.atm.u.uEyeKm.value)); this.kettle.update(WHEELS(player.spec.id), REGION.id, isDry(REGION.id) ? (WHEELS(player.spec.id) ? columns(env, this.camera.position.x, this.camera.position.z, 2000) : []) : this.cumuli.young, this.camera.position, env.t, env.driftX * SKY, env.driftZ * SKY, terrainHeight);
     this.world.aim(this.camera); this.world.update(t, this.atm.day, env.now.vis, this.camera.position, env.now.wind, this.atm.glow, env); this.world.buoys.update(env, t, this.camera.position, this.atm.day, this.atm.glow, !!this.course);
     for (const g of this.world.treasures.values()) if (g.visible && Math.hypot(g.position.x - player.x, g.position.z - player.z) < 1200) { g.position.y = env.waves.height(g.position.x, g.position.z, env.map.shelterAt(g.position.x, g.position.z), 1.2) + 0.1; g.rotation.set(Math.sin(t * 1.3 + g.position.x) * 0.12, t * 0.05, Math.sin(t * 1.1) * 0.12); }
     if (this.course && target) this.course.update(env, t, target, showLine, Math.hypot(target.x - this.camera.position.x, target.z - this.camera.position.z));
     this.course?.way.update(env, t, best ? null : way, player, this.camera.position); this.course?.best.update(env, best ? way : null, player, this.camera.position); if (this.course && way) this.course.arrow.visible = false;
     const near = new Set<THREE.Object3D>(); for (const b of boats) { const m = this.models.get(b.id); if (m && !(FLIES(b.spec.id) && (b.engine as Aircraft).agl > 40) && Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z) < (this.high ? 260 : b === player ? 90 : 0)) near.add(m.root); }
     if (this.high && this.world.buoys.nearest < 160) near.add(this.world.buoys.root);
+    const floes = this.world.scene?.close?.(); if (floes && this.high && floes.nearest < 110) near.add(floes.root);
     if (this.fleet && this.fleet.nearest < (this.high ? 500 : 160)) near.add(this.fleet.root);
     if (this.beach && this.high && this.beach.nearest < 120) near.add(this.beach.root);
     if (this.goods && this.goods.nearest < (this.high ? 160 : 60)) near.add(this.goods.root);

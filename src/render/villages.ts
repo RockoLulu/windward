@@ -9,8 +9,22 @@ import * as H from './houses.ts';
 import type { Relief } from './relief.ts';
 import { furnishSchlei } from './schlei.ts';
 import { schleiLight } from './landmarks.ts';
+import { seen } from './realms.ts';
 
 type Rnd = () => number;
+/** What a region with a file of its own gets to build one of its harbours with: t runs along the shore, d out to sea. */
+export interface Site {
+  b: Builder; h: Harbour; index: number; r: Rnd; land: Relief; high: boolean; face: number; ux: number; uz: number; tx: number; tz: number; alongside: [number, number, boolean][];
+  line: (t: number, level?: number) => number; spot: (t: number, d: number) => { x: number; z: number }; turn: (t: number) => number; ground: (x: number, z: number) => number; craft: (k: H.Craft) => void;
+  lots: (o: { rows: number; gap: number; first: number; deep: number; reach: number; thin: number }) => Lot[]; front: (from: number, to: number, step: number, f: (t: number, s: number) => void) => void; moor: (kinds: H.Craft[], list: [d: number, t: number, along: boolean][]) => void;
+  build: (l: { x: number; z: number; ry: number }, w: number, d: number, drop: number, f: (foot: number) => void, low?: number) => boolean; site: (l: Lot[], w: number, d: number, drop: number, high?: boolean) => Lot | null; quay: (from: number, to: number, y: number, wall: Skin, top: Skin) => void; bush: (kind: Parameters<Planting['add']>[0], x: number, z: number, s: number, r: Rnd, turn?: number) => void;
+}
+/** The same for the open country. */
+export interface Country {
+  r: Rnd; land: Relief; high: boolean; ground: (x: number, z: number) => number; square: (x: number, z: number) => Builder; bush: Site['bush']; shoreline: (r: Rnd, n: number, f: (x: number, z: number, ry: number) => void) => void;
+  tries: (n: number, max: number, ok: (x: number, z: number, h: number, s: number, d: number) => boolean, f: (x: number, z: number, uphill: number) => boolean) => number; place: (x: number, z: number, ry: number, w: number, d: number, drop: number, f: (b: Builder, foot: number) => void, low?: number) => boolean;
+}
+const SETTLE: Partial<Record<RegionId, (s: Site) => void>> = seen('settle'), WILD: Partial<Record<RegionId, (c: Country) => void>> = seen('wild');
 /** A plot: middle of the building, bearing of its front, floor height and how far the footing goes down. */
 interface Lot { x: number; z: number; ry: number; y: number; foot: number; row: number; k: number }
 export interface Lamp { x: number; y: number; z: number; r: number; h: number }
@@ -55,6 +69,7 @@ export class Settlement {
     const alongside: [number, number, boolean][] = [[17, stone ? 5.2 : 3.6, true], [29, stone ? 5.2 : 3.6, true], [15, stone ? -5.2 : -3.6, true], [28, stone ? -5.2 : -3.6, true], [36.5, 12.5, false]];
     const front = (from: number, to: number, step: number, f: (t: number, s: number) => void) => { for (let t = from; t <= to; t += step) { const s = line(t, 0.35); if (s > -120) f(t, s); } };
 
+    SETTLE[region]?.({ b, h, index, r, land, high: this.high, face, ux, uz, tx, tz, alongside, line, spot, turn, ground: terrainHeight, craft: (k) => H.craft(b, k, r), lots, front, moor, build: (l, w, d, drop, f, low) => this.build(b, l, w, d, drop, f, low), site: (l, w, d, drop, top) => this.pickSite(l, w, d, drop, top), quay: (from, to, y, wall, top) => this.quay(b, h, spot, turn, face, from, to, y, wall, top), bush: (...a) => this.bush(...a) });
     if (region === 'sweden') {
       const back: Lot[] = lots({ rows: 3, gap: 19, first: 17, deep: 22, reach: 95, thin: 0.75 }); for (const l of back) this.build(b, l, 12, 7, 2.6, (f) => H.cottage(b, r, f));
       front(-70, 70, 13, (t, s) => { if (Math.abs(t) < 16 || r() < 0.35) return; const p = spot(t, s - 1); if (terrainHeight(p.x, p.z) > 1.6 || !land.free(p.x, p.z, 4)) return; land.take(p.x, p.z, 5); b.at(p.x, 1.15, p.z, face + turn(t)); H.boathouse(b, r, skin(r() > 0.25 ? 0x7c2a1e : 0x6d675d, BOARDS), skin(0x55504a, SLATE), 0xe6e3da, 2.4); });
@@ -146,6 +161,7 @@ export class Settlement {
   private countryside(r: Rnd) {
     const { land, region, high } = this, W = WORLD_HALF - 60, tries = (n: number, max: number, ok: (x: number, z: number, h: number, s: number, d: number) => boolean, f: (x: number, z: number, uphill: number) => boolean) => { let c = 0; for (let i = 0; i < n && c < max; i++) { const x = (r() * 2 - 1) * W, z = (r() * 2 - 1) * W; if (!land.visible(x, z)) continue; const [gx, gz] = land.grad(x, z), h = land.height(x, z); if (h > 1 && ok(x, z, h, Math.hypot(gx, gz), land.inland(x, z)) && f(x, z, Math.atan2(-gx, -gz))) c++; } return c; };
     const place = (x: number, z: number, ry: number, w: number, d: number, drop: number, f: (b: Builder, foot: number) => void, low = 1.6) => { const b = this.square(x, z); return this.build(b, { x, z, ry }, w, d, drop, (foot) => f(b, foot), low); };
+    WILD[region]?.({ r, land, high, ground: terrainHeight, square: (x, z) => this.square(x, z), bush: (...a) => this.bush(...a), shoreline: (...a) => this.shoreline(...a), tries, place });
     if (region === 'sweden') tries(2600, 58, (_x, _z, h, s, d) => h < 13 && s < 0.16 && d > 20, (x, z, up) => { if (!place(x, z, up + (r() - 0.5) * 0.6, 12, 7, 2.2, (b, f) => H.cottage(b, r, f), 2.2)) return false; if (r() > 0.6) place(x + 13, z + 6, up + 1.2, 7, 5, 2, (b, f) => { H.gabled(b, { w: 6, d: 4.4, h: 2.4, rise: 1.8, wall: skin(0x7c2a1e, BOARDS), roof: skin(0x55504a, SLATE), trim: 0xe6e3da, foot: f }); }); return true; });
     if (region === 'norway') { // farms on the green shelves
       tries(9000, 44, (_x, _z, h, s, d) => h < 150 && s < 0.24 && d > 45, (x, z, up) => { const ry = up + (r() - 0.5) * 0.5, c = Math.cos(ry), s = Math.sin(ry); if (!place(x, z, ry, 11, 8, 3.6, (b, f) => H.norseHouse(b, r, f), 2)) return false; place(x + c * 24, z - s * 24, ry + (r() > 0.5 ? 1.57 : 0.1), 20, 9, 5, (b, f) => H.barn(b, r, f)); if (r() > 0.35) place(x - c * 15, z + s * 15, ry, 5, 5, 2.6, (b, f) => H.stabbur(b, f)); if (r() > 0.6) place(x - s * 20, z - c * 20, ry + 0.3, 11, 8, 3.6, (b, f) => H.norseHouse(b, r, f)); return true; });

@@ -45,7 +45,7 @@ export function crew(b: BoatSim, s: { heel: number; clock: number }, dt: number,
 }
 
 /** Waves that go with a steady wind: the swell of the weather it belongs to. */
-const swell = (w: number) => { const l = Object.values(WEATHER).sort((a, b) => a.wind - b.wind); return table(l.map((q) => q.wind), l.map((q) => q.swell), w); };
+const swell = (w: number) => { const l = Object.values(WEATHER).filter((q) => !q.rare).sort((a, b) => a.wind - b.wind); return table(l.map((q) => q.wind), l.map((q) => q.swell), w); };
 
 /**
  * Sails the simulated boat through every angle in steady winds: `hold` seconds on each, then a series of tacks and gybes.

@@ -38,3 +38,11 @@ export function sunHat(): THREE.BufferGeometry {
   const crown: [number, number][] = [[0, 0.124], [0.35, 0.123], [0.7, 0.113], [0.92, 0.09], [1.02, 0.05], [1.05, 0.022]], brim: [number, number][] = [[1.055, 0.012], [1.25, 0.004], [1.48, -0.012], [1.66, -0.032], [1.65, -0.036], [1.45, -0.018], [1.0, 0.006]], turned = (p: [number, number][], f: ReturnType<typeof fin>, wave: number) => k.put(patch((u, v) => { const [r, y] = p[Math.round(u * (p.length - 1))], a = (1 - v) * Math.PI * 2; return at(a, r, y + wave * clamp(r - 1.1, 0, 1) * (Math.sin(a * 3 + 1) * 0.022 + Math.sin(a * 2) * 0.016)); }, p.length - 1, n, 1.0), f);
   turned(crown, COTTON, 0); turned([[1.058, 0.036], [1.066, 0.012]], BAND, 0); turned(brim, COTTON, 1); return k.build();
 }
+const KNIT = [0xa3271f, 0x22364f, 0xd8a02c, 0x5b6a5a, 0xc9c4b8, 0x2f6d78], wool: THREE.BufferGeometry[] = [];
+/** Knitted hat pulled down over the ears, its edge turned up: in the ice nobody goes without. */
+export function woolHat(i: number): THREE.BufferGeometry {
+  const c = i % KNIT.length; if (wool[c]) return wool[c]; const k = new Kit(), n = quality.high ? 48 : 20, C = [0, 0.088, 0.012], Y = fin(KNIT[c], 0.98), E = fin(KNIT[(c + 4) % KNIT.length], 0.98);
+  // Lower at the back of the neck than over the eyes, with ribs all round.
+  const turned = (p: [number, number][], f: ReturnType<typeof fin>, rib: number) => k.put(patch((u, v) => { const [r, y] = p[Math.round(u * (p.length - 1))], a = (1 - v) * Math.PI * 2, q = r * (1 + rib * Math.cos(a * n / 2)); return [C[0] + 0.1 * q * Math.sin(a), C[1] + y - 0.02 * (1 - y / 0.14) * (1 - Math.cos(a)) * 0.5 - 0.012 * (1 - y / 0.14) * Math.abs(Math.sin(a)), C[2] + 0.122 * q * Math.cos(a)]; }, p.length - 1, n, 1.0), f);
+  turned([[0, 0.145], [0.3, 0.143], [0.62, 0.13], [0.86, 0.106], [1.0, 0.07], [1.05, 0.035]], Y, 0.006); turned([[1.05, 0.046], [1.1, 0.042], [1.115, 0.02], [1.11, -0.012], [1.07, -0.018], [1.0, -0.012]], E, 0.012); return (wool[c] = k.build());
+}

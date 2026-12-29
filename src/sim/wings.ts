@@ -14,7 +14,7 @@ function section(a: number, zero: number, lift: number, top: number, cd0: number
 }
 export interface Strip { x: number; y: number; z: number; /** Lies along the span at `cy`, `cz` of its upward normal. */ cy: number; cz: number; area: number; chord: number; kind: 0 | 1 | 2; sep: number; /** Share of it in the wash of the propeller. */ wash: number }
 
-export type Mishap = '' | 'hard' | 'land' | 'water' | 'tree' | 'house' | 'bridge' | 'mast' | 'ship' | 'fast';
+export type Mishap = '' | 'hard' | 'land' | 'water' | 'tree' | 'house' | 'bridge' | 'mast' | 'ship' | 'fast' | 'ice';
 /** Above this the air thins out, and this far inside the edge of the world the pilot turns back, metres. */
 export const CEILING = 1500, TURN_BACK = 600;
 

@@ -1,3 +1,5 @@
+import { each } from './realms.ts';
+
 /** Places found by script and kept as numbers, so that berths have the same number on every device. */
 /** Yellow mooring buoys: x, z. */
 export const YELLOW: Record<string, [number, number][]> = {
@@ -7,6 +9,7 @@ export const YELLOW: Record<string, [number, number][]> = {
   'Elmo Town': [[-1758, -326], [-1759, -376], [-1799, -250]], 'Frigate Bay': [[2297, -1656], [2328, -1617], [2285, -1741]], 'Port Candela': [[2091, 1916], [2060, 1955], [2172, 1886]], Vauclair: [[-2109, 2293], [-2041, 2242], [-2061, 2307]], 'Conch Cay': [[41, 3714], [91, 3722], [-26, 3660]],
   'Port Valère': [[430, -2375], [476, -2394], [430, -2295]], Aspros: [[-2718, 2829], [-2760, 2803], [-2657, 2779]], Karavos: [[2595, 840], [2606, 889], [2550, 748]], Lykanthos: [[1289, 3433], [1240, 3423], [1397, 3430]], 'Porto Pinedda': [[3143, -2416], [3188, -2438], [3056, -2353]],
   Missunde: [[-7263, 7058], [-7254, 7106], [-7279, 7148]], Lindaunis: [[-358, -1], [-397, 32], [-435, 66]], Arnis: [[7053, -5195], [7024, -5155], [7123, -5143]], Kappeln: [[7061, -8614], [7099, -8646], [7047, -8565]], Schleimünde: [[13509, -9601], [13502, -9516], [13561, -9606]],
+  ...Object.assign({}, ...Object.values(each('yellow'))),
 };
 /** Guest pontoons on the Schlei: middle, bearing, length, width, and where the gangway comes from. */
 export const SCHLEI_STAGES: Record<string, [x: number, z: number, deg: number, len: number, w: number, ax: number, az: number][]> = {

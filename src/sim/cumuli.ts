@@ -22,6 +22,9 @@ export const SKY = 1.3;
 /** The cover as the clouds are laid out for it: in steps, so that they do not come and go all the time. */
 export const coverOf = (cloud: number) => Number(cloud.toFixed(1));
 
+/** Cover that brings the sky as many columns as it can hold: over sand they do not wait for a cloud to be seen. */
+export const DRY = 0.55;
+
 /** How far a cloud has come: how much of it there is to be seen, whether it is falling apart (0..1), and how strongly the air under it rises, 0..1. */
 export interface Stage { grown: number; fading: number; lift: number }
 /**

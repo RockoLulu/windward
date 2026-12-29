@@ -1,5 +1,6 @@
 import type { BoatSim } from './boat.ts';
 import { DEG, clamp, mulberry, smooth } from './math.ts';
+import { each } from './realms.ts';
 import type { Wash } from './wash.ts';
 import type { Env, Weather } from './weather.ts';
 import { REGION, type RegionId } from './world.ts';
@@ -27,6 +28,7 @@ export const WATERS: Partial<Record<RegionId, Water[]>> = {
     { kind: 'ski', x: -180, z: -1800, dir: 140, len: 460, wide: 90, chance: 0.5 }, { kind: 'jet', x: -3360, z: 2340, dir: 20, len: 300, wide: 90, chance: 0.5 },
     { kind: 'surf', x: 2220, z: 2040, dir: 0, len: 260, wide: 0, chance: 0.45 }, { kind: 'jet', x: 960, z: 4200, dir: 120, len: 300, wide: 90, chance: 0.4 },
   ],
+  ...each('waters'),
 };
 
 /** Weather each of them goes out in: wind in m/s from, to, and the most rain. */

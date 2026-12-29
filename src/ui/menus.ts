@@ -9,7 +9,7 @@ import { BOATS, BOAT_IDS, FLIES, RACING, WHEELS, TOP_KN, UPGRADES, airDraft, hul
 import { BoatSim } from '../sim/boat.ts';
 import { kindOf } from '../sim/motors.ts';
 import { fmtTime } from '../sim/race.ts';
-import { WEATHER, type WeatherId } from '../sim/weather.ts';
+import { WEATHER, hasDark, offered, weatherName, type WeatherId } from '../sim/weather.ts';
 import { HALF_X, HALF_Z, HARBOURS, LIGHTHOUSES, REGION, REGIONS, REGION_IDS, TREASURES, WORLD_HALF, type RegionId } from '../sim/world.ts';
 import type { Skill } from '../sim/ai.ts';
 import { clamp } from '../sim/math.ts';
@@ -30,7 +30,8 @@ type W = WeatherId | 'dynamic';
 export interface RaceSetup { format: 'match' | 'fleet'; course: 'wl' | 'tri'; laps: number; weather: WeatherId; skill: Skill;
   /** Show the fastest way; `alone` then leaves the opponents at home. */
   trainer: boolean; alone: boolean }
-const weathers = (): [WeatherId, string][] => (Object.keys(WEATHER) as WeatherId[]).map((k) => [k, t(WEATHER[k].name)]);
+const weathers = (r: RegionId): [WeatherId, string][] => (Object.keys(WEATHER) as WeatherId[]).filter((k) => offered(r, k)).map((k) => [k, t(weatherName(r, k))]);
+const seasons = (): [boolean, string][] => [[false, t('Bright summer')], [true, t('Dark winter')]];
 const cr = (n: number) => `${grouped(n)} cr`;
 
 /** One panel, many pages. The live sea stays visible beside (or above) it. */
@@ -55,7 +56,7 @@ export class Menus {
   private readonly app: App;
   page = '';
   race: RaceSetup = { format: 'match', course: 'wl', laps: 1, weather: 'fair', skill: 'club', trainer: false, alone: false };
-  cruise: { weather: W; hour: number; from: string } = { weather: 'dynamic', hour: 14, from: '' };
+  cruise: { weather: W; hour: number; from: string; dark?: boolean } = { weather: 'dynamic', hour: 14, from: '' };
   /** Unsent feedback survives leaving the page. */
   private readonly draft: { kind: FeedbackKind; text: string; details: boolean } = { kind: 'Problem', text: '', details: true };
   private back: () => void = () => {};
@@ -191,7 +192,7 @@ export class Menus {
   }
   private regionRow(again: () => void) {
     const P = this.app.profile;
-    return h('div', null, this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, t(REGIONS[P.region].blurb)), this.credit(P.region), this.preview());
+    return h('div', null, this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), P.region, (v) => { if (v === P.region) return; P.region = v; for (const q of [this.race, this.cruise]) if (q.weather !== 'dynamic' && !offered(v, q.weather)) q.weather = 'fair'; this.app.save(); this.app.showBoat(); this.cruise.from = HARBOURS[0].name; again(); }), h('p.note', null, t(REGIONS[P.region].blurb)), this.credit(P.region), this.preview());
   }
 
   /** An aircraft stays at its mooring when there is a race: back to a boat that may start. */
@@ -205,7 +206,7 @@ export class Menus {
       this.regionRow(me),
       this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course')),
       this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps')),
-      this.pick(t('Weather'), weathers(), r.weather, set('weather')),
+      this.pick(t('Weather'), weathers(this.app.profile.region), r.weather, set('weather')),
       !motor && this.toggle(t('Trainer'), t('A yellow line shows the fastest way through the wind of this race, and you see how much time you lose. No prize money.'), r.trainer, set('trainer')),
       this.pick<Skill | 'none'>(t('Opponents'), [...(r.trainer && !motor ? [['none', t('None')] as ['none', string]] : []), ['club', t('Club')], ['national', t('National')], ['olympic', t('Olympic')]], r.trainer && r.alone && !motor ? 'none' : r.skill, (v) => { r.alone = v === 'none'; if (v !== 'none') r.skill = v; me(); }),
       h('p.note', null, motor ? (r.format === 'match' ? t('Leave marks to starboard. Whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.') : t('Leave marks to port. Whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.')) : r.format === 'match' ? t('Leave marks to starboard. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.') : t('Leave marks to port. Port gives way to starboard, windward gives way to leeward. Fouls cost a 360° spin.')),
@@ -222,7 +223,8 @@ export class Menus {
       this.pick(t('Leave from'), ports.map((x) => [x.name, x.name] as [string, string]), c.from, (v) => { c.from = v; me(); }),
       P.settings.openWater === null ? null : this.toggle(t('Sail among other players'), t('Your name and your device\u2019s internet address become visible to them'), P.settings.openWater, (v) => { P.settings.openWater = v; this.app.save(); me(); }),
       ...(P.settings.openWater ? [h('p.note', null, t('Weather and time of day are the same for everyone here. It is {time} now, and the weather changes.', { time: clockTime(commonHour(P.region, Date.now())) }))] : [
-        this.pick<W>(t('Weather'), [['dynamic', t('Changing')], ...weathers()], c.weather, (v) => { c.weather = v; me(); }),
+        this.pick<W>(t('Weather'), [['dynamic', t('Changing')], ...weathers(P.region)], c.weather, (v) => { c.weather = v; me(); }),
+        hasDark(P.region) ? this.pick<boolean>(t('Season'), seasons(), !!c.dark, (v) => { c.dark = v; me(); }) : null,
         this.pick(t('Time of day'), hours(), c.hour, (v) => { c.hour = v; me(); })]),
       h('p.note', null, wheels ? t('Fly past the lighthouses and land on the other airfields for credits.') : t('Pick up drifting barrels, round the lighthouses and visit harbours for credits. Harbours you reach become places to leave from.'))],
       [this.go(wheels ? t('To the airfield') : t('Cast off'), () => this.ask(me, () => this.app.startCruise(c)))]);
@@ -268,12 +270,13 @@ export class Menus {
       r.mode === 'race' && BOATS[r.boat ?? R.me.boat].engine ? this.pick(t('In your motor boat'), [[false, t('Race')], [true, t('Only watch')]], !!R.me.watch, (v) => { R.setMe({ watch: v || undefined }); this.lobby(); }) : null,
       r.mode === 'race' && (!r.boat || BOATS[r.boat].engine) ? h('p.note', null, r.boat ? t('Between motor boats, whoever has the other to starboard gives way, and so does whoever overtakes. Fouls cost a 360° turn.') : t('Motor boats can race too, or only come along to watch. Power gives way to sail.')) : null,
       this.pick(t('Mode'), [['race', t('Race')], ['cruise', t('Sail together')]], r.mode, (v) => R.setRules({ mode: v, ...(v === 'race' && r.boat && FLIES(r.boat) ? { boat: null } : {}) }), !R.host),
-      this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), r.region, set('region'), !R.host), this.credit(r.region),
+      this.pick<RegionId>(t('Waters'), REGION_IDS.map((id) => [id, t(REGIONS[id].name)] as [RegionId, string]), r.region, (v) => R.setRules({ region: v, ...(r.weather !== 'dynamic' && !offered(v, r.weather) ? { weather: 'fair' as const } : {}) }), !R.host), R.waters !== r.region ? h('p.note', null, t('Somebody here has an older version without {region}, so you all sail here instead: {other}.', { region: t(REGIONS[r.region].name), other: t(REGIONS[R.waters].name) })) : null, this.credit(R.waters),
       this.pick<BoatId | null>(t('Class'), [[null, t('Any boat')], ...ids.map((id) => [id, t(BOATS[id].name)] as [BoatId, string])], r.boat, set('boat'), !R.host), r.boat && data(r.boat), r.mode === 'cruise' && [r.boat, ...R.members.map((m) => m.boat)].some((b) => b && !R.known(b)) ? h('p.note', null, t('Somebody here has an older version, sees another boat in place of your aircraft and cannot fly along.')) : null,
       this.pick(t('Equipment'), [['yes', t('One design')], ['no', t('Own upgrades')]], r.oneDesign ? 'yes' : 'no', (v) => R.setRules({ oneDesign: v === 'yes' }), !R.host),
       r.mode === 'race' ? this.pick(t('Course'), [['wl', t('Windward / leeward')], ['tri', t('Triangle')]], r.course, set('course'), !R.host) : null,
       r.mode === 'race' ? this.pick(t('Laps'), [[1, '1'], [2, '2'], [3, '3']], r.laps, set('laps'), !R.host) : null,
-      this.pick<W>(t('Weather'), r.mode === 'cruise' ? [['dynamic', t('Changing')], ...weathers()] : weathers(), r.weather, set('weather'), !R.host),
+      this.pick<W>(t('Weather'), r.mode === 'cruise' ? [['dynamic', t('Changing')], ...weathers(r.region)] : weathers(r.region), r.weather, set('weather'), !R.host),
+      r.mode === 'cruise' && hasDark(R.waters) ? this.pick<boolean>(t('Season'), seasons(), !!r.dark, (v) => R.setRules({ dark: v }), !R.host) : null,
       h('div.links', null, h('button', { type: 'button', onclick: () => this.leave(() => this.lobby()) }, t('Leave room')))],
       [R.host ? h('button.primary', { type: 'button', disabled: R.members.length < 2 || idle, onclick: () => this.app.hostStart() }, R.members.length < 2 ? t('Waiting for a friend') : idle ? t('Somebody has to race') : waiting ? t('Start ({n} not ready)', { n: waiting }) : t('Start')) : h('button.primary', { type: 'button', 'aria-pressed': String(R.me.ready), onclick: () => { R.setMe({ ready: !R.me.ready }); this.lobby(); } }, R.me.ready ? t('Ready. Waiting for the host') : t('I am ready'))]);
   }

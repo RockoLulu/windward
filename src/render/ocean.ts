@@ -6,11 +6,13 @@ import { vnoise } from '../sim/landform.ts';
 import type { Env } from '../sim/weather.ts';
 import { TAU, mulberry } from '../sim/math.ts';
 import { FOG_GLSL, HAZE_GLSL, PANO_GLSL, WAVE_GLSL } from './glsl.ts';
-import { patchTexture } from './ground.ts';
+import { patchTexture } from './patches.ts';
 import { SeaMap } from './seamap.ts';
 import type { Atmosphere } from './sky.ts';
 import { WASH_GLSL, washUniforms } from './wash.ts';
 import type { Wake } from './wake.ts';
+import { LOOKS, seen } from './realms.ts';
+import type { RealmId } from '../sim/realms.ts';
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** Ripples too short for the maps of the sea: tile size, longest and shortest wave in metres, spread about the wind, angle of the tile to the wind. The tiles lie crosswise so that their repeats never line up. */
@@ -63,7 +65,7 @@ function foamTexture(r: THREE.WebGLRenderer, px: number): THREE.Texture {
 
 type RGB = [number, number, number];
 /** What the water is made of: light lost per metre, colour of deep and of shoal water, the bed, what grows on it, light through the crests, usual depth. */
-interface Water { fade: RGB; deep: RGB; shoal: RGB; bed: RGB; weed: RGB; glow: RGB; depth: number; /** White water along the shore: strength, and depth where it starts. */ surf: [number, number] }
+export interface Water { fade: RGB; deep: RGB; shoal: RGB; bed: RGB; weed: RGB; glow: RGB; depth: number; /** White water along the shore: strength, and depth where it starts. */ surf: [number, number] }
 const WATER: Record<RegionId, Water> = {
   sweden: { fade: [0.62, 0.16, 0.19], deep: [0.0035, 0.0165, 0.0215], shoal: [0.012, 0.068, 0.062], bed: [0.42, 0.36, 0.25], weed: [0.1, 0.1, 0.05], glow: [0.004, 0.036, 0.03], depth: 32, surf: [1, 0.8] },
   norway: { fade: [0.66, 0.27, 0.28], deep: [0.0022, 0.0098, 0.0125], shoal: [0.0045, 0.028, 0.026], bed: [0.17, 0.16, 0.13], weed: [0.06, 0.055, 0.025], glow: [0.003, 0.026, 0.024], depth: 90, surf: [0.35, 0.8] },
@@ -72,10 +74,12 @@ const WATER: Record<RegionId, Water> = {
   schlei: { fade: [1.15, 0.78, 1.1], deep: [0.0085, 0.0215, 0.0215], shoal: [0.032, 0.045, 0.029], bed: [0.3, 0.27, 0.18], weed: [0.055, 0.07, 0.03], glow: [0.01, 0.029, 0.02], depth: 14, surf: [0.5, 0.35] },
   caribbean: { fade: [0.36, 0.052, 0.034], deep: [0.0016, 0.0165, 0.0455], shoal: [0.008, 0.105, 0.135], bed: [0.74, 0.7, 0.58], weed: [0.17, 0.125, 0.06], glow: [0.003, 0.05, 0.062], depth: 45, surf: [1, 0.95] },
   mediterranean: { fade: [0.4, 0.075, 0.046], deep: [0.0016, 0.0105, 0.0365], shoal: [0.004, 0.05, 0.085], bed: [0.6, 0.55, 0.43], weed: [0.05, 0.062, 0.035], glow: [0.003, 0.034, 0.05], depth: 60, surf: [0.7, 0.9] },
+  ...seen('water'),
 };
 /** Reefs, weed and rock on the bed, 0..1 for every cell of the depth map. */
 function growth(m: DepthMap, i: number, j: number): number {
   const N = m.nx, k = j * N + i, h = m.depth[k]; if (h > 0.5 || h < -26) return 0; const x = i * m.texel, z = j * m.texel;
+  if (m.region in LOOKS) { const g = LOOKS[m.region as RealmId].growth; return g ? g(m, i, j) : 0; }
   // Bare rock swept by the waves, bladderwrack below it, mud in the deeps.
   if (m.region === 'sweden') return h < -12 ? 0 : smooth(0.1, -0.45, vnoise(x / 95, z / 95, 46) + 0.5 * vnoise(x / 41, z / 41, 47)) * smooth(-0.9, -2, h) * 0.85;
   if (m.region === 'norway') return 1;
@@ -258,7 +262,7 @@ export class Ocean {
           vec3 deep = mix(uDeep, vec3(0.052, 0.037, 0.0165), dm.a), refr = refract(-V, N, 0.75);
           vec3 sand = uBed; if (dm.b > 0.004 && depth < 24.0) { float g1 = texture2D(uPatch, vW.xz / 330.0).r, g2 = texture2D(uPatch, vW.zx / 96.0).r; sand = mix(uBed, uWeed * (0.6 + 0.8 * g2), smoothstep(0.2, 0.8, dm.b + (g1 - 0.5) * 0.7 + (g2 - 0.5) * 0.6)); }
           vec3 att = exp(-fade * depth * (1.0 + 1.0 / max(0.35, -refr.y)));
-          float ca = texture2D(uRipB, vQ / 9.7 + slope * 0.08).x; sand *= 1.0 + (0.55 * ca * exp(-depth * 0.5) + 3.0 * sea.a * exp(-depth * 0.2)) * (1.0 - uCover); // crests gather the light on the bed
+          float ca = texture2D(uRipB, vQ / 9.7 + slope * 0.08).x, film = uSurf.y < 0.3 ? smoothstep(0.0, 1.6, depth) : 1.0; /* A hand's breadth of water gathers none. */ sand *= mix(0.6, 1.0, film) + film * (0.55 * ca * exp(-depth * 0.5) + 3.0 * sea.a * exp(-depth * 0.2)) * (1.0 - uCover); // crests gather the light on the bed
           vec3 murk = mix(deep, mix(uShoal, vec3(0.082, 0.06, 0.028), dm.a), exp(-depth * 0.14));
           vec3 body = mix(murk, sand, att) * down;
           float lift = clamp(vY / max(uHs, 0.15) + 0.25, 0.0, 1.5), away = pow(max(0.0, dot(normalize(-V.xz + 1e-4), normalize(uSunDir.xz + 1e-4))), 3.0) * (1.0 - V.y);
@@ -278,7 +282,7 @@ export class Ocean {
           // Streaks along the wind, only when it blows hard.
           vec2 al = vec2(dot(vQ, uWindDir) / 60.0, dot(vQ, vec2(-uWindDir.y, uWindDir.x)) / 9.0);
           float streak = 0.0; if (uWind > 7.0) streak = smoothstep(11.5, 19.0, local) * smoothstep(0.45, 0.8, texture2D(uFoam, al).b) * 0.4;
-          float surf = smoothstep(uSurf.y, 0.05, depth + sin(uTime * 0.8 + depth * 3.0 + f3.b * 6.0) * 0.3);
+          float surf = smoothstep(uSurf.y, 0.05, depth + sin(uTime * 0.8 + depth * 3.0 + f3.b * 6.0) * (uSurf.y < 0.3 ? 0.1 : 0.3));
           float want = max(broke, max(streak, max(surf * 0.95 * uSurf.x * mix(1.0, smoothstep(0.3, 0.7, vAtt), uSurf.z), wk.r * 1.15)));
           float foam = smoothstep(1.0 - want, 1.0 - want + 0.24, order * 0.92 + 0.04) * smoothstep(0.02, 0.16, want);
           foam = mix(foam, want * want * 0.85, smoothstep(0.6, 2.4, foot));
@@ -300,7 +304,7 @@ export class Ocean {
   setMap(map: DepthMap) {
     const N = map.nx, n = N * map.nz, d = new Float32Array(n * 4); this.u.uMapK.value.set(1 / (N * map.texel), 1 / (map.nz * map.texel));
     for (let i = 0; i < n; i++) { d[i * 4] = map.depth[i]; d[i * 4 + 1] = map.shelter[i]; d[i * 4 + 2] = growth(map, i % N, (i / N) | 0); d[i * 4 + 3] = map.region === 'schlei' ? silt(((i % N) + 0.5) * map.texel - HALF_X, (((i / N) | 0) + 0.5) * map.texel - HALF_Z) : 0; }
-    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf, map.region === 'schlei' ? 1 : 0);
+    const w = WATER[map.region], u = this.u; u.uFade.value.set(...w.fade); u.uDeep.value.set(...w.deep); u.uShoal.value.set(...w.shoal); u.uBed.value.set(...w.bed); u.uWeed.value.set(...w.weed); u.uGlow.value.set(...w.glow); u.uSeabed.value = w.depth; u.uSurf.value.set(...w.surf, map.region === 'schlei' || map.region === 'desert' ? 1 : 0);
     // Half floats filter linearly on every WebGL2 device.
     const h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
     const t = new THREE.DataTexture(h, N, map.nz, THREE.RGBAFormat, THREE.HalfFloatType);

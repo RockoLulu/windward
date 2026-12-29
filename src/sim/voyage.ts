@@ -1,4 +1,5 @@
 import type { BoatSim } from './boat.ts';
+import { iceAt } from './ice.ts';
 import { TAU, clamp, mulberry } from './math.ts';
 import { reserved } from './ports.ts';
 import { HARBOURS, LIGHTHOUSES, ROUTES, berth, type DepthMap } from './world.ts';
@@ -30,7 +31,7 @@ export class Roads {
     for (const [i, j] of ways) join(i, j, true);
     for (let i = 0; i < S.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(S[i].x - S[j].x, S[i].z - S[j].z) < 3800 && this.clear(S[i], S[j], 45)) join(i, j, false);
   }
-  private deep(x: number, z: number) { return this.map.heightAt(x, z) < -this.need; }
+  private deep(x: number, z: number) { return this.map.heightAt(x, z) < -this.need && !iceAt(x, z); }
   /** Deep all the way, with so much room to either side? */
   clear(a: { x: number; z: number }, b: { x: number; z: number }, room: number) {
     const L = Math.hypot(b.x - a.x, b.z - a.z), hx = (b.x - a.x) / (L || 1), hz = (b.z - a.z) / (L || 1);

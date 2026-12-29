@@ -1,8 +1,11 @@
 import { txt } from '../ui/lang.ts';
 import { AIRSTRIPS, broken, level, levelled, type Airstrip } from './airstrips.ts';
+import { laid, madeOf } from './dunes.ts';
 import { digHarbour, Grid, type Sample, vnoise as dots } from './landform.ts';
 import { clamp, lerp, mulberry, smooth, vnoise } from './math.ts';
 import { WATERWAYS, basins, dredge, routes, shapeBed } from './seafloor.ts';
+import { isle as I, land as L, type Realm } from './realm.ts';
+import { REALMS, each, type RealmId } from './realms.ts';
 import { layBuoys, type Fairway, type Seamark } from './seamarks.ts';
 import { HALF_X as SCHLEI_X, HALF_Z as SCHLEI_Z, NAMES, QUAYS, arenaOf, moleHeight, places, schleiBerth, schleiGrid } from './schlei.ts';
 import { townHeight } from './schleswig.ts';
@@ -25,13 +28,6 @@ export interface Harbour { name: string; x: number; z: number; /** Bearing the j
 export function berth(h: Harbour, i: number, draught = 0): { x: number; z: number; dir: number } { if (REGION.id === 'schlei') return schleiBerth(h, i, draught, terrainHeight); const s = (i % 2 ? 22 : -22) * Math.ceil(i / 2), out = REGION.id === 'denmark' || REGION.id === 'mediterranean' ? 150 : 110 /* outside the breakwaters */; return { x: h.x + Math.sin(h.dir) * out - Math.cos(h.dir) * s, z: h.z - Math.cos(h.dir) * out - Math.sin(h.dir) * s, dir: h.dir }; }
 export interface Lighthouse { name: string; x: number; z: number }
 export interface Treasure { id: number; x: number; z: number; value: number }
-
-const I = (name: string, x: number, z: number, r: number, h: number, asp = 1, rot = 0, trees = 1): Island => ({
-  name, x, z, r, h, asp, rot, trees, seed: Math.abs(Math.round(x * 7 + z * 13)), kind: r < 90 ? 'skerry' : 'island',
-});
-
-/** A place on the mainland or a large island whose shape comes from shores.ts. */
-const L = (name: string, x: number, z: number, r: number, h: number, trees = 1): Island => ({ ...I(name, x, z, r, h, 1, 0, trees), kind: 'island', land: true });
 
 export const WORLD_HALF = 5120;
 /** Half the width and height of the region being sailed; all but the Schlei are squares. */
@@ -61,6 +57,7 @@ const at: Sample = { h: 0, gx: 0, gz: 0 };
 /** Height of the land grid with the ledges and knolls its raster is too coarse for. Same sum as LAND_GLSL. */
 function gridHeight(g: Grid, x: number, z: number): number {
   const { h, gx, gz } = g.at(x, z, at); if (h < -3) return h;
+  if (g.made) { const m = madeOf(g, x, z), s = Math.sqrt(gx * gx + gz * gz), calm = broken(AIRFIELDS, x, z); return h + laid(x, z, h, m, s, calm) + (m < 0 ? REGION.rough * -m * calm * (0.12 + Math.min(1.4, s)) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3)) : 0); }
   return h + REGION.rough * broken(AIRFIELDS, x, z) * (0.12 + Math.min(1.4, Math.sqrt(gx * gx + gz * gz))) * smooth(-3, 3, h) * (5 * dots(x / 43, z / 43, 1) + 2.3 * dots(x / 17, z / 17, 2) + 0.9 * dots(x / 6.7, z / 6.7, 3));
 }
 
@@ -88,7 +85,7 @@ function shorePoint(name: string, bearing: number, elev: number): { x: number; z
   return { x: i.x, z: i.z };
 }
 
-export type RegionId = 'sweden' | 'norway' | 'denmark' | 'caribbean' | 'mediterranean' | 'schlei';
+export type RegionId = 'sweden' | 'norway' | 'denmark' | 'caribbean' | 'mediterranean' | 'schlei' | RealmId;
 export interface Region {
   id: RegionId; name: string; blurb: string;
   /** Usual depth of open water, metres, negative. */
@@ -177,6 +174,8 @@ export const REGIONS: Record<RegionId, Region> = {
     id: 'schlei', name: txt('Schlei'), blurb: txt('The real one, from Schleswig to the Baltic: 42 km of narrows, broads and bridges.'), seabed: -14, rough: 0.12, shape: schleiGrid, sun: [54.6, 19, 13.4],
     islands: NAMES.map(([n, x, z, r]) => L(n, x, z, r, 20, 0.4)), harbours: QUAYS.map(([n, , , dir]) => [n, n, (dir * Math.PI) / 180]), lights: [],
   },
+  // These have a file each.
+  ...each('region'),
 };
 export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 
@@ -205,7 +204,7 @@ export function setRegion(id: RegionId) {
     // Racing needs room for five metres of foil, whatever the wind.
     for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (h[j * n + k] > -12) { const x = g.pos(k), z = g.pos(j), r = Math.sqrt(x * x + z * z); if (r < 1640) h[j * n + k] = Math.min(h[j * n + k], lerp(-12, -3, smooth(1480, 1640, r))); }
     const harbours = () => REGION.harbours.map(([name, i, dir]) => ({ name, ...shorePoint(i, dir, 0.4), dir })), quays = harbours();
-    const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60, schlei: 0 }[REGION.id], shore); if (!LAND) BED = g;
+    const ways = routes(REGION.id, quays); dredge(g, [...ways, ...basins(quays)], { sweden: 40, norway: 60, denmark: 55, caribbean: 38, mediterranean: 60, schlei: 0, ...each('bank') }[REGION.id], shore); if (!LAND) BED = g;
     b = { land: LAND, bed: BED, places: [harbours(), REGION.lights.map(([name, i, dir, elev = 5]) => ({ name, ...shorePoint(i, dir, elev) })), scatter(REGION_IDS.indexOf(REGION.id)), layBuoys(WATERWAYS[REGION.id], ways, terrainHeight), ways] };
     if (LAND) { level(LAND, AIRFIELDS); makeRoom(); }
     built.set(REGION.id, b);
@@ -227,6 +226,9 @@ function scatter(region: number): Treasure[] {
 }
 setRegion('sweden');
 
+/** Flat ice lies on the waves like a lid: how much of a place it covers, set by ice.ts. */
+export const sea: { lid: ((x: number, z: number) => number) | null } = { lid: null };
+
 /**
  * Coarse depth + wave-shelter map. The same arrays feed the physics and (as a texture)
  * the water shader, so what you see is what the hull feels.
@@ -245,7 +247,7 @@ export class DepthMap {
     for (let j = 0; j < this.nz; j++)
       for (let i = 0; i < N; i++) { const x = (i + 0.5) * this.texel - HALF_X, z = (j + 0.5) * this.texel - HALF_Z; this.depth[j * N + i] = wide ? Math.max(LAND!.at(x, z, at).h, moleHeight(x, z)) : terrainHeight(x, z); }
     this.computeShelter(windFrom);
-    if (REGION.id === 'norway') this.axis = this.valleys();
+    if (REGION.id === 'norway' || (REALMS as Partial<Record<RegionId, Realm>>)[REGION.id]?.valleys) this.axis = this.valleys();
   }
   /** Which way the fjords run: main direction of the slopes in the neighbourhood, turned a quarter. */
   private valleys() {
@@ -285,7 +287,7 @@ export class DepthMap {
           }
           open += f / 3;
         }
-        this.shelter[k] = (0.12 + 0.88 * smooth(0, 7, -depth[k])) * open;
+        this.shelter[k] = (0.12 + 0.88 * smooth(0, 7, -depth[k])) * open; if (sea.lid && !wide) this.shelter[k] *= 1 - 0.8 * sea.lid((i + 0.5) * this.texel - HALF_X, (j + 0.5) * this.texel - HALF_Z);
       }
     // Harbours are built where the sea does not reach, and their moles and pontoons take the edge off what does.
     if (!wide) for (const h of HARBOURS) { const ux = Math.sin(h.dir), uz = -Math.cos(h.dir), R = Math.ceil(130 / this.texel), I = Math.floor((h.x + this.halfX) / this.texel), J = Math.floor((h.z + this.halfZ) / this.texel); for (let j = Math.max(0, J - R); j <= Math.min(M - 1, J + R); j++) for (let i = Math.max(0, I - R); i <= Math.min(N - 1, I + R); i++) { const dx = (i + 0.5) * this.texel - this.halfX - h.x, dz = (j + 0.5) * this.texel - this.halfZ - h.z; this.shelter[j * N + i] *= 1 - 0.7 * smooth(120, 88, dx * ux + dz * uz) * smooth(80, 52, Math.abs(dz * ux - dx * uz)); } }

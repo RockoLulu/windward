@@ -1,16 +1,13 @@
 import * as THREE from 'three';
-import { patches } from '../sim/cover.ts';
 import { AIRFIELDS, type RegionId } from '../sim/world.ts';
 import { asset, quality } from './assets.ts';
 import { FIELD_GLSL, fieldUniforms } from './airfields.ts';
 import { FLY_GLSL, flyUniforms } from './landShade.ts';
+import { patchTexture } from './patches.ts';
+import { look, type GroundLook, type RGB } from './realm.ts';
+import { seen } from './realms.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
-type RGB = [number, number, number];
-/** Slots: 0 bare rock, 1 broken rock, 2 beach, 3 turf, 4 soil or woodland floor, 5 canopy, 6 snow or whatever else lies on top. */
-export interface GroundLook { layers: string[]; tint: RGB[]; /** Average colours until the pictures are there, 0-255. */ flat: RGB[]; /** Metres one picture covers. */ size: number[] }
-const FLAT: Record<string, RGB> = { granite: [150, 144, 138], crag: [90, 88, 72], sand: [205, 188, 155], turf: [100, 112, 62], floor: [78, 78, 50], face: [118, 116, 114], strata: [118, 114, 110], lime: [170, 162, 150], coral: [125, 118, 106], dry: [160, 136, 96], stones: [140, 122, 96], moss: [74, 80, 42], snow: [226, 228, 230], canopy: [52, 66, 34] };
-const look = (o: [string, RGB, number][]): GroundLook => ({ layers: o.map((k) => k[0]), tint: o.map((k) => k[1]), size: o.map((k) => k[2]), flat: o.map((k) => FLAT[k[0]]) });
 const W: RGB = [1, 1, 1];
 export const LOOK: Record<RegionId, GroundLook> = {
   sweden: look([['granite', W, 7], ['crag', W, 21], ['sand', W, 3.4], ['turf', W, 4.5], ['floor', W, 5.5]]),
@@ -19,6 +16,7 @@ export const LOOK: Record<RegionId, GroundLook> = {
   schlei: look([['stones', [1.0, 0.86, 0.7], 6], ['stones', [1.0, 0.86, 0.7], 9], ['sand', [1.1, 1.06, 0.97], 3.4], ['turf', [0.95, 1.05, 0.85], 4.5], ['dry', [1.15, 1.08, 0.72], 4], ['canopy', [0.8, 0.95, 0.75], 90]]),
   caribbean: look([['face', [0.55, 0.47, 0.4], 13], ['coral', [0.62, 0.58, 0.52], 9], ['sand', [1.5, 1.52, 1.62], 3.4], ['turf', [0.95, 1.2, 0.75], 5], ['floor', [1, 1, 0.9], 5.5], ['canopy', [0.52, 0.74, 0.42], 100]]),
   mediterranean: look([['lime', [1.12, 1.1, 1.06], 17], ['lime', [1.0, 0.95, 0.88], 41], ['sand', [1.3, 1.24, 1.12], 3.4], ['dry', [0.7, 0.72, 0.62], 5], ['stones', [0.92, 0.86, 0.76], 5], ['canopy', [0.5, 0.56, 0.46], 58]]),
+  ...seen('ground'),
 };
 
 /** One picture per layer, colour above, normal and roughness below, gathered into two texture arrays. */
@@ -40,12 +38,6 @@ export function warmGround(region: RegionId): Kept {
 }
 const free = (k: Kept) => void k.tex.then((t) => { for (const q of t) q.dispose(); }, () => {});
 const flatLayers = (rgb: number[][], srgb: boolean) => { const d = new Uint8Array(rgb.length * 4); rgb.forEach((c, i) => d.set([...c, 255], i * 4)); const t = new THREE.DataArrayTexture(d, 1, 1, rgb.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; };
-
-let patchTex: THREE.DataTexture | null = null;
-export function patchTexture() {
-  if (patchTex) return patchTex; const n = patches(), d = new Uint8Array(n.size * n.size); for (let i = 0; i < d.length; i++) d[i] = Math.round((n.data[i] * 0.5 + 0.5) * 255);
-  const t = patchTex = new THREE.DataTexture(d, n.size, n.size, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true; return t;
-}
 
 const vec = (c: RGB) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 /** Fields: warped blocks cut in strips, each with its own crop. fr, fs: random numbers of the block and the strip; edge: metres to its border. */
@@ -119,7 +111,10 @@ const COVER: Record<RegionId, string> = {
     if (maq > 0.0) woods(smoothstep(0.28, 0.55, maq + 0.12 * pd), mix(vec3(0.8, 0.85, 0.75), vec3(1.25, 1.1, 0.85), smoothstep(-0.2, 0.3, pd)), c, T, rough, ao);
     if (beach > 0.0) cover(2.0, beach, 0.5, c, T, rough);
     soft = max(beach, soil);`,
+  ...seen('cover'),
 };
+
+const HEADS: Partial<Record<RegionId, string>> = seen('head'), OWN: Partial<Record<RegionId, string>> = seen('isle'), AFTER: Partial<Record<RegionId, string>> = seen('after');
 
 /** Shared by every piece of ground: layers of the region, and the masks for woods and fields. */
 const HEAD = (l: GroundLook) => /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uGc, uGn; uniform sampler2D uPatch; uniform float uHs; varying vec3 vWp, vWn; vec3 gN; float gR, gAO = 1.0, gSoft = 0.0; vec3 dPx, dPy;
@@ -184,7 +179,7 @@ export class GroundMaterials {
         wq = instanceMatrix * wq; wn = mat3(instanceMatrix) * (wn / vec3(dot(instanceMatrix[0], instanceMatrix[0]), dot(instanceMatrix[1], instanceMatrix[1]), dot(instanceMatrix[2], instanceMatrix[2])));
         #endif
         vWp = (modelMatrix * wq).xyz; vWn = normalize(mat3(modelMatrix) * wn);`);
-      s.fragmentShader = `${HEAD(this.look)}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\nvarying vec3 vMx;\n` + s.fragmentShader.replace('#include <map_fragment>', ISLES).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);')
+      s.fragmentShader = `${HEAD(this.look)}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\nvarying vec3 vMx;\n` + s.fragmentShader.replace('#include <map_fragment>', ISLES.replace('/*own*/', OWN[this.region] ?? '')).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= flyShade();');
     };
     m.customProgramCacheKey = () => `ground|${kind}|${this.region}`;
@@ -194,9 +189,9 @@ export class GroundMaterials {
   land(uniforms: Record<string, THREE.IUniform>, head: string, vertex: string): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ roughness: 1 });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u, fieldUniforms(AIRFIELDS), flyUniforms, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay });
+      Object.assign(s.uniforms, this.u, fieldUniforms(AIRFIELDS), flyUniforms, uniforms, { uHs: this.atm.u.uHsea, uDay: this.atm.u.uDay, uTime: this.atm.u.uTime, uSand: this.atm.u.uSand });
       s.vertexShader = `varying vec3 vWp;\n${head}\n` + s.vertexShader.replace('#include <begin_vertex>', `${vertex}\nvec3 transformed = vWp;`);
-      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n${LAND_FNS}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
+      s.fragmentShader = `${HEAD(this.look).replace('varying vec3 vWp, vWn;', 'varying vec3 vWp; vec3 vWn;')}\nuniform sampler2D uMacro; uniform vec4 uLand; uniform vec3 uLandH; uniform sampler2D uMask; uniform float uDay;\n#define HQ ${quality.high ? '1.0' : '0.0'}\n${LAND_FNS}\n${HEADS[this.region] ?? ''}\n${FIELD_GLSL(this.region)}\n${FLY_GLSL}\n` + s.fragmentShader.replace('#include <map_fragment>', /* glsl */ `
         { vec2 mu = (vWp.xz + uLandH.xy) / (2.0 * uLandH.xy); if (uLandH.z < 0.5) mu.x = min(mu.x, 0.9999); vec4 M = texture2D(uMacro, mu); vec2 fl = 1.0 - 2.0 * mod(floor(mu), 2.0), g = (M.xy * 2.0 - 1.0) * fl; vec3 G = normalize(vec3(g.x, sqrt(max(0.02, 1.0 - dot(g, g))), g.y)); vWn = G;
           float ao = M.z, wet = M.w, sl = length(G.xz) / max(G.y, 0.05), y = vWp.y, dd = length(cameraPosition - vWp), far = smoothstep(40.0, 500.0, dd); dPx = dFdx(vWp); dPy = dFdy(vWp);
           float pa = texture(uPatch, vWp.xz / 3600.0).r * 2.0 - 1.0, pb = texture(uPatch, vWp.xz / 1040.0 + vec2(0.37, 0.11)).r * 2.0 - 1.0, pc = texture(uPatch, vWp.xz / 210.0).r * 2.0 - 1.0, pd = texture(uPatch, vWp.zx / 610.0 + 0.6).r * 2.0 - 1.0; pc += (texture(uPatch, vWp.xz / 53.0 + 0.2).r - 0.5) * 0.9;
@@ -209,7 +204,7 @@ export class GroundMaterials {
           c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.8, 0.92, 1.1), 0.8 * smoothstep(0.35, 0.0, uDay));
           diffuseColor.rgb = c; gR = rough; gAO = ao; gSoft = 1.0 - dk; gN = normalize(G + (T - G * dot(T, G))); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR, 0.15, 1.0);').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.directDiffuse *= flyShade(); reflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n// Bright walls, snow and water throw light back into the shade.\nreflectedLight.directDiffuse *= flyShade(); reflectedLight.indirectDiffuse *= 0.3 + 1.15 * gAO; reflectedLight.indirectSpecular *= gAO * 0.6; reflectedLight.directSpecular *= 1.0 - 0.85 * gSoft;').replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${AFTER[this.region] ?? ''}`);
     };
     m.customProgramCacheKey = () => `ground|land|${this.region}`;
     return hazed(m, this.atm);
@@ -227,6 +222,7 @@ const ISLES = /* glsl */ `
         // Inland faces carry moss and cracks.
         float crag = smoothstep(4.0, 11.0, y + wear * 6.0) * (1.0 - vMx.x);
         if (crag > 0.0) { vec2 cp = abs(G.x) > abs(G.z) ? vWp.zy : vWp.xy; cp = mix(cp, vWp.xz, step(0.75, G.y)); ground(cp, 1.0, 21.0, far * 0.4, c0, n0); c = mix(c, c0 * 1.45, crag * 0.72); T = mix(T, vec3(n0.x, 0.3 * n0.y, -n0.y) * 1.3, crag * 0.6); rough = mix(rough, n0.z, crag * 0.6); }
+        /*own*/
         // Softer covers win where the rock lies low.
         float brk = (wear - 0.45) * 0.9 + (0.45 - hgt) * 0.5;
         float gr = smoothstep(0.32, 0.62, vMx.y + brk * 0.7 * step(0.01, vMx.y)), wd = smoothstep(0.3, 0.7, vMx.z + brk * 0.3) * gr, sd = smoothstep(0.35, 0.6, vMx.x + brk * 0.45 * step(0.01, vMx.x));

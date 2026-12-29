@@ -1,5 +1,7 @@
 import { clamp, lerp, smooth } from './math.ts';
 import type { Grid } from './landform.ts';
+import { strip as A } from './realm.ts';
+import { each } from './realms.ts';
 import type { RegionId } from './world.ts';
 
 /**
@@ -7,7 +9,6 @@ import type { RegionId } from './world.ts';
  * Places on it are given along the strip (metres from its middle, in the direction `h`) and across (positive on the side of the hangar).
  */
 export interface Airstrip { /** Place it is called after. */ name: string; x: number; z: number; /** Bearing of the strip, radians. */ h: number; /** Height of the middle, metres, and rise per metre along the strip. */ y: number; slope: number; /** Hangar to starboard (1) or to port (-1) of `h`. */ side: 1 | -1; /** Mown grass. */ length: number; width: number }
-const A = (name: string, x: number, z: number, deg: number, y: number, slope: number, side: 1 | -1): Airstrip => ({ name, x, z, h: (deg * Math.PI) / 180, y, slope, side, length: 700, width: 36 });
 /** All of them are made up, also those on the Schlei, whose real airfields are elsewhere. The first of a region is where newcomers start. */
 export const AIRSTRIPS: Record<RegionId, Airstrip[]> = {
   sweden: [A('Långö', 3998, 2054, 20, 7, -0.0072, -1), A('Yttre Vindö', -3410, 1930, 145, 6.6, -0.0047, 1)],
@@ -16,6 +17,7 @@ export const AIRSTRIPS: Record<RegionId, Airstrip[]> = {
   caribbean: [A('Saint Elmo', -2542, -1430, 150, 37.6, -0.018, 1), A('Frigate Island', 3342, -4066, 85, 31.3, -0.018, -1)],
   mediterranean: [A('Nea Fotia', -3882, 2538, 165, 155.7, 0.0013, -1), A('Monte Averno', -3862, -2358, 90, 73.4, -0.01, -1)],
   schlei: [A('Ulsnis', -6204, 1796, 150, 25.7, -0.0025, -1), A('Brodersby', -9372, 2020, 70, 42.5, -0.0037, 1), A('Schwansen', 5732, 8740, 155, 29.9, -0.0114, 1)],
+  ...each('strips'),
 };
 /** Where things stand, along and across. */
 export const HANGAR = [-170, 50] as const, SOCK = [70, 36] as const, CIRCLE = [0, 30] as const;

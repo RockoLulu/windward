@@ -5,6 +5,7 @@ import { pose } from './animalShapes.ts';
 import { Flock, birdMaterial, canSit, type BirdKind } from './birds.ts';
 import { rnd, type Habitat, type LifeEvent } from './habitat.ts';
 import type { Atmosphere } from './sky.ts';
+import { seen } from './realms.ts';
 
 /** Airspeed m/s, beats per second, stroke, share of gliding, turn rate, wings at rest: arm, hand, sweep. */
 interface Flight { v: number; f: number; amp: number; glide: number; turn: number; arm: number; hand: number; sweep: number; call?: LifeEvent['kind'] }
@@ -13,9 +14,11 @@ const FL: Record<BirdKind, Flight> = {
   blackhead: { v: 8.8, f: 3.3, amp: 0.62, glide: 0.35, turn: 0.95, arm: 0.18, hand: -0.24, sweep: 0.12, call: 'gull' }, tern: { v: 7.8, f: 2.9, amp: 0.72, glide: 0.18, turn: 1.2, arm: 0.2, hand: -0.28, sweep: 0.15, call: 'tern' }, royaltern: { v: 8.8, f: 2.7, amp: 0.66, glide: 0.25, turn: 1, arm: 0.2, hand: -0.28, sweep: 0.15, call: 'tern' },
   cormorant: { v: 14, f: 4, amp: 0.5, glide: 0.1, turn: 0.4, arm: 0.08, hand: -0.1, sweep: 0.05 }, drake: { v: 16, f: 6, amp: 0.5, glide: 0, turn: 0.5, arm: 0.1, hand: -0.1, sweep: 0.1, call: 'eider' }, duck: { v: 16, f: 6, amp: 0.5, glide: 0, turn: 0.5, arm: 0.1, hand: -0.1, sweep: 0.1, call: 'eider' }, swan: { v: 15, f: 3.1, amp: 0.5, glide: 0, turn: 0.3, arm: 0.1, hand: -0.05, sweep: 0.05 },
   eagle: { v: 9.5, f: 1.8, amp: 0.45, glide: 0.93, turn: 0.4, arm: 0.05, hand: 0.08, sweep: 0.02, call: 'eagle' }, puffin: { v: 16, f: 8, amp: 0.55, glide: 0, turn: 0.6, arm: 0.12, hand: -0.1, sweep: 0.1 }, pelican: { v: 10.5, f: 1.8, amp: 0.5, glide: 0.7, turn: 0.5, arm: 0.07, hand: -0.05, sweep: 0.06, call: 'pelican' },
-  frigate: { v: 9, f: 1.4, amp: 0.4, glide: 0.97, turn: 0.4, arm: 0.13, hand: -0.2, sweep: 0.08 }, shearwater: { v: 13, f: 3.6, amp: 0.42, glide: 0.86, turn: 1.1, arm: -0.02, hand: -0.07, sweep: 0.03, call: 'shearwater' }, flyingfish: { v: 13, f: 0, amp: 0, glide: 1, turn: 0.3, arm: 0.12, hand: 0.03, sweep: 0 },
+  vulture: { v: 10, f: 1.6, amp: 0.4, glide: 0.97, turn: 0.35, arm: 0.1, hand: 0.06, sweep: 0.02 }, flamingo: { v: 14, f: 3.2, amp: 0.5, glide: 0, turn: 0.35, arm: 0.08, hand: -0.06, sweep: 0.04 }, feeding: { v: 14, f: 3.2, amp: 0.5, glide: 0, turn: 0.35, arm: 0.08, hand: -0.06, sweep: 0.04 },
+  frigate: { v: 9, f: 1.4, amp: 0.4, glide: 0.97, turn: 0.4, arm: 0.13, hand: -0.2, sweep: 0.08 }, shearwater: { v: 13, f: 3.6, amp: 0.42, glide: 0.86, turn: 1.1, arm: -0.02, hand: -0.07, sweep: 0.03, call: 'shearwater' }, petrel: { v: 11, f: 4.6, amp: 0.5, glide: 0.6, turn: 1.3, arm: 0.02, hand: -0.08, sweep: 0.05 }, fulmar: { v: 12, f: 3.8, amp: 0.4, glide: 0.88, turn: 0.95, arm: 0, hand: -0.03, sweep: 0.02 }, albatross: { v: 14.5, f: 1.5, amp: 0.3, glide: 0.985, turn: 0.6, arm: 0.03, hand: -0.09, sweep: 0.03 }, skua: { v: 11.5, f: 2.7, amp: 0.5, glide: 0.5, turn: 0.9, arm: 0.12, hand: -0.16, sweep: 0.1, call: 'gull' },
+  flyingfish: { v: 13, f: 0, amp: 0, glide: 1, turn: 0.3, arm: 0.12, hand: 0.03, sweep: 0 },
 };
-type Habit = 'roam' | 'port' | 'dive' | 'line' | 'soar' | 'skim' | 'raft' | 'perch' | 'fish';
+export type Habit = 'roam' | 'port' | 'dive' | 'line' | 'soar' | 'skim' | 'raft' | 'perch' | 'fish';
 type Mode = 'off' | 'air' | 'hover' | 'plunge' | 'under' | 'follow' | 'float' | 'perch' | 'flee';
 const CAST: Record<RegionId, [BirdKind, number, Habit][]> = {
   sweden: [['herring', 6, 'roam'], ['blackhead', 5, 'roam'], ['herring', 5, 'port'], ['tern', 4, 'dive'], ['cormorant', 5, 'line'], ['cormorant', 5, 'perch'], ['herring', 3, 'perch'], ['drake', 4, 'raft'], ['duck', 3, 'raft'], ['swan', 2, 'raft'], ['herring', 4, 'raft']],
@@ -24,6 +27,7 @@ const CAST: Record<RegionId, [BirdKind, number, Habit][]> = {
   caribbean: [['royaltern', 4, 'roam'], ['pelican', 5, 'line'], ['pelican', 3, 'dive'], ['frigate', 4, 'soar'], ['royaltern', 3, 'dive'], ['pelican', 3, 'raft'], ['pelican', 3, 'port'], ['flyingfish', 9, 'fish']],
   schlei: [['blackhead', 3, 'roam'], ['blackhead', 2, 'port'], ['cormorant', 2, 'perch'], ['swan', 2, 'raft'], ['duck', 2, 'raft']],
   mediterranean: [['yellowleg', 7, 'roam'], ['yellowleg', 5, 'port'], ['shearwater', 7, 'skim'], ['tern', 3, 'dive'], ['yellowleg', 4, 'raft'], ['yellowleg', 4, 'perch'], ['cormorant', 3, 'perch']],
+  ...seen('birds'),
 };
 
 interface Bird {

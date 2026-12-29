@@ -1,5 +1,6 @@
 import type { BoatSim } from './boat.ts';
 import type { Patrol } from './coastguard.ts';
+import { ICE } from './ice.ts';
 import { clamp, vecBearing, wrap } from './math.ts';
 import { steerTo } from './pilot.ts';
 import { RUNNER, reachOf, type Run } from './run.ts';
@@ -27,6 +28,7 @@ export class Fetcher {
       if (d < g.near) lever = v > 1 ? -0.4 : 0; else if (d < 80) { const e = clamp(d * 0.09, 1.5, 6) - v; lever = e < -1 ? -0.3 : e < 0 ? 0 : clamp(0.24 + e * 0.12, 0.24, 0.6); } else lever = clamp(1 - Math.abs(wrap(h - b.heading)) * 0.7, 0.35, 1);
     }
     const reach = 22 + Math.abs(v) * 4; if (ahead(map, b.x, b.z, h, Math.min(reach, Math.max(10, d)), need) < Math.min(reach, Math.max(10, d)) - 6) for (const o of [0.35, -0.35, 0.8, -0.8, 1.4, -1.4, 2.1, -2.1]) if (ahead(map, b.x, b.z, h + o, reach, need) >= reach - 6) { h += o; lever = Math.min(lever, 0.6); break; }
+    if (ICE) { const far = Math.min(reach + 10, 80), free = (o: number) => ICE!.ahead(b.x, b.z, h + o, far, 2.5); if (free(0) < Math.min(far, Math.max(6, d - 6))) { let best = free(0), to = 0; for (const o of [0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5, 2.2, -2.2]) { const q = Math.min(free(o), ahead(map, b.x, b.z, h + o, far, need)); if (q > best + 6) { best = q; to = o; } if (best >= far) break; } h += to; lever = Math.min(lever, best < 25 ? 0.3 : 0.6); } }
     if (b.aground) lever = -0.6; b.c.motor = lever; this.want = d < g.near && !after ? b.heading : h; steerTo(b, this.want);
   }
 }

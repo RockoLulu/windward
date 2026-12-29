@@ -5,7 +5,7 @@ import { hazed, type Atmosphere } from './sky.ts';
 import { quality } from './assets.ts';
 
 const fine = (high: number, low: number) => quality.high ? high : low;
-export type BirdKind = 'herring' | 'yellowleg' | 'blackhead' | 'tern' | 'royaltern' | 'cormorant' | 'drake' | 'duck' | 'swan' | 'eagle' | 'puffin' | 'pelican' | 'frigate' | 'shearwater' | 'flyingfish';
+export type BirdKind = 'herring' | 'yellowleg' | 'blackhead' | 'tern' | 'royaltern' | 'cormorant' | 'drake' | 'duck' | 'swan' | 'eagle' | 'puffin' | 'pelican' | 'frigate' | 'shearwater' | 'flyingfish' | 'flamingo' | 'feeding' | 'vulture' | 'petrel' | 'fulmar' | 'albatross' | 'skua';
 type Paint = (s: number, c: number, x: number, y: number) => RGB;
 type WingPaint = (t: number, c: number, top: boolean) => RGB;
 interface Plan {
@@ -74,7 +74,25 @@ function tern(bill: number, k: number, crest = false): Plan {
     tail: [-0.095, 0.002, 0.06, 0.014, 0.034, 0.085], tailPaint: F(WHITE),
   }, k);
 }
+/** Flamingo: standing with its neck up, or with its head upside down in the shallows. */
+function flamingo(feeds: boolean): Plan {
+  const P = hex(0xf0bfb2), R = hex(0xdf6f60), L = hex(0xd58a7c), K = hex(0x1a1718), b = (s: number, c: number) => blend(P, R, speck(s, c, 0.35) + 0.12), bill: Paint = (s) => s > 0.6 ? K : hex(0xe9b6a4);
+  return {
+    // Neck and legs are stretched out in flight, the longest cross in the sky.
+    fly: [[-0.82, -0.01, 0.01, 0.022], [-0.74, -0.005, 0.01, 0.018], [-0.36, 0, 0.012, 0.022], [-0.27, 0, 0.05, 0.05], [-0.1, -0.006, 0.105, 0.1], [0.08, 0, 0.09, 0.085], [0.18, 0.012, 0.045, 0.04], [0.34, 0.014, 0.026, 0.024], [0.56, 0.012, 0.024, 0.022], [0.68, 0.018, 0.036, 0.031], [0.74, 0.012, 0.026, 0.022]], paint: (s, c, x) => x < -0.33 ? L : b(s, c),
+    bill: [[-0.01, 0, 0.022, 0.016], [0.035, -0.006, 0.022, 0.014], [0.07, -0.03, 0.018, 0.012], [0.095, -0.066, 0.006, 0.005]], billPaint: bill, eye: [0.05, 0.008, 0.005], eyeColor: 0xd8c25a,
+    root: [0.07, 0.04, 0.06], wrist: 0.36, thick: 0.02, camber: 0.024, wingPaint: (t, c, top) => c > 0.5 || t > 0.7 ? K : blend(R, P, top ? 0.25 + 0.4 * c : 0.1),
+    wing: [[0, 0.1, -0.18], [0.18, 0.11, -0.19], [0.36, 0.13, -0.16], [0.5, 0.11, -0.15], [0.62, 0.06, -0.15], [0.71, 0, -0.13], [0.75, -0.05, -0.11]], tail: [-0.26, 0, 0.08, 0.04, 0.05, 0], tailPaint: F(P),
+    sit: { nodes: feeds
+      ? [[-0.31, 0.04, 0.012, 0.03], [-0.22, 0.05, 0.075, 0.075], [-0.04, 0.03, 0.135, 0.12], [0.1, 0.045, 0.115, 0.1], [0.2, 0.09, 0.055, 0.05], [0.31, 0.06, 0.03, 0.027], [0.38, -0.08, 0.026, 0.024], [0.38, -0.27, 0.025, 0.023], [0.33, -0.4, 0.034, 0.03], [0.28, -0.44, 0.026, 0.022]]
+      : [[-0.31, 0.03, 0.012, 0.03], [-0.22, 0.05, 0.075, 0.075], [-0.04, 0.05, 0.135, 0.12], [0.1, 0.08, 0.11, 0.1], [0.19, 0.17, 0.052, 0.047], [0.17, 0.32, 0.029, 0.026], [0.1, 0.45, 0.026, 0.024], [0.1, 0.6, 0.025, 0.023], [0.17, 0.68, 0.034, 0.03], [0.23, 0.665, 0.026, 0.022]],
+      paint: (s, c) => b(s, c), wing: [[-0.4, 0.05, 0.006, 0.006], [-0.28, 0.07, 0.04, 0.02], [-0.1, 0.075, 0.09, 0.034], [0.04, 0.075, 0.085, 0.034], [0.12, 0.08, 0.02, 0.01]], z: [0.02, 0.05, 0.095, 0.095, 0.07], wingPaint: (s, c) => s < 0.2 ? K : blend(P, R, 0.45 + speck(s, c, 0.6)), legs: 0.66, legColor: 0xd58a7c, bill: feeds ? -2.2 : -0.35 },
+  };
+}
 const PLANS: Record<BirdKind, () => Plan> = {
+  flamingo: () => flamingo(false), feeding: () => flamingo(true),
+  // Broad dark wings with spread fingers, a short square tail and a pale bare head.
+  vulture: () => { const g = PLANS.eagle(), B = hex(0x6e5a40), D = hex(0x241d18), H = hex(0xcdbfa6), mot = (s: number, c: number) => vnoise(s * 40, c * 14, 5) * 0.5 + 0.5; return { ...scaled(g, 1.12), paint: (s, c, x) => x > 0.27 ? H : blend(B, D, 0.3 + 0.4 * mot(s, c)), billPaint: F(hex(0x5a5348)), wingPaint: (t, c, top) => c > 0.5 || t > 0.72 ? D : blend(top ? B : hex(0x8a7455), D, mot(t * 1.4, c * 2.4) * 0.35), tail: [-0.31, 0.005, 0.16, 0.08, 0.15, 0], tailPaint: F(D) }; },
   herring: () => gull(hex(0xa9b2ba), 0xd9a08e), yellowleg: () => gull(hex(0x8d97a1), 0xe0b030), blackhead,
   tern: () => tern(0xd23a22, 1.02), royaltern: () => tern(0xf07a1c, 1.38, true),
   cormorant: () => {
@@ -156,6 +174,10 @@ const PLANS: Record<BirdKind, () => Plan> = {
       tail: [-0.25, 0.004, 0.14, 0.022, 0.06, 0.3], tailPaint: F(K),
     };
   },
+  petrel: () => ({ ...scaled(PLANS.shearwater(), 0.82), paint: F(WHITE), billPaint: F(BLACK), wingPaint: F(WHITE), tailPaint: F(WHITE) }),
+  fulmar: () => { const G = hex(0xa3abb0), D = hex(0x6d757b); return { ...scaled(PLANS.shearwater(), 1.02), paint: (s, c, x) => blend(WHITE, G, x > 0.09 ? 0 : smooth(-0.05, 0.35, c)), wingPaint: (t, c, top) => top ? blend(G, D, smooth(0.6, 0.85, t) + (c > 0.8 ? 0.4 : 0)) : c > 0.85 || t > 0.92 ? D : WHITE, tailPaint: F(G) }; },
+  albatross: () => { const D = hex(0x2a2827); return { ...scaled(PLANS.shearwater(), 1.9), paint: (_s, c, x) => c > 0.1 && x < 0.08 && x > -0.2 ? D : WHITE, billPaint: F(hex(0xd8a04a)), root: [0.09, 0.034, 0.065], wrist: 0.52, thick: 0.02, camber: 0.016, wing: [[0, 0.09, -0.13], [0.24, 0.12, -0.12], [0.52, 0.15, -0.07], [0.78, 0.11, -0.07], [1.0, 0.03, -0.09], [1.12, -0.05, -0.13], [1.18, -0.12, -0.15]], wingPaint: (t, c, top) => top || c > 0.78 || c < 0.12 || t > 0.93 ? D : WHITE, tailPaint: F(D) }; },
+  skua: () => { const B = hex(0x5a4a3c), L = hex(0x8d7a62), D = hex(0x322a24); return { ...scaled(gull(D, 0x1d1a18), 0.95), paint: (s, c) => blend(L, B, smooth(-0.6, 0.2, c) + 0.3 * vnoise(s * 30, c * 9, 5)), billPaint: F(BLACK), wingPaint: (t, c, top) => t > 0.6 && t < 0.78 && c < 0.6 ? hex(0xd8d2c4) : top ? blend(B, D, t) : D, tailPaint: F(D), sit: undefined }; },
   shearwater: () => {
     const B = hex(0x6a5d50), D = hex(0x453c34);
     return {
@@ -285,4 +307,4 @@ export class Flock {
 }
 const shapes = new Map<string, THREE.BufferGeometry>();
 export const canSit = (k: BirdKind) => !!SITS[k];
-const SITS: Partial<Record<BirdKind, true>> = { herring: true, yellowleg: true, blackhead: true, cormorant: true, drake: true, duck: true, swan: true, puffin: true, pelican: true };
+const SITS: Partial<Record<BirdKind, true>> = { herring: true, yellowleg: true, blackhead: true, cormorant: true, drake: true, duck: true, swan: true, flamingo: true, feeding: true, puffin: true, pelican: true };

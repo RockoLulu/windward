@@ -189,10 +189,36 @@ function work(y: Yard, look: number): Lamps {
   return lamps([wx - 1, D + 5, 0], null, [wx + 0.2, D + 2.6, 1.4], [-6.6, 1.3, 0], [[-3.4, D + 2.6, 0]]);
 }
 
+/** How a lateen sail is set for wind from `rel` radians off the bow, positive from starboard: 0 furled, 1 and 2 sheeted in, 3 and 4 eased. */
+export const trimmed = (rel: number) => (Math.abs(rel) < 0.75 ? 0 : (Math.abs(rel) < 1.9 ? 1 : 3) + (rel > 0 ? 0 : 1));
+/** Wooden cargo and fishing boats: a long raking stem, a high stern, one mast that leans forward and one great sail on a slanting yard. */
+function lateen(y: Yard, look: number, trim: number, L: number): Lamps {
+  const big = L > 15, k = L / 25, D = big ? 1.9 : 0.85, h = new Hull({ L, B: big ? 6.8 : 3.1, D, bow: big ? 1.7 : 0.75, stern: big ? 1.5 : 0.35, rake: L * 0.24, counter: L * 0.05, enter: 0.62, deck: 0.46, transom: 0.72 }), wood = skin([0x6b4526, 0x7d5733, 0x54371f][look]), pale = skin(0x9c7a50), band = skin([0x2f6d78, 0xd8cfb8, 0x8c2f22][look]), canvas = skin([0xd9cdb0, 0xcfc0a0, 0xe0d8c4][look]), spar = skin(0x7a5a38);
+  y.hull(h, 0.12, 0x2a1f16, wood, [D * 0.72, big ? 0.24 : 0.14, band]); y.deck(h, -L * 0.47, L * 0.36, (x) => Math.max(D * 0.5, h.railAt(x) - (big ? 0.9 : 0.42)), skin(0x8a6a44, TEAK));
+  for (const s of [-1, 1]) { const n = y.d ? 12 : 5; for (let i = 0; i < n; i++) { const a = -L * 0.485 + (i / n) * L * 0.95, b = a + (L * 0.95) / n; y.beam([a, h.railAt(a) + 0.03, s * h.at(a, h.railAt(a))], [b, h.railAt(b) + 0.03, s * h.at(b, h.railAt(b))], big ? 0.2 : 0.1, pale); } }
+  y.beam([L * 0.43, h.top(1) - 0.3 * k, 0], [L * 0.545, h.top(1) + 1.5 * k, 0], 0.34 * k, wood);
+  const X = L * 0.1, H = L * 0.5, lean = 0.1, F = h.railAt(X), at = (v: number): P3 => [X + lean * v, v, 0]; y.beam(at(D * 0.4), at(H), 0.36 * k, spar);
+  if (big) {
+    // Poop with its awning, bales and casks amidships.
+    const q = -L * 0.33, t = h.railAt(q) + 0.05; y.deck(h, -L * 0.47, -L * 0.22, () => t, skin(0x8a6a44, TEAK)); y.box(-L * 0.22, D * 0.5, 0, 0.16, t - D * 0.5, 5.4, wood); for (const s of [-1, 1]) for (const x of [-L * 0.42, -L * 0.24]) y.pole(x, t, s * 1.9, 2.1, 0.05, spar);
+    y.b.patch([-1, -0.5, 0, 0.5, 1].map((z): P3[] => [[-L * 0.435, t + 2.3 - 0.35 * z * z, z * 2.2], [-L * 0.33, t + 2.2 - 0.35 * z * z, z * 2.2], [-L * 0.225, t + 2.3 - 0.35 * z * z, z * 2.2]]), skin([0xb9a888, 0x9a4a35, 0x7f8f8a][look]));
+    if (y.d) { for (let i = 0; i < 9; i++) { const x = -4.4 + (i % 5) * 1.05, z = i < 5 ? -0.75 : 0.65, w = 0.8 + y.rnd() * 0.2; y.box(x, D * 0.52, z, w, 0.6 + y.rnd() * 0.5, 1.1, skin([0xb89d70, 0x8d6b45, 0xa3472f, 0xc7b68e][Math.floor(y.rnd() * 4)])); } for (const [x, z] of [[1.4, 1.3], [1.5, -1.5], [-L * 0.27, -1.6]]) y.b.lathe(x, x < 0 ? t : D * 0.52, z, [[0.24, 0], [0.33, 0.35], [0.33, 0.55], [0.24, 0.9], [0, 0.9]], skin(0x7b4b30), 9); }
+  } else if (y.d) { for (const x of [-2.6, -0.6, 2.6]) y.box(x, D * 0.5 + 0.28, 0, 0.26, 0.06, h.at(x, 0.7) * 1.85, pale); y.b.lathe(-1.6, D * 0.5, 0.3, [[0.3, 0], [0.42, 0.12], [0.42, 0.3], [0.3, 0.42]], skin(0x3f6f62), 9); y.box(1.2, D * 0.5, -0.3, 1, 0.34, 0.6, skin(0xc9b68c)); }
+  const Y = L * 0.86, set = trim > 0, lee = trim % 2 ? -1 : 1, yaw = !set ? 0 : trim > 2 ? 1.0 : 0.33, up = set ? 0.82 : 0.12, hang = set ? H * 0.94 : F + 2.4 * k, m = at(hang), aft = [-Math.cos(yaw), lee * Math.sin(yaw)], out = [Math.sin(yaw), lee * Math.cos(yaw)], P = (a: number, v: number, o: number): P3 => [m[0] + aft[0] * a + out[0] * (o + 0.25 * k), m[1] + v, aft[1] * a + out[1] * (o + 0.25 * k)];
+  // The yard slants up and aft and bends a little under its sail.
+  const f = 0.4, spine = (s: number): [number, number] => [(s - f) * Y * Math.cos(up), (s - f) * Y * Math.sin(up) - (set ? 0.9 : 0.3) * k * (2 * s - 0.8) ** 2], N = y.d ? 7 : 3; for (let i = 0; i < N; i++) { const [a, b] = [spine(i / N), spine((i + 1) / N)]; y.beam(P(a[0], a[1], 0), P(b[0], b[1], 0), (0.26 - 0.12 * Math.abs(i / N - f)) * k, spar); }
+  if (set) {
+    const T = spine(0.015), C: [number, number] = [L * 0.36, F + 1.3 * k - hang], n = [5, 10, 16][y.d], w = [4, 7, 11][y.d], rows: P3[][] = [];
+    for (let i = 0; i <= n; i++) { const s = 0.03 + 0.97 * (i / n), e = spine(0.015 + 0.965 * s); rows.push(Array.from({ length: w + 1 }, (_, j): P3 => { const v = j / w, belly = 0.2 * L * s * (1.25 - 0.85 * s) * (1 - (1 - v) ** 2.2) * (1 - 0.6 * v), sag = 0.05 * L * Math.sin(Math.PI * v) * s * s; return P(lerp(e[0], T[0] + (C[0] - T[0]) * s, v) - sag, lerp(e[1], T[1] + (C[1] - T[1]) * s, v) + 0.4 * sag, belly); })); }
+    y.b.patch(rows, canvas); const c = P(C[0], C[1], 0.06 * L); y.beam(c, [-L * 0.36, h.railAt(-L * 0.36), lee * h.at(-L * 0.36, D) * 0.9], 0.05 * k + 0.02, pale);
+  } else for (let i = 0; i < 6; i++) { const [a, b] = [spine(0.12 + i * 0.13), spine(0.25 + i * 0.13)]; y.beam(P(a[0], a[1] - 0.26 * k, 0.05), P(b[0], b[1] - 0.26 * k, 0.05), (0.62 + 0.12 * Math.sin(i * 2.3)) * k, canvas); }
+  if (y.d) for (const s of [-1, 1]) for (const x of [-0.05, -0.12]) y.beam(at(H * 0.93), [X + x * L, h.railAt(X + x * L), s * h.at(X + x * L, D)], 0.03, pale);
+  return lamps([X + lean * H, H + 0.4 * k, 0], null, [-L * 0.2, F + (big ? 2 : 0.8), h.at(-L * 0.2, D)], [-L * 0.48, h.top(0) + 0.6, 0], [[-L * 0.33, F + 2.2 * k, 0]]);
+}
 /** Build a ship. `detail` 2 is for close by, 0 for the horizon. */
-export function build(kind: ShipKind, look: number, detail: number): Built {
+export function build(kind: ShipKind, look: number, detail: number, trim = 0): Built {
   const y = new Yard(detail, look * 31 + kind.length * 7), l = look % SHIPS[kind].looks;
-  const lamps = kind === 'feeder' ? feeder(y, l) : kind === 'coaster' ? coaster(y, l) : kind === 'ropax' ? liner(y, l, true) : kind === 'express' ? liner(y, l, false) : kind === 'island' ? island(y, l) : kind === 'carferry' ? carferry(y, l) : kind === 'yacht' ? yacht(y, l) : work(y, l);
+  const lamps = kind === 'feeder' ? feeder(y, l) : kind === 'coaster' ? coaster(y, l) : kind === 'ropax' ? liner(y, l, true) : kind === 'express' ? liner(y, l, false) : kind === 'island' ? island(y, l) : kind === 'carferry' ? carferry(y, l) : kind === 'yacht' ? yacht(y, l) : kind === 'dhow' ? lateen(y, l, trim, 25) : kind === 'fisher' ? lateen(y, l, trim, 11.5) : work(y, l);
   return { b: y.b, lamps };
 }
 /** Pier, fenders and ramp of a ferry landing; x points out to sea, the origin is where the bow comes to rest. */

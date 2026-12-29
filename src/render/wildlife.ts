@@ -31,6 +31,6 @@ export class Wildlife {
     // Fast-forward in steps short enough for a wing beat.
     const n = Math.max(1, Math.ceil(step / 0.06)); c.dt = step / n; for (let i = 0; i < n; i++) { this.birds.update(); this.sea.update(); this.fish.update(REGION.id === 'schlei'); c.end(); }
   }
-  /** Development: bring an animal to the boat. Bird species or habit, 'dolphins', 'orca', 'turtle', 'seal', 'fluke', 'breach' or a whale. */
-  show(kind: string) { if (['dolphins', 'orca', 'turtle', 'seal', 'fluke', 'breach', 'humpback', 'minke', 'fin', 'sperm'].includes(kind)) this.sea.show(kind); else this.birds.show(kind); }
+  /** Development: bring an animal to the boat. Bird species or habit, 'dolphins', 'orca', 'turtle', 'ray', 'seal', 'fluke', 'breach' or a whale. */
+  show(kind: string) { if (['dolphins', 'orca', 'turtle', 'ray', 'seal', 'fluke', 'breach', 'humpback', 'minke', 'fin', 'sperm'].includes(kind)) this.sea.show(kind); else this.birds.show(kind); }
 }
