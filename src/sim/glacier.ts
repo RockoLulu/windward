@@ -24,8 +24,11 @@ const o = { d: 0, v: 0 };
 export function ice(g: Grid, all: Glacier[]) {
   const on = new Float32Array(g.h.length);
   const crown = (x: number, z: number, d: number, v: number, w: number, h: number) => (d >= w ? h : lerp(v + 14 * smooth(0, -260, d) + 5 * vnoise(x / 190, z / 190, 611) + 2.5 * vnoise(x / 60, z / 60, 613) - 9 * smooth(-60, 20, d) * smooth(130, 30, d), Math.max(h, v - 6), smooth(20, w, d)));
-  for (const { line, front: f, side: w = 300 } of all) g.each((x, z, i) => {
-    let h = g.h[i]; toLine(line, x + 85 * vnoise(x / 330, z / 330, 617) + 25 * vnoise(x / 90, z / 90, 619), z + 85 * vnoise(x / 330, z / 330, 621) + 25 * vnoise(x / 90, z / 90, 623), o); const { d, v } = o; if (d > w && !f) return h;
+  for (const { line, front: f, side: w = 300 } of all) {
+    // Nothing changes further away than this, so most of the map need not be asked.
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const grow = (x: number, z: number, r: number) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); }; for (const p of line) grow(p[0], p[1], p[2] + w + 112); if (f) grow(f.x, f.z, Math.hypot(1130 + Math.abs(f.bay), f.half * 1.26));
+    g.each((x, z, i) => {
+    let h = g.h[i]; if (x < x0 || x > x1 || z < z0 || z > z1) return h; toLine(line, x + 85 * vnoise(x / 330, z / 330, 617) + 25 * vnoise(x / 90, z / 90, 619), z + 85 * vnoise(x / 330, z / 330, 621) + 25 * vnoise(x / 90, z / 90, 623), o); const { d, v } = o; if (d > w && !f) return h;
     if (f) {
       const [a, q] = local(f, x, z), s = Math.abs(q) / f.half;
       // Deep water right up to the wall, and room for whatever breaks off it.
@@ -36,7 +39,8 @@ export function ice(g: Grid, all: Glacier[]) {
     }
     if (d < w) { h = crown(x, z, d, v, w, h); on[i] = Math.max(on[i], smooth(55, -5, d)); }
     return h;
-  });
+    });
+  }
   // The ground shader reads there where water runs, and above that where the ice lies.
   for (let i = 0; i < on.length; i++) g.flow[i] = Math.max(620 * on[i], Math.min(g.flow[i], 280));
 }

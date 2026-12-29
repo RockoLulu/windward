@@ -87,7 +87,7 @@ function material(atm: Atmosphere, flat: boolean, u: Record<string, THREE.IUnifo
 
 /** Any number of pieces in one draw: a grid of rings whose shape is read from a picture, one line per form. */
 class Pieces {
-  readonly mesh: THREE.Mesh; readonly shift = new THREE.Vector4(0, 0, 0, 1e9); n = 0; private readonly max: number; private readonly a: THREE.InstancedBufferAttribute[]; private readonly g = new THREE.InstancedBufferGeometry(); private readonly tex: THREE.DataTexture[] = [];
+  readonly mesh: THREE.Mesh; readonly shift = new THREE.Vector4(0, 0, 0, 1e9); n = 0; private warm = 4; private readonly max: number; private readonly a: THREE.InstancedBufferAttribute[]; private readonly g = new THREE.InstancedBufferGeometry(); private readonly tex: THREE.DataTexture[] = [];
   constructor(model: Model, max: number, atm: Atmosphere, flat: boolean, eye: THREE.IUniform, key: string, shadow = false) {
     this.max = max; const { n, rings } = model, V = n * rings, F = SHAPES.length, pos = new Float32Array(V * F * 4), nor = new Float32Array(V * F * 4), idx: number[] = [];
     for (let f = 0; f < F; f++) {
@@ -107,7 +107,7 @@ class Pieces {
   clear() { this.n = 0; }
   add(x: number, y: number, z: number, form: number, c: number, s: number, a: number, b: number, top: number, seed: number, tx = 0, tz = 0) { if (this.n >= this.max) return; const i = this.n++ * 4, [P, Q, R] = this.a.map((q) => q.array as Float32Array); P[i] = x; P[i + 1] = y; P[i + 2] = z; P[i + 3] = form; Q[i] = c; Q[i + 1] = s; Q[i + 2] = a; Q[i + 3] = b; R[i] = top; R[i + 1] = seed; R[i + 2] = tx; R[i + 3] = tz; }
   piece(f: Floe, x = 0, z = 0, y = 0, tx = 0, tz = 0) { const s = 0.001 + 0.998 * hash2(f.key, 7, 97); this.add(f.x + x, y, f.z + z, f.form, f.c, f.s, f.a, f.b, f.top, f.kind === TABLE ? -s : s, tx, tz); }
-  send() { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) for (const q of this.a) { q.clearUpdateRanges(); q.addUpdateRange(0, this.n * 4); q.needsUpdate = true; } }
+  send() { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0 || this.warm-- > 0; if (this.n) for (const q of this.a) { q.clearUpdateRanges(); q.addUpdateRange(0, this.n * 4); q.needsUpdate = true; } }
   dispose() { for (const t of this.tex) t.dispose(); }
 }
 

@@ -146,7 +146,7 @@ export class Atmosphere {
     const S = u.uSunDir.value.set(s.x, s.y, s.z).normalize(), haze = clamp(16000 / w.vis, 0.8, 7), night = 1 - smooth(-0.14, 0.0, alt), cov = smooth(0.55, 1, w.cloud), sunVis = 1 - 0.965 * cov;
     const sand = env.now.sand ?? 0, white = smooth(1500, 350, w.vis) * smooth(0.1, 0.5, w.snow ?? 0); u.uStars.value = STARS(env.map.region); u.uHaze.value = haze; u.uCover.value = w.cloud; u.uStorm.value = w.storm; u.uDay.value = s.day; u.uVisKm.value = (w.vis / 1000) * 2.6;
     // They flare up and die down over minutes, and are at their best in the dark season.
-    const au = (LOOKS as Partial<Record<RegionId, Look>>)[env.map.region]?.aurora, K = au ? au[0] * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.05, au?.[1] ?? 0); if (K > 0) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
+    const au = (LOOKS as Partial<Record<RegionId, Look>>)[env.map.region]?.aurora, K = au ? au[0] * night * (env.cfg.dark ? 1 : 0.4) * (0.62 + 0.38 * Math.sin(env.t / 97 + env.cfg.seed) * Math.sin(env.t / 41)) : 0; u.uAurK.value.set(K * 0.05, au?.[1] ?? 0); if (K > 0 || (au && !this.lights)) (this.lights ??= new Aurora(this.renderer, u, this.high0)).render();
     const key = `${K.toFixed(1)}|${alt.toFixed(3)}|${w.cloud.toFixed(2)}|${haze.toFixed(2)}|${w.storm.toFixed(2)}|${sand.toFixed(2)}|${white.toFixed(2)}`;
     if (key !== this.lightKey) {
       this.lightKey = key; const d = new THREE.Vector3(), sum = [0, 0, 0], rim = [0, 0, 0];
