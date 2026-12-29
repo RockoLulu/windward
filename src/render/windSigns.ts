@@ -101,6 +101,8 @@ export class WindSigns {
     }
     this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true;
   }
+  /** Its shapes; what they are made of is shared by all boats. */
+  dispose() { this.geo.dispose(); this.vane.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); }); }
   /** The head twists open, so the wool up there lifts first. */
   private state(b: BoatSim, S: SailState, v: number) {
     const stiff = !!S.spec.stiff, twist = stiff ? 3 + 13 * b.flat + 6 * S.pos : 7 + 9 * b.flat + 6 * S.pos;

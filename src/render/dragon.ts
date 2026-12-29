@@ -79,7 +79,7 @@ class Genoa extends SailMesh {
 export class DragonModel implements BoatView {
   readonly root = new THREE.Group(); readonly livery: Livery;
   private readonly spec: BoatSpec; private readonly k: Shapes; private readonly crew: Crew; private readonly ropes: Ropes; private readonly signs: WindSigns;
-  private readonly sails: SailMesh[] = []; private readonly kite: Spinnaker; private readonly own: (THREE.Material | THREE.BufferGeometry | THREE.Texture)[] = []; private readonly fine: THREE.Object3D[] = [];
+  private readonly sails: SailMesh[] = []; private readonly kite: Spinnaker; private readonly own: { dispose(): void }[] = []; private readonly fine: THREE.Object3D[] = [];
   private readonly boom = new THREE.Group(); private readonly helm = new THREE.Group(); private readonly stock = new THREE.Group(); private readonly pole: THREE.Mesh;
   private readonly a = V(0, 0, 0); private readonly b = V(0, 0, 0); private readonly c = V(0, 0, 0); private readonly at = [V(0, 0, 0), V(0, 0, 0)];
   /** Port and starboard running backstay: 1 set up, 0 let go. */
@@ -102,7 +102,7 @@ export class DragonModel implements BoatView {
       if (q.kind === 'jib') dressed.push({ sail: i, cloth: sm, luff: [0.2, 0.42, 0.64], leech: [], thin: up.sails < 2, dark: up.sails > 1 });
       if (q.kind === 'main') dressed.push({ sail: i, cloth: sm, luff: [], leech: [0.34, 0.54, 0.74, 0.9], thin: up.sails < 2, dark: up.sails > 1 });
     });
-    const top = m.deckY + m.height; this.signs = new WindSigns(root, s.hull.loa, V(bm.xHead, top + 0.05, 0), dressed); this.own.push(this.signs.mesh.geometry);
+    const top = m.deckY + m.height; this.signs = new WindSigns(root, s.hull.loa, V(bm.xHead, top + 0.05, 0), dressed); this.own.push(this.signs);
 
     for (const [g, p] of [[k.gear.deck, root], [k.gear.boom, this.boom]] as const) this.fine.push(add(g, hardwareMaterial(), p, quality.high));
     const r = k.gear.rr, white = rope(0xe4dfcf, 3);
