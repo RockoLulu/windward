@@ -1,4 +1,4 @@
-import type { Leg } from '../net/seaway.ts';
+import { MOST, SWEEP, type Leg } from '../net/seaway.ts';
 import type { Order, Parcel } from '../sim/ahead.worker.ts';
 import type { BoatSim, Controls } from '../sim/boat.ts';
 import { EARTH, ROUND, clear, crossing, gate, landfall, nearest, offset, outside, overPole, passage, type Point } from '../sim/earth.ts';
@@ -13,8 +13,8 @@ import { show, type Units } from '../ui/units.ts';
 
 /** Radius of this earth for the eye, metres: a coast of a hundred metres is gone after six kilometres. */
 const CURVE = 150000;
-/** Metres a second over the ground in a time-lapse, on the water and in the air; at most so many times as fast as real. */
-const DASH = 110, SOAR = 170, MOST = 120;
+/** Metres a second over the ground in a time-lapse on the water; in the air it is the most there is. */
+const DASH = 110;
 /** So near to land the time-lapse ends. */
 const NEAR = 450;
 /** So far past the edge of a region one is out at sea. */
@@ -177,14 +177,14 @@ export class Offing {
   /** The time-lapse: she sails on as always, through the same waves, and the sea she sails on slides over the ground. */
   private rush(dt: number) {
     const { s } = this, p = s.player, E = p.engine, air = !!E?.airborne, near = this.stale ? 1e5 : Math.min(this.shore, landfall(REGION.id, p.x, p.z, REGION.id).d), f = Math.min(1, dt / 2); this.vx += (p.vx - this.vx) * f; this.vz += (p.vz - this.vz) * f;
-    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SOAR : this.manned ? DASH / this.boards.gain ** 1.6 : DASH, Math.max(0, room / 9), air ? 1e9 : Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
+    const v = Math.hypot(this.vx, this.vz), room = Math.min(near - NEAR, s.view.built ? 1e9 : near - 2600), top = Math.min(air ? SWEEP : this.manned ? DASH / this.boards.gain ** 1.6 : DASH, Math.max(0, room / 9), air ? 1e9 : Math.max(0, (this.ship - 800) / 6), this.fast && !air ? Math.max(25, (this.far - 300) / 10) : 1e9), goal = clamp(top / Math.max(v, 0.5), 1, air ? 4 : MOST), why = this.why;
     this.rest = this.fast ? 6 : this.rest - dt; this.offer = !this.fast && this.rest <= 0 && !why && this.away && near > NEAR * 1.7 && (v > 0.8 && goal > 1.6 || !!this.bound && !E);
     if (this.fast) {
       if (why || !this.away || near < NEAR * 1.15 || !air && s.hold === null) { this.fast = false; if (why.trim()) s.toast(tr('{why}: back to real time', { why })); else if (near < NEAR * 1.15) s.toast(tr('Land ahead: back to real time')); }
     }
     const turning = this.fast ? this.crew(dt) : 0; if (!this.fast) this.far = 1e6; if (!this.fast) this.relieve();
     this.stuck = this.fast && !this.bound && !E && v < 0.7 && Math.abs(p.twa) < 0.7 ? this.stuck + dt : 0; if (this.stuck > 6) { this.fast = false; s.toast(tr('Too close to the wind. Choose a coast on the chart, and in the time-lapse the crew beats up to it')); }
-    this.n += ((this.fast ? goal + (Math.min(goal, 6) - goal) * turning : 1) - this.n) * Math.min(1, dt / (this.fast ? 1.4 : 0.35)); if (!this.fast && this.n < 1.02) this.n = 1; if (this.n > 1) this.drive(dt, this.n, this.vx, this.vz);
+    this.n += ((this.fast ? goal + (Math.min(goal, 6) - goal) * turning : 1) - this.n) * Math.min(1, dt / (this.fast ? 1.4 : 0.35)); if (!this.fast && this.n < 1.02) this.n = 1; this.n = Math.min(this.n, 1 + SWEEP / Math.max(v, 0.5)); if (this.n > 1) this.drive(dt, this.n, this.vx, this.vz);
   }
   private drive(dt: number, n: number, vx: number, vz: number) { const k = (n - 1) * dt; this.s.slide(vx * k, vz * k); this.clock(k / 3600); this.sky(vx * k, vz * k, k); }
   private clock(h: number) { this.late += h; this.s.env.cfg.hour += h; }

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { Offing, type Shore } from '../src/game/offing.ts';
-import { afloat, ashore, cleanLeg, type Leg } from '../src/net/seaway.ts';
+import { FAR, MOST, SWEEP, afloat, ashore, cleanLeg, type Leg } from '../src/net/seaway.ts';
 import { prepare, type Order, type Parcel } from '../src/sim/ahead.worker.ts';
 import { BoatSim } from '../src/sim/boat.ts';
 import { EARTH, ROUND, crossing, landfall, onChart, type Point } from '../src/sim/earth.ts';
@@ -28,7 +28,7 @@ class Trip implements Shore {
   }
   leave() { this.left++; } arrived(id: RegionId) { this.calls.push(id); } toast(s: string) { this.said.push(s); }
   /** `dt` seconds at `v` m/s on a course, or towards the mark. */
-  sail(dt: number, v: number, h?: number) { const p = this.player, m = this.o.mark; const a = h ?? this.hold ?? 0, c = h === undefined && m ? Math.atan2(m.x - p.x, p.z - m.z) : a; p.vx = Math.sin(c) * v; p.vz = -Math.cos(c) * v; p.x += p.vx * dt; p.z += p.vz * dt; this.o.update(dt); }
+  sail(dt: number, v: number, h?: number) { const p = this.player, m = this.o.mark; const a = h ?? this.hold ?? 0, c = h === undefined && m ? Math.atan2(m.x - p.x, p.z - m.z) : a; p.vx = Math.sin(c) * v; p.vz = -Math.cos(c) * v; p.x += p.vx * dt; p.z += p.vz * dt; this.o.update(dt); if (!cleanLeg(this.o.report())) throw new Error(`no guest believes ${JSON.stringify(this.o.report())}`); }
   get place() { return onChart(REGION.id, this.player.x, this.player.z); }
 }
 const flat = (r: RegionId) => ({ region: r, shelterAt: () => 1, heightAt: () => -50, windTurn: () => 0, windShadow: () => 0, known: () => -50, funnel: () => 1 }) as unknown as DepthMap;
@@ -90,13 +90,22 @@ describe('a room at sea', () => {
     const from = { ox: 0, oz: 0, sx: 1 }, to = { ox: 9000, oz: 2000, sx: 1 }; expect(ashore(afloat(s, from), to)[0]).toBeCloseTo(s[0] - 9000, 1);
   });
   it('believes only what can be', () => { const l: Leg = { r: 'norway', to: 'denmark', o: [0, 5, 1], v: [1, 2], n: 3, h: 0.2, t: 8 }; expect(cleanLeg(l)).toEqual(l); for (const q of [null, 4, { ...l, r: 'mars' }, { ...l, o: [0, 0, 0] }, { ...l, v: [NaN, 0] }, { ...l, n: 1e9 }, { ...l, o: [1] }]) expect(cleanLeg(q)).toBeNull(); expect(cleanLeg({ ...l, to: 'moon' })!.to).toBeNull(); });
+  it('has every word of the host believed, at top speed, in a sprint, either way round the world, beyond a pole and after days', () => {
+    for (const side of [1, -1]) for (const [v, h] of [[0.6, 1.57], [0.6, -1.57], [30, 1.57], [48, -1.57]]) {
+      const t = new Trip('norway', true); if (side < 0) t.enter(null, { x: 0, z: 0 }, true); t.env.ox = -side * 3e8; t.env.oz = 2e8; t.env.setTime(9e6); t.o.late = 9e4; t.player.x = -(EARTH.norway.half[0] + 4000); t.player.z = 0; t.o.away = true; let top = 0, fast = 0, low = 1e9;
+      // First as slow as she may be, then all at once with the lever down.
+      for (let i = 0; i < 900; i++) { t.o.fast = i > 30; t.hold = h; t.sail(1 / 30, i < 500 ? 0.6 : v, h); const q = t.o.report(), l = cleanLeg(JSON.parse(JSON.stringify(q))); expect(l).toEqual(JSON.parse(JSON.stringify(q))); expect(l!.o[2]).toBe(side); top = Math.max(top, q.n); fast = Math.max(fast, Math.hypot(...q.v)); low = Math.min(low, q.n); }
+      expect(top).toBeGreaterThan(MOST - 2); expect(top).toBeLessThanOrEqual(MOST); expect(low).toBe(1); expect(fast).toBeLessThanOrEqual(SWEEP + 0.01); expect(fast).toBeGreaterThan(60);
+    }
+    const q = { r: 'norway', to: null, o: [0, 0, 1], v: [0, 0], n: 1, h: 0, t: 1 } as Leg; for (const w of [{ n: MOST + 1 }, { v: [SWEEP + 1, 0] }, { o: [FAR * 1.1, 0, 1] }, { t: 1e9 }, { h: 1e9 }]) expect(cleanLeg({ ...q, ...w })).toBeNull();
+  });
   it('stays inside with an older version on board', () => { const t = new Trip('norway', true); t.old = 'Kim has an older version'; expect(t.o.sailFor('denmark')).toBe(t.old); t.player.x = -9000; for (let i = 0; i < 300; i++) t.sail(1, 30, -1.57); expect(REGION.id).toBe('norway'); expect(t.turns).toEqual([]); expect(t.said).toEqual([t.old]); expect(t.o.mark).not.toBeNull(); });
-  it('has the guests where the host is, water and all', () => {
+  it.each([4, 0.8])('has the guests where the host is, water and all, at %d m/s', (v) => {
     // The host's way first, then the guest's with everything that was heard of it: two devices in one memory would build their regions over and over.
-    const c = crossing('denmark', 'schlei')!, a = new Trip('denmark', true), heard: { leg: Leg | null; v: number[]; at: number[]; r: RegionId }[] = []; a.player.x = c.out.x; a.player.z = c.out.z; a.o.sailFor('schlei');
-    for (let i = 0; i < 60000 && !a.calls.length; i++) { a.env.t = i / 20; a.sail(1 / 20, 4); if (a.o.offer) a.o.toggle(); a.hold = a.player.heading; heard.push({ leg: i % 5 ? null : cleanLeg(JSON.parse(JSON.stringify(a.o.report()))), v: [a.player.vx, a.player.vz], at: [a.env.ox + a.player.x, a.env.oz + a.player.z], r: REGION.id }); }
+    const c = crossing('denmark', 'schlei')!, a = new Trip('denmark', true), heard: { leg: Leg | null; v: number[]; at: number[]; on: number[]; r: RegionId }[] = []; a.player.x = c.out.x; a.player.z = c.out.z; a.o.sailFor('schlei'); let top = 0;
+    for (let i = 0; i < 60000 && !a.calls.length; i++) { a.env.t = i / 20; top = Math.max(top, a.o.n); a.sail(1 / 20, v); if (a.o.offer) a.o.toggle(); a.hold = a.player.heading; heard.push({ leg: i % 5 ? null : cleanLeg(JSON.parse(JSON.stringify(a.o.report()))), v: [a.player.vx, a.player.vz], at: [a.env.ox + a.player.x, a.env.oz + a.player.z], on: [a.player.x, a.player.z], r: REGION.id }); }
     const b = new Trip('denmark', true); b.leads = false; b.player.x = c.out.x + 80; b.player.z = c.out.z; expect(b.o.sailFor('schlei')).toContain('host'); let worst = 0;
-    heard.forEach((q, i) => { b.env.t = i / 20; if (q.leg) b.o.leg = q.leg; b.sail(1 / 20, 4, Math.atan2(q.v[0], -q.v[1])); if (REGION.id === q.r) worst = Math.max(worst, Math.hypot(b.env.ox + b.player.x - q.at[0], b.env.oz + b.player.z - q.at[1])); }); for (let i = 0; i < 200 && !b.calls.length; i++) b.sail(1 / 20, 4, a.player.heading);
-    expect(worst).toBeLessThan(200); expect(b.turns).toEqual(['denmark>schlei']); expect(Math.abs(b.env.cfg.hour - a.env.cfg.hour)).toBeLessThan(0.02); expect(REGION.id).toBe('schlei');
+    heard.forEach((q, i) => { b.env.t = i / 20; if (q.leg) b.o.leg = q.leg; b.sail(1 / 20, v, Math.atan2(q.v[0], -q.v[1])); if (REGION.id === q.r) worst = Math.max(worst, Math.hypot(b.player.x - q.on[0], b.player.z - q.on[1]), Math.hypot(b.env.ox + b.player.x - q.at[0], b.env.oz + b.player.z - q.at[1])); }); for (let i = 0; i < 200 && !b.calls.length; i++) b.sail(1 / 20, v, a.player.heading);
+    expect(worst).toBeLessThan(200); expect(top).toBeGreaterThan(v < 1 ? MOST - 5 : 20); expect(b.turns).toEqual(['denmark>schlei']); expect(Math.abs(b.env.cfg.hour - a.env.cfg.hour)).toBeLessThan(0.02); expect(REGION.id).toBe('schlei');
   }, 60000);
 });

@@ -6,6 +6,10 @@ import { REGION_IDS, type RegionId } from '../sim/world.ts';
  * and reports read as they always did. So one that comes late, or from somebody who is still in the last region, is right all the same.
  */
 export interface Origin { ox: number; oz: number; sx: number }
+/** What a time-lapse does at most: so many times as fast as real, and so many metres a second over the ground. The host keeps to it, and the guests believe nothing beyond. */
+export const MOST = 120, SWEEP = 170;
+/** The longest a room is open, seconds, and how far from where it began that takes the fastest of all. */
+const LONG = 1e7; export const FAR = LONG * 110;
 /** The host's word on where the room is: the region, where its middle lies on the water at time `t`, how fast that moves in a time-lapse, and how many times as fast as real it runs. */
 export interface Leg { r: RegionId; /** Being sailed for: get it ready. */ to: RegionId | null; o: [x: number, z: number, side: number]; v: [number, number]; n: number; /** Hours it has added to the clock. */ h: number; t: number }
 
@@ -17,6 +21,6 @@ export function ashore(s: number[], w: Origin): number[] { if (!w.ox && !w.oz &&
 
 const known = (v: unknown): v is RegionId => REGION_IDS.includes(v as RegionId), num = (v: unknown, top: number) => typeof v === 'number' && Math.abs(v) <= top;
 export function cleanLeg(v: unknown): Leg | null {
-  const q = v as Leg; if (!q || !known(q.r) || !Array.isArray(q.o) || !Array.isArray(q.v) || !num(q.o[0], 1e7) || !num(q.o[1], 1e7) || Math.abs(q.o[2]) !== 1 || !num(q.v[0], 400) || !num(q.v[1], 400) || !num(q.n, 60) || !num(q.h, 1e4) || !num(q.t, 1e7)) return null;
+  const q = v as Leg; if (!q || !known(q.r) || !Array.isArray(q.o) || !Array.isArray(q.v) || !num(q.o[0], FAR) || !num(q.o[1], FAR) || Math.abs(q.o[2]) !== 1 || !num(q.v[0], SWEEP) || !num(q.v[1], SWEEP) || !num(q.n, MOST) || !num(q.h, (LONG * MOST) / 3600) || !num(q.t, LONG)) return null;
   return { r: q.r, to: known(q.to) ? q.to : null, o: [q.o[0], q.o[1], q.o[2]], v: [q.v[0], q.v[1]], n: q.n, h: q.h, t: q.t };
 }

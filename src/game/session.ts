@@ -47,7 +47,7 @@ import { LONG_RUN, beside, type Runway } from '../sim/airfield.ts';
 import { Soaring, fieldName, lineUp, nearest } from './soaring.ts';
 import { Flight, MISHAPS, flying, moor, type Flying } from './flight.ts';
 import { Meet } from './meet.ts';
-import { afloat, ashore } from '../net/seaway.ts';
+import { FAR, afloat, ashore } from '../net/seaway.ts';
 import { cleanPack, type OpenWater } from '../net/openwater.ts';
 import { COLORS, type Profile } from './profile.ts';
 import { Offing } from './offing.ts';
@@ -221,7 +221,7 @@ export class Session {
     if (cfg.mode === 'show') { this.player.c.autoTrim = this.player.c.autoHike = true; if (this.player.spec.engine) this.player.c.motor = 0.12; this.hold = this.player.heading; }
     if (cfg.room) { cfg.room.onShips = () => this.ships(); cfg.room.onCrew = (from, i) => this.company?.heard(from, i); }
     // An aircraft is far off within seconds, so nonsense about one shows: her reports are held to what she can do.
-    const sane = (b: BoatState) => { const q = this.boats.find((x) => x.id === b.id); if (!q || !FLIES(q.spec.id)) return true; const s = cleanPack(q.spec.id, b.s, edge.open || this.env.ox || this.env.oz ? [1e6, 1e6] : [HALF_X, HALF_Z]); if (s) b.s = s; return !!s; };
+    const sane = (b: BoatState) => { const q = this.boats.find((x) => x.id === b.id); if (!q || !FLIES(q.spec.id)) return true; const s = cleanPack(q.spec.id, b.s, edge.open || this.env.ox || this.env.oz ? [FAR, FAR] : [HALF_X, HALF_Z]); if (s) b.s = s; return !!s; };
     if (cfg.room) cfg.room.onStates = (all) => { const l = all.filter(sane); for (const b of l) if (b.id === myId) { if (this.company && b.d && b.s.length === this.player.packLength) { this.company.told(b.d, ashore(b.s, this.env), b.t, this.env.t, this.env); if (!this.company.owner) this.dock?.heard(this.player, b.m); } } else this.onDeck(b); for (const b of l) if (b.id !== myId && this.boats.some((q) => q.id === b.id)) { const old = this.remote.get(b.id); if (!old || b.t >= old.t) this.remote.set(b.id, { s: b.s, t: b.t, race: b.race, m: b.m }); } };
     if (cfg.mode === 'cruise') { this.traffic = new Traffic(cfg.env.seed); this.sports = new Watersports(cfg.env.seed); this.env.wash = this.traffic.wash; } this.heard = new TrafficSound(sound); view.setTraffic(this.traffic, this.sports);
     if (cfg.mode === 'cruise') { this.dock = new Dock({ boats: this.boats, player: this.player, env: this.env, toast, cut: () => view.cut(), 
