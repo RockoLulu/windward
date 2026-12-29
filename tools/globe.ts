@@ -50,6 +50,9 @@ try {
     await p.locator('.turn').hover(); for (let i = 0; i < 40 && await ev(p, "app.menus.page === 'world'"); i++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(20); } ok(`${size}: zoomed in again it is the chart`, await ev(p, "app.menus.page === 'chart' && document.querySelector('.earth').hidden"));
     await p.context().close();
   }
+  // The host of a room has a page for it; a stand-in for the room will do.
+  const r = await open(390, 844); await ev(r, "(() => { const R = { host: true, rules: { region: 'norway', weather: 'fair' }, members: [], setRules(q) { Object.assign(this.rules, q); } }; Object.defineProperty(app, 'room', { value: R, configurable: true, writable: true }); app.menus.roomWaters(); })()"); await soon(r, "document.querySelector('.earth.made')");
+  const s = await seek(r, 'caribbean'); ok('the host of a room chooses on the globe too', s.hit && await soon(r, "app.room.rules.region === 'caribbean'") && await ev<boolean>(r, 'app.menus.globe.orb.r > 90')); const g = (await r.locator('footer .primary').boundingBox())!; ok('and has the panel below it', g.y > 700 && g.y + g.height <= 844); await shot(r, 'room-waters'); await r.context().close();
   const x = await open(390, 844, true); await x.getByRole('button', { name: /^Explore/ }).first().click(); ok('without its pictures there is the list', await soon(x, "document.querySelector('[data-region=caribbean]') && document.querySelector('.earth').hidden && !app.view.veiled"));
   await x.locator('[data-region=caribbean]').click(); ok('and it chooses as before', await soon(x, "app.profile.region === 'caribbean' && document.querySelector('canvas.waters')")); await x.context().close();
 } catch (e) { ok('ran through', false, String(e).slice(0, 400)); }

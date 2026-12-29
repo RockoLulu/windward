@@ -74,17 +74,17 @@ export class Menus {
   private awakeLine: HTMLElement | null = null;
 
   constructor(app: App) {
-    this.app = app; this.globe = new Globe(app.view); this.here = spotIn(app.profile.region); this.globe.onFail = () => { const p = this.page; if (p === 'explore') this.explore(); else if (p === 'race') this.raceSetup(); else if (p === 'waters') this.lobby(); else if (p === 'world') this.chart(); }; this.root.append(this.globe.root, this.panel, this.swap); this.root.hidden = true;
+    this.app = app; this.globe = new Globe(app.view); this.here = spotIn(app.profile.region); this.globe.onFail = () => { const p = this.page; if (p === 'explore') this.explore(); else if (p === 'race') this.raceSetup(); else if (p === 'shores') this.lobby(); else if (p === 'world') this.chart(); }; this.root.append(this.globe.root, this.panel, this.swap); this.root.hidden = true;
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.root.hidden) this.app.pause(); else this.back(); } });
   }
   private warmed = 0;
   hide() { clearTimeout(this.warmed); this.root.hidden = true; this.page = ''; document.body.classList.remove('orbit'); clearInterval(this.timer); this.globe.drop(); this.globe.hide(); this.app.panelMoved(); }
   /** Pages with the globe beside the panel. */
-  private get worldly() { return ['explore', 'race', 'waters'].includes(this.page) && this.globe.works; }
-  private chosen(): RegionId { return this.page === 'waters' && this.app.room ? this.app.room.rules.region : this.app.profile.region; }
+  private get worldly() { return ['explore', 'race', 'shores'].includes(this.page) && this.globe.works; }
+  private chosen(): RegionId { return this.page === 'shores' && this.app.room ? this.app.room.rules.region : this.app.profile.region; }
   /** Earth or boat, whichever the page wants beside it. */
   private staged() {
-    const on = this.worldly && this.stage === 'earth', G = this.globe; this.root.classList.toggle('globed', this.worldly); this.swap.hidden = !this.worldly || this.page === 'waters'; put(this.swap, this.stage === 'earth' ? t('Show the boat') : t('Show the globe'));
+    const on = this.worldly && this.stage === 'earth', G = this.globe; this.root.classList.toggle('globed', this.worldly); this.swap.hidden = !this.worldly || this.page === 'shores'; put(this.swap, this.stage === 'earth' ? t('Show the boat') : t('Show the globe'));
     if (!on) { if (G.on && this.page !== 'world') { G.flush(); G.hide(); } this.app.panelMoved(); return; }
     if (!G.on) G.orb.face(GLOBE[this.chosen()], 1, true); G.show({ chosen: this.chosen(), here: this.here, pick: (id) => this.pickLand(id) }); this.app.panelMoved();
   }
@@ -231,7 +231,7 @@ export class Menus {
   /** For the host of a room: the globe on a page of its own, because the lobby needs all the space there is. */
   private roomWaters() {
     const R = this.app.room; if (!R?.host) return this.main(); const set = (v: RegionId) => { const r = R.rules; this.globe.orb.face(GLOBE[v]); this.globe.tell(v); R.setRules({ region: v, ...(r.weather !== 'dynamic' && !offered(v, r.weather) ? { weather: 'fair' as const } : {}) }); this.roomWaters(); };
-    this.pickLand = set; this.show('waters', t('Waters'), () => this.lobby(), [h('fieldset', null, ...this.waters(R.rules.region, set, () => this.roomWaters())), this.credit(R.rules.region)], [this.go(t('Sail here'), () => this.lobby())]);
+    this.pickLand = set; this.show('shores', t('Waters'), () => this.lobby(), [h('fieldset', null, ...this.waters(R.rules.region, set, () => this.roomWaters())), this.credit(R.rules.region)], [this.go(t('Sail here'), () => this.lobby())]);
   }
 
   /** An aircraft stays at its mooring when there is a race: back to a boat that may start. */
