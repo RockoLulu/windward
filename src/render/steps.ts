@@ -11,9 +11,10 @@ export const calm = { on: false, renderer: null as THREE.WebGLRenderer | null, q
 export const turn = () => new Promise<void>((f) => { if (calm.on) calm.queue.push(f); else f(); });
 /** Hand a texture to the graphics card in its own turn, an array layer by layer. */
 export async function upload(t: THREE.Texture, layers = 0) {
-  if (!calm.on || !calm.renderer) return; const a = t as THREE.DataArrayTexture, mips = t.generateMipmaps;
-  // The first layer makes room for the smaller sizes, the last one fills them.
-  for (let i = 0; i < Math.max(1, layers); i++) { await turn(); if (!calm.on || !calm.renderer) { t.generateMipmaps = mips; t.needsUpdate = true; return; } if (layers) { t.generateMipmaps = mips && (!i || i === layers - 1); a.addLayerUpdate(i); t.needsUpdate = true; } calm.renderer.initTexture(t); }
+  if (!calm.on || !calm.renderer) return; const a = t as THREE.DataArrayTexture;
+  // The smaller sizes are made once, after the last layer. three.js would throw the texture away if its own switch for that changed on the way.
+  const gl = calm.renderer.getContext() as WebGL2RenderingContext, wait = () => {};
+  for (let i = 0; i < Math.max(1, layers); i++) { await turn(); if (!calm.on || !calm.renderer) { t.needsUpdate = true; return; } if (layers) { a.addLayerUpdate(i); t.needsUpdate = true; if (i < layers - 1) gl.generateMipmap = wait; } try { calm.renderer.initTexture(t); } finally { delete (gl as Partial<WebGL2RenderingContext>).generateMipmap; } }
 }
 
 /** Have the shaders of a scene translated without holding up the picture, for the target they will be drawn to; `whole` holds the lights. */
