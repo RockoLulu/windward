@@ -3,6 +3,7 @@ import { CROSSINGS_FROM, EARTH, GLOBE, onGlobe } from '../src/sim/earth.ts';
 import { DEG, wrap } from '../src/sim/math.ts';
 import { REGION_IDS } from '../src/sim/world.ts';
 import { facing, hit } from '../src/ui/globe.ts';
+import { coasts } from '../src/ui/worldChart.ts';
 import { bendAt, dip } from '../src/render/bend.ts';
 import { FAR, NEAR, Orb, apart, bearing, between, spot, unit } from '../src/ui/orb.ts';
 
@@ -50,4 +51,11 @@ describe('the horizon from high up', () => {
   it('is that of a flat sea for boats, and bends ever more on the way up', () => { for (const h of [0, 2, 30, 80]) expect(bendAt(h)).toBe(0); expect(dip(200) / DEG).toBeLessThan(0.6); let last = 0; for (let h = 100; h <= 1500; h += 50) { expect(dip(h)).toBeGreaterThan(last); last = dip(h); } expect(last / DEG).toBeCloseTo(12.6, 1); });
   it('lies as deep as said, and nearer than the end of the sea', () => { for (const h of [200, 500, 1000, 1500]) { const k = bendAt(h); let top = -9; for (let d = 100; d < 118000; d *= 1.002) top = Math.max(top, (-h - k * d * d) / d); expect(-top).toBeCloseTo(dip(h), 4); expect(Math.sqrt(h / k)).toBeLessThan(118000); } });
   it('hardly moves what is close: the aircraft itself and the ground under it', () => { expect(bendAt(1500) * 30 ** 2).toBeLessThan(0.01); expect(bendAt(1500) * 500 ** 2).toBeLessThan(2.5); });
+});
+
+describe('ways over the sea on the chart', () => {
+  it('names the neighbours of a region with a course and a distance, nearest first, and shorter as one gets there', () => {
+    for (const id of REGION_IDS) { const l = coasts(0, 0, id); expect(l.map((c) => c.id).sort()).toEqual(CROSSINGS_FROM[id].map((c) => c.to).sort()); for (let i = 1; i < l.length; i++) expect(l[i].dist).toBeGreaterThanOrEqual(l[i - 1].dist);
+      for (const c of CROSSINGS_FROM[id]) { let last = Infinity; for (const t of [0, 0.3, 0.6, 0.95]) { const q = coasts(c.out.x + (c.into.x - c.out.x) * t, c.out.z + (c.into.z - c.out.z) * t, id).find((e) => e.id === c.to)!; expect(q.dist).toBeLessThan(last); last = q.dist; expect(q.path.length).toBeGreaterThan(20); for (let i = 1; i < q.path.length; i++) expect(apart(q.path[i], q.path[i - 1]) / DEG).toBeLessThan(5); } expect(last).toBeLessThan(c.water * 0.06); } }
+  });
 });

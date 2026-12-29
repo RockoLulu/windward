@@ -98,7 +98,7 @@ export class Planet {
 
 const SHOW = (n: number) => /* glsl */ `precision highp sampler2DArray; uniform vec2 uMid; uniform float uFocal, uPx, uOn; uniform mat3 uAxes; uniform vec3 uSun; uniform sampler2D uAir; uniform sampler2DArray uCol, uHei; uniform vec3 uC[${n}], uE[${n}], uS[${n}]; uniform float uK[${n}];
   const float EYE = ${EYE.toFixed(2)};
-  float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   /** Clouds and noise over a place; the level by hand, because the map has a seam behind the date line. */
   vec4 airAt(vec3 p, float lod){ return textureLod(uAir, vec2(atan(-p.z, p.x) / 6.2831853 + 0.5, asin(clamp(p.y, -1.0, 1.0)) / 3.14159265 + 0.5), lod); }
   vec3 aces(vec3 x){ return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }

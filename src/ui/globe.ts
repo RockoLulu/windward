@@ -79,7 +79,7 @@ export class Globe {
       const n = this.names.get(id)!, g = GLOBE[id]; if (!n.w) { n.w = n.el.offsetWidth; n.h = n.el.offsetHeight; } n.el.classList.toggle('aim', id === aim);
       // Under the landscape; above it where that place is taken or off the picture.
       const r = g.size * DEG * o.r * o.zoom * (id === 'schlei' ? 0.72 : 1.02) * Math.max(0.5, q.up) + 3, fit = [q.y + r, q.y - r - n.h].find((y) => q.x - n.w / 2 > X && q.x + n.w / 2 < X + W && y > Y && y + n.h < Y + H && !taken.some(([a, b, c, d]) => q.x - n.w / 2 < a + c && q.x + n.w / 2 > a && y < b + d && y + n.h > b));
-      if (q.up < 0.16 || fit === undefined) { n.el.style.opacity = '0'; continue; } taken.push([q.x - n.w / 2 - 3, fit - 1, n.w + 6, n.h + 2]); put2(n.el, q.x - n.w / 2, fit, Math.min(1, (q.up - 0.16) * 4));
+      if (q.up < 0.24 || fit === undefined) { n.el.style.opacity = '0'; continue; } taken.push([q.x - n.w / 2 - 3, fit - 1, n.w + 6, n.h + 2]); put2(n.el, q.x - n.w / 2, fit, Math.min(1, (q.up - 0.2) * 7));
     }
   }
 
