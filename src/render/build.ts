@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { upload } from './steps.ts';
+import { calm, turn, upload } from './steps.ts';
 import { asset, quality } from './assets.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 
@@ -96,8 +96,8 @@ export class Builder {
 const LAYERS = 5, plain = (c: number[][]) => { const d = new Uint8Array(c.length * 4); c.forEach((q, i) => d.set([...q, 255], i * 4)); const t = new THREE.DataArrayTexture(d, 1, 1, c.length); t.needsUpdate = true; return t; };
 async function sheet(name: string, srgb: boolean): Promise<THREE.DataArrayTexture> {
   const r = await fetch(asset(`nature/${name}${quality.high ? '' : '-s'}.webp`)); if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-  const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, img.width, img.height), t = new THREE.DataArrayTexture(new Uint8Array(d.data.buffer), img.width, img.width, LAYERS); img.close();
+  const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'), W = img.width, H = calm.on ? 256 : img.height, d = new Uint8Array(W * img.height * 4); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true })!; for (let y = 0; y < img.height; y += H) { if (calm.on) await turn(); const h = Math.min(H, img.height - y); g.drawImage(img, 0, y, W, h, 0, 0, W, h); d.set(g.getImageData(0, 0, W, h).data, y * W * 4); } const t = new THREE.DataArrayTexture(d, W, W, LAYERS); img.close();
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality.aniso; t.needsUpdate = true; await upload(t, LAYERS); return t;
 }
 

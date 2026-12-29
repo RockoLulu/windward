@@ -11,12 +11,13 @@ import type { Scene, Stage } from './realm.ts';
 import { shipMaterial } from './ships.ts';
 import { GLASS, PORT, STEEL, build } from './shipyard.ts';
 import type { Atmosphere } from './sky.ts';
+import type { Steps } from './steps.ts';
 
 /** The rock arch as one tube over the water: `sim/arch.ts` says the same to whoever flies through. */
-function arch(high: boolean): THREE.BufferGeometry {
+function* arch(high: boolean): Generator<void, THREE.BufferGeometry, void> {
   const n = high ? 210 : 90, m = high ? 72 : 34, pos: number[] = [], idx: number[] = [];
   for (let i = 0; i <= n; i++) {
-    // From below the water on one side to below it on the other; under the waterline both feet go straight down.
+    if (!(i & 7)) yield; // From below the water on one side to below it on the other; under the waterline both feet go straight down.
     const a = -0.32 + (i / n) * (Math.PI + 0.64), s = Math.sin(a), c = a < 0 ? 1 : a > Math.PI ? -1 : Math.cos(a), [xi, yi, xo, yo] = [ARCH.in * c, ARCH.high * s, ARCH.out * c, ARCH.top * s], ca = (xi + xo) / 2, cy = (yi + yo) / 2, ex = (xo - xi) / 2, ey = (yo - yi) / 2;
     for (let j = 0; j <= m; j++) {
       const q = (j / m) * Math.PI * 2, co = Math.cos(q), si = Math.sin(q), sq = (v: number) => Math.sign(v) * Math.abs(v) ** 0.62, u = ca + ex * sq(co), y = cy + ey * sq(co), v = ARCH.w * (0.8 + 0.6 * (u / ARCH.out) ** 2) * sq(si), x = ARCH.x + ARCH.ux * u - ARCH.uz * v, z = ARCH.z + ARCH.uz * u + ARCH.ux * v;
@@ -116,12 +117,13 @@ class Wall {
 }
 /** Everything that only the desert has. */
 export class DesertScene implements Scene {
-  readonly root = new THREE.Group(); private readonly life: DesertLife; private readonly oasis: Oasis; private readonly whirls: Whirls; private readonly drift: Drift; private readonly wall: Wall;
-  constructor(s: Stage) {
-    const a = new THREE.Mesh(arch(s.high), s.rock); a.receiveShadow = s.high; this.root.add(a);
+  readonly root = new THREE.Group(); private life!: DesertLife; private oasis!: Oasis; private whirls!: Whirls; private drift!: Drift; private wall!: Wall; private readonly s: Stage;
+  constructor(s: Stage) { this.s = s; }
+  *raise(): Steps {
+    const { s } = this, a = new THREE.Mesh(yield* arch(s.high), s.rock); a.receiveShadow = s.high; this.root.add(a); yield;
     const w = wreck(shipMaterial(s.atm).material); w.receiveShadow = s.high; w.castShadow = s.high; this.root.add(w); s.tops(w.geometry.clone().applyMatrix4(w.matrixWorld));
-    this.life = new DesertLife(s.atm, s.high); this.oasis = new Oasis(s.atm, s.high); this.whirls = new Whirls(s.atm, s.high); this.drift = new Drift(s.atm, s.high); this.wall = new Wall(s.atm, s.high); this.root.add(this.life.root, this.oasis.root, this.whirls.mesh, this.drift.mesh, this.wall.mesh);
+    yield; this.life = new DesertLife(s.high); yield* this.life.raise(s.atm); yield; this.oasis = new Oasis(s.atm, s.high); yield; this.whirls = new Whirls(s.atm, s.high); this.drift = new Drift(s.atm, s.high); yield; this.wall = new Wall(s.atm, s.high); this.root.add(this.life.root, this.oasis.root, this.whirls.mesh, this.drift.mesh, this.wall.mesh);
   }
   update(env: Env, t: number, cam: THREE.Vector3) { this.life.update(t, cam); this.oasis.update(cam); this.whirls.update(env, cam); this.drift.update(env, t, cam); this.wall.update(env, t, cam); }
-  dispose() { this.life.dispose(); this.oasis.dispose(); }
+  dispose() { this.life?.dispose(); this.oasis?.dispose(); }
 }

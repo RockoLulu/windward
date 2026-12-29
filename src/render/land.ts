@@ -73,6 +73,7 @@ export class Land {
       for (int i = 0; i < ${high ? 90 : 60}; i++) { float y = h + d * up; if (y > 1300.0 || d > 7000.0) break; float t = textureLod(uSoft, vUv + dir * d, clamp(log2(d / 700.0), 0.0, 2.0)).r; clear = min(clear, (y - t) / (3.0 + d * 0.022)); d += max(${high ? '16.0' : '22.0'}, d * ${high ? '0.055' : '0.085'}); }
       gl_FragColor = vec4(smoothstep(-0.6, 0.9, clear) * smoothstep(-0.03, 0.02, uSun.y)); }`);
 
+    if (calm.on) { this.shadeMat.uniforms.uSun.value.copy(atm.u.uSunDir.value); yield* this.bake(r, this.shadeMat, this.shade); }
     // Highest and lowest ground under every tile, level by level.
     let c = LEAF * this.cols, e = LEAF * this.rows; const step = n / c, lo = new Float32Array(c * e).fill(1e9), hi = new Float32Array(c * e).fill(-1e9);
     for (let j = 0; j < m; j++) { if (!(j & 31)) yield; for (let i = 0; i < n; i++) { const q = j * n + i, v = grid.h[q] + (made ? Math.max(0, grid.flow[q]) * (DUNE.high + 4) : 0); for (const b of [Math.max(0, Math.floor((j - 1) / step)), Math.min(e - 1, Math.floor((j + 1) / step))]) for (const a of [Math.max(0, Math.floor((i - 1) / step)), Math.min(c - 1, Math.floor((i + 1) / step))]) { const k = b * c + a; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } } }

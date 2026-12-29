@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 
 /** Work that can stop and go on. It yields every few milliseconds, or whenever something is done; `true` when the rest should wait for the next picture. */
 export type Steps = Generator<void | true, void, void>;
@@ -12,11 +12,26 @@ export const turn = () => new Promise<void>((f) => { if (calm.on) calm.queue.pus
 /** Hand a texture to the graphics card in its own turn, an array layer by layer. */
 export async function upload(t: THREE.Texture, layers = 0) {
   if (!calm.on || !calm.renderer) return; const a = t as THREE.DataArrayTexture, mips = t.generateMipmaps;
-  for (let i = 0; i < Math.max(1, layers); i++) { await turn(); if (!calm.on || !calm.renderer) { t.generateMipmaps = mips; t.needsUpdate = true; return; } if (layers) { a.addLayerUpdate(i); t.needsUpdate = true; } calm.renderer.initTexture(t); }
+  // The first layer makes room for the smaller sizes, the last one fills them.
+  for (let i = 0; i < Math.max(1, layers); i++) { await turn(); if (!calm.on || !calm.renderer) { t.generateMipmaps = mips; t.needsUpdate = true; return; } if (layers) { t.generateMipmaps = mips && (!i || i === layers - 1); a.addLayerUpdate(i); t.needsUpdate = true; } calm.renderer.initTexture(t); }
 }
 
 /** Have the shaders of a scene translated without holding up the picture, for the target they will be drawn to; `whole` holds the lights. */
 export function* compiled(r: THREE.WebGLRenderer, o: THREE.Object3D, cam: THREE.Camera, to: THREE.WebGLRenderTarget | null, whole?: THREE.Scene): Steps {
   const old = r.getRenderTarget(); r.setRenderTarget(to); const set = r.compile(o, cam, whole ?? null) as unknown as Set<THREE.Material>; r.setRenderTarget(old); const props = r.properties as unknown as { get(m: THREE.Material): { currentProgram?: { isReady(): boolean } } };
   yield true; for (const m of set) while (props.get(m).currentProgram?.isReady() === false) yield true;
+}
+
+/** Hand the shapes of all these to the graphics card, a megabyte or so for every picture. */
+export function* touch(r: THREE.WebGLRenderer, all: THREE.Mesh[]): Steps {
+  const plain = new THREE.MeshBasicMaterial({ colorWrite: false, depthTest: false, depthWrite: false }), room = new THREE.Scene(), one = new THREE.WebGLRenderTarget(1, 1), eye = new THREE.Camera(); room.matrixWorldAutoUpdate = false; let sum = 0;
+  const forms = new Map(all.map((m) => { const I = m as unknown as THREE.InstancedMesh; return [`${I.isInstancedMesh}${!!I.instanceColor}`, I]; }));
+  for (const I of forms.values()) { const g = I.isInstancedMesh ? new THREE.InstancedMesh(I.geometry, plain, 1) : new THREE.Mesh(I.geometry, plain); if (I.instanceColor) (g as unknown as THREE.InstancedMesh).instanceColor = I.instanceColor; room.children = [g]; yield* compiled(r, room, eye, one); }
+  room.overrideMaterial = plain;
+  for (const m of all) {
+    const seen = m.visible, cull = m.frustumCulled, I = m as unknown as THREE.InstancedMesh, n = I.count, kids = m.children, old = r.getRenderTarget(), mask = m.layers.mask;
+    m.visible = true; m.frustumCulled = false; m.children = []; m.layers.mask = 1; if (I.isInstancedMesh && !n) I.count = 1; room.children = [m]; r.setRenderTarget(one); r.render(room, eye); r.setRenderTarget(old); m.children = kids; m.visible = seen; m.frustumCulled = cull; m.layers.mask = mask; if (I.isInstancedMesh) I.count = n;
+    for (const a of Object.values(m.geometry.attributes)) sum += (a as THREE.BufferAttribute).array?.byteLength ?? 0; if (sum > 1.2e6) { sum = 0; yield true; }
+  }
+  room.children = []; plain.dispose(); one.dispose();
 }

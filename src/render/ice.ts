@@ -8,6 +8,7 @@ import { guests } from '../sim/polarLife.ts';
 import { falling } from './coldAir.ts';
 import { patchTexture } from './patches.ts';
 import { hazed, type Atmosphere } from './sky.ts';
+import { calm, type Steps } from './steps.ts';
 
 type P3 = [number, number, number];
 /** Outline of a form at any share of the way round, corners kept: point `i` of `n`. */
@@ -145,14 +146,15 @@ const NEAR = 260;
 export interface Raft { who: 1 | 2 | 3; key: number; x: number; y: number; z: number; r: number; c: number; s: number }
 export class IceModels {
   readonly root = new THREE.Group(); /** What is close enough to be mirrored. */ readonly close = new THREE.Group(); nearest = 1e9;
-  private readonly eye = { value: new THREE.Vector3() }; private readonly flat: Pieces; private readonly flatFar: Pieces; private readonly rough: Pieces; private readonly roughFar: Pieces; private readonly table: Pieces; private readonly walls: THREE.Mesh[] = []; private readonly high: boolean;
+  private readonly eye = { value: new THREE.Vector3() }; private flat!: Pieces; private flatFar!: Pieces; private rough!: Pieces; private roughFar!: Pieces; private table!: Pieces; private readonly walls: THREE.Mesh[] = []; private readonly high: boolean;
   private ice: Ice | null = null; private readonly list: Floe[] = []; private readonly mid: Floe[] = []; private midAt = [0, 0, -9]; private work: Generator<void> | null = null; private readonly at = new THREE.Vector3(1e9, 0, 0); private made = -1e9; private readonly brash: number[] = []; private brashAt = [1e9, 0, 0, 0, -9];
   private readonly w = { h: 0, x: 0, z: 0 }; /** Floes close by with an animal on them. */ readonly aboard: Raft[] = [];
-  constructor(atm: Atmosphere, high: boolean, fronts: Front[]) {
-    this.high = high; const E = this.eye;
-    this.flat = new Pieces(high ? FLAT : FLAT_LOW, high ? 1400 : 620, atm, true, E, 'flat', high); this.flatFar = new Pieces(high ? FLAT_FAR : FLAT_FAR_LOW, high ? 6000 : 2200, atm, true, E, 'flat', false); this.rough = new Pieces(bergModel(high ? 56 : 32, high ? 16 : 9), high ? 160 : 90, atm, false, E, 'rough', high); this.roughFar = new Pieces(bergModel(16, 4), high ? 1800 : 700, atm, false, E, 'rough', false); this.table = new Pieces(tableModel(high ? 220 : 110, true), 12, atm, false, E, 'rough', high);
+  constructor(high: boolean) { this.high = high; }
+  *raise(atm: Atmosphere, fronts: Front[]): Steps {
+    const { high } = this, E = this.eye;
+    this.flat = new Pieces(high ? FLAT : FLAT_LOW, high ? 1400 : 620, atm, true, E, 'flat', high); yield; this.flatFar = new Pieces(high ? FLAT_FAR : FLAT_FAR_LOW, high ? 6000 : 2200, atm, true, E, 'flat', false); yield; this.rough = new Pieces(bergModel(high ? 56 : 32, high ? 16 : 9), high ? 160 : 90, atm, false, E, 'rough', high); yield; this.roughFar = new Pieces(bergModel(16, 4), high ? 1800 : 700, atm, false, E, 'rough', false); yield; this.table = new Pieces(tableModel(high ? 220 : 110, true), 12, atm, false, E, 'rough', high);
     this.flat.shift.w = this.rough.shift.w = this.table.shift.w = 1e9; this.root.add(this.flatFar.mesh, this.roughFar.mesh); this.close.add(this.flat.mesh, this.rough.mesh, this.table.mesh); this.root.add(this.close);
-    for (const f of fronts) { const m = new THREE.Mesh(wall(f, high), wallMaterial(atm, f)); m.receiveShadow = high; this.walls.push(m); this.root.add(m); }
+    for (const f of fronts) { yield; const m = new THREE.Mesh(wall(f, high), wallMaterial(atm, f)); m.receiveShadow = high; this.walls.push(m); this.root.add(m); }
   }
   /** Height and slope of the sea for a piece this large: it rides the long waves and irons out the short ones. */
   private ride(env: Env, x: number, z: number, r: number, att: number) {
@@ -171,7 +173,7 @@ export class IceModels {
     const I = ICE; if (!I) { this.root.visible = false; return; } this.root.visible = true; if (I !== this.ice) { this.ice = I; this.made = -1e9; this.work = null; this.brashAt[4] = this.midAt[2] = -99; this.table.clear(); for (const f of I.fixed) if (f.kind === TABLE) this.table.piece(f); this.table.send(); }
     if (Math.abs(I.t - env.t) > 0.5) I.setTime(env.t); this.eye.value.copy(cam);
     // Far ones.
-    if (!this.work && (t - this.made > 25 || t < this.made || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 220 + this.at.y || Math.abs(cam.y - this.at.y) > 90)) { const first = this.made < -1e8; this.at.copy(cam); this.made = t; this.work = this.gather(I); if (first) while (!this.work.next().done); }
+    if (!this.work && (t - this.made > 25 || t < this.made || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 220 + this.at.y || Math.abs(cam.y - this.at.y) > 90)) { const first = this.made < -1e8; this.at.copy(cam); this.made = t; this.work = this.gather(I); if (first && !calm.on) while (!this.work.next().done); }
     if (this.work?.next().done) this.work = null; for (const p of [this.flatFar, this.roughFar]) { p.shift.x = I.dx - this.base[0]; p.shift.y = I.dz - this.base[1]; }
     // Close ones: those next to the boat as they are this very moment, the rest looked up now and then.
     const { flat, rough, list } = this; flat.clear(); rough.clear(); this.aboard.length = 0; this.nearest = 1e9; const show = (f: Floe, x: number, z: number) => {
@@ -193,6 +195,6 @@ export class IceModels {
       const w = this.ride(env, x, z, r, env.map.shelterAt(x, z)), a = B[k + 4] * TAU; this.flat.add(x, w.h - 0.02, z, Math.floor(B[k + 3] * 997) % 10, Math.cos(a), Math.sin(a), r, r * (0.6 + 0.4 * B[k + 4]), 0.07 + 0.09 * r, B[k + 4] * 0.4 + 0.01, w.x * 0.8, w.z * 0.8);
     }
   }
-  dispose() { for (const p of [this.flat, this.flatFar, this.rough, this.roughFar, this.table]) p.dispose(); }
+  dispose() { for (const p of [this.flat, this.flatFar, this.rough, this.roughFar, this.table]) p?.dispose(); }
 }
 export { GROWLER };

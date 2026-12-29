@@ -34,7 +34,12 @@ function trail(p: [number, number][], camels: number, walkers: number, seed: num
 let made: Trail[] | null = null;
 /** Worked out once: the land does not change. */
 export function trails(): Trail[] {
-  return (made ??= [trail(route(900, -2830, OASIS.x + 330, OASIS.z + 60, false), 8, 2, 1), trail(route(-3150, -2830, ASHARA.x + 160, ASHARA.z + 420, false), 6, 2, 2), trail(route(-3050, -2680, 850, -2700, true), 7, 2, 3)].filter((t): t is Trail => !!t));
+  for (const _ of lay()); return made!;
+}
+/** The same, one after another. */
+export function* lay(): Generator<void> {
+  if (made) return; const l = [];
+  for (const f of [() => trail(route(900, -2830, OASIS.x + 330, OASIS.z + 60, false), 8, 2, 1), () => trail(route(-3150, -2830, ASHARA.x + 160, ASHARA.z + 420, false), 6, 2, 2), () => trail(route(-3050, -2680, 850, -2700, true), 7, 2, 3)]) { l.push(f()); yield; } made = l.filter((t): t is Trail => !!t);
 }
 export interface Step { x: number; z: number; h: number; /** Metres walked, for the legs. */ walked: number; moving: number }
 /** Member `i` of the train at a time: there, a rest, back, a rest. The same for everybody. */

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { lerp, mulberry, smooth } from '../sim/math.ts';
 import { terrainHeight, type RegionId } from '../sim/world.ts';
 import { loadTexture, quality } from './assets.ts';
-import { calm, compiled, finish, type Steps } from './steps.ts';
+import { calm, compiled, finish, touch, type Steps } from './steps.ts';
 import { hazed, type Atmosphere } from './sky.ts';
 import { merge, tube } from './boatParts.ts';
 import { seen } from './realms.ts';
@@ -212,14 +212,15 @@ export class Flora {
     // Whoever draws in between finds the renderer as it was.
     const take = () => { old = renderer.getRenderTarget(); ca = renderer.getClearAlpha(); auto = renderer.autoClear; renderer.getClearColor(cc); renderer.autoClear = false; }, back = () => { renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = auto; };
     const shot = (normals: boolean, tint: THREE.Color | null) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map }, tint: { value: tint ?? new THREE.Color(1, 1, 1) }, uDeep: { value: 0 } }, vertexShader: 'attribute vec3 color; varying vec2 vU; varying vec3 vN, vC; varying float vY; void main(){ vU = uv; vN = mat3(modelMatrix) * normal; vC = color; vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float uDeep; varying vec2 vU; varying vec3 vN, vC; varying float vY; void main(){ ${tint ? 'vec4 c = vec4(tint * 0.75, 1.0);' : 'vec4 c = texture2D(map, vU); if (c.a < 0.3) discard; c.rgb *= vC;'} c.rgb *= mix(1.0, 0.3 + 0.7 * smoothstep(0.0, 0.62, vY), uDeep); gl_FragColor = ${normals ? 'vec4(normalize(vN) * 0.5 + 0.5, 1.0)' : 'vec4(sqrt(c.rgb), 1.0)'}; }` });
+    if (calm.on) yield* touch(renderer, shapes.flatMap((g) => [g.leaf, g.wood]).filter((g): g is THREE.BufferGeometry => !!g).map((g) => new THREE.Mesh(g)));
     for (const [rt, n] of [[col, false], [nor, true]] as const) {
-      const ground = () => { take(); renderer.setClearColor(n ? 0x80ff80 : 0x2c3a1c, 0); }; ground(); renderer.setRenderTarget(rt); renderer.clear(); back(); rt.scissorTest = true;
+      yield true; const ground = () => { take(); renderer.setClearColor(n ? 0x80ff80 : 0x2c3a1c, 0); }; ground(); renderer.setRenderTarget(rt); renderer.clear(); back(); rt.scissorTest = true; yield true;
       const lm = shot(n, null), wm = new Map([...barks].map(([c, b]) => [c, shot(n, b.color)])); for (const [i, T] of types.entries()) {
         yield true; ground(); sc.clear(); for (const m of T.members ?? [{ sp: T.sp, x: 0, z: 0, s: 1, w: 1, r: 0 }]) { const g = shapes[m.sp]; for (const o of [new THREE.Mesh(g.leaf, lm), g.wood && new THREE.Mesh(g.wood, wm.get(spec(singles[m.sp].kind).bark)!)]) if (o) { o.position.set(m.x, 0, m.z); o.rotation.y = m.r; o.scale.set(m.s * m.w, m.s, m.s * m.w); sc.add(o); } }
         if (calm.on && !i) { back(); yield* compiled(renderer, sc, cam, rt); ground(); }
         for (const m of [lm, ...wm.values()]) { m.uniforms.uDeep.value = T.members && T.h > 5 ? 1 : 0; m.uniformsNeedUpdate = true; }
         cam.left = -T.half; cam.right = T.half; cam.top = 1.02; cam.updateProjectionMatrix(); const w = W / T.views;
-        for (let k = 0; k < T.views; k++) { const t = (k / T.views) * Math.PI * 2; cam.position.set(Math.sin(t) * 5, 0, Math.cos(t) * 5); cam.lookAt(0, 0, 0); rt.viewport.set(k * w, i * PX * 2, w, PX * 2); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); renderer.render(sc, cam); }
+        for (let k = 0; k < T.views; k++) { if (calm.on && k && !(k & 1)) { back(); yield true; ground(); } const t = (k / T.views) * Math.PI * 2; cam.position.set(Math.sin(t) * 5, 0, Math.cos(t) * 5); cam.lookAt(0, 0, 0); rt.viewport.set(k * w, i * PX * 2, w, PX * 2); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); renderer.render(sc, cam); }
         back();
       }
       yield true; ground(); rt.viewport.set(0, 0, W, H); rt.scissorTest = false; renderer.setRenderTarget(rt); renderer.render(new THREE.Scene(), cam); back(); for (const m of [lm, ...wm.values()]) m.dispose();

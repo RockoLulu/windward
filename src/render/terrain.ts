@@ -19,7 +19,7 @@ import type { Scene } from './realm.ts';
 import { LOOKS } from './realms.ts';
 import type { RealmId } from '../sim/realms.ts';
 import type { Atmosphere } from './sky.ts';
-import { calm, compiled, finish, type Steps } from './steps.ts';
+import { calm, compiled, finish, touch, type Steps } from './steps.ts';
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
 
@@ -28,7 +28,7 @@ function* islandMesh(i: Island, high: boolean): Generator<void | true, THREE.Buf
   const ext = i.r * i.asp * 1.32 + 25, step = Math.max(i.r < 90 ? 1.7 : 5, (ext * 2) / (high ? 250 : 105)), n = Math.ceil((ext * 2) / step);
   const pos: number[] = [], mix: number[] = [], idx: number[] = [], H = new Float32Array((n + 1) ** 2);
   const id = new Int32Array((n + 1) ** 2).fill(-1);
-  for (let j = 0; j <= n; j++) { if (!(j & 7)) yield; for (let k = 0; k <= n; k++) {
+  for (let j = 0; j <= n; j++) { if (!(j & 1)) yield; for (let k = 0; k <= n; k++) {
     const x = i.x - ext + k * step, z = i.z - ext + j * step, h = terrainHeight(x, z);
     // Ledges and knolls the physics grid does not need, only above the waterline.
     H[j * (n + 1) + k] = h + (vnoise(x * 0.07, z * 0.07, i.seed + 31) * 1.1 + Math.abs(vnoise(x * 0.17, z * 0.17, i.seed + 32)) * 0.9 - 0.3) * smooth(0.6, 5, h) * (i.r < 90 ? 0.8 : 1.5) * broken(AIRFIELDS, x, z);
@@ -45,7 +45,7 @@ function* islandMesh(i: Island, high: boolean): Generator<void | true, THREE.Buf
     id[q] = pos.length / 3; pos.push(x - i.x, h, z - i.z); mix.push(beach, green * (i.kind === 'skerry' ? 0.4 : 1), wood);
     return id[q];
   };
-  for (let j = 0; j < n; j++) { if (!(j & 7)) yield; for (let k = 0; k < n; k++) {
+  for (let j = 0; j < n; j++) { if (!(j & 3)) yield; for (let k = 0; k < n; k++) {
     const a = j * (n + 1) + k, m = Math.max(H[a], H[a + 1], H[a + n + 1], H[a + n + 2]);
     if (m < -3.5) continue;
     const p = vert(j, k), q = vert(j, k + 1), r = vert(j + 1, k), s = vert(j + 1, k + 1);
@@ -75,7 +75,7 @@ export class World {
     yield* P.raise(high, renderer, atm, land); this.airfields = new Airfields(AIRFIELDS, REGION.id, P.paint, high, P.tops); this.root.add(this.airfields.root); yield; this.buoys = new Buoys(SEAMARKS, high, atm); this.root.add(this.buoys.root); yield;
     if (REGION.id === 'schlei') { this.crossings = new CrossingModels(P.paint, high); this.root.add(this.crossings.root); yield; this.town = new Town(P.paint, atm, high, P.tops); this.root.add(this.town.root); yield; }
 
-    const own = LOOKS[REGION.id as RealmId]?.scene; if (own) { this.scene = own({ atm, paint: P.paint, rock: land, high, tops: (g) => P.tops.add(g) }); this.root.add(this.scene.root); yield; }
+    const own = LOOKS[REGION.id as RealmId]?.scene; if (own) { this.scene = own({ atm, paint: P.paint, rock: land, high, tops: (g) => P.tops.add(g) }); this.root.add(this.scene.root); yield; yield* this.scene.raise(); yield; }
     if (LOCAL[REGION.id]) { this.craft = new WorkboatModels(P.paint, high); this.root.add(this.craft.root); yield; }
 
     const barrel = new THREE.CylinderGeometry(0.42, 0.42, 1.1, 14).rotateZ(Math.PI / 2), bandM = std({ color: 0xf0b323, roughness: 0.6 }), pole = tube(V(0, 0, 0), V(0, 2.6, 0), 0.03);
@@ -93,14 +93,9 @@ export class World {
     // Shaders first, then the shapes, a megabyte or two for every picture.
     if (this.land) { const M = this.land.mirror; const to = new THREE.WebGLRenderTarget(1, 1); yield* compiled(r, M, sea.cam, to); to.dispose(); }
     for (const [m] of kinds.values()) yield* compiled(r, m, sea.cam, sea.to, sea.scene);
-    const plain = new THREE.MeshBasicMaterial({ colorWrite: false, depthTest: false, depthWrite: false }), room = new THREE.Scene(), one = new THREE.WebGLRenderTarget(1, 1), eye = new THREE.Camera(); let sum = 0; room.overrideMaterial = plain; room.matrixWorldAutoUpdate = false;
-    for (const m of all) {
-      const seen = m.visible, cull = m.frustumCulled, I = m as unknown as THREE.InstancedMesh, n = I.count; m.visible = true; m.frustumCulled = false; if (I.isInstancedMesh && !n) I.count = 1; room.children = [m]; const old = r.getRenderTarget(), kids = m.children; m.children = []; r.setRenderTarget(one); r.render(room, eye); r.setRenderTarget(old); m.children = kids; m.visible = seen; m.frustumCulled = cull; if (I.isInstancedMesh) I.count = n;
-      for (const a of Object.values(m.geometry.attributes)) sum += (a as THREE.BufferAttribute).array?.byteLength ?? 0; if (sum > 1.5e6) { sum = 0; yield true; }
-    }
-    room.children = []; plain.dispose(); one.dispose();
+    yield* touch(r, all);
     // One of each kind is drawn once wherever it stands, for the driver does the last of its work with the first use.
-    for (const m of all) m.layers.mask = 0; this.root.visible = true; this.ready = true; this.land?.show();
+    for (const m of all) m.layers.mask = 0; this.root.visible = true; this.ready = true; this.land?.show(); yield true; yield true;
     for (const l of kinds.values()) { const m = l[0], c = m.frustumCulled; m.frustumCulled = false; for (const o of l) o.layers.mask = 1; yield true; m.frustumCulled = c; }
     standing.look = this.look;
   }
